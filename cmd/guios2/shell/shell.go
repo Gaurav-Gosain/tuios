@@ -48,6 +48,11 @@ type Options struct {
 	Unwatch    func()
 	// PiP is the [pip] section of config.toml. Nil stands for the defaults.
 	PiP func() config.PiPConfig
+	// Scratch is the scratch terminal of a name: the title and the size of its
+	// box. ScratchAway tells that a window of its own shows the scratch
+	// terminal, so the stage does not.
+	Scratch     func(name string) store.Scratch
+	ScratchAway func() bool
 	// LabelsActive, when non-nil and returning true, draws numbered pane badges
 	// (1..9, 0) over every visible pane on the stage.
 	LabelsActive func() bool
@@ -121,6 +126,13 @@ var (
 	gridActionIcon    = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></svg>`))
 )
 
+func (o *Options) cells(size func() ui.Size) func() [2]int {
+	return func() [2]int {
+		sz, w, h := size(), max(o.CellWidth(), 1), max(o.LineHeight(), 1)
+		return [2]int{int((sz.Width - 2*theme.PaneOuter + theme.PaneGap) / w), int((sz.Height - theme.PaneOuter + theme.PaneGap) / h)}
+	}
+}
+
 // View makes the window's content. Call it as the window's view.
 func (sh *Shell) View() {
 	c := ui.Current()
@@ -146,10 +158,7 @@ func (sh *Shell) View() {
 	var grid func() [2]int
 	if sh.opts.CellWidth != nil && sh.opts.LineHeight != nil {
 		var last func()
-		grid = func() [2]int {
-			sz, w, h := stageSize(), max(sh.opts.CellWidth(), 1), max(sh.opts.LineHeight(), 1)
-			return [2]int{int((sz.Width - 2*theme.PaneOuter + theme.PaneGap) / w), int((sz.Height - theme.PaneOuter + theme.PaneGap) / h)}
-		}
+		grid = sh.opts.cells(stageSize)
 		ui.Watch(grid, func(g, prev [2]int) {
 			if last != nil {
 				last()
@@ -162,6 +171,7 @@ func (sh *Shell) View() {
 			last = c.After(80*time.Millisecond, func() { sh.Store.SetGrid(g[0], g[1]) })
 		})
 	}
+	view := &stageView{size: stageSize, labels: sh.opts.LabelsActive, lineHeight: sh.opts.LineHeight, grid: grid, paneMenu: sh.opts.PaneMenu, pip: sh.pip, opts: &sh.opts}
 	ui.Shortcut(ui.Cmd, ui.KeyB, func() { sh.SidebarShown.Set(!sh.SidebarShown.Peek()) })
 	ui.Row().Style(root).Children(func() {
 		ui.Box().Style(sidebarWrap,
@@ -217,7 +227,7 @@ func (sh *Shell) View() {
 					ui.Show(func() bool { return sh.Store.Conn.Get().Phase != store.Connected }, func() {
 						connView(sh.Store.Conn.Get, sh.opts.RetryConnect)
 					}, func() {
-						stage(sh.Store, stageSize, sh.opts.Empty, sh.opts.LabelsActive, sh.opts.LineHeight, grid, sh.opts.PaneMenu, sh.pip)
+						view.stage(sh.Store)
 					})
 				})
 				ui.Show(showPage, func() {
@@ -240,7 +250,7 @@ func (sh *Shell) View() {
 				ui.Show(func() bool { return sh.Store.Conn.Get().Phase != store.Connected }, func() {
 					connView(sh.Store.Conn.Get, sh.opts.RetryConnect)
 				}, func() {
-					stage(sh.Store, stageSize, sh.opts.Empty, sh.opts.LabelsActive, sh.opts.LineHeight, grid, sh.opts.PaneMenu, sh.pip)
+					view.stage(sh.Store)
 				})
 			}
 		})

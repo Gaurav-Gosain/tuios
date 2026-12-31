@@ -57,7 +57,7 @@ func (a *app) say(text string) {
 }
 
 func (a *app) focused() (*store.Session, string) {
-	sess := a.st.Session(a.st.Selected.Peek())
+	sess := a.st.Active()
 	if sess == nil {
 		return nil, ""
 	}
@@ -430,6 +430,7 @@ func (a *app) paneMenu(m *ui.Menu, session, pane string) {
 			SetAccent:  func(name string) { a.st.SetPaneAccent(pane, name) },
 			Workspaces: d.Workspaces,
 			Shown:      d.Workspace,
+			Scratch:    proto.BoxOwner(session) != session,
 			Send: func(n int) {
 				a.st.FocusPane(session, pane)
 				a.ch.reg.Run(actions.Entry{ID: "send_to_workspace_" + strconv.Itoa(n)})

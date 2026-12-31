@@ -115,8 +115,9 @@ func AttachVia(d Dialer, id string) (*Stream, error) {
 	if !ok {
 		return nil, errors.New("no such pane")
 	}
+	sid = proto.BoxOwner(sid)
 	window := id
-	if window == sid {
+	if proto.BoxOwner(window) == sid {
 		window = ""
 	}
 	c.viewMu.Lock()

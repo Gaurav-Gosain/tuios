@@ -3,6 +3,9 @@ package actions
 import (
 	"iter"
 	"maps"
+	"strings"
+
+	"github.com/Gaurav-Gosain/tuios/internal/config"
 )
 
 // Registry runs the entries of the table. Make one per app, register the
@@ -15,6 +18,10 @@ type Registry struct {
 	// Ran, when not nil, is told the id of each entry Run runs, as for a
 	// tour that waits for the user to try a key.
 	Ran func(id string)
+	// Command runs an entry of [[keybindings.command]] by its action,
+	// "command:" and its name. The config can gain one at any time, so no
+	// handler holds them.
+	Command func(action string)
 }
 
 // NewRegistry returns a registry with no handlers.
@@ -32,13 +39,22 @@ func (r *Registry) IDs() iter.Seq[string] { return maps.Keys(r.fns) }
 
 // Runs tells whether something runs the entry e.
 func (r *Registry) Runs(e Entry) bool {
-	return r.fns[e.ID] != nil
+	return r.fns[e.ID] != nil || r.command(e.ID)
+}
+
+func (r *Registry) command(id string) bool {
+	return r.Command != nil && strings.HasPrefix(id, config.CommandActionPrefix)
 }
 
 // Run runs the entry e, or Missing when nothing runs it.
 func (r *Registry) Run(e Entry) {
 	if fn := r.fns[e.ID]; fn != nil {
 		fn()
+		r.Saw(e.ID)
+		return
+	}
+	if r.command(e.ID) {
+		r.Command(e.ID)
 		r.Saw(e.ID)
 		return
 	}

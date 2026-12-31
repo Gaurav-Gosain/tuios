@@ -305,7 +305,7 @@ func (a *app) shipPR(host, sess, win, title string, draft bool, confirmToken str
 
 func (a *app) loadPreviewForSelectedSession() {
 	host := ""
-	if ss := a.st.Session(a.st.Selected.Peek()); ss != nil {
+	if ss := a.st.Active(); ss != nil {
 		if p := a.st.Pane(ss.Focus.Peek()); p != nil {
 			host = p.Data.Peek().Host
 		}

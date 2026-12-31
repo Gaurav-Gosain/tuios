@@ -22,6 +22,9 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/actions"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/layout"
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/slot"
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/store"
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/term"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/theme"
 	tuiapp "github.com/Gaurav-Gosain/tuios/internal/app"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
@@ -42,6 +45,8 @@ type sameView struct {
 	panes               map[string]cellBox
 	floats, minimized   []string
 	pip                 string
+	scratch             string
+	box                 cellBox
 }
 
 func (v sameView) String() string {
@@ -68,11 +73,18 @@ func (v sameView) String() string {
 	if v.pip != "" {
 		fmt.Fprintf(&b, " pip=%s", v.pip)
 	}
+	if v.scratch != "" {
+		fmt.Fprintf(&b, " scratch=%s@%d,%d:%dx%d", v.scratch, v.box.x, v.box.y, v.box.w, v.box.h)
+	}
 	return b.String()
 }
 
 func (v sameView) differs(o sameView, by int) string {
 	switch {
+	case v.scratch != o.scratch:
+		return "the scratch box"
+	case !v.box.near(o.box, by):
+		return "the size of the scratch box"
 	case v.mode != o.mode:
 		return "the layout"
 	case v.focus != o.focus:
@@ -119,11 +131,17 @@ const (
 
 func sameSetup(t *testing.T, panes int) *sameRig {
 	t.Helper()
+	return sameSetupWith(t, panes, nil)
+}
+
+func sameSetupWith(t *testing.T, panes int, edit func(*config.UserConfig)) *sameRig {
+	t.Helper()
 	motion := config.Global.Motion
 	config.Global.Motion = config.MotionNone
 	t.Cleanup(func() { config.Global.Motion = motion })
 	tuiapp.SetInputHandler(input.HandleInput)
 	p := paritySetup(t)
+	p.config = edit
 	r := &sameRig{parityRig: p, names: map[string]string{}, slack: 2}
 	for _, name := range []string{sameTerm, sameGuios} {
 		if _, err := p.vc.Call("new-session", map[string]any{"name": name, "cwd": p.home}); err != nil {
@@ -149,7 +167,7 @@ func sameSetup(t *testing.T, panes int) *sameRig {
 func (r *sameRig) attach(cols, rows int) {
 	t := r.t
 	t.Helper()
-	cfg := config.DefaultConfig()
+	cfg := r.userConfig()
 	cfg.Startup.Tiled = false
 	probe := tuiapp.NewOS(tuiapp.OSOptions{UserConfig: cfg, Width: cols, Height: rows})
 	probe.Width, probe.Height, probe.EffectiveWidth, probe.EffectiveHeight = cols, rows, cols, rows
@@ -176,9 +194,7 @@ func (r *sameRig) attach(cols, rows int) {
 	r.term, r.tc = m, c
 	c.OnStateSync(func(s *session.SessionState, _, source string) {
 		r.post(func() {
-			if err := m.ApplyStateSyncFrom(s, source); err != nil {
-				t.Errorf("apply a state sync: %v", err)
-			}
+			r.update(tuiapp.StateSyncMsg{State: s, SourceID: source, Attach: c.AttachGeneration()})
 		})
 	})
 	c.OnSessionResize(func(width, height, clients int, reserve session.LayoutReserve) {
@@ -297,16 +313,20 @@ func (r *sameRig) terminalView() sameView {
 		v.mode = map[bool]string{true: "scrolling", false: map[bool]string{true: "bsp", false: "master-stack"}[m.UseBSPLayout]}[m.UseScrollingLayout]
 	}
 	for _, w := range m.Windows {
-		if !w.IsScratch {
+		if !w.IsScratch || w.Workspace == m.CurrentWorkspace {
 			r.name(0, w.ID)
 		}
+	}
+	if box, ok := m.ScratchBox(); ok {
+		v.scratch = m.ScratchTitle()
+		v.box = cellBox{box.X - m.GetLeftMargin(), box.Y - m.GetTopMargin(), box.W, box.H}
 	}
 	if fw := m.GetFocusedWindow(); fw != nil {
 		v.focus = r.name(0, fw.ID)
 	}
 	var floats, mins []*terminal.Window
 	for _, w := range m.Windows {
-		if w.Workspace != m.CurrentWorkspace || w.IsScratch {
+		if w.Workspace != m.CurrentWorkspace {
 			continue
 		}
 		n := r.name(0, w.ID)
@@ -334,7 +354,7 @@ func (r *sameRig) terminalView() sameView {
 		m.View()
 		w, h := m.ViewContentWidth(), m.ViewUsableHeight()
 		for i, at := range [][2]int{{w - 3, h - 3}, {2, h - 3}, {w - 3, 2}, {2, 2}} {
-			if m.PiPAt(m.PaneLeft()+at[0], m.PaneTop()+at[1]) {
+			if m.PiPAt(m.GetLeftMargin()+at[0], m.GetTopMargin()+at[1]) {
 				v.pip = r.name(0, id) + " " + pipPlaces[i]
 			}
 		}
@@ -343,12 +363,12 @@ func (r *sameRig) terminalView() sameView {
 }
 
 func (r *sameRig) guiosView() sameView {
-	s := r.current()
+	s := r.st.Active()
 	v := sameView{panes: map[string]cellBox{}}
 	if s == nil {
 		return v
 	}
-	d := r.data()
+	d := s.Data.Peek()
 	v.mode, v.zoomed = d.LayoutMode, ""
 	for _, id := range s.Panes.Peek() {
 		r.name(1, id)
@@ -361,6 +381,14 @@ func (r *sameRig) guiosView() sameView {
 	}
 	cols, rows := r.st.Grid()
 	area := r.stageArea()
+	if b, name, ok := r.scratchBox(); ok {
+		g := float32(theme.PaneGap) / 2
+		cw, ch := area.W/float32(cols), area.H/float32(rows)
+		at := func(px, unit float32) int { return int(math.Round(float64(px / unit))) }
+		v.scratch, v.box = name, cellBox{at(b.X-g-area.X, cw), at(b.Y-g-area.Y, ch), at(b.W+2*g, cw), at(b.H+2*g, ch)}
+		cols, rows = v.box.w-2, v.box.h-2
+		area = r.innerArea(b)
+	}
 	for _, id := range s.Panes.Peek() {
 		box, ok := r.paneBox(id)
 		if !ok {
@@ -372,7 +400,7 @@ func (r *sameRig) guiosView() sameView {
 		x, y := at(box.X-g-area.X, cw), at(box.Y-g-area.Y, ch)
 		v.panes[r.name(1, id)] = cellBox{x, y, at(box.X+box.W+g-area.X, cw) - x, at(box.Y+box.H+g-area.Y, ch) - y}
 	}
-	r.uncrowd(&v, area)
+	r.uncrowd(&v, s, area, cols, rows)
 	if a := s.Arrange.Peek(); a != nil {
 		for _, id := range a.Float {
 			v.floats = append(v.floats, r.name(1, id))
@@ -407,9 +435,23 @@ func (r *sameRig) pinned() (ui.Rect, bool) {
 	return ui.Rect{}, false
 }
 
-func (r *sameRig) uncrowd(v *sameView, area ui.Rect) {
-	s := r.current()
-	cols, rows := r.st.Grid()
+func (r *sameRig) scratchBox() (ui.Rect, string, bool) {
+	for _, n := range r.tt.AccessAll() {
+		if name, ok := strings.CutPrefix(n.Name, "Scratch terminal "); ok && n.Bounds.W > 0 {
+			return n.Bounds, name, true
+		}
+	}
+	return ui.Rect{}, "", false
+}
+
+func (r *sameRig) innerArea(b ui.Rect) ui.Rect {
+	const edge = 1.5
+	g := float32(theme.PaneGap) / 2
+	return ui.Rect{X: b.X + edge + theme.PaneOuter - g, Y: b.Y + edge + slot.PinnedHeight - g,
+		W: b.W - 2*edge - 2*theme.PaneOuter + 2*g, H: b.H - 2*edge - slot.PinnedHeight - theme.PaneOuter + 2*g}
+}
+
+func (r *sameRig) uncrowd(v *sameView, s *store.Session, area ui.Rect, cols, rows int) {
 	in := layout.Input{Tree: s.Layout.Peek(), Panes: s.Panes.Peek(), Focus: s.Focus.Peek(), Zoomed: s.Zoomed.Peek(), Arrange: s.Arrange.Peek(), W: area.W, H: area.H, Gap: theme.PaneGap}
 	if base := layout.Compute(in); layout.Fit(in, base, 19).Equal(base) {
 		return
@@ -450,7 +492,7 @@ func (r *sameRig) title() {
 	for side, name := range []string{sameTerm, sameGuios} {
 		for id, n := range r.names {
 			owner := 0
-			if r.st.Pane(id) != nil && r.st.Pane(id).Session == r.current().ID {
+			if r.st.Pane(id) != nil && r.st.Under(r.st.Pane(id).Session) == r.current() {
 				owner = 1
 			}
 			if owner == side {
@@ -489,7 +531,15 @@ func (r *sameRig) compare() {
 	if what := a.differs(b, r.slack); what != "" {
 		r.t.Fatalf("after %s: %s differs\n  before   %s\n  terminal %s\n  guios    %s\n  asked    %s", strings.Join(r.steps, ", "), what, r.before, a, b, r.asked())
 	}
+	for _, id := range r.st.Active().Panes.Peek() {
+		if p := r.panes.Pane(id); p.State.Peek() == term.Failed {
+			r.t.Fatalf("after %s: guios cannot open pane %s: %s", strings.Join(r.steps, ", "), r.name(1, id), p.Err.Peek())
+		}
+	}
 	r.before = a
+	if os.Getenv("GUIOS_SAME_LOG") != "" {
+		r.t.Logf("%s\n  terminal %s\n  guios    %s", r.steps[len(r.steps)-1], a, b)
+	}
 }
 
 func (r *sameRig) do(id string) {
@@ -541,7 +591,7 @@ func (r *sameRig) termPane(name string) (x, y int) {
 func (r *sameRig) guiosPane(name string) (ui.Rect, string) {
 	r.t.Helper()
 	area := r.stageArea()
-	for _, id := range r.current().Panes.Peek() {
+	for _, id := range r.st.Active().Panes.Peek() {
 		if r.name(1, id) != name {
 			continue
 		}
@@ -1030,4 +1080,234 @@ func TestSamePictureInPicture(t *testing.T) {
 	want("")
 	r.do("next_window")
 	want("")
+}
+
+func (r *sameRig) focusPane(name string) {
+	r.t.Helper()
+	r.command("focus "+name+" from outside", func() { r.daemonFocus(sameTerm, 0, name) }, func() { r.daemonFocus(sameGuios, 1, name) })
+}
+
+func (r *sameRig) daemonFocus(session string, side int, name string) {
+	r.t.Helper()
+	for id, n := range r.names {
+		p := r.st.Pane(id)
+		guios := p != nil && r.st.Under(p.Session) == r.current()
+		if n == name && guios == (side == 1) {
+			if _, err := r.vc.Call("focus-window", map[string]any{"session": session, "window": id}); err != nil {
+				r.t.Fatal(err)
+			}
+			return
+		}
+	}
+	r.t.Fatalf("no pane %s", name)
+}
+
+// TestSameStripFocus moves the focus from outside the apps, with and without
+// the scratch box over the strip. The strip shows the pane that takes it.
+func TestSameStripFocus(t *testing.T) {
+	r := sameSetup(t, 3)
+	r.mode("scrolling")
+	r.do("prev_window")
+	r.focusPane("A")
+	r.focusPane("C")
+	r.do("prev_window")
+	r.do("toggle_scratch")
+	r.focusPane("A")
+	r.do("toggle_scratch")
+	r.focusPane("C")
+	r.focusPane("A")
+	r.do("toggle_scratch")
+	r.do("toggle_scratch")
+}
+
+// TestSameStripAfterWorkspace goes to a different workspace and back. The strip
+// is where it was.
+func TestSameStripAfterWorkspace(t *testing.T) {
+	r := sameSetup(t, 3)
+	r.mode("scrolling")
+	r.do("new_window")
+	r.do("terminal_focus_left")
+	for range 2 {
+		r.do("switch_workspace_2")
+		r.do("switch_workspace_1")
+		r.do("terminal_focus_left")
+	}
+	r.do("switch_workspace_2")
+	r.do("new_window")
+	r.do("switch_workspace_1")
+}
+
+// TestSameScratch shows, fills, hides and ends the scratch terminal in both
+// apps, over each layout.
+func TestSameScratch(t *testing.T) {
+	for _, mode := range []string{"bsp", "master-stack", "scrolling", "floating"} {
+		t.Run(mode, func(t *testing.T) {
+			r := sameSetup(t, 3)
+			r.mode(mode)
+			for _, id := range []string{"prev_window", "toggle_scratch", "toggle_scratch", "toggle_scratch", "new_window", "new_window", "pane.left", "swap_right", "toggle_zoom", "toggle_zoom",
+				"next_window", "toggle_scratch", "toggle_scratch", "cycle_layout", "toggle_scratch", "toggle_scratch", "cycle_layout", "cycle_layout", "minimize_window", "window_prefix_float", "toggle_tiling", "workspace_prefix_move_2"} {
+				r.do(id)
+			}
+			r.focusPane("A")
+			r.focusPane("D")
+			for _, id := range []string{"switch_workspace_2", "new_window", "toggle_scratch", "switch_workspace_1", "toggle_scratch", "close_window", "close_window", "close_window", "toggle_scratch", "toggle_scratch"} {
+				r.do(id)
+			}
+		})
+	}
+}
+
+func (r *sameRig) press(x, y float32) {
+	r.t.Helper()
+	r.command(fmt.Sprintf("press at %.2f,%.2f", x, y), func() {
+		m := r.term
+		msg := tea.Mouse{X: m.GetLeftMargin() + int(x*float32(m.GetContentWidth())), Y: m.GetTopMargin() + int(y*float32(m.GetUsableHeight())), Button: tea.MouseLeft}
+		r.update(tea.MouseClickMsg(msg))
+		r.update(tea.MouseReleaseMsg(msg))
+		r.term.SyncStateToDaemon()
+	}, func() {
+		a := r.stageArea()
+		r.tt.ClickAt(ui.Point{X: a.X + x*a.W, Y: a.Y + y*a.H})
+	})
+}
+
+// TestSameScratchPointer presses inside the scratch box and around it. A press
+// around it hides the box and gives the focus to the pane there.
+func TestSameScratchPointer(t *testing.T) {
+	for _, mode := range []string{"bsp", "scrolling", "floating"} {
+		t.Run(mode, func(t *testing.T) {
+			r := sameSetup(t, 3)
+			r.mode(mode)
+			for _, at := range []float32{0.04, 0.96} {
+				r.do("toggle_scratch")
+				r.do("new_window")
+				r.click("D")
+				r.press(at, 0.3)
+			}
+			r.do("switch_workspace_2")
+			r.do("toggle_scratch")
+			r.press(0.04, 0.3)
+		})
+	}
+}
+
+// TestSameScratchWalks runs generated steps in and around the scratch box in
+// both apps, over each layout.
+func TestSameScratchWalks(t *testing.T) {
+	ids := []string{"toggle_scratch", "toggle_scratch", "toggle_scratch", "new_window", "new_window", "new_window", "close_window", "close_window", "terminal_focus_left", "terminal_focus_right", "pane.up", "pane.down",
+		"next_window", "prev_window", "swap_left", "swap_right", "toggle_zoom", "cycle_layout", "minimize_window", "restore_all", "window_prefix_float", "switch_workspace_1", "switch_workspace_2"}
+	for seed := range uint64(sameWalks()) {
+		for _, mode := range []string{"bsp", "scrolling", "floating", "master-stack"} {
+			t.Run(mode+"/"+strconv.FormatUint(seed, 10), func(t *testing.T) {
+				r := sameSetup(t, 3)
+				r.mode(mode)
+				rnd := rand.New(rand.NewPCG(seed+1, 11))
+				for range 24 {
+					id := ids[rnd.IntN(len(ids))]
+					v := r.guiosView()
+					boxed := v.scratch != ""
+					if id == "new_window" && len(v.panes) >= 5 || id == "close_window" && !boxed && len(v.panes) <= 2 || id == "minimize_window" && len(v.panes) <= 2 || id == "cycle_layout" && !boxed {
+						continue
+					}
+					r.do(id)
+				}
+			})
+		}
+	}
+}
+
+func (r *sameRig) countedPanes() (n int) {
+	for _, w := range r.st.Session(r.st.Selected.Peek()).Workspaces.Peek() {
+		n += w.Panes
+	}
+	return n
+}
+
+// TestSameScratchCommands shows the scratch terminals and the popup of command
+// entries, each with its own name, size and command.
+func TestSameScratchCommands(t *testing.T) {
+	r := sameSetupWith(t, 2, func(cfg *config.UserConfig) {
+		cfg.Scratch.Width, cfg.Scratch.Height = "50%", "20"
+		cfg.Keybindings.Command = append(cfg.Keybindings.Command,
+			config.CommandBinding{Key: "alt+shift+y", Type: "scratch", Name: "notes", Description: "My notes", Command: "exec cat", Width: "60", Height: "50%"},
+			config.CommandBinding{Key: "prefix+ctrl+y", Type: "scratch", Description: "Log"},
+			config.CommandBinding{Key: "prefix+ctrl+x", Type: "scratch", Name: "bad", Description: "Bad", Command: "exit 3"})
+	})
+	for _, id := range []string{"toggle_scratch", "command:notes", "new_window", "toggle_scratch", "command:notes", "command:notes", "command:log", "command:notes", "close_window", "close_window", "command:log", "command:log", "command:notes", "command:notes"} {
+		r.do(id)
+	}
+	if n := r.countedPanes(); n != 2 {
+		t.Fatalf("the workspaces count %d panes with hidden scratch panes, want 2", n)
+	}
+	press := func(keys ...tea.KeyPressMsg) {
+		t.Helper()
+		r.command("keys", func() {
+			for _, k := range keys {
+				_, cmd := input.HandleInput(k, r.term)
+				r.exec(cmd)
+			}
+		}, func() {
+			for _, k := range keys {
+				var mods ui.Modifiers
+				for from, to := range map[tea.KeyMod]ui.Modifiers{tea.ModCtrl: ui.Ctrl, tea.ModAlt: ui.Alt, tea.ModShift: ui.Shift} {
+					if k.Mod&from != 0 {
+						mods |= to
+					}
+				}
+				if key := map[rune]ui.Key{'b': ui.KeyB, 'y': ui.KeyY}[k.Code]; !r.router.Key(r.st.Active().Focus.Peek(), mods, key) {
+					t.Fatalf("guios does not take the key %s", k)
+				}
+			}
+		})
+	}
+	press(tea.KeyPressMsg{Code: 'y', Mod: tea.ModAlt | tea.ModShift})
+	press(tea.KeyPressMsg{Code: 'b', Mod: tea.ModCtrl}, tea.KeyPressMsg{Code: 'y', Mod: tea.ModCtrl})
+	said := func(want string) {
+		t.Helper()
+		if !r.tt.HasText(want) {
+			t.Errorf("guios does not say %q", want)
+		}
+		if !slices.ContainsFunc(r.term.Notifications, func(n tuiapp.Notification) bool { return n.Message == want }) {
+			t.Errorf("the terminal does not say %q", want)
+		}
+	}
+	r.do("workspace_prefix_move_2")
+	said("A scratch pane stays in its scratch group.")
+	r.do("command:notes")
+	r.do("command:bad")
+	said("The command Bad stopped with exit code 3.")
+}
+
+// TestSameScratchAround uses the parts of the window around the box: the
+// picture in picture, the window list, a zoomed pane under the box, a minimize
+// from the menu and a window that changes size.
+func TestSameScratchAround(t *testing.T) {
+	r := sameSetup(t, 3)
+	for _, id := range []string{"toggle_pip", "prev_window", "toggle_scratch", "new_window", "toggle_pip", "toggle_scratch", "toggle_scratch", "toggle_pip", "toggle_scratch",
+		"toggle_zoom", "toggle_scratch", "next_window", "toggle_scratch", "toggle_zoom", "toggle_scratch"} {
+		r.do(id)
+		t.Logf("picture in picture: %q", r.guiosView().pip)
+	}
+	r.do("toggle_scratch")
+	focus := r.st.Active().Focus.Peek()
+	r.tt.Type("typed in the box")
+	r.waitFor(func() bool {
+		raw, err := r.vc.Call("capture-pane", map[string]any{"session": sameGuios, "window": focus})
+		return err == nil && strings.Contains(string(raw), "typed in the box")
+	})
+	r.do("toggle_scratch")
+	r.resize(900, 600)
+	r.do("terminal_focus_left")
+	r.resize(1152, 744)
+	r.do("toggle_scratch")
+}
+
+func (r *sameRig) waitFor(ok func() bool) {
+	r.t.Helper()
+	for end := time.Now().Add(5 * time.Second); !ok(); {
+		if time.Now().After(end) {
+			r.t.Fatalf("after %s: it did not happen", strings.Join(r.steps, ", "))
+		}
+		r.pump(50 * time.Millisecond)
+	}
 }

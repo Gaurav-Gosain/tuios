@@ -97,9 +97,9 @@ func New(d Deps) *Sheet {
 func (sh *Sheet) Show() {
 	st := sh.d.Store
 	sh.folder, sh.session = proto.Home(), ""
-	if ss := st.Session(st.Selected.Peek()); ss != nil {
+	if ss := st.Active(); ss != nil {
 		data := ss.Data.Peek()
-		sh.session = data.Name
+		sh.session = st.Session(st.Selected.Peek()).Name.Peek()
 		if dir := data.WorkDir(); dir != "" && filepath.IsAbs(dir) {
 			sh.folder = filepath.Clean(dir)
 		}

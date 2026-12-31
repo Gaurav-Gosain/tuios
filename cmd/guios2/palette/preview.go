@@ -120,7 +120,7 @@ func BuildPreview(st *store.Store, it *Item, width, height float32) PreviewState
 			Detail:     detail,
 		}
 	}
-	sess := st.Session(st.Selected.Peek())
+	sess := st.Active()
 	if sess != nil {
 		cells, ok := previewCommandCells(st, sess, it.Key, width, height)
 		if !ok && it.Kind == KindCommand {

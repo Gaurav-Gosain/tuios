@@ -3,6 +3,7 @@ package client
 import (
 	"errors"
 	"maps"
+	"slices"
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
@@ -16,7 +17,7 @@ const (
 )
 
 func (k *stateKeeper) readTree(name string, ws int) treeInfo {
-	return session.ReadArrangeTree(k.c.verb, name, ws, currentGrid())
+	return session.ReadArrangeTree(k.c.verb, name, ws, gridOf(ws))
 }
 
 func workspaceLayout(ti treeInfo, paneIDs []string) *proto.Layout {
@@ -67,9 +68,19 @@ func (k *stateKeeper) layoutOf(sid, name string, wins []windowRow, focus string,
 	k.mu.Unlock()
 	asked := ps.at.After(time.Now().Add(-5 * time.Second))
 	if !ti.UseTree {
-		ti.After = prev
-		if asked && ps.target != "" {
-			ti.After = ps.target
+		if ti.After = prev; !contains(ids(wins), prev) {
+			ti.After = ""
+		}
+		if ti.Mode() != modeScroll {
+			return nil
+		}
+		t := ids(tiled(wins))
+		beside := k.columnBefore(sid, ti.WS, t, focus)
+		if asked && contains(t, ps.target) {
+			beside = ps.target
+		}
+		if !slices.ContainsFunc(ti.LS.Scroll.Columns, func(c session.SerializedScrollColumn) bool { return contains(c.Windows, focus) }) {
+			ti.After = beside
 		}
 		return nil
 	}
@@ -125,6 +136,30 @@ func (k *stateKeeper) layoutOf(sid, name string, wins []windowRow, focus string,
 	k.layouts[sid] = l
 	k.mu.Unlock()
 	return l.Clone()
+}
+
+func (k *stateKeeper) columnBefore(sid string, ws int, tiled []string, focus string) string {
+	at := onWorkspace(sid, ws)
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	had := k.column[at]
+	if had != "" && !contains(tiled, had) {
+		cols := k.trees[sid].LS.Scroll.Columns
+		was := slices.IndexFunc(cols, func(c session.SerializedScrollColumn) bool { return contains(c.Windows, had) })
+		left := slices.DeleteFunc(slices.Clone(cols), func(c session.SerializedScrollColumn) bool {
+			return !slices.ContainsFunc(c.Windows, func(id string) bool { return id != had && contains(tiled, id) })
+		})
+		had = ""
+		if len(left) > 0 && was >= 0 {
+			w := left[min(max(was-1, 0), len(left)-1)].Windows
+			had = w[slices.IndexFunc(w, func(id string) bool { return contains(tiled, id) })]
+		}
+	}
+	k.column[at] = had
+	if contains(tiled, focus) {
+		k.column[at] = focus
+	}
+	return had
 }
 
 type pendingSplit struct {
@@ -213,7 +248,7 @@ func (k *stateKeeper) placeInDaemon(name string, ti *treeInfo, pc session.PlaceC
 		if len(pc.Slots) > 0 {
 			args["slots"] = pc.Slots
 		}
-		g := currentGrid()
+		g := gridOf(ti.WS)
 		args["cols"], args["rows"] = g.W, g.H
 		_, err := k.c.arrangeVerb(args)
 		var old *OldDaemonError

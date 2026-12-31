@@ -111,6 +111,14 @@ func (sh *Handlers) cur() *store.Session {
 
 func (sh *Handlers) with(fn func(s *store.Session, focus string)) func() {
 	return func() {
+		if s := sh.d.Store.Active(); s != nil {
+			fn(s, s.Focus.Peek())
+		}
+	}
+}
+
+func (sh *Handlers) under(fn func(s *store.Session, focus string)) func() {
+	return func() {
 		if s := sh.cur(); s != nil {
 			fn(s, s.Focus.Peek())
 		}
@@ -133,7 +141,7 @@ func (sh *Handlers) register(r *Registry) {
 	}
 	r.Handle(sh.stepSession(1), "session.next")
 	r.Handle(sh.stepSession(-1), "session.previous")
-	r.Handle(sh.with(func(s *store.Session, _ string) { sh.closeSession(s, true) }), "session.close", "kill_session_next")
+	r.Handle(sh.under(func(s *store.Session, _ string) { sh.closeSession(s, true) }), "session.close", "kill_session_next")
 	r.Handle(sh.endAndQuit, "kill_session_quit")
 	r.Handle(sh.rename, "session.rename", "rename_session")
 	r.Handle(func() { sh.NewSession("") }, "session.new", "new_session")
@@ -197,7 +205,7 @@ func (sh *Handlers) register(r *Registry) {
 	r.Handle(sh.stepRecentPane(-1), "gui_switcher")
 	r.Handle(sh.stepRecentPane(1), "gui_switcher_back")
 	r.Handle(sh.renameFocusedPane, "prefix_rename_window", "window_prefix_rename")
-	r.Handle(sh.with(func(s *store.Session, _ string) {
+	r.Handle(sh.under(func(s *store.Session, _ string) {
 		sh.RenameWorkspace(s.ID, s.Workspace.Peek())
 	}), "workspace_prefix_rename")
 	r.Handle(sh.openProjectFolder, "project.open")
@@ -249,7 +257,7 @@ func (sh *Handlers) register(r *Registry) {
 		}
 	}), "pane.close", "close_window")
 	r.Handle(sh.with(func(s *store.Session, f string) {
-		if f != "" && len(s.Panes.Peek()) > 1 {
+		if f != "" {
 			st.Zoom(s.ID, f)
 		}
 	}), "pane.zoom", "toggle_zoom")
@@ -313,7 +321,7 @@ func (sh *Handlers) register(r *Registry) {
 	r.Handle(sh.with(func(s *store.Session, f string) {
 		st.GrowPaneTo(s.ID, f, false, 50)
 	}), "resize_height_50")
-	r.Handle(sh.with(func(s *store.Session, _ string) {
+	r.Handle(sh.under(func(s *store.Session, _ string) {
 		cur := s.Workspace.Peek()
 		target := sh.lastWS[s.ID]
 		if target == 0 || target == cur {
@@ -346,7 +354,7 @@ func (sh *Handlers) register(r *Registry) {
 	}), "close_workspace")
 	r.Handle(sh.stepWorkspace(1), "workspace.next")
 	r.Handle(sh.stepWorkspace(-1), "workspace.previous")
-	r.Handle(sh.with(func(s *store.Session, _ string) {
+	r.Handle(sh.under(func(s *store.Session, _ string) {
 		for n := 1; n <= 9; n++ {
 			used := slices.ContainsFunc(s.Workspaces.Peek(), func(w proto.Workspace) bool { return w.N == n && w.Panes > 0 })
 			if !used && n != s.Workspace.Peek() {
@@ -388,9 +396,7 @@ func (sh *Handlers) register(r *Registry) {
 		}
 	}, "toggle_focus_follows_mouse")
 	if sh.d.Config != nil {
-		for _, e := range Commands(sh.d.Config()) {
-			r.Handle(func() { sh.runCommand(e.Action) }, e.ID)
-		}
+		r.Command = sh.runCommand
 	}
 }
 
@@ -432,7 +438,7 @@ func (sh *Handlers) cyclePane(d int) func() {
 }
 
 func (sh *Handlers) stepWorkspace(d int) func() {
-	return sh.with(func(s *store.Session, _ string) {
+	return sh.under(func(s *store.Session, _ string) {
 		ws := s.Workspaces.Peek()
 		i := slices.IndexFunc(ws, func(w proto.Workspace) bool { return w.N == s.Workspace.Peek() })
 		if i < 0 || len(ws) < 2 {
@@ -602,6 +608,31 @@ func (sh *Handlers) restartDaemon() {
 	})
 }
 
+const popupBox = "popup-"
+
+// ScratchFor is the scratch terminal of a name, by the config: the one of
+// [scratch], or the one of a command entry. A name the config does not have
+// gives the default size.
+func ScratchFor(cfg *config.UserConfig, name string) store.Scratch {
+	if cfg == nil {
+		cfg = &config.UserConfig{}
+	}
+	sc := store.Scratch{Name: name, Title: name}
+	if name == config.DefaultScratchName {
+		sc.Width, sc.Height = cfg.Scratch.WidthSpec(), cfg.Scratch.HeightSpec()
+		return sc
+	}
+	entry, popup := strings.CutPrefix(name, popupBox)
+	for _, key := range []string{name, entry} {
+		c, ok := cfg.Keybindings.CommandFor(config.CommandActionPrefix + key)
+		if ok && (c.ResolvedType() == config.CommandTypeScratch || popup && c.ResolvedType() == config.CommandTypePopup) {
+			sc.Title, sc.Width, sc.Height = c.Label(), c.WidthSpec(), c.HeightSpec()
+			break
+		}
+	}
+	return sc
+}
+
 func commandArgv(line, session, pane, dir string) []string {
 	argv := []string{"env", envvars.Session + "=" + session, "TUIOS_ACTIVE_PANE_CWD=" + dir}
 	if pane != "" {
@@ -619,7 +650,7 @@ func (sh *Handlers) runCommand(action string) {
 	if !ok {
 		return
 	}
-	s := sh.cur()
+	s := sh.d.Store.Active()
 	if s == nil {
 		sh.d.Notify(locales.LauncherNoSession())
 		return
@@ -630,30 +661,28 @@ func (sh *Handlers) runCommand(action string) {
 		d := p.Data.Peek()
 		dir = d.WorkDir()
 	}
-	name, label, line := s.Name.Peek(), c.Label(), strings.TrimSpace(c.Command)
+	name, label, line := sh.cur().Name.Peek(), c.Label(), strings.TrimSpace(c.Command)
 	fail := func(err error) {
 		if err != nil {
 			sh.d.Post(func() { sh.d.Notify(locales.CommandEntryFailed(label, err.Error())) })
 		}
 	}
-	popup := func(group string, withCmd bool) {
-		for _, id := range s.Panes.Peek() {
-			if p := sh.d.Store.Pane(id); p != nil && p.Data.Peek().ScratchName == group {
-				sh.d.Store.FocusPane(s.ID, id)
-				return
-			}
-		}
-		args := map[string]any{"name": label, "scratch": true, "scratch_name": group, "width": c.WidthSpec(), "height": c.HeightSpec(), "cwd": dir}
+	box := func(group string, withCmd bool) {
+		sc := store.Scratch{Name: group, Title: label, Width: c.WidthSpec(), Height: c.HeightSpec()}
 		if withCmd {
-			args["command"] = commandArgv(line, name, focus, dir)
+			sc.Command = commandArgv(line, name, focus, dir)
 		}
-		sh.d.Store.Verb(s.ID, "popup", args, fail)
+		sh.d.Store.ToggleScratch(s.ID, sc, func(err error) { sh.d.Notify(err.Error()) })
 	}
 	switch c.ResolvedType() {
 	case config.CommandTypePane:
-		sh.d.Store.Verb(s.ID, "new-window", map[string]any{"name": label, "command": commandArgv(line, name, focus, dir), "cwd": dir}, fail)
+		args := map[string]any{"name": label, "command": commandArgv(line, name, focus, dir), "cwd": dir}
+		if s != sh.cur() {
+			args["workspace"] = s.Workspace.Peek()
+		}
+		sh.d.Store.Verb(s.ID, "new-window", args, fail)
 	case config.CommandTypeScratch:
-		popup(c.ResolvedName(), line != "")
+		box(c.ResolvedName(), line != "")
 	case config.CommandTypeShell:
 		cmd := exec.Command("/bin/sh", "-c", line)
 		cmd.Env = append(cmd.Environ(), envvars.Session+"="+name, "TUIOS_ACTIVE_PANE_CWD="+dir, "TUIOS_ACTIVE_PANE_ID="+focus)
@@ -667,6 +696,6 @@ func (sh *Handlers) runCommand(action string) {
 	case config.CommandTypePluginAction:
 		sh.d.Notify("Plugin actions are not available here.")
 	default:
-		popup("popup-"+c.ResolvedName(), true)
+		box(popupBox+c.ResolvedName(), true)
 	}
 }

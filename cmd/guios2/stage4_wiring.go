@@ -267,7 +267,7 @@ func (a *app) navigatorPreview(sessID, paneID string) {
 }
 
 func (a *app) openScrollback() {
-	ss := a.st.Session(a.st.Selected.Peek())
+	ss := a.st.Active()
 	if ss == nil {
 		if a.notify != nil {
 			a.notify("No session is selected.")

@@ -80,31 +80,43 @@ func (k *stateKeeper) settleStrip(name string, ti *treeInfo) bool {
 	if noArrange.Load() {
 		return false
 	}
-	g := currentGrid()
+	g := gridOf(ti.WS)
 	_, err := k.c.verb("arrange", map[string]any{"session": name, "workspace": ti.WS, "op": "scroll.settle", "target": ti.After, "cols": g.W, "rows": g.H})
 	return err == nil
 }
 
 var grid struct {
 	sync.Mutex
-	r layout.Rect
+	r, box layout.Rect
 }
 
-func setGrid(cols, rows int) bool {
+func setGrid(p proto.GridParams) bool {
 	grid.Lock()
 	defer grid.Unlock()
-	r := layout.Rect{W: cols, H: rows}
-	if r == grid.r {
+	r, box := layout.Rect{W: p.Cols, H: p.Rows}, layout.Rect{W: p.BoxCols, H: p.BoxRows}
+	if box.W <= 0 || box.H <= 0 {
+		box = grid.box
+	}
+	if r == grid.r && box == grid.box {
 		return false
 	}
-	grid.r = r
+	grid.r, grid.box = r, box
 	return true
 }
 
-func currentGrid() layout.Rect {
+func gridOf(ws int) layout.Rect {
 	grid.Lock()
 	defer grid.Unlock()
-	return grid.r
+	if !session.IsScratchWorkspace(ws) {
+		return grid.r
+	}
+	if grid.box.W > 0 {
+		return grid.box
+	}
+	return layout.Rect{
+		W: max(session.ResolvePopupSize("", session.PopupDefaultWidth, grid.r.W, session.PopupMinWidth+2)-2, 1),
+		H: max(session.ResolvePopupSize("", session.PopupDefaultHeight, grid.r.H, session.PopupMinHeight+2)-2, 1),
+	}
 }
 
 func (c *Client) arrangeVerb(args map[string]any) (json.RawMessage, error) {
@@ -123,7 +135,7 @@ func (c *Client) arrangeOp(p proto.ArrangeParams) (proto.ArrangeResult, error) {
 	defer c.st.request(c.st.nameOf(p.Session), true, nil)
 	c.st.mu.Lock()
 	ti, ok := c.st.trees[p.Session]
-	name := c.st.sessionName[p.Session]
+	name := c.st.sessionName[proto.BoxOwner(p.Session)]
 	wins := slices.Clone(c.st.shown[p.Session])
 	c.st.mu.Unlock()
 	if !ok || name == "" {
@@ -177,7 +189,7 @@ func (c *Client) arrangeOp(p proto.ArrangeParams) (proto.ArrangeResult, error) {
 			}
 			c.st.mu.Unlock()
 		}
-		g := currentGrid()
+		g := gridOf(ti.WS)
 		args := map[string]any{"session": name, "workspace": ti.WS, "op": p.Op, "mode": p.Mode, "pane": p.Pane, "target": p.Target,
 			"ratio": p.Ratio, "delta": p.Delta, "cols": g.W, "rows": g.H}
 		if p.Rect != nil {

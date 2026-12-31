@@ -41,6 +41,15 @@ type parityRig struct {
 	cl                        *client.Client
 	hub, far, home, dir, page string
 	quit                      bool
+	config                    func(*config.UserConfig)
+}
+
+func (p *parityRig) userConfig() *config.UserConfig {
+	cfg := config.DefaultConfig()
+	if p.config != nil {
+		p.config(cfg)
+	}
+	return cfg
 }
 
 func parityPowerStub(t *testing.T) {
@@ -94,7 +103,7 @@ func (p *parityRig) mount(dark bool) {
 		t.Fatal(err)
 	}
 	p.cl = cl
-	a := newApp(appOptions{KeepAwakeSupported: func() bool { return t.Name() == "TestParityPower" || t.Name() == "TestParityViews" }, Prefs: testPrefs(), Config: config.DefaultConfig(), LocalName: "Local", Quit: func() { p.quit = true }, SendNotif: func(mygo.NotificationOptions) error { return nil }})
+	a := newApp(appOptions{KeepAwakeSupported: func() bool { return t.Name() == "TestParityPower" || t.Name() == "TestParityViews" }, Prefs: testPrefs(), Config: p.userConfig(), LocalName: "Local", Quit: func() { p.quit = true }, SendNotif: func(mygo.NotificationOptions) error { return nil }})
 	p.app = a
 	a.InstallDesktop(&p.desk)
 	if t.Name() == "TestParityViews" {

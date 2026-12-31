@@ -79,10 +79,8 @@ func (a *app) scratchPaneID() string {
 		return ""
 	}
 	d := ss.Data.Peek()
-	for _, p := range d.Scratch {
-		if p.ID == d.Focus {
-			return p.ID
-		}
+	if d.Box != nil {
+		return d.Box.Focus
 	}
 	for _, p := range d.Scratch {
 		if p.ScratchName == config.DefaultScratchName {
@@ -154,6 +152,7 @@ func (a *app) showQuickTerminal() {
 	wa := d.WorkArea
 	r := mygo.Rectangle{X: wa.X, Y: wa.Y, Width: wa.Width, Height: int(float64(wa.Height) * quickHeight)}
 	a.quick.shown = true
+	a.scratchAway.Set(true)
 	a.slideQuick(r, wa.Y-r.Height, wa.Y, nil)
 	a.quick.win.Show()
 	a.quick.win.Focus()
@@ -165,9 +164,10 @@ func (a *app) hideQuickTerminal() {
 		return
 	}
 	a.quick.shown = false
+	a.scratchAway.Set(false)
 	if ss := a.st.Session(a.st.Selected.Peek()); ss != nil {
 		d := ss.Data.Peek()
-		if d.PaneByID(a.quick.back) != nil && (d.Focus == a.scratchPaneID() || ss.Focus.Peek() == a.scratchPaneID()) {
+		if d.PaneByID(a.quick.back) != nil && ss.Box.Peek() != "" {
 			a.st.FocusPane(d.ID, a.quick.back)
 		}
 	}

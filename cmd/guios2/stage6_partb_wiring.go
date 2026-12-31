@@ -10,7 +10,7 @@ import (
 func (a *app) wirePartBActions() {
 	a.ch.reg.Handle(func() {
 		focus := ""
-		if s := a.st.Session(a.st.Selected.Peek()); s != nil {
+		if s := a.st.Active(); s != nil {
 			focus = s.Focus.Peek()
 		}
 		a.router.ShowLabels(focus)
@@ -18,7 +18,7 @@ func (a *app) wirePartBActions() {
 	a.ch.reg.Handle(func() { a.openNavigator("") }, "choose_tree")
 	a.ch.reg.Handle(func() { a.openNavigator(a.st.Selected.Peek()) }, "all_windows")
 	a.ch.reg.Handle(func() {
-		s := a.st.Session(a.st.Selected.Peek())
+		s := a.st.Active()
 		if s == nil {
 			return
 		}

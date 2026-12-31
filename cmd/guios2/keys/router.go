@@ -137,7 +137,7 @@ func (r *Router) Handles(action string) bool {
 	if _, ok := subMenus[action]; ok || r.handlers[action] != nil {
 		return true
 	}
-	if _, ok := config.MenuNameOf(action); ok {
+	if _, ok := config.MenuNameOf(action); ok || r.runsCommand(action) {
 		return true
 	}
 	switch action {
@@ -145,6 +145,10 @@ func (r *Router) Handles(action string) bool {
 		return true
 	}
 	return false
+}
+
+func (r *Router) runsCommand(action string) bool {
+	return r.opts.Run != nil && strings.HasPrefix(action, config.CommandActionPrefix)
 }
 
 // Leader returns the leader key in the config's words.
@@ -211,6 +215,10 @@ func (r *Router) Key(pane string, mods ui.Modifiers, key ui.Key) bool {
 func (r *Router) guiKey(pane, k string) bool {
 	if r.reg == nil {
 		return false
+	}
+	if act := r.reg.Action(config.TableGlobal, k); r.runsCommand(act) {
+		r.run(Action{Name: act, Pane: pane})
+		return true
 	}
 	act := r.reg.Action(config.TableGUI, k)
 	if act == "" && strings.HasPrefix(k, "ctrl+alt+shift+") {

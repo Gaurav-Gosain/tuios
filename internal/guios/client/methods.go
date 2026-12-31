@@ -10,7 +10,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/git"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
@@ -183,7 +182,7 @@ func (c *Client) dispatch(method string, params any) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		if setGrid(p.Cols, p.Rows) {
+		if setGrid(p) {
 			c.kickState()
 		}
 		return true, nil
@@ -223,15 +222,7 @@ func (c *Client) dispatch(method string, params any) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		args := map[string]any{"session": c.st.nameOf(p.Session), "scratch": true, "scratch_name": config.DefaultScratchName}
-		switch {
-		case p.From != "":
-			args["cwd_from"] = p.From
-		case p.Dir != "":
-			args["cwd"] = p.Dir
-		}
-		_, err = c.verb("popup", args)
-		return true, err
+		return true, c.openScratch(p)
 
 	case "workspace":
 		p, err := decode[proto.WorkspaceParams](params)
@@ -641,6 +632,9 @@ func (c *Client) splitWithID(p proto.CreateParams, id *string) (proto.Session, e
 	if p.Cols > 0 && p.Rows > 0 && p.Host == "" {
 		params["cols"], params["rows"] = p.Cols, p.Rows
 	}
+	if ws := ti.WS; session.IsScratchWorkspace(ws) {
+		params["workspace"] = ws
+	}
 	raw, err := c.verb("new-window", params)
 	var ve *session.VerbCallError
 	if errors.As(err, &ve) && ve.Code == session.ErrVerbInvalidParams && params["cols"] != nil {
@@ -657,11 +651,11 @@ func (c *Client) splitWithID(p proto.CreateParams, id *string) (proto.Session, e
 func (c *Client) zoom(sid, pane string) error {
 	c.st.mu.Lock()
 	ti := c.st.trees[sid]
-	cur := ti.ZoomByTUI
+	cur, at := ti.ZoomByTUI, onWorkspace(sid, ti.WS)
 	if cur == "" {
-		cur = c.st.zoom[sid]
+		cur = c.st.zoom[at]
 	}
-	name := c.st.sessionName[sid]
+	name := c.st.sessionName[proto.BoxOwner(sid)]
 	c.st.mu.Unlock()
 	if ti.TUI {
 		target := pane
@@ -681,9 +675,9 @@ func (c *Client) zoom(sid, pane string) error {
 	}
 	c.st.mu.Lock()
 	if cur == pane {
-		delete(c.st.zoom, sid)
+		delete(c.st.zoom, at)
 	} else {
-		c.st.zoom[sid] = pane
+		c.st.zoom[at] = pane
 	}
 	c.st.mu.Unlock()
 	c.st.request(name, true, nil)
@@ -711,6 +705,9 @@ func (c *Client) paneDir(sid, pane string) string {
 		return ""
 	}
 	for _, s := range st.Sessions {
+		if s.Box != nil && s.Box.ID == sid {
+			s = *s.Box
+		}
 		if s.ID == sid {
 			if p := s.PaneByID(pane); p != nil {
 				return p.WorkDir()
@@ -825,7 +822,7 @@ func paneEnv() map[string]string {
 
 func (c *Client) layoutTemplate(action string, p proto.LayoutTemplateParams) (any, error) {
 	c.st.mu.Lock()
-	name := c.st.sessionName[p.Session]
+	name := c.st.sessionName[proto.BoxOwner(p.Session)]
 	ti, hasTree := c.st.trees[p.Session]
 	wins := slices.Clone(c.st.shown[p.Session])
 	c.st.mu.Unlock()

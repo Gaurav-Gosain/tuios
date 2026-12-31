@@ -36,10 +36,12 @@ type stageKey struct {
 	returning bool
 }
 
-func stage(st *store.Store, size func() ui.Size, start func(), labels func() bool, lineHeight func() float32, grid func() [2]int, paneMenu PaneMenu, pip *pip) {
+func (v *stageView) stage(st *store.Store) {
+	start := v.opts.Empty
 	var prev stageKey
 	ui.Box().Style(stageHost).Children(func() {
-		pip.view(size, grid)
+		v.pip.view(v.size, v.grid)
+		v.scratch(st)
 		ui.Show(func() bool { return st.OpeningSession.Get() != "" }, func() {
 			ui.Row().Style(s.Position(s.Absolute), s.Top(12), s.Left(24), s.ZIndex(1200), s.Background(theme.Raised), s.BorderColor(theme.Line2), s.BorderWidth(1), s.Radius(8), s.Padding(9, 14), s.MaxWidth(s.Percent(85)), theme.MotionRevealStyle()).Children(func() {
 				ui.Text(func() string { return "Opening " + st.OpeningSession.Get() + "…" }).Style(s.FontSize(13), s.SingleLine(true), s.Ellipsis("…"), s.TextColor(theme.Text))
@@ -104,12 +106,13 @@ func stage(st *store.Store, size func() ui.Size, start func(), labels func() boo
 				})
 				return
 			}
-			sessionStage(st, sess, size, sameSession, forward, labels, lineHeight, grid, paneMenu, pip)
+			v.session(st, sess, sameSession, forward)
 		})
 	})
 }
 
-func sessionStage(st *store.Store, sess *store.Session, size func() ui.Size, animateWS, forward bool, labels func() bool, lineHeight func() float32, grid func() [2]int, paneMenu PaneMenu, pip *pip) {
+func (v *stageView) session(st *store.Store, sess *store.Session, animateWS, forward bool) {
+	size, grid, lineHeight := v.size, v.grid, v.lineHeight
 	strip := newStrip(st, sess)
 	strip.size = func() ui.Size {
 		sz := size()
@@ -139,7 +142,13 @@ func sessionStage(st *store.Store, sess *store.Session, size func() ui.Size, ani
 		return r
 	}, layout.Result.Equal)
 	strip.follow(res)
-	pip.over(sess, res)
+	v.pip.over(sess, res, v.origin)
+	v.strip = strip
+	ui.OnCleanup(func() {
+		if v.strip == strip {
+			v.strip = nil
+		}
+	})
 	strip.watchDrag()
 	c := ui.Current()
 	ui.Watch(sess.PendingSplit.Get, func(p, _ *proto.CreateParams) {
@@ -174,7 +183,7 @@ func sessionStage(st *store.Store, sess *store.Session, size func() ui.Size, ani
 	})
 	ui.Box().Style(stageStyle, motion).OnScroll(strip.scroll).Children(func() {
 		ui.For(sess.Panes, func(id string) string { return id }, func(id string) {
-			paneSlot(st, sess, id, res, strip, labels, !initialPanes[id] && !previewing, paneMenu)
+			v.pane(st, sess, id, res, strip, !initialPanes[id] && !previewing)
 			previewing = false
 			delete(initialPanes, id)
 		})
@@ -310,7 +319,8 @@ func fitPreview(in layout.Input, p *proto.CreateParams, line float32) layout.Res
 	return r
 }
 
-func paneSlot(st *store.Store, sess *store.Session, id string, res *ui.Memo[layout.Result], strip *strip, labels func() bool, animateEnter bool, paneMenu PaneMenu) {
+func (v *stageView) pane(st *store.Store, sess *store.Session, id string, res *ui.Memo[layout.Result], strip *strip, animateEnter bool) {
+	labels, paneMenu := v.labels, v.paneMenu
 	p := st.Pane(id)
 	if p == nil {
 		return
@@ -330,7 +340,7 @@ func paneSlot(st *store.Store, sess *store.Session, id string, res *ui.Memo[layo
 		return slices.Contains(sess.Panes.Get(), id)
 	})
 	z := ui.NewMemo(func() int { return strip.layer(id) })
-	focused := ui.NewMemo(func() bool { return sess.Focus.Get() == id && sess.PendingSplit.Get() == nil })
+	focused := ui.NewMemo(func() bool { return sess.Focus.Get() == id && sess.PendingSplit.Get() == nil && v.boxOf(sess) == "" })
 	still := func() bool {
 		return st.IsDragging(sess.ID) || sess.PendingSplit.Get() != nil || strip.sizing.Get() != "" || strip.drag.placed.Get() || strip.float.id.Get() != ""
 	}

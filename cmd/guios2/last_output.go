@@ -7,7 +7,7 @@ import (
 )
 
 func (a *app) copyLastOutput() {
-	s := a.st.Session(a.st.Selected.Peek())
+	s := a.st.Active()
 	if s == nil || s.Focus.Peek() == "" {
 		a.notify("Open a pane and run a command first.")
 		return

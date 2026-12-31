@@ -99,8 +99,8 @@ func (st *Store) neighbour(s *Session, dir string, floats bool) string {
 func (st *Store) cellRects(s *Session) map[string]cells.Rect {
 	a := s.Arrange.Peek()
 	w, h := float32(160), float32(45)
-	if st.grid.Cols > 0 {
-		w, h = float32(st.grid.Cols), float32(st.grid.Rows)
+	if cols, rows := st.GridOf(s); cols > 0 {
+		w, h = float32(cols), float32(rows)
 	}
 	x, y := 0, 0
 	if a != nil && a.Box.W > 0 && a.Box.H > 0 {

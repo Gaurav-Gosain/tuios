@@ -21,7 +21,7 @@ import (
 // Entry is one thing guios can do.
 type Entry struct {
 	// ID names the entry: a guios menu id ("session.new"), a tuios action
-	// or "command:" and a command's action.
+	// or the action of a command entry of the config ("command:NAME").
 	ID string
 	// Action is the tuios action of the entry, "" for none.
 	Action string
@@ -129,14 +129,14 @@ func LabelOf(id string) string {
 }
 
 // Commands returns an entry for each command of the config
-// ([[keybindings.command]]), id "command:" and its action.
+// ([[keybindings.command]]), with its action as the id.
 func Commands(cfg *config.UserConfig) []Entry {
 	if cfg == nil {
 		return nil
 	}
 	var out []Entry
 	for _, c := range cfg.Keybindings.Commands() {
-		out = append(out, Entry{ID: "command:" + c.Action(), Action: c.Action(), Title: c.Label(), Group: "Commands"})
+		out = append(out, Entry{ID: c.Action(), Action: c.Action(), Title: c.Label(), Group: "Commands"})
 	}
 	return out
 }

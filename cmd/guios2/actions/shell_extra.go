@@ -12,7 +12,7 @@ import (
 
 func (sh *Handlers) stepRecentPane(delta int) func() {
 	return func() {
-		s := sh.cur()
+		s := sh.d.Store.Active()
 		if s == nil {
 			return
 		}
@@ -36,7 +36,7 @@ func (sh *Handlers) stepRecentPane(delta int) func() {
 }
 
 func (sh *Handlers) renameFocusedPane() {
-	s := sh.cur()
+	s := sh.d.Store.Active()
 	if s == nil {
 		return
 	}
@@ -160,7 +160,7 @@ func (sh *Handlers) chooseSessionAccent() {
 }
 
 func (sh *Handlers) choosePaneAccent() {
-	s := sh.cur()
+	s := sh.d.Store.Active()
 	if s == nil {
 		return
 	}
@@ -184,7 +184,7 @@ func (sh *Handlers) choosePaneAccent() {
 }
 
 func (sh *Handlers) stackWithNeighbor() {
-	s := sh.cur()
+	s := sh.d.Store.Active()
 	if s == nil {
 		return
 	}
@@ -218,7 +218,7 @@ func (sh *Handlers) stackWithNeighbor() {
 
 func (sh *Handlers) stepStack(delta int) func() {
 	return func() {
-		s := sh.cur()
+		s := sh.d.Store.Active()
 		if s == nil {
 			return
 		}

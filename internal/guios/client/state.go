@@ -9,11 +9,13 @@ import (
 	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/gitstate"
@@ -64,6 +66,8 @@ type stateKeeper struct {
 	pending     map[string]pendingSplit
 	floated     map[string]session.FloatSlot
 	zoom        map[string]string
+	baseFocus   map[string]string
+	column      map[string]string
 	unread      map[string]bool
 	viewed      string
 	started     int64
@@ -78,7 +82,7 @@ type stateKeeper struct {
 }
 
 func newStateKeeper(c *Client) *stateKeeper {
-	k := &stateKeeper{c: c, layouts: map[string]*proto.Layout{}, trees: map[string]treeInfo{}, zoom: map[string]string{}, unread: map[string]bool{},
+	k := &stateKeeper{c: c, layouts: map[string]*proto.Layout{}, trees: map[string]treeInfo{}, zoom: map[string]string{}, baseFocus: map[string]string{}, column: map[string]string{}, unread: map[string]bool{},
 		shown: map[string][]windowRow{}, prevFocus: map[string]string{}, pending: map[string]pendingSplit{},
 		floated: map[string]session.FloatSlot{}, paneSession: map[string]string{}, sessionName: map[string]string{}, lastCmd: map[string]string{}, kick: make(chan struct{}, 1),
 		closing: map[string]bool{},
@@ -92,18 +96,18 @@ func (k *stateKeeper) lookup(pane string) (sid, name string, ok bool) {
 	defer k.mu.Unlock()
 	sid, ok = k.paneSession[pane]
 	if !ok {
-		if _, isSession := k.sessionName[pane]; isSession {
-			return pane, k.sessionName[pane], true
+		if n, isSession := k.sessionName[proto.BoxOwner(pane)]; isSession {
+			return pane, n, true
 		}
 		return "", "", false
 	}
-	return sid, k.sessionName[sid], true
+	return sid, k.sessionName[proto.BoxOwner(sid)], true
 }
 
 func (k *stateKeeper) nameOf(sid string) string {
 	k.mu.Lock()
 	defer k.mu.Unlock()
-	if n, ok := k.sessionName[sid]; ok {
+	if n, ok := k.sessionName[proto.BoxOwner(sid)]; ok {
 		return n
 	}
 	return sid
@@ -131,7 +135,7 @@ func (r sessionReads) tree(c *Client, name string, ws int) treeInfo {
 		}
 		return c.verb(verb, params)
 	}
-	return session.ReadArrangeTree(read, name, ws, currentGrid())
+	return session.ReadArrangeTree(read, name, ws, gridOf(ws))
 }
 
 func (k *stateKeeper) readChanges(dirty map[string]bool) (json.RawMessage, map[string]sessionReads, error) {
@@ -267,6 +271,11 @@ func (k *stateKeeper) buildChanged(dirty map[string]bool, placements *[]func()) 
 		ti := rs.tree(k.c, s.Name, ws)
 		gone, hide, end := exitedIn(wl.Windows, ws)
 		goneID := goneIDs(gone)
+		boxWS := scratchShown(wl.Windows, wl.Focus)
+		if boxWS > 0 {
+			ks.Focus = k.under(s.ID, wl.Windows, ws)
+		}
+		var boxed []windowRow
 		if len(gone) > 0 {
 			reaps = append(reaps, reap{session: s.Name, windows: gone, end: end && !ti.TUI})
 		}
@@ -280,6 +289,9 @@ func (k *stateKeeper) buildChanged(dirty map[string]bool, placements *[]func()) 
 				p.Workspace = w.Workspace
 				p.ScratchName = w.ScratchName
 				ks.Scratch = append(ks.Scratch, p)
+				if w.Workspace == boxWS {
+					boxed = append(boxed, w)
+				}
 			}
 			if w.Popup && !w.Scratch {
 				if w.Workspace == ws && !(hide && slices.Contains(goneID, w.ID)) {
@@ -335,10 +347,10 @@ func (k *stateKeeper) buildChanged(dirty map[string]bool, placements *[]func()) 
 		}
 		ks.Minimized = minimizedOrder(minimized)
 		ks.TUI = ti.TUI
-		ks.Layout = k.layoutOf(s.ID, s.Name, shown, wl.Focus, &ti, placements)
+		k.lay(&ks, s.Name, shown, &ti, placements)
 		if cw := counts[ws]; cw != nil {
 			cw.Layout = ks.Layout.Clone()
-			cw.Focus = wl.Focus
+			cw.Focus = ks.Focus
 		}
 		for n, cw := range counts {
 			if n != ws && len(cw.PaneIDs) > 1 {
@@ -346,29 +358,16 @@ func (k *stateKeeper) buildChanged(dirty map[string]bool, placements *[]func()) 
 			}
 		}
 		ks.Workspaces = workspaceList(counts, ws, ti)
-		ks.LayoutMode = ti.Mode()
-		if a := ti.Arrange(shown, wl.Focus); ks.LayoutMode != modeBSP || len(a.Float) > 0 {
-			ks.Arrange = a
-			k.settle(s.Name, &ti, shown, wl.Focus, a)
-		}
-		ks.Zoomed = ti.ZoomByTUI
-		if ks.Zoomed == "" {
-			k.mu.Lock()
-			if z := k.zoom[s.ID]; z != "" {
-				if z != wl.Focus && contains(ids(shown), wl.Focus) && session.ZoomFollowsFocus() {
-					z = wl.Focus
-					k.zoom[s.ID] = z
-				}
-				if contains(ids(shown), z) {
-					ks.Zoomed = z
-				}
+		if len(boxed) > 0 {
+			ks.Box = k.box(&ks, s.Name, wl.Focus, boxWS, boxed, rs, placements)
+			for _, w := range boxed {
+				paneSession[w.ID] = ks.Box.ID
 			}
+		} else if boxWS == 0 {
+			k.mu.Lock()
+			k.baseFocus[s.ID] = wl.Focus
 			k.mu.Unlock()
 		}
-		k.mu.Lock()
-		k.trees[s.ID] = ti
-		k.shown[s.ID] = shown
-		k.mu.Unlock()
 		if i := proto.Lead(ks.Panes, ks.Focus); i >= 0 && i < len(ks.Panes) {
 			ks.Pane = ks.Panes[i]
 			ks.Lead = ks.Panes[i].ID
@@ -395,7 +394,7 @@ func (k *stateKeeper) buildChanged(dirty map[string]bool, placements *[]func()) 
 	})
 	k.mu.Lock()
 	for pane, id := range k.paneSession {
-		if reused[id] && paneSession[pane] == "" {
+		if reused[proto.BoxOwner(id)] && paneSession[pane] == "" {
 			paneSession[pane] = id
 		}
 	}
@@ -407,6 +406,84 @@ func (k *stateKeeper) buildChanged(dirty map[string]bool, placements *[]func()) 
 	k.reap(reaps)
 	return st, nil
 }
+
+func scratchShown(wins []windowRow, focus string) int {
+	for _, w := range wins {
+		if w.ID == focus && w.Scratch && session.IsScratchWorkspace(w.Workspace) {
+			return w.Workspace
+		}
+	}
+	return 0
+}
+
+func (k *stateKeeper) under(sid string, wins []windowRow, ws int) string {
+	k.mu.Lock()
+	last := k.baseFocus[sid]
+	k.mu.Unlock()
+	first := ""
+	for _, w := range wins {
+		if w.Workspace != ws || w.Minimized || w.Scratch || w.Rail != "" {
+			continue
+		}
+		if w.ID == last {
+			return last
+		}
+		if first == "" {
+			first = w.ID
+		}
+	}
+	return first
+}
+
+func (k *stateKeeper) box(under *proto.Session, name, focus string, ws int, wins []windowRow, rs sessionReads, placements *[]func()) *proto.Session {
+	b := &proto.Session{ID: proto.BoxID(under.ID, ws), Project: under.Project, Accent: under.Accent, Workspace: ws, Focus: focus, TUI: under.TUI}
+	for _, p := range under.Scratch {
+		if p.Workspace == ws {
+			b.Panes = append(b.Panes, p)
+			b.Name = p.ScratchName
+		}
+	}
+	if b.Name == "" {
+		b.Name = config.DefaultScratchName
+	}
+	ti := rs.tree(k.c, name, ws)
+	for _, w := range wins {
+		if w.Zoomed {
+			ti.ZoomByTUI = w.ID
+		}
+	}
+	k.lay(b, name, wins, &ti, placements)
+	if i := proto.Lead(b.Panes, b.Focus); i >= 0 && i < len(b.Panes) {
+		b.Pane, b.Lead = b.Panes[i], b.Panes[i].ID
+	}
+	return b
+}
+
+func (k *stateKeeper) lay(ks *proto.Session, name string, shown []windowRow, ti *treeInfo, placements *[]func()) {
+	ks.Layout = k.layoutOf(ks.ID, name, shown, ks.Focus, ti, placements)
+	ks.LayoutMode = ti.Mode()
+	if a := ti.Arrange(shown, ks.Focus); ks.LayoutMode != modeBSP || len(a.Float) > 0 {
+		ks.Arrange = a
+		k.settle(name, ti, shown, ks.Focus, a)
+	}
+	ks.Zoomed = ti.ZoomByTUI
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	at := onWorkspace(ks.ID, ti.WS)
+	if z := k.zoom[at]; ks.Zoomed == "" && z != "" {
+		away := slices.ContainsFunc(ks.Others, func(p proto.Pane) bool { return p.ID == z })
+		if z != ks.Focus && !away && contains(ids(shown), ks.Focus) && session.ZoomFollowsFocus() {
+			z = ks.Focus
+			k.zoom[at] = z
+		}
+		if contains(ids(shown), z) {
+			ks.Zoomed = z
+		}
+	}
+	k.trees[ks.ID], k.shown[ks.ID] = *ti, shown
+}
+
+func onWorkspace(sid string, ws int) string { return sid + "@" + strconv.Itoa(ws) }
 
 func (k *stateKeeper) pane(w windowRow) proto.Pane {
 	title := w.DisplayName

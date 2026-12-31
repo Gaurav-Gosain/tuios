@@ -17,6 +17,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 )
 
@@ -405,6 +406,12 @@ type Session struct {
 	// scratch workspace, in no list, shown over the panes as the scratch
 	// dropdown while the focus is on one.
 	Scratch []Pane `json:"scratch,omitempty"`
+	// Box is the scratch terminal on the screen, nil while all are hidden. It
+	// is a small session of its own: its Name is the scratch name, its
+	// Workspace the scratch workspace, and its panes have their own layout,
+	// focus and zoom. While it shows, Focus of the session under it is the
+	// pane that takes the keyboard when the box hides.
+	Box *Session `json:"box,omitempty"`
 	// Popups are the shown workspace's popups (tuios popup, tml show
 	// --popup), oldest first, drawn over the panes at their size.
 	Popups []Pane `json:"popups,omitempty"`
@@ -438,6 +445,20 @@ type Rect = session.ArrangeRect
 type GridParams struct {
 	Cols int `json:"cols"`
 	Rows int `json:"rows"`
+	// BoxCols and BoxRows are the inside of the scratch box, 0 while no box
+	// is on the screen.
+	BoxCols int `json:"boxCols,omitempty"`
+	BoxRows int `json:"boxRows,omitempty"`
+}
+
+// BoxID is the id of the scratch box on workspace ws of the session id.
+func BoxID(id string, ws int) string { return id + "#" + strconv.Itoa(ws) }
+
+// BoxOwner is the id of the session under the scratch box id, or id when it
+// is no box.
+func BoxOwner(id string) string {
+	owner, _, _ := strings.Cut(id, "#")
+	return owner
 }
 
 // ArrangeResult is the layout engine's ArrangeResult (internal/session/arrange_types.go).
@@ -1131,10 +1152,16 @@ type (
 		Pane    string `json:"pane"`
 	}
 	// ScratchParams start a session's scratch terminal (scratch), in Dir:
-	// the TUI's toggle_scratch group, on a scratch workspace.
+	// the TUI's toggle_scratch group, on a scratch workspace. Name is the
+	// scratch name of a command entry, and Title its label.
 	ScratchParams struct {
-		Session string `json:"session"`
-		Dir     string `json:"dir,omitempty"`
+		Session string   `json:"session"`
+		Name    string   `json:"name,omitempty"`
+		Title   string   `json:"title,omitempty"`
+		Width   string   `json:"width,omitempty"`
+		Height  string   `json:"height,omitempty"`
+		Command []string `json:"command,omitempty"`
+		Dir     string   `json:"dir,omitempty"`
 		// From is the pane whose folder the daemon reads now, which it
 		// takes over Dir when it can read it.
 		From string `json:"from,omitempty"`

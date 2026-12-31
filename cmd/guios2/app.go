@@ -118,6 +118,7 @@ type app struct {
 	keepAwakeMode    string
 	keepAwakeLoaded  bool
 	quick            quickTerm
+	scratchAway      *ui.Signal[bool]
 	dirtyTick        *ui.Signal[int]
 	dirtyByRoot      map[string]dirtyEntry
 	dirtyInFlight    map[string]bool
@@ -174,6 +175,7 @@ func newApp(opts appOptions) *app {
 		finishedSeen:     map[string]bool{},
 		newPreviewPage:   opts.NewPreviewPage,
 		dirtyTick:        ui.NewSignal(0),
+		scratchAway:      ui.NewSignal(false),
 		dirtyByRoot:      map[string]dirtyEntry{},
 		dirtyInFlight:    map[string]bool{},
 	}
@@ -354,14 +356,16 @@ func newApp(opts appOptions) *app {
 	})
 
 	a.sh = shell.New(a.st, shell.Options{
-		LineHeight: func() float32 { set := pr.Settings.Get(); return set.FontSize * set.LineHeight },
-		CellWidth:  func() float32 { return pr.Settings.Get().FontSize * 0.6 },
-		Glance:     func(host, id string, size func() ui.Size) { a.panes.Glance(host, id, size) },
-		CursorLine: func(id string) (int, int, bool) { return a.panes.CursorLine(id) },
-		Unwatch:    func() { a.panes.Unwatch() },
-		PiP:        func() config.PiPConfig { return a.cfg.PiP },
-		Sidebar:    a.sb.View,
-		Empty:      func() { a.ch.start.Screen() },
+		LineHeight:  func() float32 { set := pr.Settings.Get(); return set.FontSize * set.LineHeight },
+		CellWidth:   func() float32 { return pr.Settings.Get().FontSize * 0.6 },
+		Glance:      func(host, id string, size func() ui.Size) { a.panes.Glance(host, id, size) },
+		CursorLine:  func(id string) (int, int, bool) { return a.panes.CursorLine(id) },
+		Unwatch:     func() { a.panes.Unwatch() },
+		PiP:         func() config.PiPConfig { return a.cfg.PiP },
+		Scratch:     func(name string) store.Scratch { return actions.ScratchFor(a.cfg, name) },
+		ScratchAway: a.scratchAway.Get,
+		Sidebar:     a.sb.View,
+		Empty:       func() { a.ch.start.Screen() },
 		RetryConnect: func() {
 			if a.retryConnect != nil {
 				a.retryConnect()
@@ -410,7 +414,8 @@ func newApp(opts appOptions) *app {
 		LabelsActive: func() bool { return a.router != nil && a.router.Menu.Get() == "labels" },
 	})
 
-	a.router = keys.New(cfg, keys.Options{Send: func(id string, b []byte) { a.panes.Send(id, b) }, Notify: notify})
+	a.router = keys.New(cfg, keys.Options{Send: func(id string, b []byte) { a.panes.Send(id, b) }, Notify: notify,
+		Run: func(act keys.Action) { a.ch.reg.Run(actions.Entry{ID: act.Name}) }})
 	keys.StoreActions(a.router, a.st)
 	a.panes = term.NewPanes(client.Local{}, pr.Settings.Peek(), a.router)
 	a.panes.Host = func(id string) string {
@@ -433,7 +438,7 @@ func newApp(opts appOptions) *app {
 	a.st.ForgetPane = a.panes.Forget
 	a.panes.Gone = func(id string) bool { return a.st.Pane(id) == nil }
 	a.router.Handle(func(act keys.Action) {
-		sess := a.st.Session(a.st.Selected.Peek())
+		sess := a.st.Active()
 		if p := a.st.Pane(act.Pane); p != nil {
 			sess = a.st.Session(p.Session)
 		}
@@ -495,7 +500,7 @@ func newApp(opts appOptions) *app {
 		}
 	}
 	a.panes.Actions(a.router, func() string {
-		if s := a.st.Session(a.st.Selected.Peek()); s != nil {
+		if s := a.st.Active(); s != nil {
 			return s.Focus.Peek()
 		}
 		return ""
@@ -528,7 +533,7 @@ func newApp(opts appOptions) *app {
 	}, "agents.toggle")
 	a.ch.reg.Handle(a.openInbox, "prefix_inbox")
 	a.ch.reg.Handle(func() {
-		if s := a.st.Session(a.st.Selected.Peek()); s != nil {
+		if s := a.st.Active(); s != nil {
 			if row, ok := a.ag.RowForPane(s.Host, s.Focus.Peek()); ok {
 				a.ag.Select(row.Key)
 			}
@@ -561,7 +566,7 @@ func newApp(opts appOptions) *app {
 			a.ag.OpenViewMode("list")
 			a.ag.ActiveTab.Set("conversation")
 			dir := ""
-			if s := a.st.Session(a.st.Selected.Peek()); s != nil {
+			if s := a.st.Active(); s != nil {
 				sd := s.Data.Peek()
 				dir = sd.WorkDir()
 			}
@@ -780,7 +785,7 @@ func (a *app) Files() *files.Screen {
 			OnBack:       func() { a.openMode("") },
 			OnOpenInPane: a.openFileInPane,
 			OnInsert: func(path string) {
-				s := a.st.Session(a.st.Selected.Peek())
+				s := a.st.Active()
 				if s == nil {
 					return
 				}
@@ -1038,7 +1043,7 @@ func (a *app) showMode(which string, agent *agents.Row) {
 	}
 	if which == "" {
 		a.postUI(func() {
-			if ss := a.st.Session(a.st.Selected.Peek()); ss != nil {
+			if ss := a.st.Active(); ss != nil {
 				if p := a.panes.Pane(ss.Focus.Peek()); p != nil {
 					p.Focus()
 				}
@@ -1264,7 +1269,7 @@ func (a *app) selectedSessionName() string {
 
 func (a *app) loadReviewForSelectedSession(agent *agents.Row) {
 	rs := a.Review()
-	ss := a.st.Session(a.st.Selected.Peek())
+	ss := a.st.Active()
 	if ss == nil && agent == nil {
 		rs.Branch.Set("")
 		rs.AgentTarget.Set("")

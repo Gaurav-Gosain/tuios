@@ -90,6 +90,7 @@ func (st *Store) preview(s *Session, op *change) {
 		}
 		if op.method == "focus" {
 			s.Focus.Set(p.Pane)
+			s.Box.Set("")
 			s.Arrange.Set(raised(s.Arrange.Peek(), p.Pane))
 			st.zoomFollows(s, p.Pane)
 			return
@@ -134,7 +135,15 @@ func (st *Store) preview(s *Session, op *change) {
 		s.Workspaces.Set(ws)
 	case proto.IDParams:
 		removeTile(s, p.ID)
+		if len(s.Panes.Peek()) == 0 && st.inBox(s.ID) {
+			if under := st.Under(s.ID); under != nil && under.Box.Peek() == s.ID {
+				under.Box.Set("")
+			}
+		}
 	case proto.WorkspaceParams:
+		if p.Pane == "" || p.Follow {
+			s.Box.Set("")
+		}
 		if p.Pane != "" {
 			if p.Workspace == s.Workspace.Peek() {
 				return

@@ -28,7 +28,7 @@ func (st *Store) CancelSplit(s *Session, p *proto.CreateParams) {
 func (st *Store) BufferSplit(source string, b []byte) bool {
 	q := st.opening
 	p := st.panes[source]
-	if q == nil || p == nil || p.Session != q.session || st.Selected.Peek() != q.session {
+	if q == nil || p == nil || p.Session != q.session || st.Selected.Peek() != proto.BoxOwner(q.session) {
 		return false
 	}
 	q.keys = append(q.keys, b...)

@@ -31,12 +31,13 @@ type pip struct {
 	session string
 	name    string
 	focus   *ui.Signal[layout.Rect]
+	boxed   *ui.Signal[layout.Rect]
 	corner  cells.PiPCorner
 	from    string
 }
 
 func newPiP(st *store.Store, opts *Options) *pip {
-	return &pip{st: st, opts: opts, id: ui.NewSignal(""), focus: ui.NewSignal(layout.Rect{})}
+	return &pip{st: st, opts: opts, id: ui.NewSignal(""), focus: ui.NewSignal(layout.Rect{}), boxed: ui.NewSignal(layout.Rect{})}
 }
 
 type pipLook struct {
@@ -53,7 +54,8 @@ func (t *pip) look() pipLook {
 	if sess == nil || sess.ID != t.session {
 		return pipLook{id: id}
 	}
-	l := pipLook{id: id, host: sess.Host, gone: true, wanted: sess.Focus.Get() != id || !slices.Contains(sess.Panes.Get(), id)}
+	on := t.st.WatchActive()
+	l := pipLook{id: id, host: sess.Host, gone: true, wanted: on.Focus.Get() != id || !slices.Contains(on.Panes.Get(), id)}
 	d := sess.Data.Get()
 	for _, group := range [][]proto.Pane{d.Panes, d.Others, d.Minimized, d.Stacked, d.Scratch} {
 		for i := range group {
@@ -88,12 +90,12 @@ func (sh *Shell) TogglePiP() {
 		t.unpin()
 		return
 	}
-	sess := t.st.Session(t.st.Selected.Peek())
+	sess := t.st.Active()
 	if sess == nil || sess.Focus.Peek() == "" || !slices.Contains(sess.Panes.Peek(), sess.Focus.Peek()) {
 		t.notify("No pane has the focus. Focus a pane to pin it.")
 		return
 	}
-	t.session, t.name = sess.ID, ""
+	t.session, t.name = proto.BoxOwner(sess.ID), ""
 	t.id.Set(sess.Focus.Peek())
 	t.notify("Pinned " + t.look().name + ". Focus another pane to see it in the corner.")
 }
@@ -122,13 +124,24 @@ func (t *pip) jump() {
 	}
 }
 
-func (t *pip) over(sess *store.Session, res *ui.Memo[layout.Result]) {
+func (t *pip) over(sess *store.Session, res *ui.Memo[layout.Result], origin func() ui.Point) {
 	if t == nil {
 		return
 	}
-	box := func() layout.Rect { return res.Get().Rects[sess.Focus.Get()] }
-	ui.Current().Post(func() { t.focus.Set(ui.Untrack(box)) })
-	ui.Watch(box, func(r, _ layout.Rect) { t.focus.Set(r) })
+	into := t.focus
+	if origin != nil {
+		into = t.boxed
+	}
+	box := func() layout.Rect {
+		r := res.Get().Rects[sess.Focus.Get()]
+		if origin != nil {
+			at := origin()
+			r.X, r.Y = r.X+at.X, r.Y+at.Y
+		}
+		return r
+	}
+	ui.Current().Post(func() { into.Set(ui.Untrack(box)) })
+	ui.Watch(box, func(r, _ layout.Rect) { into.Set(r) })
 }
 
 func (t *pip) keepClear(cw, ch float32) image.Rectangle {
@@ -136,8 +149,11 @@ func (t *pip) keepClear(cw, ch float32) image.Rectangle {
 	if sess == nil || t.opts.CursorLine == nil {
 		return image.Rectangle{}
 	}
-	row, width, ok := t.opts.CursorLine(sess.Focus.Get())
 	r := t.focus.Get()
+	if box := t.st.Session(sess.Box.Get()); box != nil {
+		sess, r = box, t.boxed.Get()
+	}
+	row, width, ok := t.opts.CursorLine(sess.Focus.Get())
 	if !ok || r.W <= 0 {
 		return image.Rectangle{}
 	}
@@ -146,7 +162,8 @@ func (t *pip) keepClear(cw, ch float32) image.Rectangle {
 		head = layout.ThinHeader
 	}
 	top := r.Y + head + termPadY + float32(row)*ch
-	return image.Rect(int(r.X/cw), int(top/ch), int((r.X+termPadX+float32(width)*cw)/cw)+1, int((top+ch-1)/ch)+1)
+	edge := float32(theme.PaneOuter + pipInset)
+	return image.Rect(int(r.X/cw), int((top-edge)/ch), int((r.X+termPadX+float32(width)*cw+edge)/cw)+1, int((top+ch+edge-1)/ch)+1)
 }
 
 func (t *pip) box(size func() ui.Size, grid func() [2]int) layout.Rect {

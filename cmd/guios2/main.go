@@ -113,7 +113,7 @@ func main() {
 						Main:   a.win,
 						Config: func() *config.UserConfig { return a.cfg },
 						HasPane: func() bool {
-							s := a.st.Session(a.st.Selected.Peek())
+							s := a.st.Active()
 							return s != nil && s.Focus.Peek() != ""
 						},
 					}
@@ -284,7 +284,7 @@ func routeEntries(reg *actions.Registry, router *keys.Router, st *store.Store) {
 			run = names[i]
 			reg.Handle(func() {
 				pane := ""
-				if s := st.Session(st.Selected.Peek()); s != nil {
+				if s := st.Active(); s != nil {
 					pane = s.Focus.Peek()
 				}
 				router.Do(run, pane)

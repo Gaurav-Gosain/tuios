@@ -121,8 +121,8 @@ func (st *Store) area(s *Session) (w, h int) {
 	if a := s.Arrange.Peek(); a != nil && a.Box.W > 0 && a.Box.H > 0 {
 		return a.Box.W, a.Box.H
 	}
-	if st.grid.Cols > 0 {
-		return st.grid.Cols, st.grid.Rows
+	if cols, rows := st.GridOf(s); cols > 0 {
+		return cols, rows
 	}
 	return 160, 45
 }

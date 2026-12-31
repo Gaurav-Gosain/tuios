@@ -10,6 +10,7 @@ import (
 
 // Select shows the session id on the stage.
 func (st *Store) Select(id string) {
+	id = proto.BoxOwner(id)
 	if st.sessions[id] == nil || st.sessions[id].Offline.Peek() {
 		return
 	}
@@ -49,6 +50,7 @@ func (st *Store) ShowPane(session, pane string) {
 // RevealColumn brings the whole column of a tiled pane on the stage in the
 // scrolling layout. Other layouts have nothing to reveal.
 func (st *Store) RevealColumn(session, pane string) {
+	session = st.homeOf(session, pane)
 	s := st.sessions[session]
 	if s == nil || s.Offline.Peek() || s.LayoutMode.Peek() != "scrolling" {
 		return
@@ -61,6 +63,7 @@ func (st *Store) RevealColumn(session, pane string) {
 
 // FocusPane moves the focus to a pane of a session.
 func (st *Store) FocusPane(session, pane string) {
+	session = st.homeOf(session, pane)
 	if s := st.sessions[session]; s != nil {
 		if s.Offline.Peek() {
 			return
@@ -92,14 +95,20 @@ func (st *Store) Zoom(session, pane string) {
 
 // ShowWorkspace shows the workspace n of a session.
 func (st *Store) ShowWorkspace(session string, n int) {
+	session = proto.BoxOwner(session)
 	st.change(session, "workspace", proto.WorkspaceParams{Session: session, Workspace: n}, nil)
 }
 
 // SetGrid tells the daemon connections how many cells the pane area holds.
 // The daemon lays out a session in this box while no terminal client shows it.
 func (st *Store) SetGrid(cols, rows int) {
-	p := proto.GridParams{Cols: cols, Rows: rows}
-	if cols < 4 || rows < 2 || st.grid == p {
+	p := st.grid
+	p.Cols, p.Rows = cols, rows
+	st.setGrid(p)
+}
+
+func (st *Store) setGrid(p proto.GridParams) {
+	if p.Cols < 4 || p.Rows < 2 || st.grid == p {
 		return
 	}
 	st.grid = p
@@ -354,6 +363,7 @@ func containsPane(l *proto.Layout, pane string) bool {
 
 // MoveSessionProject moves session to another project/space.
 func (st *Store) MoveSessionProject(session, project string, done func(error)) {
+	session = proto.BoxOwner(session)
 	if s := st.sessions[session]; s != nil {
 		s.Project.Set(project)
 	}
@@ -399,11 +409,17 @@ func (st *Store) SetBuffer(session, text string) {
 
 // MovePane moves a pane of a session to the workspace n.
 func (st *Store) MovePane(session, pane string, n int) {
+	if st.refuseScratchMove(pane) {
+		return
+	}
 	st.change(session, "workspace", proto.WorkspaceParams{Session: session, Pane: pane, Workspace: n}, nil)
 }
 
 // MovePaneAndFollow moves the pane and selects its destination workspace.
 func (st *Store) MovePaneAndFollow(session, pane string, n int) {
+	if st.refuseScratchMove(pane) {
+		return
+	}
 	st.change(session, "workspace", proto.WorkspaceParams{Session: session, Pane: pane, Workspace: n, Follow: true}, nil)
 }
 

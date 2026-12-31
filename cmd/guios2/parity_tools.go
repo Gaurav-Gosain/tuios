@@ -111,20 +111,20 @@ func (a *app) wireParityTools() {
 	a.ch.reg.Handle(func() { a.sh.TogglePiP() }, "toggle_pip")
 	a.ch.reg.Handle(func() {
 		focus := ""
-		if ss := a.st.Session(a.st.Selected.Peek()); ss != nil {
+		if ss := a.st.Active(); ss != nil {
 			focus = ss.Focus.Peek()
 		}
 		a.router.Do("toggle_multifocus_active", focus)
 	}, "toggle_multifocus_active")
 	a.ch.reg.Handle(func() {
 		focus := ""
-		if ss := a.st.Session(a.st.Selected.Peek()); ss != nil {
+		if ss := a.st.Active(); ss != nil {
 			focus = ss.Focus.Peek()
 		}
 		a.router.Do("gui_copy_mode", focus)
 	}, "gui_copy_mode")
 	a.ch.reg.Handle(func() {
-		if ss := a.st.Session(a.st.Selected.Peek()); ss != nil {
+		if ss := a.st.Active(); ss != nil {
 			if p := a.panes.Pane(ss.Focus.Peek()); p != nil && p.Terminal() != nil {
 				if sel := p.Terminal().Selection().Text; sel != "" && a.uiCtx != nil {
 					a.uiCtx.WriteClipboard(sel)
@@ -136,7 +136,7 @@ func (a *app) wireParityTools() {
 }
 
 func (a *app) pasteClipboardToFocused() {
-	ss := a.st.Session(a.st.Selected.Peek())
+	ss := a.st.Active()
 	if ss == nil || a.uiCtx == nil {
 		return
 	}
@@ -179,31 +179,11 @@ func (a *app) confirmQuitAll() {
 }
 
 func (a *app) toggleScratchPane() {
-	sid := a.st.Selected.Peek()
-	ss := a.st.Session(sid)
-	if ss == nil {
+	s := a.st.Active()
+	if s == nil {
 		return
 	}
-	cl := a.clientForSession(sid)
-	if cl == nil {
-		if a.notify != nil {
-			a.notify(errNoDaemon.Error())
-		}
-		return
-	}
-	d := ss.Data.Peek()
-	go func() {
-		err := cl.Call("scratch", proto.ScratchParams{Session: sid, Dir: d.WorkDir(), From: d.Focus}, nil)
-		a.postUI(func() {
-			if err != nil {
-				if a.notify != nil {
-					a.notify(err.Error())
-				}
-				return
-			}
-			cl.Refresh()
-		})
-	}()
+	a.st.ToggleScratch(s.ID, actions.ScratchFor(a.cfg, config.DefaultScratchName), func(err error) { a.say(plainErr(err)) })
 }
 
 func (a *app) openConversationsPalette() {
@@ -260,7 +240,7 @@ func (a *app) openSessionNote() {
 
 func (a *app) openScrollbackEditor() {
 	text := ""
-	if ss := a.st.Session(a.st.Selected.Peek()); ss != nil {
+	if ss := a.st.Active(); ss != nil {
 		if p := a.panes.Pane(ss.Focus.Peek()); p != nil && p.Terminal() != nil {
 			text = p.Terminal().Text()
 		}
@@ -271,7 +251,7 @@ func (a *app) openScrollbackEditor() {
 
 func (a *app) openPathPicker() {
 	dir := ""
-	if ss := a.st.Session(a.st.Selected.Peek()); ss != nil {
+	if ss := a.st.Active(); ss != nil {
 		sd := ss.Data.Peek()
 		dir = sd.WorkDir()
 	}
@@ -566,7 +546,7 @@ func (a *app) renderToolSheet(which string) {
 							full := fp
 							ui.ButtonBase().Style(toolBtn, theme.RowHover(), s.Width(s.Fill), s.Justify(s.Start), s.Background(theme.Well), s.TextColor(theme.Text)).
 								Label(filepath.Base(full)).OnClick(func() {
-								if ss := a.st.Session(a.st.Selected.Peek()); ss != nil {
+								if ss := a.st.Active(); ss != nil {
 									fid := ss.Focus.Peek()
 									if p := a.panes.Pane(fid); p != nil && p.Terminal() != nil {
 										text, refusal := pastequote.Path(a.panes.Hooks.Dialect(fid), full)

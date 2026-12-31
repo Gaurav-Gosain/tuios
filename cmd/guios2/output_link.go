@@ -52,7 +52,7 @@ func (a *app) openOutputPath(id, link string) bool {
 		a.openQuickLookAt(path, line)
 		a.lookPanel.OnClose = func() {
 			a.lookPanel.OnClose = nil
-			if s := a.st.Session(a.st.Selected.Peek()); s != nil && s.Focus.Peek() == id && a.mode.Peek() == "" {
+			if s := a.st.Active(); s != nil && s.Focus.Peek() == id && a.mode.Peek() == "" {
 				a.panes.Pane(id).Focus()
 			}
 		}

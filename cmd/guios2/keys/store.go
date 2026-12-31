@@ -27,13 +27,16 @@ var arrangeOps = map[string]string{
 // StoreActions has the router run the pane, layout, workspace and session
 // actions through the store.
 func StoreActions(r *Router, st *store.Store) {
-	cur := func() *store.Session { return st.Session(st.Selected.Peek()) }
-	with := func(fn func(s *store.Session, focus string)) func(Action) {
+	on := func(cur func() *store.Session, fn func(s *store.Session, focus string)) func(Action) {
 		return func(Action) {
 			if s := cur(); s != nil {
 				fn(s, s.Focus.Peek())
 			}
 		}
+	}
+	with := func(fn func(s *store.Session, focus string)) func(Action) { return on(st.Active, fn) }
+	under := func(fn func(s *store.Session, focus string)) func(Action) {
+		return on(func() *store.Session { return st.Session(st.Selected.Peek()) }, fn)
 	}
 	split := func(dir string) func(Action) {
 		return with(func(s *store.Session, f string) { st.Split(s.ID, f, dir) })
@@ -68,7 +71,7 @@ func StoreActions(r *Router, st *store.Store) {
 		r.Handle(with(func(s *store.Session, _ string) { st.FocusDirection(s.ID, dir) }), "terminal_focus_"+dir)
 	}
 	r.Handle(with(func(s *store.Session, f string) {
-		if f != "" && len(s.Panes.Peek()) > 1 {
+		if f != "" {
 			st.Zoom(s.ID, f)
 		}
 	}), "prefix_fullscreen", "toggle_zoom")
@@ -82,7 +85,7 @@ func StoreActions(r *Router, st *store.Store) {
 		}), "workspace_prefix_move_"+strconv.Itoa(n))
 	}
 	step := func(d int) func(Action) {
-		return with(func(s *store.Session, _ string) {
+		return under(func(s *store.Session, _ string) {
 			ws := s.Workspaces.Peek()
 			i := slices.IndexFunc(ws, func(w proto.Workspace) bool { return w.N == s.Workspace.Peek() })
 			if i < 0 || len(ws) < 2 {
@@ -93,7 +96,7 @@ func StoreActions(r *Router, st *store.Store) {
 	}
 	r.Handle(step(1), "next_workspace")
 	r.Handle(step(-1), "prev_workspace")
-	r.Handle(with(func(s *store.Session, _ string) {
+	r.Handle(under(func(s *store.Session, _ string) {
 		for n := 1; n <= 9; n++ {
 			used := slices.ContainsFunc(s.Workspaces.Peek(), func(w proto.Workspace) bool { return w.N == n && w.Panes > 0 })
 			if !used && n != s.Workspace.Peek() {

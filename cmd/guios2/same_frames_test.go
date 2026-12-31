@@ -149,6 +149,22 @@ func sameFrames(t *testing.T, dir string, dark bool) {
 	settle()
 	settle()
 	shot("scratch")
+	for _, id := range []string{"new_window", "new_window"} {
+		p.trigger(id, "")
+		settle()
+	}
+	settle()
+	shot("scratch-panes")
+	p.trigger("toggle_scratch", "")
+	settle()
+	p.trigger("toggle_pip", "")
+	p.trigger("toggle_scratch", "")
+	settle()
+	shot("scratch-pip")
+	p.trigger("toggle_pip", "")
+	p.trigger("toggle_zoom", "")
+	settle()
+	shot("scratch-zoom")
 	p.tt.Key(0, ui.KeyEscape)
 }
 

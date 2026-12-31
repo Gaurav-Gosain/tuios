@@ -10,6 +10,7 @@ import (
 // Rename gives the session id a name. An empty name, or the name it has,
 // changes nothing. done hears the answer and may be nil.
 func (st *Store) Rename(id, name string, done func(error)) {
+	id = proto.BoxOwner(id)
 	s := st.sessions[id]
 	if s == nil || name == "" || name == s.Name.Peek() {
 		return
@@ -20,6 +21,7 @@ func (st *Store) Rename(id, name string, done func(error)) {
 // CloseSession ends the session id and its panes. When the stage shows
 // it, the stage moves to the session after it, else the one before.
 func (st *Store) CloseSession(id string) {
+	id = proto.BoxOwner(id)
 	if st.sessions[id] == nil {
 		return
 	}
@@ -60,12 +62,14 @@ func (st *Store) CloseSession(id string) {
 
 // RestartSession starts an ended session's program again.
 func (st *Store) RestartSession(id string) {
+	id = proto.BoxOwner(id)
 	st.sendTo(id, "restart", proto.IDParams{ID: id}, nil)
 }
 
 // SetSessionAccent sets the colour of the session id: a terminal colour
 // name or a #rrggbb literal, "" for none.
 func (st *Store) SetSessionAccent(id, accent string) {
+	id = proto.BoxOwner(id)
 	s := st.sessions[id]
 	if s == nil {
 		return
@@ -77,6 +81,7 @@ func (st *Store) SetSessionAccent(id, accent string) {
 // NewSession starts a session after the session after, in its project,
 // or at the end when after is "".
 func (st *Store) NewSession(after string) {
+	after = proto.BoxOwner(after)
 	p := proto.CreateParams{}
 	if s := st.sessions[after]; s != nil {
 		d := s.Data.Peek()
@@ -89,6 +94,7 @@ func (st *Store) NewSession(after string) {
 // clears it, so the workspace shows its number. done hears the answer
 // and may be nil.
 func (st *Store) RenameWorkspace(session string, n int, name string, done func(error)) {
+	session = proto.BoxOwner(session)
 	st.change(session, "workspace.rename", proto.NameWorkspaceParams{Session: session, Workspace: n, Name: name}, done)
 }
 

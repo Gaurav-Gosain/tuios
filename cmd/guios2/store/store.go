@@ -17,6 +17,7 @@ import (
 	"reflect"
 	"slices"
 	"strconv"
+	"time"
 
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
@@ -116,8 +117,13 @@ type Session struct {
 	// the stage, LayoutMode the shown workspace's layout.
 	Focus, Zoomed, LayoutMode *ui.Signal[string]
 	// Workspace is the shown workspace, Workspaces those that hold panes.
-	Workspace  *ui.Signal[int]
-	Workspaces *ui.Signal[[]proto.Workspace]
+	Workspace *ui.Signal[int]
+	// Box is the id of the scratch box on the screen over the session, a
+	// Session of its own, or "".
+	Box            *ui.Signal[string]
+	scratchFocus   map[string]string
+	scratchOpening map[string]time.Time
+	Workspaces     *ui.Signal[[]proto.Workspace]
 	// Data is the whole record as the daemon last sent it. It changes on
 	// every change to the session or one of its panes: read the fields
 	// above where one fits.
@@ -384,6 +390,21 @@ func (st *Store) applyMerged() {
 					applyPane(pr, p)
 				}
 			}
+			for j := range ss.Scratch {
+				p := &ss.Scratch[j]
+				seen[p.ID] = true
+				pr := st.panes[p.ID]
+				if pr == nil {
+					pr = newPane(p.ID, ss.ID)
+					st.panes[p.ID] = pr
+				}
+				pr.Session, pr.Host = proto.BoxID(ss.ID, p.Workspace), host
+				applyPane(pr, p)
+			}
+			if ss.Box != nil {
+				st.applyBox(rec, ss.Box, host)
+				seenSess[ss.Box.ID] = true
+			}
 			for j := range ss.Minimized {
 				stillInSession[ss.Minimized[j].ID] = true
 			}
@@ -467,6 +488,7 @@ func newSession(id string) *Session {
 		Layout:       ui.NewSignalFunc[*proto.Layout](nil, layout.SameTree),
 		Arrange:      ui.NewSignalFunc[*proto.Arrange](nil, func(a, b *proto.Arrange) bool { return reflect.DeepEqual(a, b) }),
 		Focus:        ui.NewSignal(""),
+		Box:          ui.NewSignal(""),
 		Zoomed:       ui.NewSignal(""),
 		LayoutMode:   ui.NewSignal(""),
 		Workspace:    ui.NewSignal(0),
@@ -498,6 +520,21 @@ func (st *Store) applySession(r *Session, s *proto.Session) {
 	if len(r.pending) == 0 {
 		st.display(r, s)
 	}
+}
+
+func (st *Store) applyBox(under *Session, b *proto.Session, host string) {
+	rec := st.sessions[b.ID]
+	if rec == nil {
+		rec = newSession(b.ID)
+		st.sessions[b.ID] = rec
+	}
+	rec.Host = host
+	st.applySession(rec, b)
+	if under.scratchFocus == nil {
+		under.scratchFocus = map[string]string{}
+	}
+	under.scratchFocus[b.Name] = b.Focus
+	delete(under.scratchOpening, b.Name)
 }
 
 func (st *Store) display(r *Session, s *proto.Session) {
@@ -539,6 +576,11 @@ func (st *Store) display(r *Session, s *proto.Session) {
 		focus = p.ID
 	}
 	r.Focus.Set(focus)
+	if s.Box != nil {
+		r.Box.Set(s.Box.ID)
+	} else {
+		r.Box.Set("")
+	}
 	r.Zoomed.Set(s.Zoomed)
 	r.LayoutMode.Set(s.LayoutMode)
 	r.Workspace.Set(s.Workspace)

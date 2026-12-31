@@ -55,7 +55,7 @@ func (t *strip) grid() (cellGrid, bool) {
 		g.box = a.Box
 	}
 	if g.box.W <= 0 || g.box.H <= 0 {
-		cols, rows := t.st.Grid()
+		cols, rows := t.st.GridOf(t.sess)
 		g.box = session.ArrangeRect{W: cols, H: rows}
 	}
 	size := t.size()

@@ -22,6 +22,18 @@ func PinnedHeader(p *store.Pane, st *store.Store, name func() string) {
 	})
 }
 
+// BoxHeader is the header of the scratch box: its name, and a button that hides
+// it.
+func BoxHeader(name string, hide func()) {
+	ui.Row().Style(pinnedHeader, s.Padding(0, 5, 0, 16), s.BorderWidth(0), s.Background(theme.Base)).Children(func() {
+		ui.Text(name).Style(title, s.FontSize(13), s.TextColor(theme.Text2), s.Grow(1))
+		ui.ButtonBase().Style(button, s.Width(24), s.Height(24)).
+			KeepFocus().Label("Hide the scratch terminal").Tooltip("Hide the scratch terminal").OnClick(hide).Children(func() {
+			ui.Icon(closeIcon).Style(buttonIcon)
+		})
+	})
+}
+
 // PinnedClose is the button of the picture in picture that takes it away.
 func PinnedClose(fn func()) {
 	ui.ButtonBase().Style(button, s.Position(s.Absolute), s.Top(4), s.Right(5), s.Width(24), s.Height(24)).
