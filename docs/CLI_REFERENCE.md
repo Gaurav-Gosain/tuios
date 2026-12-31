@@ -87,6 +87,18 @@ yay -S tuios-bin
 paru -S tuios-bin
 ```
 
+### FreeBSD
+
+```bash
+# Binary package
+pkg install tuios
+
+# Or build the port
+cd /usr/ports/sysutils/tuios && make install clean
+```
+
+The package installs `tuios`, `tuios-web` and the shell completions.
+
 ### Nix
 
 ```bash
@@ -8420,6 +8432,9 @@ brew install --cask gaurav-gosain/tap/tuios-web
 # AUR
 yay -S tuios-web-bin
 
+# FreeBSD (tuios-web is part of the tuios package)
+pkg install tuios
+
 # Go install
 go install github.com/Gaurav-Gosain/tuios/cmd/tuios-web@latest
 ```
@@ -9069,6 +9084,7 @@ the right command instead:
 | Install script, or a release archive unpacked by hand | Updates it | `tuios update` |
 | Homebrew | Refuses | `brew upgrade tuios`, or `brew upgrade --cask tuios-ghostty` for the ghostty cask |
 | AUR or another system package | Refuses | `yay -S tuios-bin` |
+| FreeBSD package | Refuses | `pkg upgrade tuios` |
 | Nix | Refuses | `nix profile upgrade tuios` |
 | `go install` | Refuses | `go install github.com/Gaurav-Gosain/tuios/cmd/tuios@latest` |
 | `scripts/install.sh` from a checkout | Refuses | `git pull && ./scripts/install.sh` |
