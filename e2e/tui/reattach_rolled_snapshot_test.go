@@ -93,7 +93,7 @@ func TestReattachKeepsSnapshotRowsWhenRingRolled(t *testing.T) {
 
 	header := fmt.Sprintf(`printf '\033[%d;1H%s\033[%d;1H%s\033[%d;1H%s'`,
 		rolledHeaderTop, hdrA, rolledHeaderTop+1, hdrB, rolledHeaderTop+2, hdrC)
-	cmd := header + "; while :; do cat " + fixture + "; done"
+	cmd := header + "; flood=" + posixQuote(fixture) + `; cat "$flood" && : > "$flood.done"; while :; do cat "$flood"; done`
 	if err := first.SendKeys(cmd, tuitest.Enter); err != nil {
 		t.Fatalf("start the flood: %v", err)
 	}
@@ -109,7 +109,7 @@ func TestReattachKeepsSnapshotRowsWhenRingRolled(t *testing.T) {
 			first.Snapshot())
 	}
 
-	time.Sleep(4 * time.Second)
+	waitFileExists(t, fixture+".done", "the pane prints the full flood fixture", soakTimeout)
 
 	if err := first.SendKeys(tuitest.Ctrl('b'), "d"); err != nil {
 		t.Fatalf("send leader d: %v", err)
