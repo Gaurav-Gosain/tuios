@@ -1,0 +1,9 @@
+TinyASR by dkaraush and the TelegramMessenger TinyASR models use Apache License 2.0.
+https://github.com/dkaraush/tinyasr
+https://huggingface.co/TelegramMessenger/TinyASR
+See LICENSE.tinyasr.
+
+The models use training data from YODAS v3 by ESPnet (CC BY 3.0).
+See https://huggingface.co/datasets/espnet/yodas3 for source credits.
+Silero VAD uses the MIT license. See LICENSE.silero.
+https://github.com/snakers4/silero-vad
