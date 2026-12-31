@@ -89,7 +89,7 @@ func write(path string, data []byte) error {
 }
 
 func rewrite(path string, src []byte) ([]byte, error) {
-	if !bytes.Contains(src, []byte("defer ")) || (!bytes.Contains(src, []byte("Unlock")) && !bytes.Contains(src, []byte(".Stop()"))) {
+	if !bytes.Contains(src, []byte("defer ")) || (!bytes.Contains(src, []byte("Unlock")) && !bytes.Contains(src, []byte(".Stop()")) && !bytes.Contains(src, []byte(".Close()")) && !bytes.Contains(src, []byte(".close()"))) {
 		return src, nil
 	}
 	fs := token.NewFileSet()
@@ -105,6 +105,7 @@ func rewrite(path string, src []byte) ([]byte, error) {
 			continue
 		}
 		locks := 0
+		closes := 0
 		var used map[string]bool
 		var defs map[string]int
 		ast.Inspect(fn.Body, func(n ast.Node) bool {
@@ -125,6 +126,8 @@ func rewrite(path string, src []byte) ([]byte, error) {
 					}
 				case "Stop":
 					name = "stop_" + id
+				case "Close", "close":
+					name = fmt.Sprintf("close_%d", closes+1)
 				default:
 					return true
 				}
@@ -138,7 +141,11 @@ func rewrite(path string, src []byte) ([]byte, error) {
 				if string(src[start:end]) != "defer "+method+"()" {
 					return true
 				}
-				if sel.Sel.Name != "Stop" {
+				switch sel.Sel.Name {
+				case "Close", "close":
+					closes++
+				case "Stop":
+				default:
 					locks++
 				}
 				used[name] = true

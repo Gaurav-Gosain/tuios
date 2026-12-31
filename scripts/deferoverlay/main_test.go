@@ -20,12 +20,14 @@ func TestRewrite(t *testing.T) {
 		{"defer a.Stop(); defer b.Stop()", "stop_a := a.Stop; defer stop_a(); stop_b := b.Stop; defer stop_b()"},
 		{"defer a.Unlock(); defer b.Unlock(); unlock2()", "unlock := a.Unlock; defer unlock(); defer b.Unlock(); unlock2()"},
 		{"defer x.mu.Unlock(); defer y.mu.Unlock()", "unlock := x.mu.Unlock; defer unlock(); unlock2 := y.mu.Unlock; defer unlock2()"},
+		{"defer x.Close()", "close_1 := x.Close; defer close_1()"},
+		{"defer a.Close(); defer b.close()", "close_1 := a.Close; defer close_1(); close_2 := b.close; defer close_2()"},
 	} {
 		testRewrite(t, tt.in, tt.want)
 	}
 	for _, body := range []string{
 		"defer get().mu.Unlock()", "defer xs[i].Unlock()", "defer (*m).Unlock()",
-		"defer x.mu.Unlock(1)", "defer x.Close()", "defer /* keep */ x.mu.Unlock()",
+		"defer x.mu.Unlock(1)", "defer x.Flush()", "defer /* keep */ x.mu.Unlock()",
 		"defer x.mu.\nUnlock()", "L: defer x.mu.Unlock()", "goto L; defer x.mu.Unlock(); L: return",
 		"for { defer x.mu.Unlock() }", "for range xs { defer x.mu.Unlock() }",
 		"unlock := x.mu.Unlock; defer x.mu.Unlock()", "defer x.mu.Unlock(); unlock()",
@@ -122,7 +124,7 @@ func TestTreeRoundTrip(t *testing.T) {
 	if err := json.Unmarshal(first, &overlay); err != nil || len(overlay.Replace) == 0 {
 		t.Fatalf("invalid or empty overlay: %v", err)
 	}
-	undo := regexp.MustCompile(`(unlock\d*|stop_[\pL\pN_]+) := ([\pL\pN_.]+\.(?:R?Unlock(?:IO)?|Stop)); defer (unlock\d*|stop_[\pL\pN_]+)\(\)`)
+	undo := regexp.MustCompile(`(unlock\d*|stop_[\pL\pN_]+|close_\d+) := ([\pL\pN_.]+\.(?:R?Unlock(?:IO)?|Stop|Close|close)); defer (unlock\d*|stop_[\pL\pN_]+|close_\d+)\(\)`)
 	firstCopies := make(map[string][]byte)
 	for src, dst := range overlay.Replace {
 		old, new := read(t, src), read(t, dst)
@@ -143,4 +145,137 @@ func TestTreeRoundTrip(t *testing.T) {
 		}
 	}
 	t.Logf("reversed %d files", len(overlay.Replace))
+}
+
+func TestCloseSemantics(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "cmd", "tuios")
+	for _, sub := range []string{dir, filepath.Join(root, "internal"), filepath.Join(root, "pkg")} {
+		if err := os.MkdirAll(sub, 0755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const src = `package main
+
+import (
+	"fmt"
+	"io"
+)
+
+type closer struct {
+	name string
+	log  *[]string
+}
+
+func (c *closer) Close() error {
+	if c == nil {
+		fmt.Println("nil-safe-close")
+		return nil
+	}
+	*c.log = append(*c.log, c.name)
+	return nil
+}
+
+type panicCloser struct {
+	x int
+}
+
+func (c *panicCloser) Close() error {
+	c.x = 1
+	return nil
+}
+
+func panicBetween() (closed []string, recovered any) {
+	defer func() { recovered = recover() }()
+	a := &closer{name: "a", log: &closed}
+	b := &closer{name: "b", log: &closed}
+	defer a.Close()
+	if len(closed) == 0 {
+		panic("mid")
+	}
+	defer b.Close()
+	return closed, nil
+}
+
+func panicAfterTwo() (closed []string, recovered any) {
+	defer func() { recovered = recover() }()
+	a := &closer{name: "a", log: &closed}
+	b := &closer{name: "b", log: &closed}
+	defer a.Close()
+	defer b.Close()
+	panic("after")
+}
+
+func nilPtrSafe() (step string, recovered any) {
+	defer func() { recovered = recover() }()
+	var c *closer
+	defer c.Close()
+	step = "after-defer"
+	return step, nil
+}
+
+func nilPtrPanic() (step string, recovered any) {
+	defer func() { recovered = recover() }()
+	var c *panicCloser
+	defer c.Close()
+	step = "after-defer"
+	return step, nil
+}
+
+func nilIface() (step string, recovered any) {
+	defer func() { recovered = recover() }()
+	var c io.Closer
+	defer c.Close()
+	step = "after-defer"
+	return step, nil
+}
+
+func main() {
+	c1, r1 := panicBetween()
+	fmt.Printf("between:%v:%v\n", c1, r1)
+	c2, r2 := panicAfterTwo()
+	fmt.Printf("after2:%v:%v\n", c2, r2)
+	s3, r3 := nilPtrSafe()
+	fmt.Printf("nilPtrSafe:%s:%v\n", s3, r3 != nil)
+	s4, r4 := nilPtrPanic()
+	fmt.Printf("nilPtrPanic:%s:%v\n", s4, r4 != nil)
+	s5, r5 := nilIface()
+	fmt.Printf("nilIface:%s:%v\n", s5, r5 != nil)
+}
+`
+	file := filepath.Join(dir, "main.go")
+	if err := os.WriteFile(file, []byte(src), 0644); err != nil {
+		t.Fatal(err)
+	}
+	outDir := t.TempDir()
+	overlay, err := generate(root, outDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rewritten := read(t, filepath.Join(outDir, "cmd", "tuios", "main.go"))
+	if !bytes.Contains(rewritten, []byte("close_1 := a.Close; defer close_1()")) {
+		t.Fatalf("missing close_1 rewrite:\n%s", rewritten)
+	}
+	runWith := func(extra ...string) string {
+		bin := filepath.Join(t.TempDir(), "prog")
+		args := append([]string{"build"}, extra...)
+		args = append(args, "-o", bin, ".")
+		cmd := exec.Command("go", args...)
+		cmd.Dir = dir
+		cmd.Env = append(os.Environ(), "GOWORK=off", "GO111MODULE=off")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("build %v: %v\n%s", extra, err, out)
+		}
+		out, err := exec.Command(bin).CombinedOutput()
+		if err != nil {
+			t.Fatalf("run %v: %v\n%s", extra, err, out)
+		}
+		return string(out)
+	}
+	want := runWith()
+	got := runWith("-overlay=" + overlay)
+	if got != want {
+		t.Fatalf("overlay behavior differs:\nwant:\n%s\ngot:\n%s", want, got)
+	}
+	t.Logf("matched:\n%s", got)
 }
