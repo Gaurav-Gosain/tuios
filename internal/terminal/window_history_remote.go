@@ -37,7 +37,9 @@ type remoteHistory struct {
 
 	wanted   []wantedPage
 	reading  bool
-	inFlight wantedPage
+	awaiting bool
+	inFlight int64
+	sentAt   uint64
 }
 
 type wantedPage struct {
@@ -65,6 +67,10 @@ func pageIndex(n int64) int64 {
 func (w *Window) SetHistorySource(fetch HistoryFetch) {
 	r := w.remoteState()
 	r.mu.Lock()
+	if r.fetch != nil {
+		r.dropPages()
+		r.gen++
+	}
 	r.fetch = fetch
 	r.mu.Unlock()
 }
@@ -84,14 +90,13 @@ func (w *Window) NoteDaemonHistory(base int64, epoch uint64, numbered bool) {
 	defer r.mu.Unlock()
 	r.gen++
 	r.snapshots++
+	if !numbered || epoch != r.epoch || base > r.daemonBase && base >= r.notedBase {
+		r.dropPages()
+	}
 	r.notedBase = localBase
 	if !numbered {
 		r.known, r.lost = false, false
-		r.dropPages()
 		return
-	}
-	if epoch != r.epoch {
-		r.dropPages()
 	}
 	r.known, r.lost, r.daemonBase, r.epoch, r.localEpoch = true, false, base, epoch, local
 }
@@ -179,7 +184,7 @@ func (r *remoteHistory) requestLocked(w *Window, idx int64, local uint64) {
 	if r.fetch == nil || time.Since(r.failed[idx]) < historyRetry {
 		return
 	}
-	if r.reading && r.inFlight.idx == idx && r.inFlight.local == local {
+	if r.awaiting && r.inFlight == idx {
 		return
 	}
 	for i, want := range r.wanted {
@@ -208,7 +213,7 @@ func (w *Window) readHistoryPages(r *remoteHistory) {
 		}
 		want := r.wanted[len(r.wanted)-1]
 		r.wanted = r.wanted[:len(r.wanted)-1]
-		r.inFlight = want
+		r.inFlight, r.sentAt, r.awaiting = want.idx, r.gen, true
 		fetch := r.fetch
 		r.mu.Unlock()
 		w.readHistoryPage(r, fetch, want)
@@ -239,23 +244,29 @@ func (w *Window) readHistoryPage(r *remoteHistory, fetch HistoryFetch, want want
 		held = false
 	}
 	r.mu.Lock()
-	stale := !held || (local != want.local && !(r.known && local == r.localEpoch))
+	stale := !held || !r.awaiting || (local != want.local && !(r.known && local == r.localEpoch))
+	if r.sentAt != r.gen && (err != nil || page == nil || page.Epoch != r.epoch) {
+		stale = true
+	}
+	r.awaiting = false
 	switch {
+	case stale:
 	case err != nil:
 		if r.failed == nil {
 			r.failed = map[int64]time.Time{}
 		}
 		r.failed[want.idx] = time.Now()
-	case stale:
 	case page == nil:
 		r.known, r.lost = false, false
 		r.dropPages()
 	default:
-		if page.Epoch != r.epoch {
+		if !r.known || page.Epoch != r.epoch {
 			r.dropPages()
-			r.epoch = page.Epoch
+			r.epoch, r.daemonBase = page.Epoch, page.Base
+		} else {
+			r.daemonBase = max(r.daemonBase, page.Base)
 		}
-		r.daemonBase, r.known, r.lost, r.localEpoch = page.Base, true, false, local
+		r.known, r.lost, r.localEpoch = true, false, local
 		r.keepLocked(want.idx, p)
 	}
 	r.gen++
@@ -263,7 +274,7 @@ func (w *Window) readHistoryPage(r *remoteHistory, fetch HistoryFetch, want want
 	w.UnlockIO()
 
 	w.wakeRenderer()
-	if err != nil {
+	if err != nil && !stale {
 		time.AfterFunc(historyRetry+100*time.Millisecond, w.wakeRenderer)
 	}
 }
@@ -300,6 +311,7 @@ func (r *remoteHistory) touchLocked(idx int64) {
 
 func (r *remoteHistory) dropPages() {
 	r.pages, r.used, r.failed, r.wanted = nil, nil, nil, nil
+	r.awaiting = false
 }
 
 func (w *Window) remoteGeneration() uint64 {
