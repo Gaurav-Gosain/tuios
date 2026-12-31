@@ -764,9 +764,6 @@ func (s *Surface) value(n *tml.Node, attr string, vars map[string]any) (any, boo
 		if t == nil {
 			return "!", true
 		}
-		if !t.HasExpr() {
-			return v.Str, true
-		}
 		out, err := t.Eval(s.env(vars))
 		if err != nil {
 			return "!", true
