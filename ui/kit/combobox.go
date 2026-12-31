@@ -129,7 +129,7 @@ func (c *Combobox) Update(ev ui.Event) ui.Action {
 		}
 		return ui.Action{}
 	}
-	if ev.Kind != ui.KeyEvent {
+	if ev.Kind != ui.KeyEvent && ev.Kind != ui.PasteEvent {
 		return ui.Action{}
 	}
 	if c.menu.IsOpen() && ev.Is("up", "down", "pgup", "pgdown", "enter", "esc") {
