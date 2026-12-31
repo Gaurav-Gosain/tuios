@@ -43,12 +43,15 @@ func newGateFixture(t *testing.T, n int) *gateFixture {
 			continue
 		}
 		holdForeground(t, pty)
-		paintPane(t, pty, claudeIdleScreen)
-		if _, _, err := sess.ApplyAgentReport(w.ID, AgentReport{State: AgentStateIdle, Harness: "claude-code"}); err != nil {
-			t.Fatalf("ApplyAgentReport: %v", err)
-		}
 		f.panes = append(f.panes, w.ID)
 		f.ptys = append(f.ptys, pty)
+	}
+	for i, pty := range f.ptys {
+		waitForQuiet(t, pty, 300*time.Millisecond, 10*time.Second)
+		paintPane(t, pty, claudeIdleScreen)
+		if _, _, err := sess.ApplyAgentReport(f.panes[i], AgentReport{State: AgentStateIdle, Harness: "claude-code"}); err != nil {
+			t.Fatalf("ApplyAgentReport: %v", err)
+		}
 	}
 	if subs := f.subs(); len(subs) != 0 {
 		t.Fatalf("the session has %d subscribers before any waiter", len(subs))
@@ -337,5 +340,4 @@ func holdForeground(t *testing.T, pty *PTY) {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	waitForQuiet(t, pty, 300*time.Millisecond, 10*time.Second)
 }
