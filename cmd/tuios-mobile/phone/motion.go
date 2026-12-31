@@ -16,6 +16,7 @@ var (
 	rowSpring   = ui.Animation{Spring: ui.SpringOptions{Duration: 240 * time.Millisecond}}
 	paneTime    = ui.Animation{Duration: 160 * time.Millisecond, Ease: ui.EaseOut}
 	boardTime   = ui.Animation{Duration: 260 * time.Millisecond, Ease: ui.EaseOut}
+	headMove    = ui.Animation{Duration: 160 * time.Millisecond, Ease: ui.EaseInOut}
 	pageSpring  = ui.Animation{Spring: ui.SpringOptions{Duration: 320 * time.Millisecond}}
 	quick       = ui.Animation{Duration: 120 * time.Millisecond, Ease: ui.EaseOut, NonMotion: true}
 )
@@ -80,7 +81,11 @@ func (a *App) goes(r Route, part string) s.Attr {
 
 func (a *App) arrives(r Route, part string) s.Attr {
 	at := headOf(r)
-	fly := ui.Animate(&ui.Transition{Animation: pageSpring, Match: headPart{at, part}, Fly: true, ScaleContent: part == headIcon})
+	move := pageSpring
+	if r.Kind == routeTalk {
+		move = headMove
+	}
+	fly := ui.Animate(&ui.Transition{Animation: move, Match: headPart{at, part}, Fly: true, ScaleContent: part == headIcon})
 	return s.Dynamic(func() s.Attr {
 		if a.flight.Get() == at {
 			return fly
@@ -90,12 +95,16 @@ func (a *App) arrives(r Route, part string) s.Attr {
 }
 
 func (a *App) opensHead(r Route) {
-	if !a.isWide() {
+	if !a.isWide() && !ui.Current().Preferences().ReduceMotion {
 		a.flight.Set(headOf(r))
 		if a.landed != nil {
 			a.landed()
 		}
-		a.landed = a.after(headTime, func() { a.flight.Set(head{}) })
+		duration := headTime
+		if r.Kind == routeTalk {
+			duration = headMove.Duration + 20*time.Millisecond
+		}
+		a.landed = a.after(duration, func() { a.flight.Set(head{}) })
 	}
 	a.Open(r, a.isWide())
 }

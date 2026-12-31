@@ -243,7 +243,7 @@ func TestOneColumnOnItsSide(t *testing.T) {
 	r.settle()
 	r.sees("2 need you")
 	r.walk("More", "Files", "web")
-	r.sees("README.md")
+	r.shows("README.md")
 	r.hides("Choose a file to read it here.")
 }
 

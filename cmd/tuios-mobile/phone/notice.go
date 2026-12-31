@@ -13,9 +13,10 @@ const noticeFor = 4 * time.Second
 const undoWindow = 10 * time.Second
 
 type notice struct {
-	n    int
-	text string
-	act  string
+	n      int
+	text   string
+	act    string
+	answer bool
 }
 
 // Toast shows a short line at the bottom for a few seconds. It is safe on any
@@ -37,10 +38,15 @@ func (a *App) say(text string, undo func() error) {
 }
 
 func (a *App) sayWith(text, act string, undo func() error) {
+	a.showNotice(notice{text: text, act: act}, undo)
+}
+
+func (a *App) showNotice(note notice, undo func() error) {
 	a.noteN++
 	n := a.noteN
 	a.noteUndo = undo
-	a.note.Set(notice{n: n, text: text, act: act})
+	note.n = n
+	a.note.Set(note)
 	wait := noticeFor
 	if undo != nil {
 		wait = undoWindow

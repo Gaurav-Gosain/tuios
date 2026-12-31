@@ -53,7 +53,7 @@ func (a *App) loadTalkPicture(t *talk, p *talkPicture, id string) {
 		}
 		return ui.DecodeBitmapScaled(data, talkPictureSide)
 	}, func(bm *ui.Bitmap, err error) {
-		if t.list != nil {
+		if t.list != nil && !ui.Untrack(t.list.AtEnd) {
 			t.list.HoldPlace()
 		}
 		p.busy, p.bitmap, p.failed, p.gone = false, bm, err != nil, pictureGone(err)

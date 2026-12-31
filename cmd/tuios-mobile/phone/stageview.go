@@ -66,10 +66,6 @@ func (p *stagePart) bar(root bool) {
 			iconButton("chevron-left", "Back", func() { a.back() }).Style(s.Size(s.Px(touch)))
 			a.opens(iconButton("terminal", "Other terminals", nil).Label(func() string { return "Other terminals, " + name() }).Style(s.Size(s.Px(touch))), p.titlePage)
 			p.strip(ids, true)
-			ui.DynamicOn(func() string { return p.view.Get().pane }, func(id string) {
-				r := st.route(id)
-				tap(func() string { a.on(); return "Close " + a.paneName(r) }, func() { a.closePane(r) }).KeepFocus().Style(s.Size(s.Px(touch)), s.Radius(12), s.Align(s.Center), s.Justify(s.Center)).Children(func() { Icon("x", 18, tone.Text2) })
-			})
 			p.barActions()
 		})
 	}, func() {
@@ -527,7 +523,7 @@ func (a *App) workspaceOf(st *stage, id string) int {
 	return 0
 }
 
-func (p *stagePart) paneChip(id string, close, compact bool, at *ui.ScrollState) {
+func (p *stagePart) paneChip(id string, compact bool, at *ui.ScrollState) {
 	a, st := p.a, p.st
 	name := func() string {
 		a.on()
@@ -553,34 +549,13 @@ func (p *stagePart) paneChip(id string, close, compact bool, at *ui.ScrollState)
 	hold := func(el ui.Element) {
 		a.onHoldNow(el, name, func() { row(s.Gap(8), s.Justify(s.Center), s.Padding(12, 14)).Children(face) }, func() []act { return p.paneActs(id) })
 	}
-	if !close {
-		el := chip(label, on, func() { a.choosePane(st.route(id)) }, at)
-		if compact {
-			el.Style(s.PaddingX(6), s.Gap(4), s.Radius(12))
-		}
-		el.Role(ui.RoleTab).Children(face)
-		hold(el)
-		return
+	el := chip(label, on, func() { a.choosePane(st.route(id)) }, at)
+	el.Style(ui.Animate(colorMove), s.PaddingX(12), s.Radius(12))
+	if compact {
+		el.Style(s.PaddingX(6), s.Gap(4))
 	}
-	el := row(s.NoShrink(true), s.Radius(12), s.MinHeight(touch), ui.Animate(colorMove), s.Background(func() s.Color {
-		if on() {
-			return tone.Raised
-		}
-		return s.Transparent
-	}))
+	el.Children(face)
 	hold(el)
-	el.Children(func() {
-		tap(label, func() { a.choosePane(st.route(id)) }).Role(ui.RoleTab).AccessSelected(on).KeepFocus().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8), s.Radius(12), s.PaddingLeft(12), s.PaddingRight(func() float32 {
-			if on() {
-				return 4
-			}
-			return 12
-		})).Children(face)
-		ui.Show(on, func() {
-			tap(func() string { return "Close " + name() }, func() { a.closePane(st.route(id)) }).KeepFocus().Style(s.Radius(15), s.Align(s.Center), s.Justify(s.Center)).Children(func() { Icon("x", 17, tone.Text2) })
-		})
-	})
-	inSight(el, on, at)
 }
 
 func (p *stagePart) paneActs(id string) []act {
@@ -608,14 +583,21 @@ func (p *stagePart) paneActs(id string) []act {
 }
 
 func (p *stagePart) strip(ids *ui.Memo[[]string], compact bool) {
+	a, st := p.a, p.st
 	attrs := s.Of(s.NoShrink(true), s.MinHeight(56), s.PaddingX(8))
 	if compact {
 		attrs = s.Of(s.Grow(1), s.Basis(0), s.MinWidth(0))
 	}
 	ui.Show(func() bool { return len(ids.Get()) > 1 }, func() {
-		tabRow(tone.Ground, func(at *ui.ScrollState) {
-			ui.For(ids, func(id string) string { return id }, func(id string) { p.paneChip(id, !compact, compact, at) })
-		}, attrs)
+		row(attrs, s.Gap(4)).Children(func() {
+			tabRow(tone.Ground, func(at *ui.ScrollState) {
+				ui.For(ids, func(id string) string { return id }, func(id string) { p.paneChip(id, compact, at) })
+			}, s.Grow(1), s.Basis(0), s.MinWidth(0))
+			ui.DynamicOn(func() string { return p.view.Get().pane }, func(id string) {
+				r := st.route(id)
+				tap(func() string { a.on(); return "Close " + a.paneName(r) }, func() { a.closePane(r) }).KeepFocus().Style(s.Size(s.Px(touch)), s.Radius(12), s.Align(s.Center), s.Justify(s.Center)).Children(func() { Icon("x", 18, tone.Text2) })
+			})
+		})
 	})
 }
 
@@ -623,7 +605,7 @@ func (p *stagePart) hiddenPanes() {
 	ids := ui.NewMemoFunc(func() []string { return p.view.Get().hidden }, slices.Equal)
 	ui.Show(func() bool { return len(ids.Get()) > 0 }, func() {
 		tabRow(tone.Ground, func(at *ui.ScrollState) {
-			ui.For(ids, func(id string) string { return id }, func(id string) { p.paneChip(id, false, false, at) })
+			ui.For(ids, func(id string) string { return id }, func(id string) { p.paneChip(id, false, at) })
 		}, s.NoShrink(true), s.MinHeight(52), s.Padding(0, 10, 6, 10))
 	})
 }

@@ -77,7 +77,7 @@ func (a *App) talkColumn(t *talk) {
 		})
 	})
 	column(s.Grow(1), s.Basis(0), s.MinHeight(0), s.PaddingBottom(clearOfEdge)).Children(func() {
-		ui.Show(bodyReady.Get, func() { a.talkBody(t) })
+		ui.Show(func() bool { return bodyReady.Get() && a.flight.Get() != headOf(t.r) }, func() { a.talkBody(t) })
 	})
 	bars.bottom(a, askRoom, func() { a.talkFoot(t, askRoom) })
 	a.pickSheet(t)
@@ -341,10 +341,12 @@ func (a *App) talkHead(t *talk) {
 		ui.Show(func() bool { return a.goesBack() }, func() {
 			tap("Back", func() { a.back() }).Style(round).Children(func() { Icon("chevron-left", 22, tone.Text) })
 		}, func() { ui.Box().Style(s.Width(8)) })
-		ui.Box().Style(s.NoShrink(true)).Children(func() {
+		ui.Box().Style(s.NoShrink(true), slides(func() (float32, float32) { return 0, -bars.trim() / 2 })).Children(func() {
 			ui.DynamicOn(func() headTile { return headTile{r.Harness, state.Get(), a.pageTone()} }, func(h headTile) { a.tileOf(r, h.harness, bigTile, h.state, h.under).Style(a.arrives(r, headIcon)) })
 		})
-		column(s.Grow(1), s.Basis(0), s.MinWidth(0), s.PaddingLeft(8)).Children(func() {
+		column(s.Grow(1), s.Basis(0), s.MinWidth(0), s.PaddingLeft(8), s.PaddingTop(func() float32 {
+			return max(0, compactHead-(font.Header.Line+font.Line.Line)*a.scale())
+		})).Children(func() {
 			txt(name, font.Header, tone.Text).Role(ui.RoleHeading).Style(a.arrives(r, headName), s.SingleLine(true)).TruncateMiddle()
 			txt(words, font.Line, tone.Text2).Label(func() string {
 				a.on()
@@ -352,7 +354,12 @@ func (a *App) talkHead(t *talk) {
 					return offlineTalk(r.Machine)
 				}
 				return words.Get()
-			}).AccessHidden(t.reading.Get).Style(s.SingleLine(true), tabular, s.Opacity(bars.fades), s.TextColor(func() s.Color {
+			}).AccessHidden(t.reading.Get).Style(s.SingleLine(true), tabular, ui.Animate(colorMove), s.Opacity(func() float32 {
+				if a.flight.Get() == headOf(r) {
+					return 0
+				}
+				return bars.fades()
+			}), s.TextColor(func() s.Color {
 				a.on()
 				if a.contextLeft(r) != "" {
 					return tone.Need
@@ -582,8 +589,12 @@ func (a *App) readingMode(t *talk, sc *ui.ScrollState) {
 			far = 0
 		}
 	})
+	var down ui.Point
 	t.list.ObserveInput(func(ev ui.InputEvent) {
-		if ev.Kind == ui.InputPointerUp && ev.Button == 0 && !ev.Canceled {
+		if ev.Kind == ui.InputPointerDown {
+			down = ui.Point{X: ev.X, Y: ev.Y}
+		}
+		if ev.Kind == ui.InputPointerUp && ev.Button == 0 && !ev.Canceled && abs(ev.X-down.X) < fingerSlop && abs(ev.Y-down.Y) < fingerSlop {
 			t.reading.Set(false)
 			far = 0
 		}
@@ -648,7 +659,7 @@ func (a *App) latestButton(t *talk, turns *ui.Memo[[]turn]) {
 		}
 		return "Latest"
 	}
-	ui.Show(func() bool { return !t.list.AtEnd() && len(turns.Get()) > 0 }, func() {
+	ui.Show(func() bool { return seen.Get() != "" && !t.list.AtEnd() && len(turns.Get()) > 0 }, func() {
 		away := s.Of(s.Opacity(0), s.Translate(0, 8))
 		row(ui.Animate(&ui.Transition{Animation: barMove}), s.Enter(away), s.Exit(away), s.Position(s.Absolute), s.Left(0), s.Right(0), s.Bottom(0), s.PaddingBottom(8), s.Justify(s.Center)).PassThrough(true).Children(func() {
 			t.bars.ground(a, func() float32 { return 0 }, false)

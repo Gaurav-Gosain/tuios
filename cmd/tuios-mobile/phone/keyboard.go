@@ -90,10 +90,13 @@ func (a *App) endTyping(stop func()) {
 }
 
 type slide struct {
-	on   *ui.Signal[bool]
-	tall *ui.Animated
-	size ui.Reader[ui.Size]
-	page ui.Element
+	// The system can animate the inset itself or send the whole change at once.
+	// In both cases on stays true until panes can take their final size.
+	tracksInset bool
+	on          *ui.Signal[bool]
+	tall        *ui.Animated
+	size        ui.Reader[ui.Size]
+	page        ui.Element
 }
 
 func newSlide() *slide {
@@ -101,7 +104,7 @@ func newSlide() *slide {
 }
 
 func (l *slide) height(part float32) float32 {
-	if !l.on.Get() {
+	if !l.on.Get() || l.tracksInset {
 		return part
 	}
 	return max(0, l.tall.Get()-l.size.Peek().Height+part)
@@ -123,8 +126,9 @@ func (l *slide) draw(page func()) {
 	c, safe := ui.Current(), ui.Current().SafeArea()
 	room := ui.Box().Style(s.Grow(1), s.Basis(0), s.MinHeight(0), s.Position(s.Relative))
 	full := room.Size()
+	var stop func()
 	ends := func() {
-		if l.tall.Target() == full.Peek().Height && ui.Untrack(l.tall.Settled) {
+		if l.tracksInset || l.tall.Target() == full.Peek().Height && ui.Untrack(l.tall.Settled) {
 			l.on.Set(false)
 		}
 	}
@@ -134,14 +138,18 @@ func (l *slide) draw(page func()) {
 			return
 		}
 		if !l.on.Peek() {
+			l.tracksInset = abs(now-was) < keyboardRoom
 			l.tall.Jump(h)
 			l.on.Set(true)
 		}
-		c.After(50*time.Millisecond, ends)
+		if stop != nil {
+			stop()
+		}
+		stop = c.After(50*time.Millisecond, ends)
 	})
 	ui.Watch(full.Get, func(now, was ui.Size) {
 		switch {
-		case !l.on.Peek():
+		case !l.on.Peek() || l.tracksInset:
 		case now.Width != was.Width:
 			l.on.Set(false)
 		default:
@@ -155,7 +163,7 @@ func (l *slide) draw(page func()) {
 	})
 	room.Children(func() {
 		el := column(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Top(0), s.Height(func() s.Length {
-			if l.on.Get() {
+			if l.on.Get() && !l.tracksInset {
 				return s.Px(l.tall.Get())
 			}
 			return s.Percent(100)

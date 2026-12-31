@@ -190,6 +190,10 @@ func (a *App) region(t Tab) {
 			rt.View(func(p *ui.Route) {
 				if r, ok := a.routeAt(p.Path()); ok {
 					p.Title(func() string { return a.pageName(p.Path()) })
+					if r.Kind == routeTalk && a.flight.Peek() == headOf(r) {
+						p.Transition(ui.PageFade)
+						p.Animation(quick)
+					}
 					p.KeepAlive(r.Kind != routePreview && r.Kind != routePreviewPage)
 					ui.DynamicOn(func() string {
 						a.on()

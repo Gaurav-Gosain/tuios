@@ -12,6 +12,7 @@ const (
 	rowsUnderBars = 4
 	clearOfEdge   = 1
 	bigTile       = 32
+	compactHead   = 56
 )
 
 var barMove = ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.EaseOut}
@@ -40,8 +41,12 @@ func slides(by func() (x, y float32)) s.Attr {
 	return s.Dynamic(func() s.Attr { return s.Translate(by()) })
 }
 
+func (b *talkBars) trim() float32 {
+	return b.small.Get() * min(8, max(0, b.name.Get()-compactHead))
+}
+
 func (b *talkBars) headGone() float32 {
-	return b.small.Get() * (b.plan.Get() + min(8, max(0, b.name.Get()-56)))
+	return b.small.Get()*b.plan.Get() + b.trim()
 }
 
 func (b *talkBars) footGone() float32 { return b.small.Get() * b.rows.Get() }

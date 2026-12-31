@@ -237,7 +237,7 @@ func (a *App) homeRow(e entry) {
 			row(s.Gap(8)).Children(func() {
 				line(e.name, font.Name, tone.Text).Style(s.Shrink(1), a.goes(e.to, headName)).TruncateMiddle()
 				ui.Show(func() bool { return a.scale() < largeText }, func() {
-					line(e.short, font.Line, tone.Text3).Style(s.Grow(1), s.Basis(0), s.MinWidth(min(60, 9*float32(len(e.short)))))
+					line(e.short, font.Line, tone.Text3).Style(s.Grow(1), s.Basis(0), s.MinWidth(func() s.Length { return s.Px(a.scale() * min(60, 12*float32(len(e.short)))) }))
 				}, func() { ui.Box().Style(s.Grow(1)) })
 				txt(func() string {
 					a.clock.Get()

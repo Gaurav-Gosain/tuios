@@ -339,7 +339,7 @@ func (a *App) answer(r Row, v *askView, id, words string, draft *ui.Signal[strin
 			if err == nil {
 				v.done = words
 				a.after(askDone, func() { a.change(func() { v.done = "" }) })
-				a.say(words, nil)
+				a.showNotice(notice{text: words, answer: true}, nil)
 				a.feel(FeelDone)
 				if draft != nil && draft.Peek() == text {
 					draft.Set("")
