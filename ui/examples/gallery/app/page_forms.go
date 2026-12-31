@@ -50,6 +50,14 @@ func (r *focusRing) update(ev ui.Event) ui.Action {
 	}
 	if ev.Kind == ui.MouseEvent {
 		m := ev.Mouse
+		if m.Action == ui.Wheel {
+			for i, a := range r.at {
+				if i < len(r.owner) && r.owner[i] >= 0 && inRect(a, m.X, m.Y) {
+					return r.fields[r.owner[i]].update(ev)
+				}
+			}
+			return ui.Action{}
+		}
 		if m.Action == ui.Press {
 			for i, a := range r.at {
 				if i < len(r.owner) && r.owner[i] >= 0 && m.X >= a.X && m.Y >= a.Y && m.X < a.X+a.W && m.Y < a.Y+a.H {
