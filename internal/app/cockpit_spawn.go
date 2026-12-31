@@ -93,7 +93,6 @@ type spawnSheet struct {
 	models                     map[string][]string
 	branches                   []string
 	starting                   bool
-	shown                      int
 	at, atX                    [spFields]int
 	worktree                   bool
 	taskWires                  draftWires
@@ -1239,7 +1238,7 @@ func spawnNoWorktree(s *spawnSheet) string {
 }
 
 func (m *OS) spawnPickMachine(s *spawnSheet, i int) {
-	if i < 0 || i >= len(s.machines) || !s.machines[i].up || (s.shown > 0 && i >= s.shown) {
+	if i < 0 || i >= len(s.machines) || !s.machines[i].up {
 		return
 	}
 	s.machine, s.notice = i, ""
