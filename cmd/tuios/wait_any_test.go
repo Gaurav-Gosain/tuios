@@ -135,3 +135,15 @@ func TestWaitAnyTimeoutAdvice(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestWaitRejectsAnEmptyPath(t *testing.T) {
+	cmd := newWaitForCommand()
+	for _, condition := range []string{"file", "file-changed"} {
+		if err := cmd.ValidateArgs([]string{condition, ""}); err == nil {
+			t.Errorf("%s accepted an empty path.", condition)
+		}
+		if err := cmd.ValidateArgs([]string{condition, "build ready"}); err != nil {
+			t.Errorf("%s rejected a path with a space. Error %v.", condition, err)
+		}
+	}
+}

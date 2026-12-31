@@ -798,8 +798,8 @@ func newWaitForCommand() *cobra.Command {
 			}
 			want := map[string]string{"hold-released": "NAME", "pid": "PID", "file": "PATH", "file-changed": "PATH"}
 			if len(args) > 0 && want[args[0]] != "" {
-				if len(args) != 2 {
-					return errfmt.Errorf("%s takes one argument: tuios wait-for %s %s", args[0], args[0], want[args[0]])
+				if len(args) != 2 || args[1] == "" {
+					return errfmt.Errorf("%s needs one nonempty argument. Run tuios wait-for %s %s", args[0], args[0], want[args[0]])
 				}
 				return nil
 			}
