@@ -138,6 +138,9 @@ func (s *Steps) Draw(f *ui.Frame, r cell.Rect) {
 func (s *Steps) compact(f *ui.Frame, r cell.Rect, done, now, todo rune) {
 	x := r.X
 	for i := range s.Items {
+		if x >= r.X+r.W {
+			break
+		}
 		mark, st := todo, f.Style(stepTodo, 0)
 		switch {
 		case i < s.At:

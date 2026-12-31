@@ -5,6 +5,8 @@ import (
 	"time"
 
 	"tuios.dev/cell"
+	"tuios.dev/ui"
+	"tuios.dev/ui/hit"
 	"tuios.dev/ui/motion"
 	"tuios.dev/ui/token"
 )
@@ -29,5 +31,21 @@ func TestStepsLineFills(t *testing.T) {
 	s.Draw(f, r)
 	if _, _, ok := f.Clock.End(); ok {
 		t.Fatal("a full line still asked for a frame")
+	}
+}
+
+func TestCompactStepsRespectWidth(t *testing.T) {
+	f := testFrame(12, 1, token.TrueColor)
+	f.Set(4, 0, 'X', 0)
+	steps := Steps{ID: hit.Key("steps"), Items: []string{"Plan", "Build", "Land"}, At: 2}
+	steps.Draw(f, cell.Rect{X: 2, W: 2, H: 1})
+	if f.Buf.At(4, 0).Rune != 'X' {
+		t.Error("A step covered the next control.")
+	}
+	if a := steps.Update(ui.Click(4, 0)); a.Used() {
+		t.Error("The steps accepted a click on the next control.")
+	}
+	if a := steps.Update(ui.Click(2, 0)); a.Kind != ui.Select || a.Index != 0 {
+		t.Error("The visible step did not accept a click.")
 	}
 }
