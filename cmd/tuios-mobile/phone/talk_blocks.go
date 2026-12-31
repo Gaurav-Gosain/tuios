@@ -125,10 +125,16 @@ func (a *App) prose(text string) *markdown.ViewElement {
 			},
 		}
 	}
-	if strings.Contains(text, "|") {
-		opts := markdown.Options{Theme: a.markdown.Theme, CodeBlock: a.markdown.CodeBlock, Menu: a.markdown.Menu}
-		opts.Block = tableGuide
-		return markdown.View(text, &opts)
+	source, languages := plainFences(text)
+	if len(languages) > 0 || strings.Contains(text, "|") {
+		opts := *a.markdown
+		if len(languages) > 0 {
+			opts.CodeBlock = func(b *markdown.CodeBlockView) { a.showCode(b, languages[b.SourceLine()]) }
+		}
+		if strings.Contains(text, "|") {
+			opts.Block = tableGuide
+		}
+		return markdown.View(source, &opts)
 	}
 	return markdown.View(text, a.markdown)
 }
@@ -170,7 +176,14 @@ func tableGuide(d *parser.Document, i int) bool {
 }
 
 func (a *App) codeBlock(b *markdown.CodeBlockView) {
-	lang := b.Language
+	a.showCode(b, "")
+}
+
+func (a *App) showCode(b *markdown.CodeBlockView, language string) {
+	lang := language
+	if lang == "" {
+		lang = b.Language
+	}
 	if lang == "" {
 		lang = "Code"
 	}
@@ -183,7 +196,11 @@ func (a *App) codeBlock(b *markdown.CodeBlockView) {
 				Icon("copy", 20, tone.Text2)
 			})
 		})
-		withMark(b.Body(), MarkWide)
+		if language == "" {
+			withMark(b.Body(), MarkWide)
+		} else {
+			a.coloredCode(language, code())
+		}
 	}
 	a.holdText(box, "the code", code, true, func() { column(s.Background(tone.Well)).Children(face) })
 	box.Children(face)

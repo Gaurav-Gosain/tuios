@@ -606,7 +606,7 @@ func (a *App) pickOne() {
 	ui.DynamicOn(a.first.Get, func(key string) {
 		for _, r := range questions(a.inbox.Peek()) {
 			if r.Key() == key {
-				a.itemPage(itemRoute(r))
+				column(s.Grow(1), s.Basis(0), s.MinHeight(0), ui.Animate(answerSwap), s.Enter(s.Opacity(0), s.Y(12)), s.Exit(s.Opacity(0), s.Y(-12))).Children(func() { a.itemPage(itemRoute(r)) })
 				return
 			}
 		}

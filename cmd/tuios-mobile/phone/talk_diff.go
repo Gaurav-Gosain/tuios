@@ -21,18 +21,21 @@ func readableCode() *markdown.CodeColors {
 	out := *markdown.DefaultCodeColors()
 	for i := range out.Tokens {
 		if light, dark, ok := out.Tokens[i].Color.Pair(); ok {
-			out.Tokens[i].Color = s.LightDark(readable(light), dark)
+			out.Tokens[i].Color = s.LightDark(readable(light, appui.Light), readable(dark, appui.Dark))
 		}
 	}
 	return &out
 }
 
-func readable(c s.Color) s.Color {
-	ink := col(appui.Light.Text)
+func readable(c s.Color, theme appui.Tokens) s.Color {
+	ink, ground := col(theme.Text), col(theme.Ground)
+	if theme.Dark {
+		ground = col(theme.Pane)
+	}
 	for mix := float32(0); mix <= 1; mix += 0.05 {
 		now, clear := c.Mix(ink, mix), true
-		for _, sign := range []s.Color{col(appui.Light.Ok), col(appui.Light.Err)} {
-			under := sign.Alpha(0.24).Over(sign.Alpha(0.13).Over(col(appui.Light.Ground)))
+		for _, sign := range []s.Color{col(theme.Ok), col(theme.Err)} {
+			under := sign.Alpha(diffMark).Over(sign.Alpha(diffTint).Over(ground))
 			clear = clear && contrastOf(now, under) >= 4.5
 		}
 		if clear {

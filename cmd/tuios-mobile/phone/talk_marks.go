@@ -12,7 +12,7 @@ import (
 
 const (
 	marksWidth  = 44
-	markSpacing = 10
+	markSpacing = 12
 	marksLeast  = 3
 )
 
@@ -33,7 +33,11 @@ func (t *talk) indexMarks(list []turn) {
 	clear(t.marks.keys)
 	t.marks.keys, t.marks.rows = t.marks.keys[:0], t.marks.rows[:0]
 	for i, x := range list {
-		if x.kind != rowPrompt && x.kind != rowPicture || i > 0 && t.sameMessage(list[i-1], x) {
+		if x.kind != rowPrompt && x.kind != rowPicture {
+			continue
+		}
+		at := t.at[x.key]
+		if at == nil || at.entry.Role != transcriptview.RoleUser || i > 0 && t.sameMessage(list[i-1], x) {
 			continue
 		}
 		t.marks.keys = append(t.marks.keys, x.key)
@@ -46,7 +50,7 @@ func (t *talk) sameMessage(x, y turn) bool {
 		return false
 	}
 	p, q := t.at[x.key], t.at[y.key]
-	return p != nil && q != nil && p.entry.At > 0 && p.entry.At == q.entry.At
+	return p != nil && q != nil && p.entry.Role == q.entry.Role && p.entry.At > 0 && p.entry.At == q.entry.At
 }
 
 func (t *talk) messageAt() int {
@@ -191,6 +195,7 @@ func (a *App) markTrack(t *talk, drag *ui.Signal[markDrag], count *ui.Memo[int],
 		OnPointer(func(ev ui.PointerEvent) {
 			switch ev.Kind {
 			case ui.PointerPress:
+				fineAt = -1
 				t.marks.previous = ""
 				pick(ev.X, ev.Y)
 			case ui.PointerMove:

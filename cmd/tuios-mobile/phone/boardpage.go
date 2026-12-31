@@ -703,7 +703,11 @@ func (a *App) taskFace(v cardView) {
 			})
 		}
 		if v.words != "" {
-			txt(v.words, font.Line, tone.Text2).Style(s.MaxLines(3), s.PaddingTop(4))
+			lines := 3
+			if v.work == workAnswer {
+				lines = 6
+			}
+			txt(v.words, font.Line, tone.Text2).Style(s.MaxLines(lines), s.PaddingTop(4))
 		}
 	})
 }

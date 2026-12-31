@@ -13,6 +13,7 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/files"
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/page"
+	"github.com/Gaurav-Gosain/tuios/internal/appui"
 )
 
 const mostPixels = 2048
@@ -384,7 +385,7 @@ func codeTheme() *editor.Theme {
 	t.WrapGuide, t.Whitespace = mix(light.WrapGuide, dark.WrapGuide), mix(light.Whitespace, dark.Whitespace)
 	t.Added, t.Deleted, t.Modified = mix(light.Added, dark.Added), mix(light.Deleted, dark.Deleted), mix(light.Modified, dark.Modified)
 	for i := range t.Tokens {
-		t.Tokens[i].Color = mix(readable(light.Tokens[i].Color), dark.Tokens[i].Color)
+		t.Tokens[i].Color = mix(readable(light.Tokens[i].Color, appui.Light), readable(dark.Tokens[i].Color, appui.Dark))
 	}
 	t.Tokens[editor.TokenComment].Color = tone.Text2
 	return &t

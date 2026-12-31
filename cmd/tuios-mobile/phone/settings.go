@@ -34,13 +34,6 @@ func (a *App) settings() {
 			})
 			section("Look", "")
 			card(func() {
-				if !a.terminalsOnly() {
-					column(s.Padding(16, 8, 8, 8), s.Gap(8)).Children(func() {
-						txt("Home", font.Name, tone.Text).Style(s.PaddingX(8))
-						a.homeOptions()
-					})
-					hairline(16)
-				}
 				choose("Appearance", "", setting(a, func(x Settings) int { return int(x.Appearance) }, func(x *Settings, v int) { x.Appearance = Appearance(v) }), "System", "Dark", "Light")
 				hairline(16)
 				choose("Colors", "", setting(a, func(x Settings) int {
@@ -49,6 +42,13 @@ func (a *App) settings() {
 					}
 					return 0
 				}, func(x *Settings, v int) { x.Grey = v == 1 }), "tuios", "Gray")
+				if !a.terminalsOnly() {
+					hairline(16)
+					column(s.Padding(16, 8, 8, 8), s.Gap(8)).Children(func() {
+						txt("Home", font.Name, tone.Text).Style(s.PaddingX(8))
+						a.homeOptions()
+					})
+				}
 			})
 			section("Terminal", "")
 			card(func() {

@@ -13,6 +13,7 @@ import (
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/files"
+	"github.com/Gaurav-Gosain/tuios/internal/appui"
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 )
@@ -842,7 +843,7 @@ func (a *App) awayNote(machine string, side float32, full func() bool, again fun
 	})
 }
 
-func locationRow(name string, where func() string, first bool, open func()) {
+func locationRow(machine, name string, where func() string, first bool, open func()) {
 	if !first {
 		hairline(64)
 	}
@@ -850,7 +851,7 @@ func locationRow(name string, where func() string, first bool, open func()) {
 		if where != nil {
 			return inWords(name, where())
 		}
-		return name
+		return name + " on " + machine
 	}
 	tap(label, open).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(12), s.Padding(10, 16), s.MinHeight(56)).Children(func() {
 		icon, ink, fill := "folder", tone.Accent, tone.Accent.Alpha(0.08)
@@ -913,7 +914,7 @@ func (a *App) placesPage() {
 				ui.For(places, func(p start) string { return p.Session + "\x00" + p.Dir }, func(p start) {
 					first := ui.Untrack(places.Get)[0] == p
 					if p.Session == "" {
-						locationRow("Home folder", nil, first, func() { a.openFiles(p.Machine, "") })
+						locationRow(p.Machine, "Home folder", nil, first, func() { a.openFiles(p.Machine, "") })
 						return
 					}
 					dir := ui.NewSignal(p.Dir)
@@ -934,7 +935,7 @@ func (a *App) placesPage() {
 					}
 					ui.Watch(dir.Get, func(d, _ string) { a.fs.findHome(p.Machine, d) })
 					a.fs.findHome(p.Machine, p.Dir)
-					locationRow(p.Session, where, first, func() {
+					locationRow(p.Machine, p.Session, where, first, func() {
 						a.Open(Route{Kind: routeFiles, Machine: p.Machine, Session: p.Session, Title: p.Session}, false)
 					})
 				})
@@ -944,6 +945,12 @@ func (a *App) placesPage() {
 			return func() {
 				mine := ui.NewMemoFunc(func() []string {
 					var out []string
+					if a.lay.Get().Width < appui.Expanded {
+						if odd == 0 {
+							return names.Get()
+						}
+						return nil
+					}
 					for i, n := range names.Get() {
 						if i%2 == odd {
 							out = append(out, n)

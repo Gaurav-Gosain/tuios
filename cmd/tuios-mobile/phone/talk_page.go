@@ -471,6 +471,13 @@ func (a *App) talkRefused(t *talk, w whyNot, up bool) {
 	})
 }
 
+func (a *App) turnShape(t *talk) turnShape {
+	row := a.rowAt(t.r)
+	works := row.State == dc.AgentWorking
+	asks := row.State == dc.AgentNeedsInput || row.Item != nil && appui.NeedsItem(row.Item)
+	return turnShape{t.rowRevision, t.folds, works, asks}
+}
+
 func (a *App) talkList(t *talk) {
 	type listShape struct {
 		turnShape
@@ -478,10 +485,7 @@ func (a *App) talkList(t *talk) {
 	}
 	shape := ui.NewMemo(func() listShape {
 		a.on()
-		row := a.rowAt(t.r)
-		works := row.State == dc.AgentWorking
-		asks := row.State == dc.AgentNeedsInput || row.Item != nil && appui.NeedsItem(row.Item)
-		return listShape{turnShape{t.rowRevision, t.folds, works, asks}, len(a.helpersOf(t.r)) > 0}
+		return listShape{a.turnShape(t), len(a.helpersOf(t.r)) > 0}
 	})
 	turns := ui.NewMemoFunc(func() []turn {
 		s := shape.Get()
@@ -493,7 +497,7 @@ func (a *App) talkList(t *talk) {
 	}, slices.Equal)
 	column(s.Grow(1), s.Basis(0), s.MinHeight(0)).Children(func() {
 		sc := ui.NewScrollState()
-		t.list = ui.List(turns, func(x turn) string { return x.key }, func(x turn, r ui.ListRow) { a.turnRow(t, x, r) }).FollowEnd().EstimatedRowHeight(96).Overscan(rowsUnderBars)
+		t.list = ui.List(turns, func(x turn) string { return x.key }, func(x turn, r ui.ListRow) { a.turnRow(t, x, r) }).FollowEnd().EstimatedRowHeight(96).Overscan(0)
 		t.list.Style(s.Grow(1), s.Basis(0), s.Padding(t.bars.room)).TrackScroll(sc).KeyboardDismiss()
 		ui.Watch(t.bars.room, func(in, _ s.Edges) {
 			t.list.ScrollbarInsets(in)
@@ -590,7 +594,9 @@ func (a *App) readingMode(t *talk, sc *ui.ScrollState) {
 		}
 	})
 	var down ui.Point
-	t.list.ObserveInput(func(ev ui.InputEvent) {
+	list := t.list
+	list.ObserveInput(func(ev ui.InputEvent) {
+		list.Overscan(rowsUnderBars)
 		if ev.Kind == ui.InputPointerDown {
 			down = ui.Point{X: ev.X, Y: ev.Y}
 		}

@@ -2,6 +2,7 @@ package phone
 
 import (
 	"errors"
+	"maps"
 	"slices"
 	"time"
 
@@ -195,13 +196,29 @@ func (a *App) refuseTalk(t *talk, why *whyNot) {
 	t.why, t.failed = why, ""
 }
 
+type talkRead struct {
+	page  appui.Page
+	ready *talk
+}
+
 func (a *App) readTalk(t *talk, after, before string) {
 	t.busy = true
 	r := t.r
 	requested := a.sawAgent(r)
-	fetch(a, r.Machine, func() (appui.Page, error) {
-		return a.B.Transcript(r.Machine, r.Session, r.Window, after, before)
-	}, func(p appui.Page, err error) {
+	first := before == "" && (!t.conv.Loaded() || t.saved)
+	shape := a.turnShape(t)
+	open := maps.Clone(t.open)
+	fetch(a, r.Machine, func() (talkRead, error) {
+		p, err := a.B.Transcript(r.Machine, r.Session, r.Window, after, before)
+		read := talkRead{page: p}
+		if err == nil && (first || p.Reset && before == "") {
+			ready := &talk{open: open, opens: map[string]bool{}, folds: shape.folds, rowRevision: shape.revision + 1}
+			ready.conv.Take(p)
+			ready.turns(shape.works, shape.asks)
+			read.ready = ready
+		}
+		return read, err
+	}, func(read talkRead, err error) {
 		t.busy = false
 		t.round++
 		if a.talks[t.r.key()] != t {
@@ -224,7 +241,17 @@ func (a *App) readTalk(t *talk, after, before string) {
 			t.again = true
 			return
 		}
-		a.takeTalk(t, p, after, before)
+		if x := read.ready; x != nil {
+			t.conv, t.kept, t.opens = x.conv, x.kept, x.opens
+			t.shape, t.rows, t.at, t.marks = x.shape, x.rows, x.at, x.marks
+			t.seen, t.saved, t.why, t.failed = requested, false, nil, ""
+			t.takes++
+			t.rowRevision++
+			t.again = after != "" && read.page.More && len(read.page.Entries) > 0
+			a.saveTalk(t)
+			return
+		}
+		a.takeTalk(t, read.page, after, before)
 	})
 }
 

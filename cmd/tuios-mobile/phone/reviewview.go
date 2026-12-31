@@ -14,6 +14,7 @@ import (
 
 const (
 	reviewWide      = 700
+	firstReviewRows = 6
 	reviewFilesWide = 288
 	noteWide        = 640
 )
@@ -319,13 +320,23 @@ func (a *App) fileStep(st *reviewState, by int) {
 }
 
 func (a *App) changedFile(st *reviewState, wide bool) {
+	showAll := ui.NewSignal(ui.Current().Preferences().ReduceMotion)
+	ui.AfterFrame(func() { showAll.Set(true) })
 	ui.DynamicOn(func() string { a.on(); return st.cur }, func(name string) {
 		if name == "" {
 			return
 		}
 		a.changedFileHead(st, name, wide)
 		v := st.view(name)
-		rows := ui.NewMemoFunc(func() []reviewRow { a.on(); return a.fileRows(st, name) }, slices.Equal)
+		restoring := v.want != nil || ui.Untrack(v.place.Y) > 0
+		rows := ui.NewMemoFunc(func() []reviewRow {
+			a.on()
+			lines := a.fileRows(st, name)
+			if !restoring && !showAll.Get() && len(lines) > firstReviewRows {
+				return lines[:firstReviewRows]
+			}
+			return lines
+		}, slices.Equal)
 		pick := ui.NewSignal(reviewRowKey{})
 		ui.Watch(func() int { a.on(); return st.rev }, func(_, _ int) { pick.Set(reviewRowKey{}) })
 		var list *ui.ListElement[reviewRow, reviewRowKey]
@@ -352,7 +363,7 @@ func (a *App) changedFile(st *reviewState, wide bool) {
 				case rowEnd:
 					ui.Box().Style(s.Height(32))
 				}
-			}).EstimatedRowHeight(fontCode.Line + 2)
+			}).EstimatedRowHeight(fontCode.Line + 2).Overscan(0)
 			list.Style(s.Grow(1), s.Basis(0), s.MinHeight(0)).TrackScroll(v.place)
 		})
 		a.linePicker(st, name, rows.Get, pick, list)

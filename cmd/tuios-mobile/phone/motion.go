@@ -14,6 +14,7 @@ var (
 	sheetSpring = ui.Animation{Spring: ui.SpringOptions{Duration: 280 * time.Millisecond}}
 	overSpring  = ui.Animation{Spring: ui.SpringOptions{Duration: 200 * time.Millisecond}}
 	rowSpring   = ui.Animation{Spring: ui.SpringOptions{Duration: 240 * time.Millisecond}}
+	answerTime  = ui.Animation{Duration: 180 * time.Millisecond, Ease: ui.EaseInOut}
 	paneTime    = ui.Animation{Duration: 160 * time.Millisecond, Ease: ui.EaseOut}
 	boardTime   = ui.Animation{Duration: 260 * time.Millisecond, Ease: ui.EaseOut}
 	headMove    = ui.Animation{Duration: 160 * time.Millisecond, Ease: ui.EaseInOut}
@@ -24,11 +25,12 @@ var (
 const outTime = 120 * time.Millisecond
 
 var (
-	overMove  = &ui.Transition{Animation: overSpring, Opacity: true, Pose: true, ExitDuration: outTime, ExitEase: ui.EaseOut}
-	rowMove   = &ui.Transition{Animation: rowSpring, Opacity: true, ExitDuration: outTime, ExitEase: ui.EaseOut}
-	orderMove = &ui.Transition{Animation: rowSpring, Opacity: true, Position: true, ExitDuration: outTime, ExitEase: ui.EaseOut}
-	placeMove = &ui.Transition{Animation: paneTime, Position: true, Size: true, Opacity: true, Pose: true}
-	colorMove = &ui.Transition{Animation: quick, Colors: true, Opacity: true}
+	answerSwap = &ui.Transition{Animation: ui.Animation{Duration: 120 * time.Millisecond, Delay: 60 * time.Millisecond, Ease: ui.EaseOut}, ExitDuration: 60 * time.Millisecond, ExitDelay: -1, Opacity: true, Pose: true}
+	overMove   = &ui.Transition{Animation: overSpring, Opacity: true, Pose: true, ExitDuration: outTime, ExitEase: ui.EaseOut}
+	rowMove    = &ui.Transition{Animation: rowSpring, Opacity: true, ExitDuration: outTime, ExitEase: ui.EaseOut}
+	orderMove  = &ui.Transition{Animation: rowSpring, Opacity: true, Position: true, ExitDuration: outTime, ExitEase: ui.EaseOut}
+	placeMove  = &ui.Transition{Animation: paneTime, Position: true, Size: true, Opacity: true, Pose: true}
+	colorMove  = &ui.Transition{Animation: quick, Colors: true, Opacity: true}
 )
 
 func rises() s.Attr {

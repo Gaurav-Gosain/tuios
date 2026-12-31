@@ -538,7 +538,7 @@ func (a *App) askCard(key string, main func() bool, still ui.Reader[bool]) {
 			q.says()
 			a.cardAnswers(q, main, still, open)
 		})
-	}).Style(s.NoShrink(true))
+	}).Style(s.NoShrink(true), ui.Animate(&ui.Transition{Animation: answerTime, Opacity: true}), s.Exit(s.Opacity(0), s.Collapse(true)))
 	a.lights(el, ui.Untrack(func() string {
 		r := q.row()
 		if r.Item == nil {

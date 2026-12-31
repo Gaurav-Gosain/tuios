@@ -88,7 +88,7 @@ func TestAPictureAndItsWordsAreOneMark(t *testing.T) {
 	tr := &talk{at: map[string]*talkRow{}}
 	list := []turn{{key: "a", kind: rowPicture}, {key: "b", kind: rowPrompt}, {key: "c", kind: rowPrompt}, {key: "d", kind: rowAside}}
 	for i, at := range []int64{5, 5, 6, 7} {
-		tr.at[list[i].key] = &talkRow{entry: appui.Entry{At: at}}
+		tr.at[list[i].key] = &talkRow{entry: appui.Entry{Role: "user", At: at}}
 	}
 	tr.indexMarks(list)
 	if len(tr.marks.keys) != 2 || tr.marks.rows[1] != 2 {

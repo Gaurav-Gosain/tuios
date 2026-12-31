@@ -9,7 +9,7 @@ import (
 
 const (
 	barFade       = 16
-	rowsUnderBars = 4
+	rowsUnderBars = 1
 	clearOfEdge   = 1
 	bigTile       = 32
 	compactHead   = 56

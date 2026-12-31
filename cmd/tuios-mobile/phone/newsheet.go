@@ -105,6 +105,8 @@ func (a *App) newBody(grow s.Attr, height *ui.Signal[float32]) {
 	f, v, typing := a.form, a.newViewMemo(), keyboardOver()
 	ui.Watch(f.text.Get, func(_, _ string) { a.keepForm() })
 	a.holdPlace()
+	choices := ui.NewSignal(ui.Current().Preferences().ReduceMotion)
+	ui.AfterFrame(func() { choices.Set(true) })
 	low := ui.NewSignal(float32(0))
 	work, head, room := textSize(workFont), textSize(font.Sheet), a.newRoom()
 	tight := tightOver()
@@ -162,7 +164,7 @@ func (a *App) newBody(grow s.Attr, height *ui.Signal[float32]) {
 		ui.ScrollView().Style(grow, s.MinHeight(0)).AccessHidden(f.choosing).IgnoreInput(f.places).Children(func() {
 			under = column(s.PaddingX(margin)).Children(func() {
 				in = a.newText(v, typing, cramped, box)
-				ui.Show(func() bool { return !typing() }, func() {
+				ui.Show(func() bool { return choices.Get() && !typing() }, func() {
 					ui.Show(func() bool { return v.Get().away }, func() { column(s.PaddingBottom(20)).Children(func() { a.nothingAnswers(v) }) }, func() {
 						a.newChoices(v)
 						ui.Show(func() bool { return a.scale() >= hugeText }, func() { a.terminalInstead(v) })
@@ -191,7 +193,12 @@ func (a *App) newBody(grow s.Attr, height *ui.Signal[float32]) {
 		})
 	})
 	ui.Watch(func() float32 { return foot.Size().Get().Height }, func(h, _ float32) { low.Set(h) })
-	ui.Watch(func() float32 { return top.Size().Get().Height + under.Size().Get().Height + foot.Size().Get().Height }, func(h, _ float32) { height.Set(h) })
+	ui.Watch(func() float32 {
+		if !choices.Get() {
+			return 0
+		}
+		return top.Size().Get().Height + under.Size().Get().Height + foot.Size().Get().Height
+	}, func(h, _ float32) { height.Set(h) })
 	ui.Watch(typing, func(now, was bool) {
 		if was && !now {
 			f.agents.Set(false)
@@ -244,7 +251,9 @@ func (a *App) newText(v *ui.Memo[newView], typing, cramped func() bool, tall fun
 	const label = "What do you need done?"
 	f, work, small, tight := a.form, textSize(workFont), textSize(font.Body), tightOver()
 	size := ui.Current().Size()
-	compact := func() bool { return !typing() && (size.Get().Height < 680 || a.inMiddle() && a.scale() >= largeText) }
+	compact := func() bool {
+		return !typing() && (size.Get().Height < 680 || a.inMiddle() && (size.Get().Height < 800 || a.scale() >= largeText))
+	}
 	line := func() float32 {
 		if cramped() {
 			return small() * font.Body.Line / font.Body.Size
@@ -1251,8 +1260,11 @@ func (a *App) copySwitch(whole bool) {
 
 func (a *App) copyWords() string {
 	a.on()
-	if p := a.placeOf(); a.form.copy.Get() && p.Folder != "" {
-		return "Your files in " + path.Base(p.Folder) + " stay as they are"
+	if p := a.placeOf(); p.Folder != "" {
+		if a.form.copy.Get() {
+			return "Your files in " + path.Base(p.Folder) + " stay as they are"
+		}
+		return "The agent changes your files in " + path.Base(p.Folder)
 	}
 	return "The agent changes your files"
 }
