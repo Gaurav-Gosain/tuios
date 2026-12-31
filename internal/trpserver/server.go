@@ -198,6 +198,10 @@ func (s *Server) home(key ed25519.PrivateKey) error {
 		if err != nil {
 			return errfmt.Errorf("the relay URL %q is not valid: %w", r.URL, err)
 		}
+		const maxRelayURL = 512
+		if len(u) > maxRelayURL {
+			return errfmt.Errorf("the relay URL has %d bytes after normalization. Use at most %d bytes", len(u), maxRelayURL)
+		}
 		urls = append(urls, u)
 	}
 	pc, err := reach.New(reach.Config{Key: key, Home: true, Relays: relays, Build: s.cfg.Build, Logf: s.cfg.Logf})
