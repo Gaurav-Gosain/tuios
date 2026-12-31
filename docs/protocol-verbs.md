@@ -165,6 +165,7 @@ It also has more about the verbs that need it.
 - [`plugin-notify`](#plugin-notify)
 - [`popup`](#popup)
 - [`port-connect`](#port-connect)
+- [`preview-result`](#preview-result)
 - [`prompt`](#prompt)
 - [`queue-prompt`](#queue-prompt)
 - [`rail-pane`](#rail-pane)
@@ -186,6 +187,7 @@ It also has more about the verbs that need it.
 - [`reply-history`](#reply-history)
 - [`report-agent-activity`](#report-agent-activity)
 - [`report-program-status`](#report-program-status)
+- [`report-result`](#report-result)
 - [`report-viewer`](#report-viewer)
 - [`request-access`](#request-access)
 - [`request-approval`](#request-approval)
@@ -4216,6 +4218,26 @@ The connection stays open after the reply.
 {"id":1,"verb":"port-connect","params":{"port":8080}}
 ```
 
+### `preview-result`
+
+Read up to 256 KiB of the selected local result log for Files. The daemon checks the file identity, length and preview content.
+
+| Param | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `session` | string |  |  | The local session. The default is the session of the caller. |
+| `window` | string | yes |  | The full window ID. |
+| `result_id` | string | yes |  | The result ID from the pane. |
+| `human_nonce` | string | yes |  | The nonce of a local client attached to this session. |
+
+| Result field | Type | Description |
+|---|---|---|
+| `text` | string | The verified UTF-8 excerpt. |
+| `truncated` | bool | True if the log continues. |
+
+```json
+{"id":1,"verb":"preview-result","params":{"session":"work","window":"pane-id","result_id":"pty-id:1","human_nonce":"example"}}
+```
+
 ### `prompt`
 
 Show a text field or a list in the command palette of every client attached on this machine, and wait for the answer. The first answer from any client wins, and the prompt closes on the others. One prompt shows at a time. Plugins, actions and scripts call it; only the person at a client can answer. It works with the agent features off. Refused over a link.
@@ -4769,6 +4791,31 @@ Apply one OSC 7501 report (the Program Status Protocol) to a pane, as if the pan
 
 ```json
 {"id":1,"verb":"report-program-status","params":{"session":"work","report":"state=done:app=build:msg=QnVpbHQ="}}
+```
+
+### `report-result`
+
+Report one tool result from the local pane that ran the command. Close the log first. The pane title shows the latest report. Use Open result log in the palette to preview the log.
+
+| Param | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `session` | string |  |  | The local session. The default is the session of the caller. |
+| `window` | string | yes |  | The full window ID. |
+| `command_id` | string | yes |  | The observed command ID from list-windows. A new command expires the ID. |
+| `exit_code` | int |  |  | The program exit code. Omit it if unknown. |
+| `duration_ms` | int | yes |  | How long the program ran, in milliseconds. |
+| `log_path` | string |  |  | The absolute log path under the start folder or managed worktree of this pane. The pane needs the files grant. |
+| `log_bytes` | int | yes |  | The number of bytes the tool wrote. |
+| `log_complete` | bool |  | `false` | Set this only after all writes and the close succeed. |
+
+| Result field | Type | Description |
+|---|---|---|
+| `result_id` | string | The ID for this result. |
+| `summary` | string | The exit code, duration, byte count and any log warning. |
+| `log_complete` | bool | True if the daemon could check the complete log. |
+
+```json
+{"id":1,"verb":"report-result","params":{"session":"work","window":"pane-id","command_id":"pty-id:1","exit_code":7,"duration_ms":85,"log_path":"/work/build.log","log_bytes":6,"log_complete":true}}
 ```
 
 ### `report-viewer`

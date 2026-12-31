@@ -47,6 +47,7 @@ const (
 )
 
 type quickLookTarget struct {
+	result *resultTarget
 	host   string
 	path   string
 	name   string
@@ -361,6 +362,9 @@ func (m *OS) dropQuickLook() {
 // is one comparison while the preview is closed.
 func (m *OS) QuickLookSync() tea.Cmd {
 	ql := &m.quickLook
+	if key := ql.target.result; key != nil && !m.resultCurrent(key) {
+		m.dropQuickLook()
+	}
 	if ql.files || !ql.open && m.explorer.open && m.explorer.look {
 		return m.quickLookFilesSync()
 	}
@@ -424,6 +428,9 @@ func (m *OS) quickLookRowTarget(row sidebarNavRow) (quickLookTarget, bool) {
 }
 
 func (m *OS) quickLookShow(t quickLookTarget) tea.Cmd {
+	if t.result != nil {
+		return nil
+	}
 	ql := &m.quickLook
 	if ql.target != t {
 		m.QuickLookCopyEnd()
@@ -673,6 +680,17 @@ func isMarkdownName(name string) bool {
 
 func (m *OS) applyQuickLook(msg quickLookMsg) tea.Cmd {
 	ql := &m.quickLook
+	if msg.res != nil && msg.res.target.result != nil {
+		key := msg.res.target.result
+		if ql.target.result != key {
+			return nil
+		}
+		if !m.resultCurrent(key) {
+			m.dropQuickLook()
+			return nil
+		}
+		ql.target = msg.res.target
+	}
 	ql.fetching = false
 	if !ql.open || msg.res == nil {
 		return nil
@@ -1445,7 +1463,7 @@ func (m *OS) quickLookHints(closeKey string) []overlay.Hint {
 			}
 			return appendHint(h, closeKey, "close")
 		}
-		if ql.walked || ql.free {
+		if ql.walked || ql.free && ql.target.result == nil {
 			h = appendHint(h, firstTableKey(reg, tbl, "parent"), "folder")
 		}
 		if ql.res != nil && ql.res.table != nil {
@@ -1488,7 +1506,7 @@ func (m *OS) quickLookHints(closeKey string) []overlay.Hint {
 			}
 			h = appendHint(h, firstTableKey(reg, tbl, "wrap"), wrap)
 			h = appendHint(h, firstTableKey(reg, tbl, "go_to"), "go to line")
-			if ql.target.host == "" {
+			if ql.target.host == "" && ql.target.path != "" {
 				h = appendHint(h, firstTableKey(reg, tbl, "open_editor"), "editor")
 			}
 			h = appendHint(h, firstTableKey(reg, tbl, config.ActionCopyMode), "copy mode")

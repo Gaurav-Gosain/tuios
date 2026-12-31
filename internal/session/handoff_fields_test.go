@@ -36,7 +36,7 @@ var handoffFields = []struct {
 		"settled by the upgrade before it writes": `deliveryHold quiesced termClosed frozen frozenW frozenH frozenCellW frozenCellH winsizeHeld heldWidth
 			heldHeight winsizeClosed vtClosed closedLive screenStopped termClosePending vtPending vtDraining vtCloseDone`,
 		"read again from the pane, the config or the session":       "vtSize sessionID home host cmd debug ownShell expectsMarks statusSeen focusReporting sshOffer recording logging",
-		"lost, and back with the next report of the program":        "answered boxSeen agentProgress lastProgress agentNotify progStatusOutside runClaim dnd",
+		"lost, and back with the next report of the program":        "answered boxSeen agentProgress lastProgress agentNotify progStatusOutside runClaim dnd result",
 		"local fault history and the stopped state of the emulator": "vtFaults vtFrozen",
 		"a draft check for the old pane":                            "priorDraft stalledHint typedSeq stoppingTurn keepingDraft",
 	}},

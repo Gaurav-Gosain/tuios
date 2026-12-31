@@ -336,6 +336,10 @@ func paletteCommands(reg *config.KeybindRegistry) []CommandPaletteItem {
 	}
 	add(paletteLayoutCommands)
 	items = append(items, CommandPaletteItem{
+		Category: "Files", Name: "Open result log",
+		Action: func(m *OS) (*OS, tea.Cmd) { return m, m.openResultLog() },
+	})
+	items = append(items, CommandPaletteItem{
 		Category: "Files", Name: "Find locations from a command", Also: "locate grep errors file line",
 		Action: func(m *OS) (*OS, tea.Cmd) {
 			m.OpenLocateAsk()

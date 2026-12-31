@@ -233,7 +233,7 @@ func quickLookViewName(r *quickLookResult, v string) string {
 func (m *OS) QuickLookNextView() tea.Cmd {
 	ql := &m.quickLook
 	r := ql.res
-	if !ql.open || r == nil || r.target != ql.target || r.kind == "error" {
+	if !ql.open || ql.target.result != nil || r == nil || r.target != ql.target || r.kind == "error" {
 		return nil
 	}
 	ql.prompt, ql.status = quickLookNoPrompt, ""

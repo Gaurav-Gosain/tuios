@@ -782,6 +782,11 @@
     "s": "*"
   },
   {
+    "n": "preview-result",
+    "p": "session;*window;*result_id;*human_nonce",
+    "r": "text;truncated:bool"
+  },
+  {
     "n": "prompt",
     "p": "kind;title;placeholder;default;items:[]object;multiple:bool=false;allow_other:bool=false;timeout:int=120000",
     "r": "status;request_id;value;ids:[]string;other;answered_by"
@@ -885,6 +890,11 @@
     "n": "report-program-status",
     "p": "session;window;*report",
     "r": "window_id;program_status:[]object"
+  },
+  {
+    "n": "report-result",
+    "p": "session;*window;*command_id;exit_code:int;*duration_ms:int;log_path;*log_bytes:int;log_complete:bool=false",
+    "r": "result_id;summary;log_complete:bool"
   },
   {
     "n": "report-viewer",
