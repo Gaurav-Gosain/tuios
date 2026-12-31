@@ -203,16 +203,9 @@ func TestTourOffersThePractice(t *testing.T) {
 func TestTourStartsFromThePage(t *testing.T) {
 	base := t.TempDir()
 	writeConfig(t, base, "[startup]\ndaemon = true\ntiled = true\n")
-	repo := t.TempDir()
-	testutil.Git(t, repo, "init", "-q", "-b", "main")
-	for _, text := range []string{"one\n", "two\n"} {
-		if err := os.WriteFile(filepath.Join(repo, "notes.txt"), []byte(text), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		if text == "one\n" {
-			testutil.Git(t, repo, "add", ".")
-			testutil.Git(t, repo, "commit", "-q", "-m", "one")
-		}
+	repo := testutil.GitRepo(t)
+	if err := os.WriteFile(filepath.Join(repo, "README"), []byte("two\n"), 0o644); err != nil {
+		t.Fatal(err)
 	}
 	term := startIn(t, base, startOpts{cols: 120, rows: 34, daemonDefault: true, dir: repo})
 	waitBoot(t, term)

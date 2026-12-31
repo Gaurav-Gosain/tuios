@@ -2,7 +2,6 @@ package app
 
 import (
 	"errors"
-	"fmt"
 	"image"
 	"os"
 	"slices"
@@ -19,6 +18,7 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
+	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/kitlook"
 	"github.com/Gaurav-Gosain/tuios/internal/learn/lessons"
 	"github.com/Gaurav-Gosain/tuios/internal/releasenotes"
@@ -164,7 +164,7 @@ func (m *OS) startTour(id string) (tea.Cmd, error) {
 	view := kit.Tour{ID: hit.Key("tour"), Name: "tour"}
 	switch {
 	case def == nil:
-		return nil, fmt.Errorf(tourUnknown, id)
+		return nil, errfmt.Errorf(tourUnknown, id)
 	case !view.Fits(m.GetRenderWidth(), m.GetRenderHeight()):
 		return nil, errors.New(tourTooSmall)
 	case !m.tourIf(def.Needs):

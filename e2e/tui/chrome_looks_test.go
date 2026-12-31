@@ -5,6 +5,7 @@ import (
 	"image/color"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -343,8 +344,11 @@ func footerLine(s tuitest.Screen, titleRow, x0, x1 int, colour bool) (int, strin
 	return row, seg
 }
 
+var footerRange = regexp.MustCompile(`\s+\d+-\d+ of \d+\s*$`)
+
 func footerHints(line string) []string {
 	var out []string
+	line = footerRange.ReplaceAllString(line, "")
 	sep := "  "
 	if strings.Contains(strings.TrimSpace(line), "   ") {
 		sep = "   "
