@@ -153,7 +153,6 @@ func queueDedupNow() time.Time {
 	return now
 }
 
-// A live upgrade can carry a queue even when the message log is off.
 func (d *Daemon) captureQueues(dr *handoffDaemon) {
 	dr.Queue = d.queue.handoffState()
 	dr.QueueClients = d.queueDedup.clients(queueDedupNow())

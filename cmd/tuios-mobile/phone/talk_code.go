@@ -9,8 +9,6 @@ import (
 	"github.com/Gaurav-Gosain/mygo/v2/ui/syntax"
 )
 
-// The Markdown view tokenizes before it calls its code hook. Leave the
-// fences in the display copy, with their languages indexed by source line.
 func plainFences(text string) (string, map[int]string) {
 	if !strings.Contains(text, "```") && !strings.Contains(text, "~~~") {
 		return text, nil

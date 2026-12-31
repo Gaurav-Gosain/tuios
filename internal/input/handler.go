@@ -807,7 +807,6 @@ func handleMessageViewKey(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 	return o, nil
 }
 
-// A bracketed paste can include raw C1 controls. The terminal strips them.
 func splitPaste(s string, bracketed bool) (text, binary string) {
 	if strings.IndexByte(s, 0) >= 0 {
 		return "", s
