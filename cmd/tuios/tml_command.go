@@ -99,15 +99,20 @@ func readTMLSource(name string, stdin io.Reader) ([]byte, error) {
 }
 
 func checkTMLSource(name string, src []byte, w io.Writer) error {
+	_, err := checkedTMLDocument(name, src, w)
+	return err
+}
+
+func checkedTMLDocument(name string, src []byte, w io.Writer) (*tml.Node, error) {
 	lim := tml.PersonLimits()
-	_, problems, err := tml.Check(src, &tml.ValidateOptions{Limits: &lim})
+	doc, problems, err := tml.Check(src, &tml.ValidateOptions{Limits: &lim})
 	for _, p := range problems {
 		fmt.Fprintf(w, "%s:%s\n", name, p.String())
 	}
 	if err != nil {
-		return errfmt.Errorf("%s is not a valid TML document: %w", name, err)
+		return nil, errfmt.Errorf("%s is not a valid TML document: %w", name, err)
 	}
-	return nil
+	return doc, nil
 }
 
 func runTMLShow(name string, o tmlShowOptions, stdin io.Reader, stdout io.Writer) error {
@@ -115,10 +120,11 @@ func runTMLShow(name string, o tmlShowOptions, stdin io.Reader, stdout io.Writer
 	if err != nil {
 		return err
 	}
-	if err := checkTMLSource(name, src, os.Stderr); err != nil {
+	doc, err := checkedTMLDocument(name, src, os.Stderr)
+	if err != nil {
 		return err
 	}
-	if doc, err := tml.Parse(src, nil); err == nil && tml.HasCommands(doc) {
+	if tml.HasCommands(doc) {
 		fmt.Fprintln(os.Stderr, "This document has commands. tuios tml show does not run them. To run a file you trust, use tuios tml run FILE.")
 	}
 	if o.session, err = localSession("tml show", o.session); err != nil {
