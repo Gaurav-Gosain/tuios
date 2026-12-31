@@ -36,7 +36,9 @@ func (ql *quickLookState) mdRowWidth(i int) int {
 func (ql *quickLookState) mdLand(row, dir int) int {
 	n := len(ql.mdLines)
 	row = min(max(row, 0), n-1)
-	if dir == 0 {
+	if dir < 0 {
+		dir = -1
+	} else {
 		dir = 1
 	}
 	for _, d := range []int{dir, -dir} {
