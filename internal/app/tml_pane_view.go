@@ -70,6 +70,7 @@ type TMLPaneView struct {
 	err    error
 
 	later      any
+	readAgain  bool
 	frameArmed bool
 	clockArmed bool
 }
@@ -133,17 +134,26 @@ func (t *TMLPaneView) update(msg tea.Msg) tea.Cmd {
 		t.w, t.h = msg.Width, msg.Height
 		v.content = ""
 	case tmlPaneGot:
+		v.refreshing = false
+		again := t.readAgain
+		t.readAgain = false
 		if msg.err != nil {
 			var verr *session.VerbCallError
 			if errors.As(msg.err, &verr) && verr.Code == session.ErrVerbNoSurface {
 				t.closed = true
 				return nil
 			}
-			v.refreshing = false
+			if again {
+				return t.refresh()
+			}
 			t.note = "Could not read the surface: " + msg.err.Error()
 			return nil
 		}
-		return t.load(msg.p)
+		cmd := t.load(msg.p)
+		if again {
+			return batchCmds(cmd, t.refresh())
+		}
+		return cmd
 	case TMLPanePush:
 		if msg.Closed {
 			t.closed = true
@@ -210,6 +220,7 @@ func (t *TMLPaneView) update(msg tea.Msg) tea.Cmd {
 
 func (t *TMLPaneView) refresh() tea.Cmd {
 	if t.v.refreshing {
+		t.readAgain = true
 		return nil
 	}
 	t.v.refreshing = true
@@ -218,11 +229,11 @@ func (t *TMLPaneView) refresh() tea.Cmd {
 
 func (t *TMLPaneView) push(p TMLPanePush) tea.Cmd {
 	v := t.v
-	if v.surface == nil {
-		return t.refresh()
-	}
-	if p.Version <= v.version {
+	if v.surface != nil && p.Version <= v.version {
 		return nil
+	}
+	if v.surface == nil || v.refreshing {
+		return t.refresh()
 	}
 	if p.DocVersion == v.docVersion {
 		if v.inflight > 0 {
@@ -243,7 +254,6 @@ func (t *TMLPaneView) push(p TMLPanePush) tea.Cmd {
 func (t *TMLPaneView) load(p *session.TMLSurfacePayload) tea.Cmd {
 	v := t.v
 	if v.surface != nil && p.Version <= v.version {
-		v.refreshing = false
 		return nil
 	}
 	if v.surface != nil && p.DocVersion == v.docVersion {
@@ -252,7 +262,6 @@ func (t *TMLPaneView) load(p *session.TMLSurfacePayload) tea.Cmd {
 			return nil
 		}
 		if p.Version < v.acked {
-			v.refreshing = false
 			return nil
 		}
 	}
@@ -260,19 +269,16 @@ func (t *TMLPaneView) load(p *session.TMLSurfacePayload) tea.Cmd {
 		lim := tml.PersonLimits()
 		doc, err := tml.Parse(p.Doc, &tml.ParseOptions{Limits: &lim})
 		if err != nil {
-			v.refreshing = false
 			t.note = "The surface's document does not parse: " + err.Error()
 			return nil
 		}
 		v.doc = doc
 	}
 	if err := tmlMount(v, p.State, t.m.tmlPalette, t.m.tmlPaletteKey()); err != nil {
-		v.refreshing = false
 		t.note = err.Error()
 		return nil
 	}
 	v.title, v.owner = p.Title, p.Owner
-	v.refreshing = false
 	v.version, v.docVersion = p.Version, p.DocVersion
 	v.content = ""
 	return nil
