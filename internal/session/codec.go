@@ -16,14 +16,25 @@ const wireCodecGobTagged byte = 2
 
 const reqIDLen = 8
 
+func skipGobPrefix(v any) bool {
+	switch v.(type) {
+	case *HelloPayload, *WelcomePayload, *AttachPayload, *AttachedPayload,
+		*NewPayload, *SessionListPayload:
+		return true
+	}
+	return false
+}
+
 func encodePayload(v any) ([]byte, error) {
 	registerGobTypes()
-	if gp := gobPrefixFor(reflect.TypeOf(v)); gp != nil {
-		data, err := gp.encode(v)
-		if err != nil {
-			return nil, errfmt.Errorf("gob encode: %w", err)
+	if !skipGobPrefix(v) {
+		if gp := gobPrefixFor(reflect.TypeOf(v)); gp != nil {
+			data, err := gp.encode(v)
+			if err != nil {
+				return nil, errfmt.Errorf("gob encode: %w", err)
+			}
+			return data, nil
 		}
-		return data, nil
 	}
 	var buf bytes.Buffer
 	enc := gob.NewEncoder(&buf)
@@ -65,7 +76,10 @@ func decodePayload(data []byte, v any) error {
 		return nil
 	}
 	registerGobTypes()
-	gp := gobPrefixFor(reflect.TypeOf(v))
+	var gp *gobPrefix
+	if !skipGobPrefix(v) {
+		gp = gobPrefixForDecode(reflect.TypeOf(v))
+	}
 	if gp == nil || !gp.boundedDefs(data) {
 		if err := checkGobNesting(data); err != nil {
 			return errfmt.Errorf("gob decode: %w", err)

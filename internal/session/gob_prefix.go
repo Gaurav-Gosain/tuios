@@ -16,6 +16,8 @@ type gobPrefix struct {
 	first    []byte
 	valueID  int
 	elem     reflect.Type
+	encInit  bool
+	encOK    bool
 	broken   bool
 	enc      *gob.Encoder
 	encBuf   bytes.Buffer
@@ -43,7 +45,7 @@ var (
 
 const gobPrefixMaxTypes = 128
 
-func gobPrefixFor(t reflect.Type) *gobPrefix {
+func gobPrefixForDecode(t reflect.Type) *gobPrefix {
 	if p, ok := gobPrefixes.Load(t); ok {
 		gp, _ := p.(*gobPrefix)
 		return gp
@@ -53,42 +55,56 @@ func gobPrefixFor(t reflect.Type) *gobPrefix {
 		return nil
 	}
 	gp := newGobPrefix(t)
-	p, _ := gobPrefixes.LoadOrStore(t, gp)
+	p, loaded := gobPrefixes.LoadOrStore(t, gp)
+	if loaded {
+		gobPrefixKinds.Add(-1)
+	}
 	got, _ := p.(*gobPrefix)
 	return got
+}
+
+func gobPrefixFor(t reflect.Type) *gobPrefix {
+	gp := gobPrefixForDecode(t)
+	if gp == nil || !gp.ensureEnc() {
+		return nil
+	}
+	return gp
 }
 
 func newGobPrefix(t reflect.Type) *gobPrefix {
 	if t.Kind() != reflect.Pointer || t.Elem().Kind() != reflect.Struct || holdsInterface(t.Elem(), map[reflect.Type]bool{}) {
 		return nil
 	}
-	gp := &gobPrefix{}
-	gp.enc = gob.NewEncoder(&gp.encBuf)
-	zero := reflect.New(t.Elem()).Interface()
-	if err := gp.enc.Encode(zero); err != nil {
-		return nil
+	return &gobPrefix{elem: t.Elem()}
+}
+
+func (gp *gobPrefix) ensureEnc() bool {
+	gp.mu.Lock()
+	defer gp.mu.Unlock()
+	if gp.encInit {
+		return gp.encOK
 	}
-	first := bytes.Clone(gp.encBuf.Bytes())
-	gp.encBuf.Reset()
-	if err := gp.enc.Encode(zero); err != nil {
-		return nil
+	gp.encInit = true
+	enc := gob.NewEncoder(&gp.encBuf)
+	zero := reflect.New(gp.elem).Interface()
+	if err := enc.Encode(zero); err == nil {
+		first := bytes.Clone(gp.encBuf.Bytes())
+		gp.encBuf.Reset()
+		if err := enc.Encode(zero); err == nil {
+			value := gp.encBuf.Bytes()
+			if id, ok := gobMessageTypeID(value); ok && id > 0 && len(value) < len(first) && bytes.HasSuffix(first, value) {
+				gp.enc = enc
+				gp.defs = first[:len(first)-len(value)]
+				gp.first, gp.valueID = first, id
+				gp.bounded = gobBounded(first)
+				gp.encBuf.Reset()
+				gp.encOK = true
+				return true
+			}
+		}
 	}
-	value := gp.encBuf.Bytes()
-	if len(value) >= len(first) || !bytes.HasSuffix(first, value) {
-		return nil
-	}
-	id, ok := gobMessageTypeID(value)
-	if !ok || id <= 0 {
-		return nil
-	}
-	gp.defs = first[:len(first)-len(value)]
-	gp.first, gp.valueID, gp.elem = first, id, t.Elem()
-	gp.bounded = gobBounded(first)
-	gp.encBuf.Reset()
-	if gp.resetDecoder() != nil {
-		return nil
-	}
-	return gp
+	gp.encBuf = bytes.Buffer{}
+	return false
 }
 
 func (gp *gobPrefix) resetDecoder() error {
@@ -142,21 +158,33 @@ func (gp *gobPrefix) decode(data []byte, v any) error {
 	if len(data) > gobKeepMax {
 		return errGobPrefixMiss
 	}
-	if !bytes.HasPrefix(data, gp.defs) {
-		return gp.decodePeer(data, v)
-	}
 	gp.mu.Lock()
+	encOK := gp.encOK
+	defs := gp.defs
+	valueID := gp.valueID
 	broken := gp.broken
 	gp.mu.Unlock()
+	if !encOK || !bytes.HasPrefix(data, defs) {
+		return gp.decodePeer(data, v)
+	}
 	if broken {
 		return errGobPrefixMiss
 	}
-	if id, ok := gobMessageTypeID(data[len(gp.defs):]); !ok || id != gp.valueID {
+	if id, ok := gobMessageTypeID(data[len(defs):]); !ok || id != valueID {
 		return errGobPrefixMiss
 	}
 	gp.mu.Lock()
 	defer gp.mu.Unlock()
-	gp.decIn.b = data[len(gp.defs):]
+	if gp.broken {
+		return errGobPrefixMiss
+	}
+	if gp.dec == nil {
+		if err := gp.resetDecoder(); err != nil {
+			gp.broken = true
+			return errGobPrefixMiss
+		}
+	}
+	gp.decIn.b = data[len(defs):]
 	err := gp.dec.Decode(v)
 	if err == nil && len(gp.decIn.b) != 0 {
 		err = errors.New("gob payload has bytes after its value")

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"reflect"
 	"runtime"
+	"sync"
 	"testing"
 )
 
@@ -152,6 +153,60 @@ func TestGobPrefixPeerTypesKeepMemoryFlat(t *testing.T) {
 	if err := decodePayload(gp.first, &back); err != nil {
 		t.Fatalf("the kept decoder no longer reads our own payload: %v", err)
 	}
+}
+
+func TestGobPrefixLazyInitAndOneShotSkip(t *testing.T) {
+	type value struct{ N int }
+	typ := reflect.TypeFor[*value]()
+	enc := newGobPrefix(typ)
+	if !enc.ensureEnc() || enc.dec != nil {
+		t.Fatal("unexpected encoder state")
+	}
+	raw, err := enc.encode(&value{N: 7})
+	if err != nil {
+		t.Fatal(err)
+	}
+	dec := newGobPrefix(typ)
+	var got value
+	if err := dec.decode(raw, &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.N != 7 || dec.encInit || dec.dec != nil {
+		t.Fatal("unexpected decoder state")
+	}
+	att := &AttachedPayload{SessionName: "s1"}
+	if !skipGobPrefix(att) {
+		t.Fatal("cached the attach payload")
+	}
+	var old AttachedPayload
+	if err := decodePayload(freshGob(t, att), &old); err != nil || old.SessionName != "s1" {
+		t.Fatalf("attach decode failed: %v", err)
+	}
+	var wg sync.WaitGroup
+	for i := range 12 {
+		wg.Go(func() {
+			for range 50 {
+				if i%2 == 0 {
+					if !dec.ensureEnc() {
+						t.Error("encoder unavailable")
+						return
+					}
+					data, err := dec.encode(&value{N: 7})
+					if err != nil || !bytes.Equal(raw, data) {
+						t.Error("encoder changed the payload")
+						return
+					}
+				} else {
+					var dst value
+					if err := dec.decode(raw, &dst); err != nil || dst.N != 7 {
+						t.Errorf("decode failed: %v", err)
+						return
+					}
+				}
+			}
+		})
+	}
+	wg.Wait()
 }
 
 func TestGobPrefixTableIsBounded(t *testing.T) {
