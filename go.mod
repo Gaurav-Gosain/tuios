@@ -64,7 +64,7 @@ require (
 	tuios.dev/trp v0.0.0-20261231143723-2e8d2aa614f7
 	tuios.dev/ui v0.0.0-20261231142257-c0b5880a2ae9
 	tuios.dev/ui/cli v0.0.0-20261231142548-57ed682f2ace
-	tuios.dev/vt v0.3.4-0.20261231142147-b64720295c1a
+	tuios.dev/vt v0.3.4-0.20261231152524-551892a55ac5
 )
 
 require (
