@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -42,7 +43,7 @@ func startMachine(t *testing.T, config string) *machine {
 	t.Helper()
 	m := &machine{t: t, dir: filepath.Join(t.TempDir(), "shop"), bin: os.Getenv("TUIOS_BIN")}
 	if m.bin == "" {
-		m.bin = m.build("../../../..", "./cmd/tuios")
+		m.bin = binary(t, buildTuios)
 	}
 	run, err := os.MkdirTemp("/tmp", "simrun")
 	if err != nil {
@@ -69,14 +70,45 @@ func startMachine(t *testing.T, config string) *machine {
 	return m
 }
 
-func (m *machine) build(module, pkg string) string {
-	m.t.Helper()
-	out := filepath.Join(m.dir, filepath.Base(pkg))
-	cmd := exec.Command("go", "build", "-o", out, pkg)
-	cmd.Dir = module
-	cmd.Env = append(os.Environ(), "GOWORK=off")
-	if msg, err := cmd.CombinedOutput(); err != nil {
-		m.t.Fatalf("build %s: %v\n%s", pkg, err, msg)
+var (
+	buildDir   string
+	buildTuios = buildOnce("../../../..", "./cmd/tuios")
+	buildHost  = buildOnce("../..", "./devhost")
+)
+
+func TestMain(m *testing.M) {
+	dir, err := os.MkdirTemp("", "simapp-bin")
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	buildDir = dir
+	code := m.Run()
+	if err := os.RemoveAll(dir); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		code = 1
+	}
+	os.Exit(code)
+}
+
+func buildOnce(module, pkg string) func() (string, error) {
+	return sync.OnceValues(func() (string, error) {
+		out := filepath.Join(buildDir, filepath.Base(pkg))
+		cmd := exec.Command("go", "build", "-o", out, pkg)
+		cmd.Dir = module
+		cmd.Env = append(os.Environ(), "GOWORK=off")
+		if msg, err := cmd.CombinedOutput(); err != nil {
+			return "", fmt.Errorf("build %s: %w\n%s", pkg, err, msg)
+		}
+		return out, nil
+	})
+}
+
+func binary(t *testing.T, build func() (string, error)) string {
+	t.Helper()
+	out, err := build()
+	if err != nil {
+		t.Fatal(err)
 	}
 	return out
 }
@@ -105,7 +137,7 @@ func (m *machine) listen() string { return m.listenOn("127.0.0.1") }
 
 func (m *machine) listenOn(ip string) string {
 	m.t.Helper()
-	host := exec.Command(m.build("../..", "./devhost"), "-dir", m.dir, "-listen", net.JoinHostPort(ip, "0"), "-tuios", m.bin, "-device", "phone", "-pair", pairID, "-leash", "-most", "30m")
+	host := exec.Command(binary(m.t, buildHost), "-dir", m.dir, "-listen", net.JoinHostPort(ip, "0"), "-tuios", m.bin, "-device", "phone", "-pair", pairID, "-leash", "-most", "30m")
 	host.Env = m.env
 	leash, err := host.StdinPipe()
 	if err != nil {
