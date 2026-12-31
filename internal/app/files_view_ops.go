@@ -616,6 +616,9 @@ func (m *OS) filesRereadDirs(host string, dirs []string) tea.Cmd {
 			if s == nil || m.filesHostOf(s) != host {
 				continue
 			}
+			if s.loading && s.want != filesSideDir(s) {
+				continue
+			}
 			for _, d := range dirs {
 				if d != "" && s.isDir(d) {
 					cmds = append(cmds, m.filesReadSide(s, filesSideDir(s), ""))
