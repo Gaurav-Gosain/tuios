@@ -159,3 +159,14 @@ func TestBeginResetsAFullStyleTable(t *testing.T) {
 		t.Fatal("Begin reset a table inside the budget")
 	}
 }
+
+func TestFrameSparseStyles(t *testing.T) {
+	f := NewFrame(8, 2, fitted(t, token.TrueColor))
+	f.Begin(time.Unix(0, 0))
+	slot := DefineSlot("test.sparse", Spec{Fg: Ink, Bg: Fill}).Tone(Accent)
+	want := f.Style(slot, token.Focused)
+	clear(f.styleFast[:])
+	if got := f.Style(slot, token.Focused); got != want || len(f.cache) != 1 {
+		t.Fatalf("got style %d with %d entries, want %d with one entry", got, len(f.cache), want)
+	}
+}

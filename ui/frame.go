@@ -21,9 +21,15 @@ import (
 )
 
 const (
-	nGround = 5
-	nState  = 32
+	nGround      = 5
+	nState       = 32
+	styleFastLen = 256
 )
+
+type styleCacheEntry struct {
+	key uint32
+	val uint32
+}
 
 // Ctx is where a part draws: the ground of its container, the state the
 // container passes down, such as a selected row, and the clip.
@@ -110,20 +116,21 @@ type Frame struct {
 	kept     map[Resident]uint64
 	seq      uint64
 
-	theme   *token.Fitted
-	gen     uint32
-	slotGen uint32
-	cache   [][nGround][nState]uint32
-	scrim   []uint16
-	shade   []uint16
-	fade    [8][]uint16
-	fadeK   int
-	lips    map[lipKey]uint16
-	lipFast [nGround][nGround]uint32
-	blends  map[blendKey]uint16
-	under   []cell.Cell
-	inkRGB  token.RGB
-	ground  token.RGB
+	theme     *token.Fitted
+	gen       uint32
+	slotGen   uint32
+	styleFast *[styleFastLen]styleCacheEntry
+	cache     map[uint64]uint16
+	scrim     []uint16
+	shade     []uint16
+	fade      [8][]uint16
+	fadeK     int
+	lips      map[lipKey]uint16
+	lipFast   [nGround][nGround]uint32
+	blends    map[blendKey]uint16
+	under     []cell.Cell
+	inkRGB    token.RGB
+	ground    token.RGB
 }
 
 // NewFrame makes a frame of w by h cells for theme t, with its own table
@@ -312,6 +319,9 @@ func (f *Frame) sync() {
 		return
 	}
 	f.theme, f.gen, f.slotGen = f.Theme, g, sg
+	if f.styleFast != nil {
+		*f.styleFast = [styleFastLen]styleCacheEntry{}
+	}
 	clear(f.cache)
 	clear(f.scrim)
 	clear(f.shade)
@@ -333,12 +343,10 @@ func (f *Frame) Style(s Slot, st token.State) uint16 {
 
 // StyleOn is Style on ground g in state st, ignoring the context.
 func (f *Frame) StyleOn(s Slot, g token.Ground, st token.State) uint16 {
-	if f.theme == f.Theme && f.gen == f.Buf.Tab.Gen() {
-		i := int(s)
-		if uint(i) < uint(len(f.cache)) && uint(g) < nGround {
-			if v := f.cache[i][g][uint(st)&(nState-1)]; v != 0 {
-				return uint16(v - 1) // #nosec G115 -- a style id plus one.
-			}
+	if f.theme == f.Theme && f.gen == f.Buf.Tab.Gen() && f.styleFast != nil && uint(g) < nGround && uint(s) < 1<<24 {
+		key := uint32(s)<<8 | uint32(g)<<5 | uint32(st)&(nState-1)
+		if e := f.styleFast[(key*0x9e3779b1)>>24]; e.key == key && e.val != 0 {
+			return uint16(e.val - 1)
 		}
 	}
 	return f.styleSlow(s, g, st)
@@ -348,16 +356,23 @@ func (f *Frame) styleSlow(s Slot, g token.Ground, st token.State) uint16 {
 	if f.theme != f.Theme || f.gen != f.Buf.Tab.Gen() {
 		f.sync()
 	}
-	i := int(s)
-	if i >= len(f.cache) {
-		f.cache = append(f.cache, make([][nGround][nState]uint32, i+1-len(f.cache))...)
-	}
 	gi, si := int(g)%nGround, int(st)%nState
-	if v := f.cache[i][gi][si]; v != 0 {
-		return uint16(v - 1) // #nosec G115 -- a style id plus one.
+	full := uint64(s)<<8 | uint64(gi)<<5 | uint64(si)
+	id, ok := f.cache[full]
+	if !ok {
+		if f.cache == nil {
+			f.cache = make(map[uint64]uint16, 64)
+		}
+		id = f.Buf.Tab.Style(f.resolve(s, token.Ground(gi), token.State(si)))
+		f.cache[full] = id
 	}
-	id := f.Buf.Tab.Style(f.resolve(s, token.Ground(gi), token.State(si))) // #nosec G115 -- gi and si are in range.
-	f.cache[i][gi][si] = uint32(id) + 1
+	if uint(s) < 1<<24 {
+		if f.styleFast == nil {
+			f.styleFast = new([styleFastLen]styleCacheEntry)
+		}
+		key := uint32(full)
+		f.styleFast[(key*0x9e3779b1)>>24] = styleCacheEntry{key: key, val: uint32(id) + 1}
+	}
 	return id
 }
 
