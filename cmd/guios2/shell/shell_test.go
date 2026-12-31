@@ -95,6 +95,20 @@ func diff(a, b ui.Stats) ui.Stats {
 		Bindings: b.Bindings - a.Bindings, Restyled: b.Restyled - a.Restyled}
 }
 
+func TestEmptyWorkspaceWithPanesElsewhere(t *testing.T) {
+	tt, st, _ := setup(t)
+	s := state()
+	s.Sessions[0].Panes = nil
+	s.Sessions[0].Layout = nil
+	s.Sessions[0].Focus = ""
+	s.Sessions[0].Workspaces[0].Panes = 0
+	st.Apply(s)
+	tt.Frame()
+	if !tt.HasText("This workspace has no panes.") {
+		t.Fatal("the session still has a pane in workspace 2")
+	}
+}
+
 func TestShowsSessionsAndPanes(t *testing.T) {
 	tt, _, _ := setup(t)
 	for _, s := range []string{"session 0", "session 19", "auth refresh", "go test", "tail logs"} {

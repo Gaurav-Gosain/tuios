@@ -88,7 +88,14 @@ func stage(st *store.Store, size func() ui.Size, start func(), labels func() boo
 			}
 			if k.empty {
 				ui.Column().Style(stageStyle, empty, s.Radius(theme.PaneRadius), s.Background(theme.Pane), s.BorderWidth(1), s.BorderColor(theme.Line)).Children(func() {
-					ui.Text("This session has no panes.").Style(s.FontSize(14), s.FontWeight(s.Medium), s.TextColor(theme.Text2))
+					ui.Text(func() string {
+						for _, w := range sess.Workspaces.Get() {
+							if w.N != sess.Workspace.Get() && w.Panes > 0 {
+								return "This workspace has no panes."
+							}
+						}
+						return "This session has no panes."
+					}).Style(s.FontSize(14), s.FontWeight(s.Medium), s.TextColor(theme.Text2))
 					ui.ButtonBase().Style(emptyBtn, theme.PrimaryHover(), s.Background(theme.Accent), s.TextColor(theme.AccentInk)).
 						Label("New pane").OnClick(func() { st.Split(sess.ID, "", "right") }).
 						Children(func() { ui.Text("New pane") })
