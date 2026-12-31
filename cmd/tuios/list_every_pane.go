@@ -1,11 +1,13 @@
 package main
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/charmbracelet/x/ansi"
@@ -72,7 +74,7 @@ func runListAllWindows(sessionName string, all, allHosts, foreground bool, text 
 			return t.client, nil
 		}}
 		defer conn.Close()
-		p, e := listSessionPanes(conn, t.host, t.session, foreground, text)
+		p, e := listSessionPanes(conn, t.host, []string{t.session}, foreground, text)
 		panes, errs = append(panes, p...), append(errs, e...)
 		return printListedPanes(panes, errs, text, jsonOutput)
 	}
@@ -88,10 +90,8 @@ func runListAllWindows(sessionName string, all, allHosts, foreground bool, text 
 		errs = append(errs, listError{Error: explainVerbError("list-sessions", err).Error()})
 		names = []string{""}
 	}
-	for _, name := range names {
-		p, e := listSessionPanes(conn, "", name, foreground, text)
-		panes, errs = append(panes, p...), append(errs, e...)
-	}
+	p, e := listSessionPanes(conn, "", names, foreground, text)
+	panes, errs = append(panes, p...), append(errs, e...)
 
 	if allHosts {
 		raw, err := conn.CallWithTimeout("list-host-sessions", nil, listCallTimeout)
@@ -102,24 +102,32 @@ func runListAllWindows(sessionName string, all, allHosts, foreground bool, text 
 				Hosts []hostSessionsEntry `json:"hosts"`
 			}
 			if jsonx.Unmarshal(raw, &res) == nil {
-				for _, h := range res.Hosts {
+				hostPanes, hostErrs := make([][]listedPane, len(res.Hosts)), make([][]listError, len(res.Hosts))
+				var wg sync.WaitGroup
+				for i, h := range res.Hosts {
 					if h.Host == federation.LocalHostName {
 						continue
 					}
 					if h.Error != "" || h.Stale {
-						errs = append(errs, listError{Host: h.Host, Error: hostTrouble(h.Status, h.Reason)})
+						hostErrs[i] = []listError{{Host: h.Host, Error: hostTrouble(h.Status, h.Reason)}}
 						continue
 					}
-					host := h.Host
-					hc := &listConn{dial: func() (*session.VerbClient, error) {
-						c, _, err := session.DialVerbClientThroughHost(host, version)
-						return c, err
-					}}
-					for _, s := range h.Sessions {
-						p, e := listSessionPanes(hc, host, s.Name, foreground, text)
-						panes, errs = append(panes, p...), append(errs, e...)
-					}
-					hc.Close()
+					wg.Go(func() {
+						hc := &listConn{dial: func() (*session.VerbClient, error) {
+							c, _, err := session.DialVerbClientThroughHost(h.Host, version)
+							return c, err
+						}}
+						defer hc.Close()
+						names := make([]string, len(h.Sessions))
+						for j, s := range h.Sessions {
+							names[j] = s.Name
+						}
+						hostPanes[i], hostErrs[i] = listSessionPanes(hc, h.Host, names, foreground, text)
+					})
+				}
+				wg.Wait()
+				for i := range res.Hosts {
+					panes, errs = append(panes, hostPanes[i]...), append(errs, hostErrs[i]...)
 				}
 			}
 		}
@@ -150,6 +158,31 @@ func (l *listConn) CallWithTimeout(verb string, params any, timeout time.Duratio
 	return raw, err
 }
 
+func (l *listConn) callEach(verb string, params []map[string]any, answer func(i int, raw json.RawMessage, err error)) {
+	for i := 0; i < len(params); {
+		if l.c == nil {
+			raw, err := l.CallWithTimeout(verb, params[i], listCallTimeout)
+			answer(i, raw, err)
+			i++
+			continue
+		}
+		for _, a := range l.c.CallTogether(verb, params[i:], listCallTimeout) {
+			if session.VerbErrCode(a.Err) == session.ErrVerbUpgradeTryAgain {
+				l.Close()
+				a.Result, a.Err = l.CallWithTimeout(verb, params[i], listCallTimeout)
+				answer(i, a.Result, a.Err)
+				i++
+				break
+			}
+			if _, answered := errors.AsType[*session.VerbCallError](a.Err); a.Err != nil && !answered {
+				l.Close()
+			}
+			answer(i, a.Result, a.Err)
+			i++
+		}
+	}
+}
+
 func (l *listConn) Close() {
 	if l.c != nil {
 		_ = l.c.Close()
@@ -177,46 +210,78 @@ func listSessionNames(client *listConn) ([]string, error) {
 	return names, nil
 }
 
-func listSessionPanes(client *listConn, host, name string, foreground bool, text int) ([]listedPane, []listError) {
-	params := map[string]any{"session": name}
-	if foreground {
-		params["foreground"] = true
-	}
-	raw, err := client.CallWithTimeout("list-windows", params, listCallTimeout)
-	if err != nil {
-		return nil, []listError{{Host: host, Session: name, Error: explainVerbError("list-windows", err).Error()}}
-	}
-	var list struct {
-		Session string `json:"session_name"`
-		Focused string `json:"focused_window_id"`
-		Windows []struct {
-			ID         string   `json:"window_id"`
-			Display    string   `json:"display_name"`
-			Title      string   `json:"title"`
-			Cwd        string   `json:"cwd"`
-			Command    string   `json:"foreground_cmd"`
-			Workspace  int      `json:"workspace"`
-			Scratch    bool     `json:"scratch"`
-			AgentState string   `json:"agent_state"`
-			RexBlocks  []string `json:"rex_blocks"`
-			PID        int      `json:"pid"`
-			TTY        string   `json:"tty"`
+type listedWindow struct {
+	ID         string   `json:"window_id"`
+	Display    string   `json:"display_name"`
+	Title      string   `json:"title"`
+	Cwd        string   `json:"cwd"`
+	Command    string   `json:"foreground_cmd"`
+	Workspace  int      `json:"workspace"`
+	Scratch    bool     `json:"scratch"`
+	AgentState string   `json:"agent_state"`
+	RexBlocks  []string `json:"rex_blocks"`
+	PID        int      `json:"pid"`
+	TTY        string   `json:"tty"`
 
-			ForegroundState     string          `json:"foreground_state"`
-			ForegroundPGID      int             `json:"foreground_process_group_id"`
-			ForegroundProcesses json.RawMessage `json:"foreground_processes"`
-		} `json:"windows"`
+	ForegroundState     string          `json:"foreground_state"`
+	ForegroundPGID      int             `json:"foreground_process_group_id"`
+	ForegroundProcesses json.RawMessage `json:"foreground_processes"`
+}
+
+type listedSession struct {
+	Session string         `json:"session_name"`
+	Focused string         `json:"focused_window_id"`
+	Windows []listedWindow `json:"windows"`
+}
+
+func listSessionPanes(client *listConn, host string, names []string, foreground bool, text int) ([]listedPane, []listError) {
+	var errs []listError
+	var lists []listedSession
+	asks := make([]map[string]any, len(names))
+	for i, name := range names {
+		asks[i] = map[string]any{"session": name}
+		if foreground {
+			asks[i]["foreground"] = true
+		}
 	}
-	if err := jsonx.Unmarshal(raw, &list); err != nil {
-		return nil, []listError{{Host: host, Session: name, Error: "could not read the window list"}}
+	client.callEach("list-windows", asks, func(i int, raw json.RawMessage, err error) {
+		if err != nil {
+			errs = append(errs, listError{Host: host, Session: names[i], Error: explainVerbError("list-windows", err).Error()})
+			return
+		}
+		var list listedSession
+		if err := jsonx.Unmarshal(raw, &list); err != nil {
+			errs = append(errs, listError{Host: host, Session: names[i], Error: "could not read the window list"})
+			return
+		}
+		list.Session = cmp.Or(list.Session, names[i])
+		lists = append(lists, list)
+	})
+	asks = make([]map[string]any, len(lists))
+	for i, list := range lists {
+		asks[i] = map[string]any{"session": list.Session}
 	}
-	if list.Session != "" {
-		name = list.Session
+	var out []listedPane
+	client.callEach("session-info", asks, func(i int, raw json.RawMessage, err error) {
+		wsNames, name := map[int]string{}, ""
+		if err == nil {
+			wsNames, name = listWorkspaceNames(raw)
+		}
+		out = append(out, lists[i].panes(host, cmp.Or(name, lists[i].Session), wsNames)...)
+	})
+	if text > 0 {
+		asks = make([]map[string]any, len(out))
+		for i, p := range out {
+			asks[i] = map[string]any{"session": p.Session, "window": p.WindowID, "source": "recent", "lines": text}
+		}
+		client.callEach("capture-pane", asks, func(i int, raw json.RawMessage, err error) {
+			out[i].Text, out[i].TextError = listPaneText(raw, err, text)
+		})
 	}
-	wsNames, sessName := listWorkspaceNames(client, name)
-	if sessName != "" {
-		name = sessName
-	}
+	return out, errs
+}
+
+func (list listedSession) panes(host, name string, wsNames map[int]string) []listedPane {
 	out := make([]listedPane, 0, len(list.Windows))
 	for _, w := range list.Windows {
 		if w.Scratch {
@@ -226,28 +291,20 @@ func listSessionPanes(client *listConn, host, name string, foreground bool, text
 		if state == "none" {
 			state = ""
 		}
-		p := listedPane{
+		out = append(out, listedPane{
 			Host: host, Untrusted: host != "", Session: name,
 			Workspace: w.Workspace, WorkspaceNm: wsNames[w.Workspace],
 			WindowID: w.ID, Name: w.Display, Title: w.Title, Command: w.Command, Cwd: w.Cwd,
 			Focused: w.ID == list.Focused, AgentState: state, RexBlocks: w.RexBlocks,
 			PID: w.PID, TTY: w.TTY,
 			ForegroundState: w.ForegroundState, ForegroundPGID: w.ForegroundPGID, ForegroundProcesses: w.ForegroundProcesses,
-		}
-		if text > 0 {
-			p.Text, p.TextError = listPaneText(client, name, w.ID, text)
-		}
-		out = append(out, p)
+		})
 	}
-	return out, nil
+	return out
 }
 
-func listWorkspaceNames(client *listConn, name string) (map[int]string, string) {
+func listWorkspaceNames(raw json.RawMessage) (map[int]string, string) {
 	out := map[int]string{}
-	raw, err := client.CallWithTimeout("session-info", map[string]any{"session": name}, listCallTimeout)
-	if err != nil {
-		return out, ""
-	}
 	var info struct {
 		Name  string            `json:"session_name"`
 		Names map[string]string `json:"workspace_names"`
@@ -263,10 +320,7 @@ func listWorkspaceNames(client *listConn, name string) (map[int]string, string) 
 	return out, info.Name
 }
 
-func listPaneText(client *listConn, sessionName, window string, lines int) ([]string, string) {
-	raw, err := client.CallWithTimeout("capture-pane", map[string]any{
-		"session": sessionName, "window": window, "source": "recent", "lines": lines,
-	}, listCallTimeout)
+func listPaneText(raw json.RawMessage, err error, lines int) ([]string, string) {
 	if err != nil {
 		return nil, explainVerbError("capture-pane", err).Error()
 	}

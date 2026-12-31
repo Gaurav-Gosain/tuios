@@ -293,10 +293,67 @@ func (c *VerbClient) sendRequest(verb string, params any, timeout time.Duration)
 	return raw, err
 }
 
-func (c *VerbClient) exchange(verb string, params any, timeout time.Duration) (json.RawMessage, error) {
-	c.nextID++
-	id := c.nextID
+// Answer is the answer to one call of CallTogether.
+type Answer struct {
+	Result json.RawMessage
+	Err    error
+}
 
+const togetherMax = 64
+
+// CallTogether calls verb once with each of params and sends the calls before
+// it reads the first answer, so they share a round trip. The daemon runs them
+// in order. It returns at least one answer, in the order of params, and can
+// return fewer than it got: the caller calls again with the rest. The timeout
+// is for each answer. Use it only for a call that is safe to run twice.
+func (c *VerbClient) CallTogether(verb string, params []map[string]any, timeout time.Duration) []Answer {
+	params = params[:min(len(params), togetherMax)]
+	if c.host != "" && HostCallGuard != nil {
+		for i, p := range params {
+			if err := HostCallGuard(verb, p); err != nil {
+				if i == 0 {
+					return []Answer{{Err: err}}
+				}
+				params = params[:i]
+				break
+			}
+		}
+	}
+	c.callMu.Lock()
+	defer c.callMu.Unlock()
+	if c.broken != nil {
+		return []Answer{{Err: &verbNotSentError{errfmt.Errorf("%w (%v)", ErrVerbClientBroken, c.broken)}}}
+	}
+	first := c.nextID + 1
+	var lines []byte
+	for _, p := range params {
+		line, err := c.encode(verb, p)
+		if err != nil {
+			return []Answer{{Err: err}}
+		}
+		lines = append(lines, line...)
+	}
+	conn, wrote := c.conn, make(chan struct{})
+	_ = conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
+	go func() {
+		defer close(wrote)
+		_, _ = conn.Write(lines)
+	}()
+	out := make([]Answer, 0, len(params))
+	for i := range params {
+		raw, err := c.receive(first+i, timeout)
+		out = append(out, Answer{raw, err})
+		if c.broken != nil {
+			_ = conn.SetWriteDeadline(time.Now())
+			break
+		}
+	}
+	<-wrote
+	return out
+}
+
+func (c *VerbClient) encode(verb string, params any) ([]byte, error) {
+	c.nextID++
 	var rawParams json.RawMessage
 	if params != nil {
 		p, err := jsonx.Marshal(params)
@@ -307,14 +364,21 @@ func (c *VerbClient) exchange(verb string, params any, timeout time.Duration) (j
 	}
 
 	line, err := jsonx.Marshal(request{
-		ID:     json.RawMessage(fmt.Sprintf("%d", id)),
+		ID:     json.RawMessage(fmt.Sprintf("%d", c.nextID)),
 		Verb:   verb,
 		Params: rawParams,
 	})
 	if err != nil {
 		return nil, errfmt.Errorf("failed to encode request: %w", err)
 	}
-	line = append(line, '\n')
+	return append(line, '\n'), nil
+}
+
+func (c *VerbClient) exchange(verb string, params any, timeout time.Duration) (json.RawMessage, error) {
+	line, err := c.encode(verb, params)
+	if err != nil {
+		return nil, err
+	}
 
 	_ = c.conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
 	if n, err := c.conn.Write(line); err != nil {
@@ -324,7 +388,10 @@ func (c *VerbClient) exchange(verb string, params any, timeout time.Duration) (j
 		}
 		return nil, &verbNotSentError{errfmt.Errorf("failed to send request: %w", err)}
 	}
+	return c.receive(c.nextID, timeout)
+}
 
+func (c *VerbClient) receive(id int, timeout time.Duration) (json.RawMessage, error) {
 	_ = c.conn.SetReadDeadline(time.Now().Add(timeout))
 	respLine, err := c.r.ReadBytes('\n')
 	if err != nil {
