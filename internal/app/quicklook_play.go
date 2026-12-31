@@ -471,10 +471,13 @@ func (m *OS) quickLookPlayShow() {
 
 func (m *OS) quickLookPlayFrameAt(page int) bool {
 	p := m.quickLook.playOf()
-	if p == nil || p.film || page < 1 || page > len(p.frames) || p.frames[page-1] == nil {
+	if p == nil || p.film || page < 1 || page > len(p.frames) {
 		return false
 	}
 	p.at = page - 1
+	if p.frames[p.at] == nil {
+		return false
+	}
 	m.quickLookPlayShow()
 	return true
 }
