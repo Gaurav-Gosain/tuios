@@ -630,7 +630,7 @@ func (m *OS) gotoRecentAt(r *gotoRow) int {
 		if p == g.here {
 			continue
 		}
-		if p.session == r.session && p.window == r.window && p.host == r.host {
+		if p.session == r.session && p.window == r.window && p.host == cmp.Or(r.host, m.AttachedHost) {
 			return at
 		}
 		at++
