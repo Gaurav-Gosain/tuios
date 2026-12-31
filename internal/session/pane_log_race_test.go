@@ -79,3 +79,42 @@ func TestPipePaneReplaceKeepsOnePipe(t *testing.T) {
 		})
 	}
 }
+
+func TestPaneLogsCannotShareFiles(t *testing.T) {
+	d, _ := startTestDaemon(t)
+	_, a, b := twoWindowSession(t, d, "work")
+	defer d.stopPipes("test")
+	dir := t.TempDir()
+	start := func(win, path string) *verbError {
+		_, err := d.verbPipePane(&connState{}, mustJSON(map[string]any{"session": "work", "window": win, "out": filepath.Join(dir, path), "keep": 2}))
+		return err
+	}
+	if err := start(a, "shared.log"); err != nil {
+		t.Fatal(err)
+	}
+	if err := start(b, "other.log.2"); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ win, path string }{
+		{b, "shared.log"}, {b, "shared.log.1"}, {b, "shared.log.2"}, {a, "other.log"},
+	} {
+		if err := start(tc.win, tc.path); err == nil || err.Code != ErrVerbBusy {
+			t.Errorf("start %s: got %v, want busy", tc.path, err)
+		}
+	}
+	list, err := d.verbListPipePanes(nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{a: filepath.Join(dir, "shared.log"), b: filepath.Join(dir, "other.log.2")}
+	for _, row := range list.(map[string]any)["pipes"].([]map[string]any) {
+		win := row["window"].(string)
+		if row["path"] != want[win] {
+			t.Errorf("log of %s changed to %v", win, row["path"])
+		}
+		delete(want, win)
+	}
+	if len(want) != 0 {
+		t.Errorf("missing logs: %v", want)
+	}
+}

@@ -145,6 +145,30 @@ func (p *panePipe) summary() map[string]any {
 
 var testHookPipeReplace func()
 
+func paneLogUses(base string, keep int, path string) bool {
+	if path == base {
+		return true
+	}
+	for i := 1; i <= keep; i++ {
+		if path == base+"."+strconv.Itoa(i) {
+			return true
+		}
+	}
+	return false
+}
+
+func (t *panePipeTable) logInUse(id, path string, keep int) bool {
+	for key, pp := range t.m {
+		if key == id || pp.kind != pipeKindFile {
+			continue
+		}
+		if paneLogUses(pp.path, pp.keep, path) || paneLogUses(path, keep, pp.path) {
+			return true
+		}
+	}
+	return false
+}
+
 type pipePaneParams struct {
 	Session  string `json:"session"`
 	Window   string `json:"window"`
@@ -226,6 +250,9 @@ func (d *Daemon) verbPipePane(cs *connState, params json.RawMessage) (any, *verb
 	}
 	for {
 		cur := d.panePipes.m[pty.ID]
+		if p.Out != "" && (cur == nil || !p.Toggle) && d.panePipes.logInUse(pty.ID, p.Out, keep) {
+			return nil, newVerbError(ErrVerbBusy, "Another pane uses this log file. Choose a different file or stop the other log.")
+		}
 		if cur == nil {
 			break
 		}
