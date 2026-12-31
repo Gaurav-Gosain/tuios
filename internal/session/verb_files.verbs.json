@@ -242,6 +242,10 @@
       {
         "name": "recursive",
         "description": "Delete a folder and all it holds."
+      },
+      {
+        "name": "hold",
+        "description": "The id of a hold of the caller, from hold-thing. When it ended, or another caller holds the path, nothing changes."
       }
     ],
     "returns": [
@@ -268,6 +272,10 @@
       {
         "name": "replace",
         "description": "Replace what is at to."
+      },
+      {
+        "name": "hold",
+        "description": "The id of a hold of the caller, from hold-thing. When it ended, or another caller holds from or to, nothing moves. A move between two holds is refused."
       }
     ],
     "returns": [
@@ -306,6 +314,10 @@
       {
         "name": "names",
         "description": "Names in the folder path, at most 256. The reply has infos for them in place of exists, size and info."
+      },
+      {
+        "name": "hold",
+        "description": "The id of a hold of the caller, or an empty string. The reply then says who holds the path."
       }
     ],
     "returns": [
@@ -332,6 +344,10 @@
       {
         "name": "infos",
         "description": "With names: an info for each name that is there and that you may read, in the order of names."
+      },
+      {
+        "name": "hold",
+        "description": "With hold: number and label of the hold on the path. When the caller cannot change the path, code and message say why."
       }
     ],
     "examples": [
@@ -454,6 +470,10 @@
       {
         "name": "paths",
         "description": "The paths."
+      },
+      {
+        "name": "hold",
+        "description": "The id of a hold of the caller, from hold-thing. When it ended, or another caller holds the path, nothing changes."
       }
     ],
     "returns": [
@@ -480,6 +500,10 @@
       {
         "name": "to",
         "description": "The path it came from."
+      },
+      {
+        "name": "hold",
+        "description": "The id of a hold of the caller, from hold-thing. When it ended, or another caller holds the path, nothing changes."
       }
     ],
     "returns": [

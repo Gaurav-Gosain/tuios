@@ -553,12 +553,30 @@ func (e fileEnd) remove(ctx context.Context, path string, recursive bool) error 
 			return err
 		}
 		defer fsys.Close()
+		if verr := e.d.heldAgainst(path, e.hold); verr != nil {
+			return callError(verr)
+		}
 		if recursive {
 			return fsys.RemoveAll(fsys.confine(path))
 		}
 		return fsys.Remove(fsys.confine(path))
 	}
-	return e.call(ctx, "file-remove", map[string]any{"path": path, "recursive": recursive}, nil)
+	params := map[string]any{"path": path, "recursive": recursive}
+	if e.hold != "" {
+		params["hold"] = e.hold
+	}
+	return e.call(ctx, "file-remove", params, nil)
+}
+
+func (e fileEnd) holdOn(ctx context.Context, path string) (pathHold, error) {
+	if e.local() {
+		return e.d.holdOn(path, e.hold), nil
+	}
+	var r struct {
+		Hold pathHold `json:"hold"`
+	}
+	err := e.call(ctx, "file-stat", map[string]any{"path": path, "hold": e.hold}, &r)
+	return r.Hold, err
 }
 
 func (e fileEnd) walk(ctx context.Context, path string) (walkResult, error) {

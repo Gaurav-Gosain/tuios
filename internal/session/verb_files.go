@@ -280,6 +280,7 @@ func (d *Daemon) verbFileStat(cs *connState, params json.RawMessage) (any, *verb
 		PartID     string   `json:"part_id"`
 		RelationTo string   `json:"relation_to"`
 		Names      []string `json:"names"`
+		Hold       *string  `json:"hold"`
 	}
 	if verr := decodeParams(params, &p); verr != nil {
 		return nil, verr
@@ -311,6 +312,9 @@ func (d *Daemon) verbFileStat(cs *connState, params json.RawMessage) (any, *verb
 			return nil, fileError("stat", src, err)
 		}
 		out["relation"] = rel
+	}
+	if p.Hold != nil {
+		out["hold"] = d.holdOn(path, *p.Hold)
 	}
 	target := path
 	if p.Part {
@@ -601,6 +605,7 @@ func (d *Daemon) verbFileRename(cs *connState, params json.RawMessage) (any, *ve
 		From    string `json:"from"`
 		To      string `json:"to"`
 		Replace bool   `json:"replace"`
+		Hold    string `json:"hold"`
 	}
 	if verr := decodeParams(params, &p); verr != nil {
 		return nil, verr
@@ -632,6 +637,9 @@ func (d *Daemon) verbFileRename(cs *connState, params json.RawMessage) (any, *ve
 			return nil, newVerbError(ErrVerbFileExists, "move: "+echoName(to)+" already exists")
 		}
 	}
+	if verr := d.heldMove(from, to, p.Hold); verr != nil {
+		return nil, verr
+	}
 	if err := fsys.Rename(fsys.confine(from), fsys.confine(to)); err != nil {
 		return nil, fileError("move", from, err)
 	}
@@ -642,6 +650,7 @@ func (d *Daemon) verbFileRemove(cs *connState, params json.RawMessage) (any, *ve
 	var p struct {
 		Path      string `json:"path"`
 		Recursive bool   `json:"recursive"`
+		Hold      string `json:"hold"`
 	}
 	if verr := decodeParams(params, &p); verr != nil {
 		return nil, verr
@@ -658,6 +667,9 @@ func (d *Daemon) verbFileRemove(cs *connState, params json.RawMessage) (any, *ve
 		return nil, verr
 	}
 	defer fsys.Close()
+	if verr := d.heldAgainst(path, p.Hold); verr != nil {
+		return nil, verr
+	}
 	var err error
 	if p.Recursive {
 		err = fsys.RemoveAll(fsys.confine(path))

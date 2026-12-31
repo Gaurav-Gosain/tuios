@@ -961,6 +961,8 @@ the hold while COMMAND runs. When the machines cannot reach each other for that
 long, the hold ends. COMMAND continues, and tuios tells you on stderr.
 
 `tuios cp` does not write into a held checkout, unless it runs under the hold.
+`tuios cp --move` does not take a file out of one either. It cannot move a file
+from one hold to another.
 Editors and git do not look at holds. `tuios hold ls` shows the holds of the
 machine it runs on.
 

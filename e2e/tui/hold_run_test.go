@@ -204,11 +204,12 @@ func TestHoldRunGivesACheckoutToOneAgentAtATime(t *testing.T) {
 // TestHoldRunOverALink: two agents on one machine want a checkout on a linked
 // one. The first runs its command there, in the checkout. The second waits in
 // line there. A copy into the held checkout is refused, and a copy under the
-// hold goes in. After the first ends, the second gets the hold.
+// hold goes in. After the first ends, the second gets the hold. A move to the
+// linked machine takes a file out of a checkout that is held here.
 //
 // Negative control: with cs.linkPane not in holdCaller, the two agents are one
 // holder and no name tells them apart. With heldAgainst empty, the refused copy
-// goes in.
+// goes in. With src_hold cut from tuios cp, its own hold refuses the move.
 func TestHoldRunOverALink(t *testing.T) {
 	requireReal(t, "real ssh or sshd")
 	base, remote := t.TempDir(), remoteMachine(t)
@@ -266,6 +267,18 @@ func TestHoldRunOverALink(t *testing.T) {
 		t.Errorf("ASSERTION: the copy under the hold is not in the checkout: %q", got)
 	}
 	waitHold(t, remote, "no hold is left", noHolder)
+
+	mine := checkoutIn(t, base, "mine")
+	src := filepath.Join(mine, "a.txt")
+	makeFile(t, src)
+	moved := filepath.Join(remote, "moved.txt")
+	out, code = cliInPane(t, base, "home", three, "move", "hold", "run", "checkout:"+mine, "--reason", "send", "--", tuiosBin, "cp", "--move", src, "build:"+moved)
+	if _, err := os.Stat(moved); code != 0 || err != nil {
+		t.Errorf("ASSERTION: a move out of a held checkout did not work under its hold: exit %d, %v\n%s", code, err, out)
+	}
+	if _, err := os.Stat(src); err == nil {
+		t.Error("ASSERTION: the move left its source")
+	}
 }
 
 // TestAHoldOutlivesAShortLossAndEndsInALongOne: a command here holds a

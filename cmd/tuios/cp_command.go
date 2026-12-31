@@ -377,6 +377,8 @@ func runCp(cmd *cobra.Command, args []string, o cpOptions) error {
 		}
 		if host, pass, ok := strings.Cut(os.Getenv(envvars.Hold), "/"); ok && host == dst.ep.Host {
 			params["hold"] = pass
+		} else if ok && o.move && host == s.ep.Host {
+			params["src_hold"] = pass
 		}
 		raw, err := ctl.Call("transfer-start", params)
 		if err != nil {

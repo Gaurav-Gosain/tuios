@@ -432,13 +432,53 @@ func (d *Daemon) keepHold(ctx context.Context, cs *connState, pass string) *verb
 	return nil
 }
 
-func (d *Daemon) heldAgainst(path, pass string) (verr *verbError) {
+type pathHold struct {
+	Number  uint64 `json:"number,omitempty"`
+	Label   string `json:"label,omitempty"`
+	Code    string `json:"code,omitempty"`
+	Message string `json:"message,omitempty"`
+}
+
+func (h pathHold) refused() *verbError {
+	if h.Code == "" {
+		return nil
+	}
+	return newVerbError(h.Code, h.Message)
+}
+
+func twoHolds(from, to pathHold, apart bool) *verbError {
+	if from.Label == "" || to.Label == "" || !apart && from.Number == to.Number {
+		return nil
+	}
+	return verbErrDetail(ErrVerbHeld, "The source is held by "+from.Label+" and the target is held by "+to.Label+". A move cannot use two holds. Try again when one of them is free.", "Nothing changed.")
+}
+
+func (d *Daemon) holdOn(path, pass string) pathHold {
+	h, verr := d.heldOver(path, pass)
+	if verr != nil {
+		h.Code, h.Message = verr.Code, verr.Message
+	}
+	return h
+}
+
+func (d *Daemon) heldMove(from, to, pass string) *verbError {
+	a, averr := d.heldOver(from, pass)
+	b, bverr := d.heldOver(to, pass)
+	return cmp.Or(twoHolds(a, b, false), averr, bverr)
+}
+
+func (d *Daemon) heldAgainst(path, pass string) *verbError {
+	_, verr := d.heldOver(path, pass)
+	return verr
+}
+
+func (d *Daemon) heldOver(path, pass string) (over pathHold, verr *verbError) {
 	t := &d.holds.things
 	d.holds.mu.Lock()
 	idle := len(t.list) == 0 && pass == ""
 	d.holds.mu.Unlock()
 	if idle {
-		return nil
+		return over, nil
 	}
 	want := &thingHold{}
 	want.add("file:" + realPath(path))
@@ -451,12 +491,18 @@ func (d *Daemon) heldAgainst(path, pass string) (verr *verbError) {
 			return
 		}
 		for _, e := range t.list {
-			if e.Number != 0 && e.ID != pass && thingsOverlap(e, want) {
-				verr = t.held(e)
+			if e.Number == 0 || !thingsOverlap(e, want) {
+				continue
 			}
+			if e.ID != pass {
+				verr = t.held(e)
+			} else if verr != nil {
+				continue
+			}
+			over = pathHold{Number: e.Number, Label: e.Label}
 		}
 	})
-	return verr
+	return over, verr
 }
 
 func (d *Daemon) heldCheck(path, pass string) func() *verbError {

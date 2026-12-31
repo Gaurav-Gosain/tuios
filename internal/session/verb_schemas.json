@@ -330,27 +330,27 @@
   },
   {
     "n": "file-remove",
-    "p": "*path;recursive:bool",
+    "p": "*path;recursive:bool;hold",
     "r": "path"
   },
   {
     "n": "file-rename",
-    "p": "*from;*to;replace:bool",
+    "p": "*from;*to;replace:bool;hold",
     "r": "from;to"
   },
   {
     "n": "file-stat",
-    "p": "*path;part:bool;part_id;relation_to;names:[]string",
-    "r": "path;exists:bool;size:int;info:object;relation;infos:[]object"
+    "p": "*path;part:bool;part_id;relation_to;names:[]string;hold",
+    "r": "path;exists:bool;size:int;info:object;relation;infos:[]object;hold:object"
   },
   {
     "n": "file-trash",
-    "p": "*paths:[]string",
+    "p": "*paths:[]string;hold",
     "r": "trashed:[]object;error"
   },
   {
     "n": "file-untrash",
-    "p": "*file;*to",
+    "p": "*file;*to;hold",
     "r": "path"
   },
   {
@@ -1358,7 +1358,7 @@
   },
   {
     "n": "transfer-start",
-    "p": "*src:object;*dst:object;move:bool;conflict=fail{replace|keep-both|merge|skip|ask|fail};each{replace|keep-both|skip|ask};place{auto|into|contents};mkdir:bool;perms:bool=true;times:bool=true;compress:bool=true;rate_limit:int=0;keep_from:bool=true;hold",
+    "p": "*src:object;*dst:object;move:bool;conflict=fail{replace|keep-both|merge|skip|ask|fail};each{replace|keep-both|skip|ask};place{auto|into|contents};mkdir:bool;perms:bool=true;times:bool=true;compress:bool=true;rate_limit:int=0;keep_from:bool=true;hold;src_hold",
     "r": "id;state{queued|running|verifying|waiting|paused|conflict|done|failed|cancelled};size:int;done:int;wire:int;rate:float;eta_ms:int;resumed_from:int;verified:bool;final;same:int;conflicts_skipped:int;conflicts:[]object;error"
   },
   {

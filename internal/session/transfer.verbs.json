@@ -388,7 +388,11 @@
       },
       {
         "name": "hold",
-        "description": "The id of the hold this copy runs under, from hold-thing. When the hold has ended, or another caller holds the path, the copy is refused."
+        "description": "The id of the hold this copy runs under, from hold-thing on the machine of dst. When the hold has ended, or another caller holds the path, the copy is refused. A move between two holds is refused."
+      },
+      {
+        "name": "src_hold",
+        "description": "For a move from another machine than dst: the id of the hold on src, from hold-thing on the machine of src."
       }
     ],
     "returns": [

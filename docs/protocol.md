@@ -3366,6 +3366,12 @@ command runs, so the hold does not end when the caller goes silent.
 `hold`. While a thing is held, a file goes into it only with that `id`. The
 daemon does not stop an editor or git from writing to a held thing.
 
+`file-remove`, `file-rename`, `file-trash` and `file-untrash` take `hold` too.
+A move checks its source and its target. When two different holds have them,
+the daemon refuses the move with `held` and names both holders. A move with
+`transfer-start` checks both ends before it copies. When `src` and `dst` are
+on different machines, send the hold on `src` as `src_hold`.
+
 `list-holds` gives the holds on things too, with `number` or `waits_for`. The
 `hold-changed` event has the action `waiting` when a caller joins the line.
 The verb needs the same grants as `take-hold`. After a restart, each hold gets

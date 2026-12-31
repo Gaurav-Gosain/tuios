@@ -2014,6 +2014,7 @@ Delete a path on this machine. A folder that holds files needs recursive. The ho
 |---|---|---|---|---|
 | `path` | string | yes |  | The path. An absolute path, or one that starts with ~. |
 | `recursive` | bool |  |  | Delete a folder and all it holds. |
+| `hold` | string |  |  | The id of a hold of the caller, from hold-thing. When it ended, or another caller holds the path, nothing changes. |
 
 | Result field | Type | Description |
 |---|---|---|
@@ -2032,6 +2033,7 @@ Move or rename a path on this machine. It does not replace a path that is there 
 | `from` | string | yes |  | The path to move. |
 | `to` | string | yes |  | The new path. |
 | `replace` | bool |  |  | Replace what is at to. |
+| `hold` | string |  |  | The id of a hold of the caller, from hold-thing. When it ended, or another caller holds from or to, nothing moves. A move between two holds is refused. |
 
 | Result field | Type | Description |
 |---|---|---|
@@ -2053,6 +2055,7 @@ Describe one path on this machine. With part, describe the part file a copy to t
 | `part_id` | string |  |  | The copy's part id, up to 32 hex digits: the part is .NAME.tuios-part-ID, so two copies to one path write two parts. Omit for .NAME.tuios-part. |
 | `relation_to` | string |  |  | Another path on this machine. The reply says how path stands to it, with links followed. |
 | `names` | []string |  |  | Names in the folder path, at most 256. The reply has infos for them in place of exists, size and info. |
+| `hold` | string |  |  | The id of a hold of the caller, or an empty string. The reply then says who holds the path. |
 
 | Result field | Type | Description |
 |---|---|---|
@@ -2062,6 +2065,7 @@ Describe one path on this machine. With part, describe the part file a copy to t
 | `info` | object | name, path, kind (file, dir, symlink, other), link_kind and link for a link, size, mtime (Unix ms), mode (drwxr-xr-x), perm (the permission bits as a number), hidden. |
 | `relation` | string | With relation_to: same when the two paths are one file, inside when path is in the folder relation_to, apart otherwise. |
 | `infos` | []object | With names: an info for each name that is there and that you may read, in the order of names. |
+| `hold` | object | With hold: number and label of the hold on the path. When the caller cannot change the path, code and message say why. |
 
 ```json
 {"id":1,"verb":"file-stat","params":{"path":"~/notes.md"}}
@@ -2078,6 +2082,7 @@ Move paths to the trash of this machine. A linked machine may trash only paths i
 | Param | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `paths` | []string | yes |  | The paths. |
+| `hold` | string |  |  | The id of a hold of the caller, from hold-thing. When it ended, or another caller holds the path, nothing changes. |
 
 | Result field | Type | Description |
 |---|---|---|
@@ -2096,6 +2101,7 @@ Put a file the trash took back where it was. The trash must have taken it from t
 |---|---|---|---|---|
 | `file` | string | yes |  | The path in the trash, as file-trash answered it. |
 | `to` | string | yes |  | The path it came from. |
+| `hold` | string |  |  | The id of a hold of the caller, from hold-thing. When it ended, or another caller holds the path, nothing changes. |
 
 | Result field | Type | Description |
 |---|---|---|
@@ -7310,7 +7316,8 @@ Copy a file or a folder between this machine and a host, or between two hosts. T
 | `compress` | bool |  | `true` | Compress the bytes on a link when they compress well. |
 | `rate_limit` | int |  | `0` | At most this many bytes a second. 0 for no limit. |
 | `keep_from` | bool |  | `true` | keep-both names a copy from another machine "name (from HOST).ext". false numbers it, "name 2.ext". |
-| `hold` | string |  |  | The id of the hold this copy runs under, from hold-thing. When the hold has ended, or another caller holds the path, the copy is refused. |
+| `hold` | string |  |  | The id of the hold this copy runs under, from hold-thing on the machine of dst. When the hold has ended, or another caller holds the path, the copy is refused. A move between two holds is refused. |
+| `src_hold` | string |  |  | For a move from another machine than dst: the id of the hold on src, from hold-thing on the machine of src. |
 
 | Result field | Type | Description |
 |---|---|---|
