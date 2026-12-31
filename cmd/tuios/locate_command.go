@@ -27,6 +27,18 @@ const (
 	locateMaxHits    = 10000
 )
 
+func newLocation(seen map[string]bool, hit locate.Hit) bool {
+	if len(seen) > locateMaxHits {
+		return false
+	}
+	key := hit.Key()
+	if seen[key] {
+		return false
+	}
+	seen[key] = true
+	return len(seen) <= locateMaxHits
+}
+
 func newLocateCommand() *cobra.Command {
 	var sessionName string
 	cmd := &cobra.Command{
@@ -109,7 +121,7 @@ func runLocate(sessionName string, argv []string) error {
 		}
 		return !closed
 	}
-	count := 0
+	seen := make(map[string]bool)
 	for done := false; !done; {
 		select {
 		case h, ok := <-hits:
@@ -117,10 +129,9 @@ func runLocate(sessionName string, argv []string) error {
 				done = true
 				break
 			}
-			if closed || count >= locateMaxHits {
+			if closed || !newLocation(seen, h) {
 				continue
 			}
-			count++
 			pending = append(pending, h)
 			if len(pending) >= locateBatch {
 				if !send() {
@@ -139,10 +150,16 @@ func runLocate(sessionName string, argv []string) error {
 	}
 	send()
 	exit := ""
+	if len(seen) > locateMaxHits {
+		exit = "more locations omitted"
+	}
 	if cmd != nil {
 		var ee *exec.ExitError
 		if err := cmd.Wait(); errors.As(err, &ee) && !closed {
-			exit = "exit " + strconv.Itoa(ee.ExitCode())
+			if exit != "" {
+				exit += ", "
+			}
+			exit += "exit " + strconv.Itoa(ee.ExitCode())
 		}
 	}
 	if !closed {
