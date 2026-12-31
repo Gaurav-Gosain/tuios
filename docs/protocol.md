@@ -3359,6 +3359,9 @@ To renew the hold, send `id` and `number`. To release it, add `release`.
 `id` and `release` without `number` also leave the line. A hold that ended
 answers `stale_hold`.
 
+`exec` takes the `id` as `hold` too. The daemon renews the hold while the
+command runs, so the hold does not end when the caller goes silent.
+
 `file-commit`, `open-file-stream` and `transfer-start` take the `id` as
 `hold`. While a thing is held, a file goes into it only with that `id`. The
 daemon does not stop an editor or git from writing to a held thing.

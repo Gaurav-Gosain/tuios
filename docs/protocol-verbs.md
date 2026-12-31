@@ -1589,6 +1589,7 @@ Run one shell line on this machine and return its stdout, its stderr and how it 
 | `line` | string | yes |  | The command line, parsed by the shell, at most 16384 bytes. |
 | `cwd` | string |  |  | Directory to run in. It must exist. Omit for the daemon's home directory. |
 | `timeout_ms` | int |  |  | How long the line may run, in milliseconds, at most one hour. Omit for 30000. |
+| `hold` | string |  |  | The id of a hold of the caller, from hold-thing. This machine renews the hold while the line runs. The call fails with stale_hold when it ended. |
 
 | Result field | Type | Description |
 |---|---|---|

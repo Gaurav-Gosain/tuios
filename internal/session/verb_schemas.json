@@ -256,7 +256,7 @@
   },
   {
     "n": "exec",
-    "p": "*line;cwd;timeout_ms:int",
+    "p": "*line;cwd;timeout_ms:int;hold",
     "r": "stdout:bytes;stderr:bytes;stdout_dropped:int;stderr_dropped:int;exit:int;signal;signal_number:int;timed_out:bool;duration_ms:int"
   },
   {
