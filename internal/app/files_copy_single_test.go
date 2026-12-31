@@ -30,3 +30,26 @@ func TestFilesSingleFolderNotice(t *testing.T) {
 		})
 	}
 }
+
+func TestPartialFolderCounts(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		row  session.TransferRow
+		want string
+	}{
+		{"new and skipped item", session.TransferRow{Files: 2, FilesDone: 2, Skipped: 1}, "Copied 2 files of docs to build. TUIOS skipped 1 item. Check the destination."},
+		{"unchanged and failed", session.TransferRow{Files: 2, FilesDone: 1, Same: 1, FailedFiles: 1}, "TUIOS did not copy all items from docs to build. Skipped 1 file that is already there. 1 file did not copy. Check the destination."},
+		{"new and failed", session.TransferRow{Files: 3, FilesDone: 2, FailedFiles: 1}, "Copied 2 files of docs to build. 1 file did not copy. Check the destination."},
+		{"conflict and skipped item", session.TransferRow{Files: 1, ConflictsLeft: 1, Skipped: 1}, "TUIOS did not copy all items from docs to build. TUIOS skipped 1 item. Skipped 1 file that is already there. Check the destination."},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := newNarrowOS(t, 80, 24)
+			r := tc.row
+			r.ID, r.Kind, r.State, r.Name, r.Dst.Host, r.Verified = "1", "dir", "done", "docs", "build", true
+			m.applyTransferRow(r, false)
+			if len(m.Notifications) != 1 || m.Notifications[0].Type != "warning" || m.Notifications[0].Message != tc.want {
+				t.Errorf("got %q, want one warning %q", noticeTexts(m), tc.want)
+			}
+		})
+	}
+}

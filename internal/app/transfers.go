@@ -537,26 +537,26 @@ func (m *OS) transferEndNotice(row session.TransferRow) {
 		place := transferPlace(row.Dst.Host)
 		text, kind := verb+" "+name+" to "+place+".", "success"
 		copied, skipped := transferCounts(row)
+		partial := filesCopyResult(row) == "partial"
 		switch {
-		case skipped > 0 && copied > 0:
+		case copied > 0 && (skipped > 0 || partial):
 			text = verb + " " + countOf(copied, "file") + " of " + name + " to " + place + "."
+		case partial:
+			text = "TUIOS did not copy all items from " + name + " to " + place + "."
 		case skipped > 0 && row.Kind == "dir":
 			text, kind = skippedAllText(countOf(skipped, "file")+" of "+name, skipped, place), "info"
 		case skipped > 0:
 			text, kind = skippedAllText(name, 1, place), "info"
 		}
-		if filesCopyResult(row) == "partial" {
+		if partial {
 			kind = "warning"
-			if copied == 0 || skipped == 0 {
-				text = "TUIOS did not copy all items from " + name + " to " + place + "."
-			}
 		} else if row.Verified && (skipped == 0 || copied > 0) {
 			text += " Checked."
 		}
 		if row.Skipped > 0 {
 			text += " TUIOS skipped " + countOf(row.Skipped, "item") + "."
 		}
-		if skipped > 0 && copied > 0 {
+		if skipped > 0 && (copied > 0 || partial) {
 			text += skippedSomeText(skipped)
 		}
 		if row.FailedFiles > 0 {
