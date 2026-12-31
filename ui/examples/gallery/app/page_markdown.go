@@ -154,7 +154,7 @@ func (d *markdownDemo) Update(ev ui.Event) ui.Action {
 			case ev.Is("esc"):
 				d.focus(false)
 				return ui.Action{Kind: ui.Handled}
-			case ev.Is("ctrl+t", "ctrl+d", "ctrl+k", "ctrl+c"):
+			case ev.Is("ctrl+t", "ctrl+d", "ctrl+k"):
 				return ui.Action{}
 			case ev.Is("tab"):
 				d.src.Insert("  ")
