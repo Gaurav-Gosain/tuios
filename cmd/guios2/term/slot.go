@@ -76,6 +76,16 @@ func (ps *Panes) Forget(id string) {
 	}
 }
 
+// Reset closes every cached pane and clears multifocus state, as when the
+// daemon connection drops so reconnecting opens fresh streams.
+func (ps *Panes) Reset() {
+	for id, p := range ps.m {
+		p.Close()
+		delete(ps.m, id)
+	}
+	ps.multi.Set(nil)
+}
+
 var body = s.Of(s.Grow(1), s.MinHeight(0), s.Width(s.Fill))
 
 // Slot makes a terminal pane's slot: the v3 header over the terminal. The

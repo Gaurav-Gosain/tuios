@@ -43,13 +43,15 @@ func TestParityPower(t *testing.T) {
 	if read().Mode != config.KeepAwakeOff {
 		t.Fatal("Expected the test daemon to start in off mode.")
 	}
-	p.perform(parityRow{"machine.keepAwake", "Off, no working agent", "", "Save agents, on and off in turn. Acquire and release the test inhibitor.", func() bool { return at(config.KeepAwakeOff, false) && p.keepAwakeLoaded }}, func() string {
+	cycled := false
+	p.perform(parityRow{"machine.keepAwake", "Off, no working agent", "", "Save agents, on and off in turn. Acquire and release the test inhibitor.", func() bool { return cycled && at(config.KeepAwakeOff, false) && p.keepAwakeLoaded }}, func() string {
 		waitMode(config.KeepAwakeAgents, false)
 		p.desk.ClickMenuItem("machine.keepAwake")
 		waitMode(config.KeepAwakeOn, true)
 		p.shot("keep-awake")
 		p.desk.ClickMenuItem("machine.keepAwake")
 		waitMode(config.KeepAwakeOff, false)
+		cycled = true
 		return " three times"
 	})
 }

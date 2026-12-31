@@ -86,7 +86,8 @@ func SyntaxColor(c diffview.Class) s.Color {
 	case diffview.Meta:
 		return s.LightDark(s.Hex("#645f75"), s.Hex("#9b95b0"))
 	default:
-		return Text()
+		l, d := PalettesOf(Hue.Peek(), AccentHue.Peek())
+		return s.LightDark(l.Text, d.Text)
 	}
 }
 
@@ -106,8 +107,9 @@ func CodeSpansTabs(line string, spans []diffview.Span, tabWidth int) []ui.Span {
 	if expanded == "" {
 		return []ui.Span{{Text: " "}}
 	}
+	plainColor := SyntaxColor(diffview.Plain)
 	if len(spans) == 0 {
-		return []ui.Span{{Text: expanded, Style: s.TextColor(Text())}}
+		return []ui.Span{{Text: expanded, Style: s.TextColor(plainColor)}}
 	}
 	mapOff := func(off int) int {
 		if off < 0 {
@@ -132,7 +134,7 @@ func CodeSpansTabs(line string, spans []diffview.Span, tabWidth int) []ui.Span {
 			a = cursor
 		}
 		if a > cursor {
-			out = append(out, ui.Span{Text: expanded[cursor:a], Style: s.TextColor(Text())})
+			out = append(out, ui.Span{Text: expanded[cursor:a], Style: s.TextColor(plainColor)})
 		}
 		if b > a {
 			st := s.TextColor(SyntaxColor(sp.Class))
@@ -144,10 +146,10 @@ func CodeSpansTabs(line string, spans []diffview.Span, tabWidth int) []ui.Span {
 		cursor = b
 	}
 	if cursor < len(expanded) {
-		out = append(out, ui.Span{Text: expanded[cursor:], Style: s.TextColor(Text())})
+		out = append(out, ui.Span{Text: expanded[cursor:], Style: s.TextColor(plainColor)})
 	}
 	if len(out) == 0 {
-		return []ui.Span{{Text: expanded, Style: s.TextColor(Text())}}
+		return []ui.Span{{Text: expanded, Style: s.TextColor(plainColor)}}
 	}
 	return out
 }

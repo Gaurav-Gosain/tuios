@@ -73,3 +73,48 @@ func TestSlotFocusAndLifetime(t *testing.T) {
 	}
 	ps.Forget("a")
 }
+
+// TestPanesResetReattachesSameID verifies that Reset closes every cached pane
+// and clears multifocus state so reconnecting after a daemon restart mounts a
+// fresh live stream for the same pane ID instead of showing the old ended pane.
+func TestPanesResetReattachesSameID(t *testing.T) {
+	loadLib(t)
+	first := newFakeLink()
+	second := newFakeLink()
+	ps := NewPanes(client.Local{NoStart: true}, settings.Default(), nil)
+	ps.Pane("a").open = func() (link, error) { return first, nil }
+	ps.ToggleMultifocus("s", "a")
+	fa := ui.NewSignal(true)
+	show := ui.NewSignal(true)
+	tt := ui.NewTester(func() {
+		ui.Show(show, func() { ps.Slot(slotPane("a", fa)) })
+	}, 800, 300)
+	tt.Frame()
+	if !settle(tt, func() bool { return ps.Pane("a").State.Peek() == Live }) {
+		t.Fatal("first pane did not attach")
+	}
+	oldPane := ps.Pane("a")
+	show.Set(false)
+	tt.Frame()
+	ps.Reset()
+	if len(ps.m) != 0 {
+		t.Fatalf("Reset left %d panes cached", len(ps.m))
+	}
+	if ps.Multifocused("a") {
+		t.Fatal("Reset did not clear multifocus state")
+	}
+	ps.Pane("a").open = func() (link, error) { return second, nil }
+	if ps.Pane("a") == oldPane {
+		t.Fatal("reconnecting returned the stale pane instance")
+	}
+	show.Set(true)
+	tt.Frame()
+	if !settle(tt, func() bool { return ps.Pane("a").State.Peek() == Live }) {
+		t.Fatal("reconnected pane did not attach")
+	}
+	tt.Type("back")
+	if !settle(tt, func() bool { return second.sent() == "back" }) {
+		t.Fatalf("reconnected pane got %q, want %q", second.sent(), "back")
+	}
+	ps.Reset()
+}

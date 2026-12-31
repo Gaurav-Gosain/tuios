@@ -305,14 +305,14 @@ func (v *View) attemptFileColumn(r attempt, i int, d *review.Diff, filePath, mon
 				if li < len(hl) {
 					sp = hl[li]
 				}
-				bg := s.Transparent
+				bg := func() s.Color { return s.Transparent }
 				opChar, opCol := " ", theme.Text3
 				switch ln.Op {
 				case review.OpAdd:
-					bg = theme.OkSoft()
+					bg = theme.OkSoft
 					opChar, opCol = "+", theme.Ok
 				case review.OpDelete:
-					bg = theme.ErrSoft()
+					bg = theme.ErrSoft
 					opChar, opCol = "-", theme.Err
 				}
 				numStr := ""

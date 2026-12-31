@@ -209,9 +209,9 @@ func (rs *ReviewScreen) checkpointsView() {
 								clockStr = parsed.Format("15:04")
 							}
 						}
-						bg := s.Transparent
+						bg := func() s.Color { return s.Transparent }
 						if active {
-							bg = theme.NavActive()
+							bg = theme.NavActive
 						}
 						ui.Column().Style(rvNoteItem, s.Background(bg), s.BorderColor(theme.Line)).
 							Role(ui.RoleButton).Label(fmt.Sprintf("Checkpoint #%d", cp.N)).
@@ -296,14 +296,14 @@ func (rs *ReviewScreen) checkpointDiffBody(d *review.Diff) {
 					if hi < len(hl) && li < len(hl[hi]) {
 						sp = hl[hi][li]
 					}
-					bg := s.Transparent
+					bg := func() s.Color { return s.Transparent }
 					opChar, opCol := " ", theme.Text3
 					switch ln.Op {
 					case review.OpAdd:
-						bg = theme.OkSoft()
+						bg = theme.OkSoft
 						opChar, opCol = "+", theme.Ok
 					case review.OpDelete:
-						bg = theme.ErrSoft()
+						bg = theme.ErrSoft
 						opChar, opCol = "-", theme.Err
 					}
 					oldNum, newNum := "", ""

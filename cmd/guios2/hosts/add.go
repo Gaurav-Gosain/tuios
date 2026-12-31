@@ -51,7 +51,7 @@ func AddDialog(m *Model, open *ui.Signal[bool]) {
 		ui.TextInputBase(nameSig).Placeholder(func() string { return locales.SetHostNamePlaceholder(DefaultName(addr.Get())) }).OnSubmit(add).
 			Style(field, s.Background(theme.Well), s.TextColor(theme.Text)).Label(func() string { return locales.SetHostNamePlaceholder(DefaultName(addr.Get())) })
 		ui.Show(func() bool { return failed.Get() != "" }, func() {
-			ui.Text(failed.Get).Style(errText, s.TextColor(theme.Err())).Selectable()
+			ui.Text(failed.Get).Style(errText, s.TextColor(theme.Err)).Selectable()
 		})
 		ui.Row().Style(buttons).Children(func() {
 			ui.Show(busy.Get, func() { ui.Spinner().Style(spinner) })

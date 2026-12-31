@@ -580,8 +580,10 @@ func (a *app) View() {
 	ui.Effect(func() {
 		_ = a.st.Selected.Get()
 		_ = a.hm.Reports.Get()
-		a.syncFilesMachines()
-		a.syncRemoteHostStores()
+		a.postUI(func() {
+			a.syncFilesMachines()
+			a.syncRemoteHostStores()
+		})
 	})
 	a.sh.View()
 	a.popupOverlay()
@@ -632,6 +634,7 @@ func (a *app) Attach(c *ui.Context, cl *client.Client, sock string) {
 func (a *app) Detach() {
 	a.mu.Lock()
 	a.detached = true
+	local := a.localClient
 	a.localClient = nil
 	remotes := make([]*client.Client, 0, len(a.remoteClients))
 	for h, rc := range a.remoteClients {
@@ -640,6 +643,9 @@ func (a *app) Detach() {
 	}
 	clear(a.remoteDialing)
 	a.mu.Unlock()
+	if local != nil {
+		_ = local.Close()
+	}
 	for _, rc := range remotes {
 		_ = rc.Close()
 	}
@@ -647,6 +653,10 @@ func (a *app) Detach() {
 		a.forwardsPanel.StopAll()
 	}
 	a.st.SetCommander(nil)
+	a.st.Apply(&proto.State{})
+	if a.panes != nil {
+		a.panes.Reset()
+	}
 	a.st.Conn.Set(store.Conn{Phase: store.Lost})
 	a.hm.Detach()
 	a.tm.Detach()

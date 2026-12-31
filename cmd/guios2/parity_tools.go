@@ -1,23 +1,25 @@
-//go:build linux || darwin
-
 package main
 
 import (
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
 
+	"github.com/adrg/xdg"
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/dialog"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/palette"
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/store"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/theme"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/transfers"
+	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/cli"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/settings"
@@ -451,15 +453,33 @@ func (a *app) renderToolSheet(which string) {
 					}
 				})
 			case "presets":
-				ui.Text("Select a keybinding preset in Settings > Keyboard.").Style(s.FontSize(13), s.TextColor(theme.Text2))
-				ui.Row().Style(s.Direction(s.Horizontal), s.Gap(8)).Children(func() {
-					for _, name := range []string{"TUIOS default", "tmux", "Vim"} {
+				cur := config.PresetTuios
+				if cfg, err := config.LoadUserConfig(); err == nil && cfg.Keybindings.Preset != "" {
+					cur = cfg.Keybindings.Preset
+				}
+				ui.Text("Choose a keybinding preset. This updates your user configuration immediately.").Style(s.FontSize(13), s.TextColor(theme.Text2))
+				ui.Column().Style(s.Gap(6)).Children(func() {
+					for _, name := range config.Presets() {
 						pName := name
-						ui.ButtonBase().Style(toolBtn, theme.ButtonHover(), s.Background(theme.Fill), s.TextColor(theme.Text)).
+						about, _ := config.PresetInfo(pName)
+						detail := about.Summary
+						if pName == cur {
+							detail = locales.KeysPresetInUse(detail)
+						}
+						bg := theme.Fill
+						if pName == cur {
+							bg = theme.Well
+						}
+						ui.ButtonBase().Style(toolBtn, theme.ButtonHover(), s.Width(s.Fill), s.Height(36), s.Justify(s.Start), s.Background(bg), s.TextColor(theme.Text)).
 							Label(pName).OnClick(func() {
-							a.notify("Preset selected: " + pName)
+							a.applyKeybindPreset(pName)
 							closeSheet()
-						}).Children(func() { ui.Text(pName) })
+						}).Children(func() {
+							ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8), s.Width(s.Fill)).Children(func() {
+								ui.Text(pName).Style(s.FontSize(12.5), s.FontWeight(s.Semibold), s.TextColor(theme.Text))
+								ui.Text(detail).Style(s.FontSize(11.5), s.TextColor(theme.Text3), s.Grow(1))
+							})
+						})
 					}
 				})
 			case "scrollback":
@@ -509,12 +529,31 @@ func (a *app) renderToolSheet(which string) {
 					paneCount = len(ss.Panes.Peek())
 					layoutMode = ss.LayoutMode.Peek()
 				}
+				connState := "disconnected"
+				if a.st.Conn.Peek().Phase == store.Connected {
+					connState = "connected"
+				}
 				ui.Text(fmt.Sprintf("Sessions: %d · Visible panes: %d · Layout: %s", sessCount, paneCount, layoutMode)).
 					Style(s.FontSize(13), s.TextColor(theme.Text2))
-				ui.Text("Daemon connection: connected · Cache stats active.").Style(s.FontSize(12.5), s.TextColor(theme.Text3))
+				ui.Text("Daemon connection: " + connState + ".").Style(s.FontSize(12.5), s.TextColor(theme.Text3))
 			case "tapes":
-				ui.Text("Record and replay terminal tapes for this session.").Style(s.FontSize(13), s.TextColor(theme.Text2))
-				ui.Text("No saved tapes in this folder yet.").Style(s.FontSize(12.5), s.TextColor(theme.Text3))
+				ui.Text("Play a saved terminal tape in the active session.").Style(s.FontSize(13), s.TextColor(theme.Text2))
+				dir, tapes := listSavedTapes()
+				if len(tapes) == 0 {
+					ui.Text("No saved tapes in " + dir + ".").Style(s.FontSize(12.5), s.TextColor(theme.Text3))
+				} else {
+					ui.Column().Style(s.Gap(4)).Children(func() {
+						for _, tp := range tapes {
+							path := tp
+							name := strings.TrimSuffix(filepath.Base(path), ".tape")
+							ui.ButtonBase().Style(toolBtn, theme.RowHover(), s.Width(s.Fill), s.Justify(s.Start), s.Background(theme.Well), s.TextColor(theme.Text)).
+								Label(name).OnClick(func() {
+								a.playSavedTape(path)
+								closeSheet()
+							}).Children(func() { ui.Text(name) })
+						}
+					})
+				}
 			case "note":
 				ui.Text("Keep a short reminder attached to this session.").Style(s.FontSize(12.5), s.TextColor(theme.Text3))
 				ui.TextInputBase(a.tools.noteDraft).Placeholder("Write a session note…").OnSubmit(func() {
@@ -565,4 +604,77 @@ func (a *app) renderTransfersBody() {
 				Children(func() { ui.Text(locales.TransferClear()) })
 		})
 	})
+}
+
+func (a *app) applyKeybindPreset(name string) {
+	go func() {
+		cfg, err := config.LoadUserConfig()
+		if err == nil {
+			target := name
+			if target == config.PresetTuios {
+				target = ""
+			}
+			if cfg.Keybindings.Preset != target {
+				cfg.Keybindings.Preset = target
+				cfg.Keybindings.LeaderKey = ""
+				_, err = config.SaveUserConfig(cfg)
+			}
+		}
+		a.postUI(func() {
+			if err != nil {
+				a.notify(locales.KeysPresetFailed(err.Error()))
+				return
+			}
+			if a.ch != nil && a.ch.reload != nil {
+				a.ch.reload()
+			}
+			a.notify(locales.KeysPresetApplied(name))
+		})
+	}()
+}
+
+func listSavedTapes() (string, []string) {
+	p, err := xdg.DataFile("tuios/tapes")
+	if err != nil {
+		return "tuios/tapes", nil
+	}
+	dir := filepath.Dir(p)
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return dir, nil
+	}
+	var out []string
+	for _, e := range entries {
+		if e.IsDir() || !strings.HasSuffix(e.Name(), ".tape") {
+			continue
+		}
+		out = append(out, filepath.Join(dir, e.Name()))
+		if len(out) >= 24 {
+			break
+		}
+	}
+	return dir, out
+}
+
+func (a *app) playSavedTape(path string) {
+	ss := a.st.Session(a.st.Selected.Peek())
+	if ss == nil {
+		return
+	}
+	sessName := ss.Name.Peek()
+	base := filepath.Base(path)
+	go func() {
+		out, err := exec.Command(cli.Tuios, "tape", "exec", "--session", sessName, path).CombinedOutput()
+		a.postUI(func() {
+			if err != nil {
+				msg := strings.TrimSpace(string(out))
+				if msg == "" {
+					msg = err.Error()
+				}
+				a.notify(msg)
+				return
+			}
+			a.notify(locales.KeysTapePlayed(base))
+		})
+	}()
 }

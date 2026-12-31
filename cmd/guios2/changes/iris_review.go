@@ -1508,14 +1508,14 @@ func (rs *ReviewScreen) splitCell(filePath, rowKey string, ln *review.Line, span
 		ui.Box().Style(rvSplitHalf, s.Background(theme.Well))
 		return
 	}
-	bg := s.Transparent
+	bg := func() s.Color { return s.Transparent }
 	opChar, opCol := " ", theme.Text3
 	switch ln.Op {
 	case review.OpAdd:
-		bg = theme.OkSoft()
+		bg = theme.OkSoft
 		opChar, opCol = "+", theme.Ok
 	case review.OpDelete:
-		bg = theme.ErrSoft()
+		bg = theme.ErrSoft
 		opChar, opCol = "-", theme.Err
 	}
 	num := ln.New

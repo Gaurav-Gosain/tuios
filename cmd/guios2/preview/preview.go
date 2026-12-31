@@ -659,9 +659,9 @@ func (sc *Screen) leftColumn() {
 				for _, srv := range srvs {
 					server := srv
 					active := sc.Selected.Get() == server.Port
-					bg := s.Transparent
+					bg := func() s.Color { return s.Transparent }
 					if active {
-						bg = theme.NavActive()
+						bg = theme.NavActive
 					}
 					name := server.Title
 					if name == "" {
