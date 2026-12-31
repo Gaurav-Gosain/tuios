@@ -28,6 +28,7 @@ type fieldWidget struct {
 	caret                           int
 	choice                          string
 	snug                            bool
+	number                          *kit.NumberInput
 }
 
 const (
@@ -307,6 +308,7 @@ func (w *fieldWidget) paint(s *Surface, b *box, c *canvas, r Rect) {
 		nb := kit.NumberInput{Value: w.num, Min: w.lo, Max: w.hi, Step: w.step, Decimals: w.decimals, Unit: w.unit, Disabled: w.disabled, Focused: focused}
 		cr.W = min(cr.W, nb.Width())
 		nb.Draw(f, cr)
+		w.number = &nb
 	case "radio":
 		rg := w.radio()
 		rg.Focused = focused

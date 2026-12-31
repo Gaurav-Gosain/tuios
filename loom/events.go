@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	"tuios.dev/tml"
+	"tuios.dev/ui"
 )
 
 // MouseButton is the button of a mouse event.
@@ -588,6 +589,12 @@ func (s *Surface) clickOn(b *box, pt image.Point) (Result, bool, error) {
 	case *fieldWidget:
 		switch {
 		case w.disabled:
+		case w.kind == "number" && w.number != nil:
+			if w.number.Update(ui.Click(pt.X, pt.Y)).Kind == ui.Change {
+				res, err := s.setValue(b, w, w.number.Value)
+				return res, true, err
+			}
+			return Result{View: true}, true, nil
 		case w.editable():
 			return s.moveCaret(b, w, utf8.RuneCountInString(w.value)), true, nil
 		case w.kind == "toggle" || w.kind == "checkbox":
