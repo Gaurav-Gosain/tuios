@@ -23,7 +23,6 @@ type autoState struct {
 	runs    map[string]autoRun
 	waiting map[string]int
 	note    map[string]string
-	quiet   *time.Timer
 	told    map[string]int
 }
 
@@ -185,13 +184,8 @@ func (d *Daemon) autoPass() {
 	}
 	changed = changed || !maps.Equal(running, a.told)
 	a.told = running
-	if quiet && a.quiet == nil {
-		a.quiet = time.AfterFunc(d.dispatch.untilQuietEnds(now), func() {
-			a.mu.Lock()
-			a.quiet = nil
-			a.mu.Unlock()
-			d.kickAuto()
-		})
+	if quiet {
+		d.armDispatchQuiet()
 	}
 	if changed {
 		go d.publishDispatch("auto", "")
@@ -252,14 +246,6 @@ func (d *Daemon) stopBoard(board, reason string) {
 		LogBasic("Task dispatch stopped on board %s: %s", board, reason)
 		go d.publishDispatch("stopped", reason)
 	}
-}
-
-func (ds *dispatchStore) untilQuietEnds(now time.Time) time.Duration {
-	ds.mu.Lock()
-	_, to, _ := parseQuietHours(ds.f.Quiet)
-	ds.mu.Unlock()
-	wait := (to - now.Hour()*60 - now.Minute() + 24*60) % (24 * 60)
-	return time.Duration(wait)*time.Minute - time.Duration(now.Second()-1)*time.Second
 }
 
 func (d *Daemon) autoFolder(sess *Session) string {

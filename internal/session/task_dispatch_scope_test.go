@@ -2,9 +2,12 @@ package session
 
 import (
 	"maps"
+	"os"
 	"os/exec"
 	"slices"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 )
@@ -320,4 +323,55 @@ func TestAClosedPaneKeepsItsArtifactsInItsSession(t *testing.T) {
 	}
 	wantForbidden(t, "artifact-list of a closed pane in another session", callP(c, t, "artifact-list", map[string]any{"window": b1}))
 	wantForbidden(t, "artifact-list of a pane nobody knows", callP(c, t, "artifact-list", map[string]any{"window": "no-such-pane"}))
+}
+
+func TestDispatchRestoresQuietTimer(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		now := time.Now()
+		span := now.Add(-time.Hour).Format("15:04") + "-" + now.Add(2*time.Minute).Format("15:04")
+		path := t.TempDir() + "/dispatch.json"
+		if err := os.WriteFile(path, []byte("{\"quiet\":\""+span+"\"}"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		d := &Daemon{ctx: t.Context()}
+		d.loadDispatch(path)
+		if d.dispatch.quietTimer == nil {
+			t.Fatal("the saved quiet hours have no timer")
+		}
+		time.Sleep(3 * time.Minute)
+		synctest.Wait()
+		if d.dispatch.quietTimer != nil {
+			t.Fatal("quiet hours ended but the timer is still active")
+		}
+	})
+}
+
+func TestDispatchUsesNewQuietEnd(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		d := &Daemon{ctx: t.Context()}
+		ds := &d.dispatch
+		set := func(span string) {
+			ds.mu.Lock()
+			defer ds.mu.Unlock()
+			d.setDispatchQuietLocked(span)
+		}
+		now := time.Now()
+		from := now.Add(-time.Hour).Format("15:04") + "-"
+		set(from + now.Add(4*time.Hour).Format("15:04"))
+		first := ds.quietTimer
+		set(from + now.Add(2*time.Minute).Format("15:04"))
+		if first == nil || ds.quietTimer == nil || ds.quietTimer == first {
+			t.Fatal("the timer did not change with the end time")
+		}
+		time.Sleep(3 * time.Minute)
+		synctest.Wait()
+		if ds.quietTimer != nil {
+			t.Fatal("dispatch still waits for the old end time")
+		}
+		set(from + now.Add(time.Hour).Format("15:04"))
+		set("")
+		if ds.quietTimer != nil {
+			t.Fatal("the timer is still active after quiet hours were disabled")
+		}
+	})
 }

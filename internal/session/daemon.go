@@ -1436,7 +1436,7 @@ func (d *Daemon) loadStores(inherited *handoffDaemon) {
 	d.agents.loadDeliveries()
 	d.outbox.load(outboxPath())
 	d.loadMessages(inherited)
-	d.dispatch.load(dispatchPath())
+	d.loadDispatch(dispatchPath())
 	for _, s := range d.manager.AllSessions() {
 		d.resumeVerifies(s)
 	}

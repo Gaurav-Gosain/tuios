@@ -100,11 +100,11 @@ type dispatchFile struct {
 }
 
 type dispatchStore struct {
-	mu        sync.Mutex
-	path      string
-	file      fileSaver
-	f         dispatchFile
-	pullQuiet *time.Timer
+	mu         sync.Mutex
+	path       string
+	file       fileSaver
+	f          dispatchFile
+	quietTimer *time.Timer
 }
 
 // DispatchStatus is what get-task-dispatch and the task-dispatch event give.
@@ -171,7 +171,8 @@ func dispatchBoardKey(sessionName, project string) string {
 	return sessionBoardPrefix + sessionName
 }
 
-func (ds *dispatchStore) load(path string) {
+func (d *Daemon) loadDispatch(path string) {
+	ds := &d.dispatch
 	data, err := os.ReadFile(path)
 	ds.mu.Lock()
 	defer ds.mu.Unlock()
@@ -185,6 +186,7 @@ func (ds *dispatchStore) load(path string) {
 		return
 	}
 	ds.f = f
+	d.setDispatchQuietLocked(f.Quiet)
 }
 
 func (ds *dispatchStore) saveLocked() {
@@ -493,7 +495,7 @@ func (d *Daemon) pullNext(sess *Session, window, board, project string, notOwn b
 			LogBasic("Task dispatch held for window %s: %s", shortWindowID(window), why)
 		}
 		if why == dispatchQuietHours {
-			d.armPullQuiet()
+			d.armDispatchQuiet()
 		}
 		return
 	}
@@ -571,7 +573,7 @@ func (d *Daemon) offerPull() {
 		for board, project := range boards {
 			if why := d.dispatch.blocked(board, DispatchPull, now); why != "" {
 				if why == dispatchQuietHours {
-					d.armPullQuiet()
+					d.armDispatchQuiet()
 				}
 				continue
 			}
@@ -584,20 +586,47 @@ func (d *Daemon) offerPull() {
 	}
 }
 
-func (d *Daemon) armPullQuiet() {
-	wait := d.dispatch.untilQuietEnds(time.Now())
+func (d *Daemon) setDispatchQuietLocked(span string) {
 	ds := &d.dispatch
-	ds.mu.Lock()
-	defer ds.mu.Unlock()
-	if ds.pullQuiet != nil {
+	ds.f.Quiet = span
+	if ds.quietTimer != nil {
+		ds.quietTimer.Stop()
+		ds.quietTimer = nil
+	}
+	d.armDispatchQuietLocked()
+}
+
+func (d *Daemon) armDispatchQuiet() {
+	d.dispatch.mu.Lock()
+	defer d.dispatch.mu.Unlock()
+	d.armDispatchQuietLocked()
+}
+
+func (d *Daemon) armDispatchQuietLocked() {
+	ds := &d.dispatch
+	now := time.Now()
+	if ds.quietTimer != nil || !inQuietHours(ds.f.Quiet, now) {
 		return
 	}
-	ds.pullQuiet = time.AfterFunc(wait, func() {
+	end := now.Truncate(time.Minute).Add(time.Minute)
+	for inQuietHours(ds.f.Quiet, end) {
+		end = end.Add(time.Minute)
+	}
+	var timer *time.Timer
+	timer = time.AfterFunc(time.Until(end), func() {
 		ds.mu.Lock()
-		ds.pullQuiet = nil
+		if ds.quietTimer != timer {
+			ds.mu.Unlock()
+			return
+		}
+		ds.quietTimer = nil
 		ds.mu.Unlock()
-		d.offerPull()
+		if d.ctx.Err() == nil {
+			d.kickAuto()
+			d.offerPull()
+		}
 	})
+	ds.quietTimer = timer
 }
 
 func (d *Daemon) mailHeldCard(sess *Session, win WindowState, row TaskRow, host string) {
