@@ -50,7 +50,7 @@ func verbDocGroups() []struct {
 	}
 }
 
-// TestVerbDocsArchiveMatchesFiles holds verbdocs.tar.gz to the .verbs.json
+// TestVerbDocsArchiveMatchesFiles holds verbdocs.tar.bz2 to the .verbs.json
 // files. The tests read the files and the binary reads the archive, so a doc
 // edited without go generate would pass here and ship the old text.
 func TestVerbDocsArchiveMatchesFiles(t *testing.T) {
