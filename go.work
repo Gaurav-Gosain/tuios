@@ -50,16 +50,16 @@ replace tuios.dev/sketch v0.4.1-0.20261227071120-6b77e8ce70c6 => ./sketch
 
 replace tuios.dev/trp v0.0.0-20261231065159-6b2fde4ba3c0 => ./trp
 
-replace tuios.dev/harness v0.0.0-20261231062402-bd698ad48316 => ./harness
+replace tuios.dev/harness v0.0.0-20261231120306-949c6f19de52 => ./harness
 
-replace tuios.dev/loom v0.2.3-0.20261231062654-a7890c1ae652 => ./loom
+replace tuios.dev/loom v0.2.3-0.20261231120504-4240673bba6c => ./loom
 
-replace tuios.dev/tml v0.1.2-0.20261231062402-bd698ad48316 => ./tml
+replace tuios.dev/tml v0.1.2-0.20261231120306-949c6f19de52 => ./tml
 
-replace tuios.dev/ui v0.0.0-20261231062402-bd698ad48316 => ./ui
+replace tuios.dev/ui v0.0.0-20261231120306-949c6f19de52 => ./ui
 
-replace tuios.dev/ui/chart v0.0.0-20261231062612-19f69dcb5499 => ./ui/chart
+replace tuios.dev/ui/chart v0.0.0-20261231120400-479880057bc7 => ./ui/chart
 
-replace tuios.dev/ui/cli v0.0.0-20261231062745-566a8b8f1b02 => ./ui/cli
+replace tuios.dev/ui/cli v0.0.0-20261231120607-409000cf4e85 => ./ui/cli
 
-replace tuios.dev/vt v0.3.4-0.20261231062402-bd698ad48316 => ./vt
+replace tuios.dev/vt v0.3.4-0.20261231120306-949c6f19de52 => ./vt
