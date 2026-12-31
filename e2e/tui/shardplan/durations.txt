@@ -1143,7 +1143,7 @@ TestInspectActPressesButton 0.5
 TestInspectPickSelectsClickedCell 0.2
 TestInspectTreeShowsPaletteAsDialog 0.2
 TestInspectWatchReportsFocusChange 0.2
-TestInstallScriptUpgradesTheDaemonLive 104.3
+TestInstallScriptUpgradesTheDaemonLive 188.4
 TestInstalledForwarderMatchesTheHook 2.2
 TestInstalledStatusLineForwarder 2.1
 TestIntegrationInstallRex 0.3
@@ -1457,6 +1457,7 @@ TestNewWorkspaceStaysOnTheEmptyWorkspaceOnScreen 0.4
 TestNewWorkspaceTakesTheConfiguredMasterPosition 4.4
 TestNewWorkspaceTakesTheModeItWasOpenedFrom 0.5
 TestNewsCrossesTheLink 6.6
+TestNewsHandoffCurrent 49.9
 TestNewsNeedsTheRightToRead 24.8
 TestNewsOfAClosedSessionNeedsTheRightToRead 30.7
 TestNewsOfASilentAgent 21.9
@@ -1756,6 +1757,7 @@ TestPromptPickInThePalette 1.6
 TestPromptPickMarksMoreThanOne 1.7
 TestPromptWithNoClientSaysSo 0.1
 TestProtocolAgentRunsInThePaneScope 0.0
+TestProtocolMailWaitsForAnEmptyLine 19.9
 TestProtocolPaneACPVersionNegotiation 1.8
 TestProtocolPaneACPv2CancelAndWait 6.0
 TestProtocolPaneACPv2OnlyAgentByDefault 1.9
@@ -2036,6 +2038,7 @@ TestRotateSplitInMasterStack 2.1
 TestRunAnythingExecsDaemonPane 1.9
 TestRunAnythingExecsLocalPane 0.3
 TestRunCommandRunsAnyAction 0.1
+TestRunIgnoresMarksThatTheCommandPrints 30.9
 TestRunOnAHostPrintsItsOutputAndExitsWithItsStatus 1.9
 TestRunTempGuard 0.1
 TestRunTempLeak 0.0
@@ -2462,7 +2465,7 @@ TestTRPPythonSDKAgainstTuios 0.0
 TestTRPRefusals 0.2
 TestTRPRemoteThreadRefusals 5.4
 TestTRPRemoteThreadSlowThenOffline 59.4
-TestTRPRemoteThreadWithNoAttach 33.2
+TestTRPRemoteThreadWithNoAttach 63.2
 TestTRPResumesACutCopy 5.5
 TestTRPRustSDKAgainstTheGoSession 0.0
 TestTRPRustSDKAgainstTuios 0.0
