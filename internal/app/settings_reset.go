@@ -119,6 +119,9 @@ func (m *OS) SettingsResetSelected() tea.Cmd {
 			entry.restore = item.undo(m)
 		}
 		item.reset(m)
+		if m.settingDiffers(item) {
+			return nil
+		}
 		m.settingsUndo = append(m.settingsUndo, entry)
 		m.ShowNotification(item.Label+" follows "+item.resetShown+" again. ctrl+z undoes it.", "info", m.Settings.NotificationDuration)
 		return m.persistSettings()
