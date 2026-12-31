@@ -852,15 +852,19 @@ func (m *OS) navigatorSearchRows() []navRow {
 	var mt fuzzy.Matcher
 	for si := range m.navigator.sessions {
 		s := &m.navigator.sessions[si]
+		label := s.Title
+		if s.Name != s.Title {
+			label += " " + s.Name
+		}
 		if len(s.Panes) == 0 {
-			fields := s.Title + " " + s.Name + " " + s.Host
+			fields := label + " " + s.Host
 			if r, ok := mt.Find(q, fields); ok {
 				hits = append(hits, scored{navRow{Kind: navRowSession, Session: si}, 2*r.Score + 1, strings.Contains(strings.ToLower(fields), lq)})
 			}
 			continue
 		}
 		for pi, p := range s.Panes {
-			fields := strings.Join([]string{p.Name, p.Title, p.Command, p.Cwd, s.Title, s.Host, s.WorkspaceNames[p.Workspace]}, " ")
+			fields := strings.Join([]string{p.Name, p.Title, p.Command, p.Cwd, label, s.Host, s.WorkspaceNames[p.Workspace]}, " ")
 			row := navRow{Kind: navRowPane, Session: si, Workspace: p.Workspace, Pane: pi}
 			best, found, literal := 0, false, false
 			if r, ok := mt.Find(q, fields); ok {
