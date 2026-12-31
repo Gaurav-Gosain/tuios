@@ -25,12 +25,14 @@ if ((${#pkgs[@]} == 0)); then
 	echo "No Go package changed. The wide checks cover other files."
 	exit 0
 fi
-# Exclude packages that only build on another platform. Each module has
-# its own lint invocation in the wide run.
+# Exclude packages that only build on another platform.
 go list -e -f '{{if or .GoFiles .CgoFiles .TestGoFiles .XTestGoFiles}}{{.ImportPath}}{{end}}' "${pkgs[@]}" > "$work/linux"
 mapfile -t linux < "$work/linux"
 ((${#linux[@]} > 0)) || exit 75
 printf 'Check %s\n' "${linux[@]}"
+# golangci-lint takes folders of one module. The wide run lints the others.
+go list -e -f '{{if and .Module (or .GoFiles .CgoFiles .TestGoFiles .XTestGoFiles)}}{{if eq .Module.Dir "'"$PWD"'"}}{{.Dir}}{{end}}{{end}}' "${pkgs[@]}" > "$work/lint"
+mapfile -t folders < <(sed "s|^$PWD|.|" "$work/lint")
 check() {
 	if ! "$@"; then
 		touch "$RUNNER_TEMP/first-failed"
@@ -39,13 +41,16 @@ check() {
 }
 check go test -count=1 -skip '^TestTheSuiteWritesNothingOutsideItsOwnTree$' ./internal/lint ./internal/testutil &
 guards=$!
-check golangci-lint run --enable-only=ineffassign,errcheck "${linux[@]}" &
-lint=$!
+lint=
+if ((${#folders[@]} > 0)); then
+	check golangci-lint run --enable-only=ineffassign,errcheck "${folders[@]}" &
+	lint=$!
+fi
 # go test compiles and vets each package before it runs its tests.
 check go test -count=1 -vet=all -skip '^TestTheSuiteWritesNothingOutsideItsOwnTree$' "${linux[@]}" &
 tests=$!
 rc=0
-for pid in "$guards" "$lint" "$tests"; do
+for pid in "$guards" $lint "$tests"; do
 	wait "$pid" || rc=1
 done
 exit "$rc"
