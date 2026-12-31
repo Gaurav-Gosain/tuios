@@ -65,9 +65,14 @@ func (m *OS) applyBoardSnapshot(msg InboxSnapshotMsg) {
 	ck.cardsGen++
 }
 
-type ckFarCardsMsg struct{ rows []session.TaskRow }
+type ckFarCardsMsg struct {
+	rows []session.TaskRow
+	gen  uint64
+}
 
 func (m *OS) cockpitFarCardsCmd() tea.Cmd {
+	m.Inbox.ck.farCardsGen++
+	gen := m.Inbox.ck.farCardsGen
 	if m.AttachedHost != "" || (m.DaemonClient == nil && m.Inbox.call == nil) {
 		return nil
 	}
@@ -75,13 +80,13 @@ func (m *OS) cockpitFarCardsCmd() tea.Cmd {
 	return func() tea.Msg {
 		raw, err := call("list-tasks", map[string]any{"all_sessions": true, "hosts": true}, 20*time.Second)
 		if err != nil {
-			return ckFarCardsMsg{}
+			return ckFarCardsMsg{gen: gen}
 		}
 		var res struct {
 			Tasks []session.TaskRow `json:"tasks"`
 		}
 		if jsonx.Unmarshal(raw, &res) != nil {
-			return ckFarCardsMsg{}
+			return ckFarCardsMsg{gen: gen}
 		}
 		var far []session.TaskRow
 		for _, r := range res.Tasks {
@@ -89,12 +94,12 @@ func (m *OS) cockpitFarCardsCmd() tea.Cmd {
 				far = append(far, r)
 			}
 		}
-		return ckFarCardsMsg{rows: far}
+		return ckFarCardsMsg{rows: far, gen: gen}
 	}
 }
 
 func (m *OS) applyFarCards(msg ckFarCardsMsg) {
-	if m.AttachedHost != "" {
+	if m.AttachedHost != "" || m.Inbox.ck.farCardsGen != msg.gen {
 		return
 	}
 	ck := &m.Inbox.ck
