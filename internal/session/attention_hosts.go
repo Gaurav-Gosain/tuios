@@ -153,6 +153,19 @@ func (a *attentionStore) hostApply(host, action string, raw AttentionItem) {
 }
 
 func (a *attentionStore) upsertHostLocked(it AttentionItem, fromListing bool) {
+	if asleep := a.hostSnoozed[it.ID]; asleep != nil && it.Kind == AttentionMail &&
+		it.remoteSeq > asleep.remoteSeq && a.hostMutedItems[it.ID].remoteSeq <= asleep.remoteSeq &&
+		it.Thread == asleep.Thread && it.Since == asleep.Since {
+		next := it
+		next.Seq, next.SnoozedUntil = asleep.Seq, asleep.SnoozedUntil
+		before := *asleep
+		before.Session, before.Seen, before.Stale = next.Session, next.Seen, next.Stale
+		if attentionSame(before, next) {
+			*asleep = next
+			delete(a.hostMutedItems, it.ID)
+			return
+		}
+	}
 	if a.muteHostItemLocked(it) {
 		return
 	}
