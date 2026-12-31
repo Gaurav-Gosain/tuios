@@ -7981,3 +7981,21 @@ kernel walks only its table of listeners. When a kernel refuses the request,
     go test ./internal/session -run '^$' -bench ListenRows
 
 `TestDiagListsWhatProcLists` compares both listings on the running machine.
+
+## 2026-12 a history save packs the rows directly
+
+While a pane prints, the daemon saves its last 1,000 history rows every 30 s.
+One changed byte is enough. The save decoded each row into cells and packed the
+cells again. It now uses the direct packer that an attach uses. A history that
+holds a sixel image keeps the old path, because the save leaves images blank.
+
+| Benchmark, three alternating pairs | Before | After |
+|---|---|---|
+| `HistorySave20BusyPanes` | 392, 485, 419 ms | 66, 48, 71 ms |
+| `HistorySave/buildlog` | 16.9, 84.8, 22.2 ms | 5.5, 4.1, 5.1 ms |
+| `HistorySave/yes` | 12.4, 10.5, 13.8 ms | 4.1, 1.8, 2.5 ms |
+
+    go test ./internal/session -run '^$' -bench 'HistorySave' -benchmem
+
+The file format does not change. `TestHistoryStateMatchesTheCellPath` compares
+both paths over 150 random panes.

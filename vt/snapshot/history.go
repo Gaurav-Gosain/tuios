@@ -1,6 +1,9 @@
 package snapshot
 
 import (
+	"bytes"
+	"slices"
+
 	uv "github.com/charmbracelet/ultraviolet"
 
 	"tuios.dev/vt"
@@ -47,8 +50,10 @@ func CaptureHistory(t vt.Terminal, lines int) *History {
 	r.screen = make([]uv.Line, h)
 	rows, _ := t.(interface{ CopyMainRow(int, uv.Line) })
 	tails, _ := t.(interface{ MainRowTail(int) uv.Line })
+	scratch := make(uv.Line, w)
 	for y := range h {
-		row := make(uv.Line, w)
+		row := scratch[:w]
+		clear(row)
 		if rows != nil {
 			rows.CopyMainRow(y, row)
 		} else {
@@ -69,7 +74,8 @@ func CaptureHistory(t vt.Terminal, lines int) *History {
 				row = append(row, c)
 			}
 		}
-		r.screen[y] = row[:usedCells(row)]
+		r.screen[y] = slices.Clone(row[:usedCells(row)])
+		scratch = row
 	}
 	n := t.ScrollbackLen()
 	from := max(n-max(lines, 0), 0)
@@ -84,7 +90,9 @@ func CaptureHistory(t vt.Terminal, lines int) *History {
 func (r *History) Len() int { return r.history.Len() }
 
 // State packs the screen and the newest lines of the history rows into a
-// packed State, the form a saved history holds. It reads nothing from the
+// packed State, the form a saved history holds. It packs the rows without
+// decoding them into cells, unless a row holds a sixel image, which the saved
+// history leaves blank. It reads nothing from the
 // emulator, so it can run after the emulator's lock is released.
 func (r *History) State(lines int) *State {
 	held := r.history.Len()
@@ -123,6 +131,13 @@ func (r *History) State(lines int) *State {
 		add(&b, line, r.width)
 	}
 	st.PackedScreen = b.blob()
+	if first == 0 {
+		blob, _, _, _ := packHistory(p, colors, r.history, nil)
+		if !bytes.Contains(blob, []byte(vt.SixelMarkerLead)) {
+			st.PackedScrollback, st.Styles = blob, p.styles
+			return st
+		}
+	}
 	b = newPackedRows(lines * 32)
 	r.history.Rows(first, held, func(_ int, line uv.Line) bool {
 		for x := range line {
