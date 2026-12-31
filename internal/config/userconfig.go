@@ -3091,7 +3091,11 @@ func fillMissingKeybinds(cfg, defaultCfg *UserConfig) {
 	for _, y := range layoutYield {
 		delete(cfg.Keybindings.Layout, y.Action)
 	}
+	modeYield := yieldTakenDefaults("mode_control", windowModeTables(cfg), defaultCfg.Keybindings.ModeControl)
 	fillMapDefaults(cfg.Keybindings.ModeControl, defaultCfg.Keybindings.ModeControl)
+	for _, y := range modeYield {
+		delete(cfg.Keybindings.ModeControl, y.Action)
+	}
 	fillMapDefaults(cfg.Keybindings.System, defaultCfg.Keybindings.System)
 	fillMapDefaults(cfg.Keybindings.Navigation, defaultCfg.Keybindings.Navigation)
 	fillMapDefaults(cfg.Keybindings.RestoreMinimized, defaultCfg.Keybindings.RestoreMinimized)
@@ -3103,6 +3107,7 @@ func fillMissingKeybinds(cfg, defaultCfg *UserConfig) {
 	}
 	cfg.YieldedDefaults = append(cfg.YieldedDefaults, workspaceYield...)
 	cfg.YieldedDefaults = append(cfg.YieldedDefaults, layoutYield...)
+	cfg.YieldedDefaults = append(cfg.YieldedDefaults, modeYield...)
 	presetYield = append(presetYield, fillPrefix("window_prefix", cfg.Keybindings.WindowPrefix, defaultCfg.Keybindings.WindowPrefix)...)
 	fillMapDefaults(cfg.Keybindings.MinimizePrefix, defaultCfg.Keybindings.MinimizePrefix)
 	presetYield = append(presetYield, fillPrefix("workspace_prefix", cfg.Keybindings.WorkspacePrefix, defaultCfg.Keybindings.WorkspacePrefix)...)
@@ -3187,6 +3192,7 @@ var yieldingDefaults = map[string]bool{
 	"toggle_scratch":       true,
 	"pick_path":            true,
 	"toggle_calm":          true,
+	"toggle_privacy":       true,
 	"display_panes":        true,
 	"open_keybind_presets": true,
 	"choose_tree":          true,
