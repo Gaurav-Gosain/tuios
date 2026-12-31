@@ -10,6 +10,7 @@ import (
 
 	"github.com/Gaurav-Gosain/mygo/v2"
 
+	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/settings"
 )
 
@@ -159,8 +160,7 @@ func NewNotifier(cfg func() settings.Settings, send func(mygo.NotificationOption
 	}
 	if send == nil {
 		send = func(o mygo.NotificationOptions) error {
-			mygo.NewNotification(o).Show()
-			return nil
+			return mygo.NewNotification(o).Show()
 		}
 	}
 	return &Notifier{
@@ -219,12 +219,14 @@ func (n *Notifier) Handle(ev Event) bool {
 		Silent:   !cfg.NotifySound,
 		Actions:  acts,
 	}
-	_ = n.Send(opts)
-	return true
+	return n.Send(opts) == nil
 }
 
 func defaultTitle(ev Event) string {
 	who := ev.Agent
+	if who != "" {
+		who = proto.AgentDisplayName(who, "", "")
+	}
 	if who == "" {
 		who = ev.Session
 	}

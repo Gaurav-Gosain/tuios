@@ -220,6 +220,8 @@ type Pane struct {
 	Runtime string `json:"runtime,omitempty"`
 	// Shell is the name of the pane's shell, as "fish".
 	Shell string `json:"shell,omitempty"`
+	// LastCommand is the last command run in the pane when idle at its prompt.
+	LastCommand string `json:"lastCommand,omitempty"`
 	// Stack names the stack the pane is in, and StackIndex its place there:
 	// panes that share one tile, one open and the others title rows.
 	Stack      string `json:"stack,omitempty"`
@@ -657,9 +659,122 @@ func Lead(panes []Pane, focus string) int {
 	return best
 }
 
-// PaneName is the name to show for a pane: the title a program in the
-// foreground set, else the program, else the shell, else its directory's
-// name.
+// IsShellName reports whether name is a bare login or interactive shell.
+func IsShellName(name string) bool {
+	s := strings.ToLower(strings.TrimPrefix(strings.TrimSpace(name), "-"))
+	if i := strings.LastIndexAny(s, `/\`); i >= 0 {
+		s = s[i+1:]
+	}
+	switch s {
+	case "sh", "bash", "zsh", "fish", "dash", "ksh", "tcsh", "csh", "nu", "pwsh", "cmd", "login":
+		return true
+	}
+	return false
+}
+
+// HarnessDisplayName returns the human-facing name of a coding agent harness.
+func HarnessDisplayName(harness string) string {
+	h := strings.TrimSpace(harness)
+	switch strings.ToLower(h) {
+	case "claude", "claude-code":
+		return "Claude Code"
+	case "codex":
+		return "Codex"
+	case "gemini", "gemini-cli":
+		return "Gemini"
+	case "opencode":
+		return "OpenCode"
+	case "pi":
+		return "Pi"
+	case "amp":
+		return "Amp"
+	case "cursor", "cursor-agent":
+		return "Cursor"
+	case "copilot":
+		return "Copilot"
+	case "qwen":
+		return "Qwen"
+	case "kimi":
+		return "Kimi"
+	case "cline":
+		return "Cline"
+	case "":
+		return "Agent"
+	}
+	if n, ok := AgentNames[strings.ToLower(h)]; ok {
+		return n
+	}
+	return strings.ToUpper(h[:1]) + h[1:]
+}
+
+// AgentDisplayName returns the name shown for an agent across lists, boards,
+// pane headers, review footers, and notices. When name is empty or looks like
+// a raw terminal title, shell name, or path, it formats "<Kind> in <folder>".
+func AgentDisplayName(name, harness, cwd string) string {
+	t := CleanTitle(name)
+	if t != "" && !looksLikePath(t) && !strings.HasPrefix(t, "Terminal ") && !IsShellName(t) {
+		return t
+	}
+	kind := HarnessDisplayName(harness)
+	dir := strings.TrimSpace(cwd)
+	if dir == "" && strings.Contains(t, "@") {
+		if _, after, ok := strings.Cut(t, ":"); ok {
+			dir = strings.TrimSpace(after)
+		}
+	}
+	folder := ""
+	if dir != "" {
+		if dir == Home() || dir == "~" {
+			folder = "~"
+		} else {
+			folder = DirName(dir)
+		}
+	}
+	if folder != "" {
+		return kind + " in " + folder
+	}
+	return kind
+}
+
+// ShortCommand reduces a shell command line to a short label (such as
+// "go test" or "log_stream.sh") for pane headers and sidebar rows.
+func ShortCommand(cmdline string) string {
+	s := strings.TrimSpace(cmdline)
+	if s == "" {
+		return ""
+	}
+	parts := strings.FieldsFunc(s, func(r rune) bool { return r == ';' || r == '|' || r == '&' })
+	for _, seg := range parts {
+		fields := strings.Fields(seg)
+		for len(fields) > 0 && strings.Contains(fields[0], "=") && !strings.HasPrefix(fields[0], "=") {
+			fields = fields[1:]
+		}
+		if len(fields) == 0 {
+			continue
+		}
+		exe := DirName(fields[0])
+		low := strings.ToLower(exe)
+		if low == "clear" || low == "cd" || low == "export" || low == "true" || low == "false" || IsShellName(exe) {
+			continue
+		}
+		if low == "echo" || low == "printf" {
+			if len(parts) > 1 {
+				continue
+			}
+		}
+		if len(fields) > 1 && !strings.HasPrefix(fields[1], "-") && !strings.ContainsAny(fields[1], "/\\.") {
+			switch low {
+			case "go", "git", "npm", "pnpm", "yarn", "cargo", "docker", "kubectl", "just", "make", "tuios", "gh", "nix":
+				return exe + " " + fields[1]
+			}
+		}
+		return exe
+	}
+	return ""
+}
+
+// PaneName is the name to show for a pane: its explicit name, an agent's kind
+// and folder, the running program, the last command, or its folder.
 func (p *Pane) PaneName() string {
 	if p.Browser() {
 		if t := strings.TrimSpace(p.Title); t != "" {
@@ -670,20 +785,35 @@ func (p *Pane) PaneName() string {
 		}
 		return URLHost(p.URL)
 	}
-	if p.Process != "" {
-		if t := CleanTitle(p.Title); t != "" && !looksLikePath(t) && !p.defaultTitle(t) {
+	if p.Named {
+		if t := strings.TrimSpace(p.Title); t != "" {
+			return t
+		}
+	}
+	isAgent := p.Agent != "" || p.AgentState == "needs_input" || p.AgentState == "working" || p.AgentState == "errored"
+	if isAgent {
+		return AgentDisplayName(p.Title, p.Agent, p.WorkDir())
+	}
+	if p.Process != "" && !IsShellName(p.Process) {
+		if t := CleanTitle(p.Title); t != "" && !looksLikePath(t) && !p.defaultTitle(t) && !IsShellName(t) {
 			return t
 		}
 		return p.Process
 	}
-	if p.Shell != "" {
-		return p.Shell
+	if cmd := ShortCommand(p.LastCommand); cmd != "" {
+		return cmd
 	}
-	if p.Dir != "" {
-		if p.Dir == Home() {
+	if t := CleanTitle(p.Title); t != "" && !looksLikePath(t) && !p.defaultTitle(t) && !IsShellName(t) {
+		return t
+	}
+	if d := p.WorkDir(); d != "" {
+		if d == Home() {
 			return "~"
 		}
-		return DirName(p.Dir)
+		return DirName(d)
+	}
+	if p.Shell != "" {
+		return p.Shell
 	}
 	return "shell"
 }

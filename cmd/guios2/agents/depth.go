@@ -14,7 +14,6 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/theme"
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
-	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
 )
 
 // Artifact is one entry returned by the daemon's artifact-list verb.
@@ -550,15 +549,6 @@ func (c *Controller) boardCard(key string, group appui.Group, index *ui.Memo[boa
 				c.Select(key)
 				c.ViewMode.Set("list")
 			}).Children(func() {
-			if group == appui.GroupNeeds {
-				ui.Box().Style(s.Width(3), s.Height(s.Fill), s.NoShrink(true), s.Background(func() s.Color {
-					_, st := RowState(row.Get())
-					if st == proto.Failed {
-						return theme.Err()
-					}
-					return theme.Need()
-				}))
-			}
 			ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Padding(10, 12), s.Gap(5)).Children(func() {
 				ui.Row().Style(s.Direction(s.Horizontal), s.Gap(6), s.Align(s.Center)).Children(func() {
 					ui.Text(func() string { return row.Get().Name }).Style(s.FontSize(13), s.FontWeight(s.Semibold), s.TextColor(theme.Text), s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"))

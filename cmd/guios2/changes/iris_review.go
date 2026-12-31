@@ -794,6 +794,9 @@ var (
 	rvIcNote      = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>`))
 	rvIcSparkle   = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6 5.6 18.4"/></svg>`))
 	rvIcCheck     = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m9 12 2 2 4-4"/></svg>`))
+	rvIcQuestion  = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" x2="12.01" y1="17" y2="17"/></svg>`))
+	rvIcAlert     = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/></svg>`))
+	rvIcWorking   = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>`))
 	rvIcLayout    = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M12 3v18"/></svg>`))
 	rvIcExpand    = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/></svg>`))
 	rvIcHistory   = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg>`))
@@ -1584,9 +1587,20 @@ func (rs *ReviewScreen) detailFooter() {
 		})
 		ui.Show(func() bool { return rs.AgentStatus.Get() != "" }, func() {
 			ui.Box().Style(s.Width(1), s.Height(14), s.Background(theme.Line2))
-			ui.Row().Style(s.Direction(s.Horizontal), s.Gap(6), s.Align(s.Center)).Children(func() {
-				ui.Icon(rvIcCheck).Style(s.Width(14), s.Height(14), s.TextColor(theme.Ok))
-				ui.Text(rs.AgentStatus).Style(s.FontSize(13), s.TextColor(theme.Text2))
+			ui.DynamicOn(rs.AgentStatus.Get, func(status string) {
+				ic, iconCol, textCol, weight := rvIcCheck, theme.Ok, theme.Text2, s.Regular
+				switch strings.ToLower(strings.TrimSpace(status)) {
+				case "needs you", "waiting":
+					ic, iconCol, textCol, weight = rvIcQuestion, theme.Need, theme.Need, s.Medium
+				case "failed", "error", "errored":
+					ic, iconCol, textCol, weight = rvIcAlert, theme.Err, theme.Err, s.Medium
+				case "working", "running":
+					ic, iconCol, textCol, weight = rvIcWorking, theme.AccentText, theme.AccentText, s.Medium
+				}
+				ui.Row().Style(s.Direction(s.Horizontal), s.Gap(6), s.Align(s.Center)).Children(func() {
+					ui.Icon(ic).Style(s.Width(14), s.Height(14), s.TextColor(iconCol))
+					ui.Text(status).Style(s.FontSize(13), s.FontWeight(weight), s.TextColor(textCol))
+				})
 			})
 		})
 		ui.Show(func() bool { return rs.StatusText.Get() != "" }, func() {

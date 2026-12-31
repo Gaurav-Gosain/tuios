@@ -39,6 +39,7 @@ type chrome struct {
 	ctx     *ui.Context
 	reload  func()
 
+	refreshMenu        func()
 	refreshQuick       func()
 	keepAwakeSupported func() bool
 	keepAwakeMode      func() string
@@ -51,6 +52,9 @@ func newChrome(st *store.Store, sh *shell.Shell, pr *prefs.Prefs, cfg *config.Us
 		if updated, err := config.LoadUserConfig(); err == nil {
 			c.cfg = updated
 			apply(updated)
+			if c.refreshMenu != nil {
+				c.refreshMenu()
+			}
 			if c.refreshQuick != nil {
 				c.refreshQuick()
 			}

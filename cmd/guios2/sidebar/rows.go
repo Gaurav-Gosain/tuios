@@ -296,15 +296,22 @@ func (sb *Sidebar) paneRow(sess *store.Session, id string) {
 	}
 	focused := ui.NewMemo(func() bool { return sess.Focus.Get() == id })
 	shell := ui.NewMemo(func() string {
-		low := strings.ToLower(p.Title.Get())
+		title := p.Title.Get()
+		low := strings.ToLower(title)
 		switch {
 		case strings.Contains(low, "server") || strings.Contains(low, "serve"):
 			return "4040"
 		case strings.Contains(low, "tests"):
 			return "watch"
 		}
-		if sh := p.Data.Get().Shell; sh != p.Title.Get() {
-			return sh
+		dir := p.Dir.Get()
+		sd := sess.Data.Get()
+		sessDir := proto.ShortDir(sd.WorkDir())
+		if dir != "" && dir != sessDir {
+			folder := proto.DirName(dir)
+			if folder != "" && !strings.EqualFold(folder, title) {
+				return folder
+			}
 		}
 		return ""
 	})

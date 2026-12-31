@@ -4,6 +4,7 @@ package term
 
 import (
 	"io"
+	"runtime"
 	"strings"
 	"sync"
 
@@ -246,6 +247,7 @@ func (p *Pane) attach(c *ui.Context) {
 	o.OnText = p.onText
 	o.OnSearch = func(st terminal.SearchStatus) { p.found.Set(st) }
 	o.OnPaste = p.onPaste
+	o.OnDrop = p.rejectDrop
 	o.OpenLink = p.openLink
 	o.OnClear = func(terminal.Clear) bool {
 		go func() { _ = l.clear() }()
@@ -281,6 +283,9 @@ func (p *Pane) woke() bool {
 func (p *Pane) onKey(mods ui.Modifiers, key ui.Key) bool {
 	if p.woke() || p.barKey(mods, key) || p.Keys != nil && p.Keys.Key(p.ID, mods, key) {
 		return true
+	}
+	if runtime.GOOS == "darwin" && !p.set.OptionAsAlt && mods&ui.Alt != 0 && mods&^(ui.Alt|ui.Shift) == 0 {
+		return false
 	}
 	if p.group != nil {
 		p.group.mirrorKey(p.ID, mods, key)

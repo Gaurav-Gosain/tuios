@@ -50,6 +50,17 @@ func (p *Pane) PasteImage() bool {
 	return p.pasteImage(d)
 }
 
+func (p *Pane) rejectDrop(paths []string) bool {
+	dialect := p.dialect()
+	for _, path := range paths {
+		if _, refusal := pastequote.Path(dialect, path); refusal != "" {
+			p.notify(refusal)
+			return true
+		}
+	}
+	return false
+}
+
 func (p *Pane) pasteImage(d transfer.Data) bool {
 	t := p.term.Peek()
 	if t == nil {

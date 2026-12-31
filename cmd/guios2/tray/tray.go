@@ -1,7 +1,9 @@
 package tray
 
 import (
+	_ "embed"
 	"fmt"
+	"runtime"
 	"slices"
 	"strconv"
 	"time"
@@ -137,7 +139,7 @@ func (c *Controller) Ingest(ev Event) bool {
 	if c.Selected.Peek() == "" && len(cur) > 0 {
 		c.Selected.Set(cur[0].ID)
 	}
-	c.syncTray()
+	c.RefreshCount()
 	return notified
 }
 
@@ -154,7 +156,7 @@ func (c *Controller) SetItems(events []Event) {
 	if len(kept) > 0 && c.Selected.Peek() == "" {
 		c.Selected.Set(kept[0].ID)
 	}
-	c.syncTray()
+	c.RefreshCount()
 }
 
 // NeedsCount returns the number of items waiting on the person.
@@ -168,20 +170,45 @@ func (c *Controller) NeedsCount() int {
 	return n
 }
 
-// AttachSystemTray creates the OS menu-bar / tray icon when running live.
+//go:embed tray-template.png
+var macTemplate []byte
+
+func trayOptions(osName, placement string) (mygo.TrayOptions, bool) {
+	o := mygo.TrayOptions{ID: "tuios-guios", ToolTip: "guios"}
+	if osName == "darwin" {
+		o.Icon, o.IconIsTemplate = macTemplate, true
+		return o, placement != "dock"
+	}
+	return o, true
+}
+
+// AttachSystemTray applies the current icon placement and count.
 func (c *Controller) AttachSystemTray() error {
-	t, err := mygo.NewTray(mygo.TrayOptions{
-		ID:      "tuios-guios",
-		ToolTip: "guios",
-	})
-	if err != nil {
-		return err
+	placement := c.Notifier.Settings().AppIcon
+	opts, show := trayOptions(runtime.GOOS, placement)
+	if show && c.tray == nil {
+		t, err := mygo.NewTray(opts)
+		if err != nil {
+			return err
+		}
+		c.tray = t
+		if c.opts.OnShow != nil {
+			t.OnClick(c.opts.OnShow)
+		}
 	}
-	c.tray = t
-	if c.opts.OnShow != nil {
-		t.OnClick(c.opts.OnShow)
+	if runtime.GOOS == "darwin" {
+		policy := mygo.ActivationPolicyRegular
+		if placement == "menubar" {
+			policy = mygo.ActivationPolicyAccessory
+		}
+		if mygo.App.ActivationPolicy() != policy {
+			mygo.App.SetActivationPolicy(policy)
+		}
 	}
-	c.syncTray()
+	if !show {
+		c.Close()
+	}
+	c.RefreshCount()
 	return nil
 }
 
@@ -193,7 +220,8 @@ func (c *Controller) Close() {
 	}
 }
 
-func (c *Controller) syncTray() {
+// RefreshCount updates the count on the tray icon.
+func (c *Controller) RefreshCount() {
 	if c.tray == nil {
 		return
 	}
@@ -240,7 +268,7 @@ func (c *Controller) answerItem(item Item, opt Option, idx int) {
 		c.Items.Set(next)
 		c.StatusErr.Set(false)
 		c.Status.Set("Sent " + opt.Label + " to " + item.Name + ".")
-		c.syncTray()
+		c.RefreshCount()
 	}
 	if ctx == nil {
 		finish(fn(item, opt.Value, idx))

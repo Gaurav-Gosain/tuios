@@ -204,6 +204,29 @@ func newApp(opts appOptions) *app {
 	}
 	a.ag.OnChange = a.syncTrayFromAgents
 	a.ag.OnBack = func() { a.openMode("") }
+	a.ag.OnOpenPane = func(r agents.Row) {
+		a.ag.Open.Set(false)
+		a.openMode("")
+		if r.Session == "" {
+			return
+		}
+		a.mu.Lock()
+		cl := a.localClient
+		a.mu.Unlock()
+		for _, id := range a.st.Sessions.Peek() {
+			ss := a.st.Session(id)
+			if ss == nil {
+				continue
+			}
+			if ss.ID == r.Session || ss.Name.Peek() == r.Session || (cl != nil && cl.SessionName(ss.ID) == r.Session) {
+				a.st.Select(ss.ID)
+				if r.Window != "" {
+					a.st.FocusPane(ss.ID, r.Window)
+				}
+				return
+			}
+		}
+	}
 	a.st.ResolvePaneStatus = func(paneID string) (proto.Status, bool) {
 		return a.ag.PaneStatus("", paneID)
 	}
@@ -211,17 +234,9 @@ func newApp(opts appOptions) *app {
 	a.trayCtrl = tray.New(tray.Options{
 		Settings: pr.Settings.Peek,
 		Send:     opts.SendNotif,
-		OnShow: func() {
-			if a.win != nil {
-				a.win.Show()
-				a.win.Focus()
-			}
-		},
+		OnShow: a.showMain,
 		OnOpen: func(it tray.Item) {
-			if a.win != nil {
-				a.win.Show()
-				a.win.Focus()
-			}
+			a.showMain()
 			if it.RowKey != "" {
 				a.ag.Select(it.RowKey)
 			}
@@ -555,6 +570,9 @@ func shortMachineName() string {
 
 func (a *app) View() {
 	a.uiCtx = ui.Current()
+	ui.Watch(func() bool { return a.pr.Settings.Get().OptionAsAlt }, func(enabled, _ bool) {
+		a.panes.SetOptionAsAlt(enabled)
+	})
 	ui.Watch(func() [2]string {
 		l, d := a.pr.ThemeIDs()
 		return [2]string{l, d}
@@ -596,6 +614,9 @@ func (a *app) Attach(c *ui.Context, cl *client.Client, sock string) {
 	a.localClient = cl
 	a.mu.Unlock()
 	a.st.SetCommander(cl)
+	if a.keepAwakeSupported() {
+		a.getKeepAwake(nil)
+	}
 	a.st.Conn.Set(store.Conn{Phase: store.Connected})
 	a.hm.Attach(c, cl)
 	a.tm.Attach(c, cl)

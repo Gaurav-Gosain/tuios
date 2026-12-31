@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"time"
@@ -20,6 +21,8 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/menu"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/prefs"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/store"
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/theme"
+	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/cli"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/client"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
@@ -62,34 +65,91 @@ func main() {
 		default:
 		}
 	}
-	mygo.App.OnSecondInstance(func([]string, string) {
-		if a.win != nil {
-			a.win.Show()
-			a.win.Focus()
-		}
-	})
+	mygo.App.OnSecondInstance(func([]string, string) { a.showMain() })
 	mygo.App.WhenReady(func() {
-		a.win = mygo.NewWindow(mygo.WindowOptions{
-			Title:         "guios",
-			Width:         1440,
-			Height:        900,
-			MinWidth:      640,
-			MinHeight:     400,
-			TitleBarStyle: mygo.TitleBarHidden,
+		opts := mygo.WindowOptions{
+			Title:          "guios",
+			Width:          1440,
+			Height:         900,
+			MinWidth:       640,
+			MinHeight:      400,
+			TitleBarStyle:  mygo.TitleBarHidden,
+			TitleBarHeight: theme.TopBar,
 			Content: ui.View(func() {
 				a.pr.Apply()
 				menu.Apply()
 				a.View()
 				c := ui.Current()
 				connect(c, a, retryCh)
-				c.Post(func() { a.InstallDesktop(desktop.MyGo{}) })
+				if runtime.GOOS == "darwin" {
+					ui.Watch(func() string { return pr.Settings.Get().AppIcon }, func(_, prev string) {
+						if prev != "" {
+							c.Post(func() { a.applyTray(desktop.MyGo{}) })
+						}
+					})
+					ui.Watch(func() bool { return pr.Settings.Get().TrayCounts }, func(_, _ bool) {
+						c.Post(a.trayCtrl.RefreshCount)
+					})
+				}
+				c.Post(func() {
+					platform := desktop.MyGo{
+						Main:   a.win,
+						Config: func() *config.UserConfig { return a.cfg },
+						HasPane: func() bool {
+							s := a.st.Session(a.st.Selected.Peek())
+							return s != nil && s.Focus.Peek() != ""
+						},
+					}
+					a.InstallDesktop(platform)
+					a.ch.refreshMenu = func() { platform.SetMenu(desktop.BuildMenu(a.ch.reg)) }
+				})
 			}),
-		})
+		}
+		if runtime.GOOS == "darwin" {
+			opts.StateKey = "main"
+		}
+		a.win = mygo.NewWindow(opts)
+		if runtime.GOOS == "darwin" {
+			a.win.OnClose(hideOnClose(a.win.Hide))
+			a.ch.refreshQuick()
+			mygo.App.OnActivate(func(visible bool) {
+				if !visible || !a.win.IsVisible() {
+					a.showMain()
+				}
+			})
+			mygo.Power.OnResume(func() {
+				a.hm.Refresh()
+				a.tm.Refresh()
+				if a.keepAwakeSupported() {
+					a.getKeepAwake(nil)
+				}
+			})
+		}
 	})
 	if err := mygo.App.Run(); err != nil {
 		fmt.Fprintf(os.Stderr, "guios2: %v\n", err)
 		os.Exit(1)
 	}
+}
+
+func hideOnClose(hide func()) func(*mygo.CloseEvent) {
+	return func(e *mygo.CloseEvent) {
+		if !e.Quitting {
+			e.PreventDefault()
+			hide()
+		}
+	}
+}
+
+func (a *app) showMain() {
+	if a.win == nil {
+		return
+	}
+	if a.win.IsMinimized() {
+		a.win.Restore()
+	}
+	a.win.Show()
+	a.win.Focus()
 }
 
 func connect(c *ui.Context, a *app, retry <-chan struct{}) {
@@ -132,7 +192,26 @@ func findTuios() string {
 	if p := os.Getenv("GUIOS_TUIOS"); p != "" {
 		return p
 	}
+	if runtime.GOOS == "darwin" {
+		if exe, err := os.Executable(); err == nil {
+			if p := bundledTuios(exe); p != "" {
+				return p
+			}
+		}
+	}
 	if p, err := exec.LookPath("tuios"); err == nil {
+		return p
+	}
+	return ""
+}
+
+func bundledTuios(exe string) string {
+	dir := filepath.Dir(exe)
+	if filepath.Base(dir) != "MacOS" || filepath.Base(filepath.Dir(dir)) != "Contents" {
+		return ""
+	}
+	p := filepath.Join(dir, "tuios")
+	if info, err := os.Stat(p); err == nil && info.Mode().IsRegular() && info.Mode().Perm()&0o111 != 0 {
 		return p
 	}
 	return ""

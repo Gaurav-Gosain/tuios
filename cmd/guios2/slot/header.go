@@ -150,15 +150,15 @@ func paneSubtitle(p Pane) string {
 		return "watch"
 	}
 	d := sigPeek(p.Data)
-	if proc != "" && !strings.EqualFold(proc, titleStr) && proc != "sleep" && proc != "sh" {
+	if proc != "" && !proto.IsShellName(proc) && !strings.EqualFold(proc, titleStr) && proc != "sleep" {
 		return proc
 	}
-	if d.Shell != "" && strings.EqualFold(lowTitle, "shell") {
+	if d.Shell != "" && strings.EqualFold(lowTitle, "shell") && !strings.EqualFold(d.Shell, titleStr) {
 		return d.Shell
 	}
 	dirStr := sigGet(p.Dir)
 	if dirStr == "" {
-		return d.Shell
+		return ""
 	}
 	sessDir := ""
 	if p.Session != nil {
@@ -166,7 +166,10 @@ func paneSubtitle(p Pane) string {
 		sessDir = proto.ShortDir(sd.WorkDir())
 	}
 	if sessDir != "" && dirStr == sessDir {
-		return d.Shell
+		return ""
+	}
+	if strings.EqualFold(dirStr, titleStr) || strings.EqualFold(proto.DirName(dirStr), titleStr) {
+		return ""
 	}
 	return shortenLeft(dirStr, 26)
 }

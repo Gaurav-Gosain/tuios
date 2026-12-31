@@ -162,8 +162,28 @@ func UITheme(p Palette, dark bool) *ui.Theme {
 	t.FocusRingWidth = 1.5
 	if dark {
 		t.Inverse, t.InverseText = p.Raised, p.Text
+		t.ScrollbarWidth = 4
+		t.ScrollbarStyle = ui.ScrollbarStyle{
+			TrackWidth: 8,
+			ThumbWidth: 4,
+			Radius:     2,
+			MinLength:  28,
+			Thumb:      s.RGBA(255, 255, 255, 0.22),
+			Hover:      s.RGBA(255, 255, 255, 0.42),
+			Active:     s.RGBA(255, 255, 255, 0.56),
+		}
 	} else {
 		t.Inverse, t.InverseText = p.Text, p.Base
+		t.ScrollbarWidth = 4
+		t.ScrollbarStyle = ui.ScrollbarStyle{
+			TrackWidth: 8,
+			ThumbWidth: 4,
+			Radius:     2,
+			MinLength:  28,
+			Thumb:      s.RGBA(0, 0, 0, 0.18),
+			Hover:      s.RGBA(0, 0, 0, 0.36),
+			Active:     s.RGBA(0, 0, 0, 0.50),
+		}
 	}
 	t.Radius = 8
 	t.FontSize = 13

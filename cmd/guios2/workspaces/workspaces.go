@@ -64,7 +64,7 @@ var (
 	numLabel = s.Of(s.FontSize(12.5), s.FontWeight(s.Semibold), s.SingleLine(true), s.FontFeatures("tnum"))
 	label    = s.Of(s.FontSize(13), s.FontWeight(s.Medium), s.SingleLine(true), s.MaxWidth(104), s.Ellipsis("…"), s.FontFeatures("tnum"))
 	minCount = s.Of(s.FontSize(12.5), s.SingleLine(true), s.FontFeatures("tnum"))
-	dot      = s.Of(s.Width(6), s.Height(6), s.Radius(3), s.NoShrink(true))
+	dot      = s.Of(s.Width(7), s.Height(7), s.Radius(3.5), s.NoShrink(true))
 	add      = s.Of(s.Width(28), s.Height(26), s.Radius(7), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer),
 		s.Hover(s.Background(s.Palette.SurfacePressed), s.TextColor(s.Palette.Text)))
 	addIcon = s.Of(s.Width(14), s.Height(14))
@@ -204,6 +204,18 @@ func workspacePill(st *store.Store, sess *store.Session, n int, renaming *ui.Sig
 				})
 				ui.Show(func() bool { return dotColor(w.Get()) != "" }, func() {
 					ui.Box().Style(dot, s.Background(func() s.Color {
+						if shown.Get() {
+							switch dotColor(w.Get()) {
+							case "need":
+								return s.LightDark(s.Hex("#ffd166"), s.Hex("#9a3412"))
+							case "err":
+								return s.LightDark(s.Hex("#fca5a5"), s.Hex("#991b1b"))
+							case "ok":
+								return s.LightDark(s.Hex("#86efac"), s.Hex("#166534"))
+							default:
+								return theme.AccentInk()
+							}
+						}
 						switch dotColor(w.Get()) {
 						case "need":
 							return theme.Need()
@@ -211,9 +223,6 @@ func workspacePill(st *store.Store, sess *store.Session, n int, renaming *ui.Sig
 							return theme.Err()
 						case "ok":
 							return theme.Ok()
-						}
-						if shown.Get() {
-							return theme.AccentInk()
 						}
 						return theme.Work()
 					})).Label(func() string { return dotWord(w.Get()) })

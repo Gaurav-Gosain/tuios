@@ -68,6 +68,7 @@ type stateKeeper struct {
 	started     int64
 	paneSession map[string]string
 	sessionName map[string]string
+	lastCmd     map[string]string
 	closing     map[string]bool
 
 	kick chan struct{}
@@ -76,7 +77,7 @@ type stateKeeper struct {
 func newStateKeeper(c *Client) *stateKeeper {
 	k := &stateKeeper{c: c, layouts: map[string]*proto.Layout{}, trees: map[string]treeInfo{}, zoom: map[string]string{}, unread: map[string]bool{},
 		shown: map[string][]windowRow{}, prevFocus: map[string]string{}, pending: map[string]pendingSplit{},
-		floated: map[string]session.FloatSlot{}, paneSession: map[string]string{}, sessionName: map[string]string{}, kick: make(chan struct{}, 1),
+		floated: map[string]session.FloatSlot{}, paneSession: map[string]string{}, sessionName: map[string]string{}, lastCmd: map[string]string{}, kick: make(chan struct{}, 1),
 		closing: map[string]bool{},
 		started: time.Now().UnixMilli()}
 	k.loadLayouts()
@@ -300,11 +301,29 @@ func (k *stateKeeper) pane(w windowRow) proto.Pane {
 	if title == "" {
 		title = w.Title
 	}
+	proc := w.Foreground
+	if proto.IsShellName(proc) {
+		proc = ""
+	}
+	if proc == "" && w.RunningCmdline != "" {
+		proc = proto.ShortCommand(w.RunningCmdline)
+	}
+	lastCmd := proto.ShortCommand(w.LastCmdline)
+	k.mu.Lock()
+	if lastCmd != "" {
+		k.lastCmd[w.ID] = lastCmd
+	} else if proc != "" {
+		k.lastCmd[w.ID] = proc
+	}
+	if lastCmd == "" {
+		lastCmd = k.lastCmd[w.ID]
+	}
+	k.mu.Unlock()
 	p := proto.Pane{
 		ID: w.ID, Title: title, Dir: w.Cwd, Cols: w.Width, Rows: w.Height, PID: w.PID,
-		Process: w.Foreground, Agent: w.Harness, Message: w.AgentMsg, Kind: w.AgentKind, Progress: -1,
+		Process: proc, LastCommand: lastCmd, Agent: w.Harness, Message: w.AgentMsg, Kind: w.AgentKind, Progress: -1,
 		Status: proto.Idle, Since: w.AgentAt / int64(time.Millisecond), Host: w.Host,
-		Named: w.CustomName != "", Running: w.Foreground != "", Stack: w.Stack, StackIndex: w.StackIndex,
+		Named: w.CustomName != "", Running: proc != "", Stack: w.Stack, StackIndex: w.StackIndex,
 		AgentState: w.Agent, AgentReason: w.AgentReason, AgentAt: w.AgentAt,
 	}
 	if w.Agent == "working" && w.AgentReason == "silent" {
@@ -321,7 +340,7 @@ func (k *stateKeeper) pane(w windowRow) proto.Pane {
 			p.Title = ""
 		}
 	}
-	if p.Process == "" && title != "" && !strings.HasPrefix(title, "Terminal ") && !looksLikePrompt(title) {
+	if p.Process == "" && title != "" && !strings.HasPrefix(title, "Terminal ") && !looksLikePrompt(title) && !proto.IsShellName(title) {
 		p.Process = title
 	}
 	switch {

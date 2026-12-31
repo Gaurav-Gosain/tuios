@@ -80,7 +80,7 @@ func general(w *Window) []group {
 }
 
 func (w *Window) keepAwakeControl() {
-	values := []string{config.KeepAwakeOff, config.KeepAwakeAgents, config.KeepAwakeOn}
+	values := []string{config.KeepAwakeOff, config.KeepAwakeAgents, config.KeepAwakeOn, config.KeepAwakeBusy}
 	cur := config.KeepAwakeOff
 	if w.d.KeepAwakeMode != nil {
 		if m := w.d.KeepAwakeMode(); m != "" {
@@ -88,13 +88,18 @@ func (w *Window) keepAwakeControl() {
 		}
 	}
 	idx := ui.NewSignal(max(slices.Index(values, cur), 0))
+	initial := true
 	ui.Watch(idx.Get, func(i, old int) {
+		if initial {
+			initial = false
+			return
+		}
 		if i == old || i < 0 || i >= len(values) || w.d.SetKeepAwake == nil {
 			return
 		}
 		w.d.SetKeepAwake(values[i])
 	})
-	ui.Segmented(idx, locales.KeepAwakeOff(), locales.KeepAwakeAgents(), locales.KeepAwakeOn()).Label(locales.KeepAwakeTitle())
+	ui.Segmented(idx, locales.KeepAwakeOff(), locales.KeepAwakeAgents(), locales.KeepAwakeOn(), "While panes work").Label(locales.KeepAwakeTitle())
 }
 
 func (w *Window) loginSwitch() {

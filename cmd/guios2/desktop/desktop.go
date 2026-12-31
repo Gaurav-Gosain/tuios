@@ -4,6 +4,7 @@
 package desktop
 
 import (
+	"runtime"
 	"strconv"
 	"strings"
 
@@ -11,6 +12,7 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/actions"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/tray"
+	"github.com/Gaurav-Gosain/tuios/internal/config"
 )
 
 // MenuItem is one clickable item or cascading submenu in a desktop menu bar
@@ -337,7 +339,11 @@ func BuildMenu(reg *actions.Registry) MenuSpec {
 
 // MyGo is the live Platform implementation backed by mygo.App. Call it only in
 // main() after mygo.App.WhenReady; tests use Fake.
-type MyGo struct{}
+type MyGo struct {
+	Main    *mygo.Window
+	Config  func() *config.UserConfig
+	HasPane func() bool
+}
 
 func toMyGoItems(src []MenuItem) []*mygo.MenuItem {
 	items := make([]*mygo.MenuItem, 0, len(src))
@@ -355,6 +361,7 @@ func toMyGoItems(src []MenuItem) []*mygo.MenuItem {
 		}
 		click := it.OnClick
 		items = append(items, &mygo.MenuItem{
+			ID:    it.ID,
 			Label: strings.TrimSpace(it.Title),
 			Click: func(*mygo.MenuItem, *mygo.Window) {
 				if click != nil {
@@ -366,7 +373,11 @@ func toMyGoItems(src []MenuItem) []*mygo.MenuItem {
 	return items
 }
 
-func (MyGo) SetMenu(spec MenuSpec) {
+func (m MyGo) SetMenu(spec MenuSpec) {
+	if runtime.GOOS == "darwin" {
+		mygo.App.SetMenu(m.macMenu(spec))
+		return
+	}
 	top := make([]*mygo.MenuItem, 0, len(spec.Sections))
 	for _, sec := range spec.Sections {
 		top = append(top, &mygo.MenuItem{

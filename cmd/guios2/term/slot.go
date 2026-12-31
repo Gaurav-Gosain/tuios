@@ -40,6 +40,11 @@ func NewPanes(dial client.Dialer, set settings.Settings, keys Keys) *Panes {
 		multi: ui.NewSignalFunc[map[string]string](nil, maps.Equal)}
 }
 
+// SetOptionAsAlt selects how new terminals handle the Option key.
+func (ps *Panes) SetOptionAsAlt(enabled bool) {
+	ps.set.OptionAsAlt = enabled
+}
+
 // Pane returns the pane id, made on first use.
 func (ps *Panes) Pane(id string) *Pane {
 	p := ps.m[id]

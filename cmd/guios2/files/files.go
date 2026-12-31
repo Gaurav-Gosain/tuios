@@ -372,10 +372,10 @@ func (t *Tree) short(p string) string {
 
 func (t *Tree) listView() {
 	t.list = ui.List(t.items, item.key, t.row).RowHeight(rowH).Select(t.sel).OnActivate(t.activate).
-		SelectionColor(s.Palette.Selection).SelectionTextColor(s.Palette.Text)
+		SelectionColor(s.Transparent).SelectionTextColor(s.Palette.Text)
 	t.list.OnKey(t.key)
 	t.list.Label("Files and folders").RowLabel(func(it item) string { return it.Name }).
-		Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0), s.Padding(0, 8, 16, 8))
+		Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0), s.Padding(0, 12, 16, 8))
 }
 
 func (t *Tree) icon(name string, dir, open, dark bool) *ui.SVG {
@@ -414,14 +414,13 @@ func (t *Tree) row(it item, _ ui.ListRow) {
 	if it.Ignored {
 		r.Style(s.Opacity(0.55))
 	}
-	if !it.Dir {
-		r.Style(s.Background(func() s.Color {
-			if t.o.Shown() == it.path {
-				return theme.Sel()
-			}
-			return s.Transparent
-		}))
-	}
+	key := it.key()
+	r.Style(s.Background(func() s.Color {
+		if t.sel.Get() == key || (!it.Dir && t.o.Shown() == it.path) {
+			return theme.Sel()
+		}
+		return s.Transparent
+	}))
 	dark := func() bool { return ui.Current().Theme().Dark }
 	name, dir, open := it.Name, it.Dir, it.open
 	r.Children(func() {

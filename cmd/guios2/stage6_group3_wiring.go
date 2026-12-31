@@ -67,7 +67,7 @@ var keepAwakeModes = []string{config.KeepAwakeOff, config.KeepAwakeAgents, confi
 func defaultKeepAwakeSupported() bool {
 	switch runtime.GOOS {
 	case "darwin":
-		_, err := exec.LookPath("caffeinate")
+		_, err := exec.LookPath("/usr/bin/caffeinate")
 		return err == nil
 	case "linux":
 		if _, err := exec.LookPath("systemd-inhibit"); err != nil {
@@ -84,6 +84,8 @@ func keepAwakeLabel(mode string) string {
 	switch mode {
 	case config.KeepAwakeOn:
 		return locales.KeepAwakeOn()
+	case config.KeepAwakeBusy:
+		return "While panes work"
 	case config.KeepAwakeAgents:
 		return locales.KeepAwakeAgents()
 	default:
@@ -96,6 +98,20 @@ func (a *app) keepAwakeSupported() bool {
 		return a.keepAwakeSupport()
 	}
 	return defaultKeepAwakeSupported()
+}
+
+func keepAwakeResult(rep keepAwakeReply) string {
+	var problems []string
+	if rep.Error != "" {
+		problems = append(problems, locales.KeepAwakeCannot(rep.Error))
+	}
+	if rep.SaveError != "" {
+		problems = append(problems, locales.KeepAwakeNotSaved(rep.SaveError))
+	}
+	if len(problems) > 0 {
+		return strings.Join(problems, " ")
+	}
+	return locales.KeepAwakeSet(keepAwakeLabel(rep.Mode))
 }
 
 func (a *app) wireGroup3Actions() {
@@ -132,6 +148,9 @@ func (a *app) getKeepAwake(done func(keepAwakeReply, error)) {
 		var rep keepAwakeReply
 		err := cl.VerbInto("get-keep-awake", map[string]any{}, false, &rep)
 		a.postUI(func() {
+			if a.client() != cl {
+				return
+			}
 			if err == nil {
 				a.mu.Lock()
 				a.keepAwakeMode = rep.Mode
@@ -160,6 +179,9 @@ func (a *app) setKeepAwake(mode string, done func(error)) {
 		var rep keepAwakeReply
 		err := cl.VerbInto("set-keep-awake", map[string]any{"mode": mode}, false, &rep)
 		a.postUI(func() {
+			if a.client() != cl {
+				return
+			}
 			if err != nil {
 				if a.notify != nil {
 					a.notify(err.Error())
@@ -174,7 +196,7 @@ func (a *app) setKeepAwake(mode string, done func(error)) {
 			a.keepAwakeLoaded = true
 			a.mu.Unlock()
 			if a.notify != nil {
-				a.notify(locales.KeepAwakeSet(keepAwakeLabel(rep.Mode)))
+				a.notify(keepAwakeResult(rep))
 			}
 			if done != nil {
 				done(nil)

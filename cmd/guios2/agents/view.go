@@ -94,8 +94,6 @@ var (
 	askTitle    = s.Of(s.FontSize(17.5), s.FontWeight(s.Semibold), s.LineHeight(1.35))
 	askOptRow   = s.Of(s.Direction(s.Horizontal), s.Gap(12), s.Width(s.Fill), s.Wrap(true))
 	askOptCard  = s.Of(s.Direction(s.Horizontal), s.Grow(1), s.MinWidth(145), s.Height(44), s.Padding(0, 14), s.Gap(10), s.Align(s.Center), s.Radius(10), s.BorderWidth(1.5), s.Cursor(s.CursorPointer))
-	radioOuter  = s.Of(s.Width(15), s.Height(15), s.Radius(7.5), s.BorderWidth(1.5), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true))
-	radioInner  = s.Of(s.Width(7), s.Height(7), s.Radius(3.5))
 	optKeyCap   = s.Of(s.Width(22), s.Height(22), s.Radius(6), s.Align(s.Center), s.Justify(s.Center), s.FontSize(12), s.FontWeight(s.Medium), s.BorderWidth(1), s.NoShrink(true))
 	askFoot     = s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8), s.Wrap(true), s.Width(s.Fill))
 	sendAnsBtn  = s.Of(s.Direction(s.Horizontal), s.Height(38), s.Padding(0, 18), s.Gap(8), s.Radius(9), s.Align(s.Center), s.FontSize(13.5), s.FontWeight(s.Semibold), s.Cursor(s.CursorPointer), s.NoShrink(true))
@@ -138,7 +136,18 @@ func (c *Controller) TopBar(st *store.Store) {
 			}).Style(s.FontSize(13.5), s.FontWeight(s.Medium), s.TextColor(theme.Text2))
 		})
 		ui.Icon(icChevRight).Style(s.Width(13), s.Height(13), s.TextColor(theme.Text4))
-		ui.Text("Agents").Style(s.FontSize(14), s.FontWeight(s.Semibold), s.TextColor(theme.Text))
+		ui.Text(func() string {
+			switch c.ViewMode.Get() {
+			case "board":
+				return "Board"
+			case "mail":
+				return "Mail"
+			case "archive":
+				return "Archive"
+			default:
+				return "Agents"
+			}
+		}).Style(s.FontSize(14), s.FontWeight(s.Semibold), s.TextColor(theme.Text))
 		ui.Box().Style(s.Grow(1))
 		ui.Show(func() bool { return branch.Get() != "" }, func() {
 			ui.Row().Style(s.Direction(s.Horizontal), s.Gap(5), s.Align(s.Center), s.Margin(0, 8, 0, 0)).Children(func() {
@@ -717,10 +726,12 @@ func (c *Controller) conversationArea(r Row) {
 			idx[k] = i
 			keys = append(keys, k)
 		}
-		if len(blks) == 0 {
+		cur, ok := c.SelectedRow()
+		needsCard := ok && cur.Group == appui.GroupNeeds
+		if len(blks) == 0 && !needsCard {
 			keys = append(keys, "__preview__")
 		}
-		if cur, ok := c.SelectedRow(); ok && cur.Group == appui.GroupNeeds && len(QuestionOptions(cur)) > 0 {
+		if needsCard {
 			keys = append(keys, "__question__")
 		}
 		if c.StatusText.Get() != "" {
@@ -744,16 +755,13 @@ func (c *Controller) conversationArea(r Row) {
 				})
 			})
 		case "__question__":
-			ui.Box().Style(s.Width(s.Fill), s.Padding(10, 28, 16, 28), theme.MotionAnswerStyle()).Children(func() {
+			ui.Box().Style(s.Width(s.Fill), s.Padding(16, 28, 16, 28), theme.MotionAnswerStyle()).Children(func() {
 				ui.Dynamic(func() {
 					cur, ok := c.SelectedRow()
-					if !ok {
+					if !ok || cur.Group != appui.GroupNeeds {
 						return
 					}
-					opts := QuestionOptions(cur)
-					if cur.Group == appui.GroupNeeds && len(opts) > 0 {
-						c.questionCard(cur, opts)
-					}
+					c.questionCard(cur, QuestionOptions(cur))
 				})
 			})
 		case "__status__":
@@ -915,6 +923,27 @@ func (c *Controller) questionCard(r Row, opts []string) {
 			}
 		})
 		ui.Text(question).Style(askTitle, s.TextColor(theme.Text))
+		if len(opts) == 0 {
+			ui.Row().Style(askFoot).Children(func() {
+				ui.ButtonBase().Style(sendAnsBtn, theme.PrimaryHover(), s.Background(theme.Accent), s.TextColor(theme.AccentInk)).
+					Label("Answer in the pane").
+					OnClick(func() {
+						if c.OnOpenPane != nil {
+							c.OnOpenPane(r)
+							return
+						}
+						c.Open.Set(false)
+						if c.OnBack != nil {
+							c.OnBack()
+						}
+					}).
+					Children(func() {
+						ui.Icon(icPrompt).Style(s.Width(14), s.Height(14), s.TextColor(theme.AccentInk))
+						ui.Text("Answer in the pane")
+					})
+			})
+			return
+		}
 		ui.Row().Style(askOptRow).Children(func() {
 			for i, opt := range opts {
 				idx := i
@@ -933,16 +962,24 @@ func (c *Controller) questionCard(r Row, opts []string) {
 						}
 						return theme.Line2()
 					}),
+					s.Hover(s.Background(s.Palette.SurfaceHover)),
 				).Role(ui.RoleButton).Label(label).OnClick(func() { c.SelectedOption.Set(idx) }).Children(func() {
-					ui.Box().Style(radioOuter, s.BorderColor(func() s.Color {
-						if chosen.Get() {
-							return theme.Accent()
-						}
-						return theme.Text3()
-					})).Children(func() {
-						ui.Show(chosen.Get, func() {
-							ui.Box().Style(radioInner, s.Background(theme.Accent))
-						})
+					ui.Box().Style(optKeyCap,
+						s.Background(func() s.Color {
+							if chosen.Get() {
+								return theme.Accent()
+							}
+							return theme.AccentSoft()
+						}),
+						s.BorderColor(s.Transparent),
+						s.TextColor(func() s.Color {
+							if chosen.Get() {
+								return theme.AccentInk()
+							}
+							return theme.AccentText()
+						}),
+					).Children(func() {
+						ui.Text(strconv.Itoa(idx + 1))
 					})
 					ui.Text(label).Style(s.FontSize(13.5), s.FontWeight(s.Medium), s.Grow(1), s.SingleLine(true), s.Ellipsis("…"), s.TextColor(func() s.Color {
 						if chosen.Get() {
@@ -950,9 +987,6 @@ func (c *Controller) questionCard(r Row, opts []string) {
 						}
 						return theme.Text()
 					}))
-					ui.Box().Style(optKeyCap, s.Background(theme.Fill), s.BorderColor(theme.Line), s.TextColor(theme.Text2)).Children(func() {
-						ui.Text(strconv.Itoa(idx + 1))
-					})
 				})
 			}
 		})

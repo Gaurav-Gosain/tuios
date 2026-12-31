@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/actions"
+	"github.com/Gaurav-Gosain/tuios/internal/childproc"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
 	"github.com/Gaurav-Gosain/tuios/internal/review"
 )
@@ -19,6 +20,9 @@ func TestStage6PartBAllWeeklyAndRareActionsWiredAndWork(t *testing.T) {
 	workDir := filepath.Join(fakeHome, "partb-demo")
 	if err := os.MkdirAll(workDir, 0o755); err != nil {
 		t.Fatal(err)
+	}
+	if out, err := childproc.Git(t.Context(), workDir, "init", "-q").CombinedOutput(); err != nil {
+		t.Fatalf("initialize the test repository: %v\n%s", err, out)
 	}
 	hubVC := dialVC(t, hubSock)
 	if _, err := hubVC.Call("new-session", map[string]any{"name": "partb-demo", "cwd": workDir}); err != nil {

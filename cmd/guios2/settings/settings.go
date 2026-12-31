@@ -180,18 +180,24 @@ func (w *Window) Open(page string) {
 		return
 	}
 	if w.win != nil {
+		if w.win.IsMinimized() {
+			w.win.Restore()
+		}
 		w.win.Show()
 		w.win.Focus()
 		return
 	}
 	opts := mygo.WindowOptions{
 		Title: locales.SettingsTitle(), Width: 1000, Height: 680, MinWidth: 720, MinHeight: 480,
-		TitleBarStyle: mygo.TitleBarHidden,
+		TitleBarStyle: mygo.TitleBarHidden, TitleBarHeight: 46,
 		Content: ui.View(func() {
 			theme.Apply()
 			menu.Apply()
 			w.View()
 		}),
+	}
+	if runtime.GOOS == "darwin" {
+		opts.StateKey = "settings"
 	}
 	w.win = mygo.NewWindow(opts)
 	w.win.OnClosed(func() {
@@ -245,7 +251,7 @@ func (w *Window) save(v settings.Settings) {
 var (
 	frame     = s.Of(s.Direction(s.Horizontal), s.Grow(1), s.Align(s.Stretch), s.Background(theme.Base), s.TextColor(theme.Text))
 	nav       = s.Of(s.Width(NavWidth), s.NoShrink(true), s.Gap(2), s.Padding(0, 10, 12, 10))
-	navTitle  = s.Of(s.FontSize(15), s.FontWeight(s.Semibold), s.Padding(0, 8), s.Height(36), s.Justify(s.Center))
+	navTitle  = s.Of(s.FontSize(15), s.FontWeight(s.Semibold), s.Padding(0, 8), s.Height(46), s.Justify(s.Center))
 	searchBox = s.Of(s.Direction(s.Horizontal), s.Height(30), s.Gap(8), s.Padding(0, 8), s.Margin(4, 0, 10, 0), s.Radius(8), s.Align(s.Center),
 		s.Background(theme.Fill), s.BorderWidth(1), s.BorderColor(theme.Line), s.Cursor(s.CursorText))
 	searchIn = s.Of(s.Grow(1), s.MinWidth(0), s.FontSize(13), s.TextColor(theme.Text), s.PlaceholderColor(theme.Text3))
@@ -334,7 +340,7 @@ func (w *Window) View() {
 		return Column
 	}
 	ui.Row().Style(frame).Children(func() {
-		top := float32(10)
+		top := float32(0)
 		if w.isMac() && !w.d.ShowTrafficLights {
 			top = 40
 		}
@@ -353,8 +359,8 @@ func (w *Window) View() {
 		})
 		bar := ui.Current().TitleBar()
 		ui.Column().Style(card, s.MarginTop(func() float32 {
-			if bar.Get().Right > 0 {
-				return 36
+			if b := bar.Get(); b.Right > 0 {
+				return max(b.Height, 46)
 			}
 			return 6
 		})).Children(func() {

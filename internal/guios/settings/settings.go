@@ -202,7 +202,7 @@ func Default() Settings {
 		FontWeight:      400,
 		TabWidth:        4,
 		Ligatures:       false,
-		MinContrast:     4.5,
+		MinContrast:     1,
 		Cursor:          "block",
 		CursorBlink:     true,
 		LightTheme:      "tuios",

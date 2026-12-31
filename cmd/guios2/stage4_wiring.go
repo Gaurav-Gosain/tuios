@@ -446,16 +446,13 @@ func (a *app) InstallDesktop(plat desktop.Platform) {
 		return
 	}
 	plat.SetMenu(desktop.BuildMenu(a.ch.reg))
-	_ = plat.AttachTray(a.trayCtrl)
+	a.applyTray(plat)
 	plat.OnNotificationClick(func(id string) {
 		it, ok := a.findTrayItem(id)
 		if !ok {
 			return
 		}
-		if a.win != nil {
-			a.win.Show()
-			a.win.Focus()
-		}
+		a.showMain()
 		if it.RowKey != "" {
 			a.ag.Select(it.RowKey)
 		}
@@ -479,6 +476,12 @@ func (a *app) InstallDesktop(plat desktop.Platform) {
 			}
 		})
 	})
+}
+
+func (a *app) applyTray(plat desktop.Platform) {
+	if err := plat.AttachTray(a.trayCtrl); err != nil {
+		a.notify("The tray icon is unavailable. Restart guios and try again.")
+	}
 }
 
 func (a *app) findTrayItem(id string) (tray.Item, bool) {

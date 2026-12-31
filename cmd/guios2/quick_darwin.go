@@ -36,7 +36,6 @@ type quickTerm struct {
 func (a *app) wireQuickTerminal() {
 	a.ch.reg.Handle(a.toggleQuickTerminal, quickAction)
 	a.ch.refreshQuick = a.applyQuickShortcut
-	a.applyQuickShortcut()
 }
 
 func (a *app) applyQuickShortcut() {
@@ -142,10 +141,7 @@ func (a *app) showQuickTerminal() {
 			Height:        400,
 			Content:       ui.View(a.quickView),
 		})
-		a.quick.win.OnClose(func(e *mygo.CloseEvent) {
-			e.PreventDefault()
-			a.hideQuickTerminal()
-		})
+		a.quick.win.OnClose(hideOnClose(a.hideQuickTerminal))
 		a.quick.win.OnBlur(a.hideQuickTerminal)
 	}
 	if ss := a.st.Session(a.st.Selected.Peek()); ss != nil {

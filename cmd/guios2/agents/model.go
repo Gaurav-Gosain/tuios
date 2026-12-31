@@ -98,6 +98,7 @@ type Controller struct {
 	MonoFont      string
 	Notify        func(text string)
 	OnBack        func()
+	OnOpenPane    func(Row)
 	OnNew         func()
 	OnReview      func()
 	OnCheckpoints func()
@@ -398,13 +399,7 @@ func (c *Controller) rebuild() {
 			if host != "" && mc.host == "" {
 				machine = host
 			}
-			name := ag.Name
-			if name == "" {
-				name = ag.Harness
-			}
-			if name == "" {
-				name = ag.Window
-			}
+			name := proto.AgentDisplayName(ag.Name, ag.Harness, ag.Cwd)
 			r := Row{
 				Key:       key,
 				Host:      host,
@@ -454,10 +449,7 @@ func (c *Controller) rebuild() {
 			if host != "" && mc.host == "" {
 				machine = host
 			}
-			name := it.Name
-			if name == "" {
-				name = it.Session
-			}
+			name := proto.AgentDisplayName(it.Name, it.Harness, "")
 			itemCopy := it
 			rows = append(rows, Row{
 				Key:     key,
@@ -691,7 +683,7 @@ func QuestionOptions(r Row) []string {
 		if len(r.Item.Options) > 0 {
 			return r.Item.Options
 		}
-		if r.Item.Kind == dc.AttentionApproval || r.Item.Kind == dc.AttentionPlan {
+		if r.Item.RequestID != "" && (r.Item.Kind == dc.AttentionApproval || r.Item.Kind == dc.AttentionPlan) {
 			return []string{"once", "always", "deny"}
 		}
 	}
@@ -1198,18 +1190,5 @@ func formatClock(ts int64) string {
 }
 
 func harnessLabel(harness string) string {
-	switch strings.ToLower(harness) {
-	case "claude", "claude-code":
-		return "Claude"
-	case "codex":
-		return "Codex"
-	case "gemini", "gemini-cli":
-		return "Gemini"
-	case "opencode":
-		return "OpenCode"
-	case "":
-		return "Agent"
-	default:
-		return strings.ToUpper(harness[:1]) + harness[1:]
-	}
+	return proto.HarnessDisplayName(harness)
 }
