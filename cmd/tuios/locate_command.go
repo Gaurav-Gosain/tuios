@@ -63,8 +63,12 @@ func runLocate(sessionName string, argv []string) error {
 		title = strings.Join(argv, " ")
 	}
 	id := uuid.New().String()
-	if _, err := locateCall(client, sessionName, "open", id, dir, title); err != nil {
+	opened, err := locateCall(client, sessionName, "open", id, dir, title)
+	if err != nil {
 		return err
+	}
+	if sessionName == "" {
+		sessionName, _ = opened["session"].(string)
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())

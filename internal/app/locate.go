@@ -472,7 +472,7 @@ func (m *OS) locateRemote(args []string) (map[string]any, tea.Cmd, error) {
 		l.open, l.source, l.cwd, l.title, l.running = true, id, args[2], args[3], true
 		l.seen = map[string]bool{}
 		m.raiseOverlay(overlayKindLocate)
-		return map[string]any{"open": true}, nil, nil
+		return map[string]any{"open": true, "session": m.SessionName}, nil, nil
 	case "add":
 		if !l.open || l.source != id {
 			return map[string]any{"open": false}, nil, nil
