@@ -100,3 +100,19 @@ func TestEditLinesInAllSizes(t *testing.T) {
 		}
 	}
 }
+
+func TestListPasteKeepsTemplateField(t *testing.T) {
+	e, h := host(t, Options{Source: idea2(t, "garden")}, 150, 44)
+	click(t, h, "Water the mint")
+	h.Paste("Name\nPlant basil\nPrune sage\n")
+	if !e.pasting() {
+		t.Fatal("The paste preview did not open.")
+	}
+	h.Press("enter", "esc")
+	for _, label := range []string{"Plant basil", "Prune sage"} {
+		if !strings.Contains(string(e.Source()), `"text":"`+label+`"`) {
+			t.Fatalf("The list lost its text field. Got %s", e.Source())
+		}
+		at(t, h, label)
+	}
+}

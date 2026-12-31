@@ -209,7 +209,7 @@ func (l *pasted) askAt(col int) int {
 
 func (l *pasted) key1(i int) string {
 	c := l.t.Columns[l.asks[i].col]
-	if !l.linked() && (!l.t.Header || strings.EqualFold(c.Key, l.asks[i].key)) {
+	if l.asks[i].attr == "" || !l.linked() && (!l.t.Header || strings.EqualFold(c.Key, l.asks[i].key)) {
 		return l.asks[i].key
 	}
 	return c.Key
