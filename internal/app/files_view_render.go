@@ -355,6 +355,14 @@ func (m *OS) drawFilesCrumbs(c *ckCanvas, pal *chromekit.Palette, g filesGlyphs,
 	}
 }
 
+func filesDisplayName(name string, width int) string {
+	if len(name) <= width || ansi.StringWidth(name) <= width {
+		return name
+	}
+	head := ansi.Truncate(name, max(width/2-1, 0), "")
+	return head + filesCopyPath(strings.TrimPrefix(name, head), max(width-ansi.StringWidth(head), 0))
+}
+
 func (m *OS) drawFilesRows(c *ckCanvas, pal *chromekit.Palette, s *filesSide, b filesBox, y, rows, nameX, nameW, sizeR, modR int, showSize, showMod, keys bool) {
 	note := func(text string, warn bool) {
 		ink := pal.FgMute
@@ -411,7 +419,14 @@ func (m *OS) drawFilesRows(c *ckCanvas, pal *chromekit.Palette, s *filesSide, b 
 			input := filesCopyPath(e.input, max(nameW-2, 0))
 			c.text(nameX+1, ry, nameX+nameW, ckSeg{t: input, fg: pal.Fg, attrs: ckBold}, ckSeg{t: "▏", fg: pal.Accent})
 		} else {
-			c.draw(nameX-1, ry, nameW+1, m.sidebarFileRow(fileRowSpec{Kind: sidebarRowFileEntry, Name: en.Name, Dir: en.Dir, Icon: en.Icon}, nameW+1, pal, st))
+			room := sidebarNameAvail(nameW+1, 0)
+			if en.Dir {
+				room--
+			} else if !showSize && at == s.cursor && idx < len(s.infos) && s.infos[idx].Kind != "" {
+				room -= ansi.StringWidth(units.Bytes(s.infos[idx].Size)) + 1
+			}
+			name := filesDisplayName(en.Name, room)
+			c.draw(nameX-1, ry, nameW+1, m.sidebarFileRow(fileRowSpec{Kind: sidebarRowFileEntry, Name: name, Dir: en.Dir, Icon: en.Icon}, nameW+1, pal, st))
 		}
 		m.filesGitDrawMark(c, pal, s, en, nameX+nameW, ry)
 		if s.marked(en.Name) {
