@@ -160,7 +160,7 @@ func homePicture(id string, on func() bool) {
 		ui.Show(on, func() {
 			row(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Bottom(-10), s.Justify(s.Center)).Children(func() {
 				ui.Box().Style(s.Size(s.Px(22)), s.Radius(11), s.Background(tone.PrimBg), s.BorderWidth(2), s.BorderColor(tone.Sheet), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-					Icon("check", 14, tone.PrimFg)
+					Icon("check", 14, tone.PrimFg).Style(s.Size(s.Px(14)))
 				})
 			})
 		})
