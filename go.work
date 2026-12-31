@@ -40,8 +40,6 @@ replace tuios.dev/shot v0.2.2-0.20261223234508-0917a41cf2a6 => ./shot
 
 replace tuios.dev/glint v0.0.0-20261225233215-9d9e656a6cff => ./glint
 
-replace tuios.dev/tml v0.1.2-0.20261225233214-97f4dc9e30a8 => ./tml
-
 replace tuios.dev/cell v0.0.0-20261227004701-6d7de5cafb67 => ./cell
 
 replace tuios.dev/cellstr v0.0.0-20261226165542-ce209b3bd081 => ./cellstr
@@ -52,14 +50,16 @@ replace tuios.dev/sketch v0.4.1-0.20261227071120-6b77e8ce70c6 => ./sketch
 
 replace tuios.dev/trp v0.0.0-20261230082854-6aee0af9113a => ./trp
 
-replace tuios.dev/ui v0.0.0-20261230194701-7ebe7b3bfa06 => ./ui
+replace tuios.dev/harness v0.0.0-20261231062402-bd698ad48316 => ./harness
 
-replace tuios.dev/loom v0.2.3-0.20261230195928-5ba08490b9e4 => ./loom
+replace tuios.dev/loom v0.2.3-0.20261231062654-a7890c1ae652 => ./loom
 
-replace tuios.dev/ui/chart v0.0.0-20261230195857-7f9c7f1215ca => ./ui/chart
+replace tuios.dev/tml v0.1.2-0.20261231062402-bd698ad48316 => ./tml
 
-replace tuios.dev/ui/cli v0.0.0-20261230200038-e40c9f9ba847 => ./ui/cli
+replace tuios.dev/ui v0.0.0-20261231062402-bd698ad48316 => ./ui
 
-replace tuios.dev/harness v0.0.0-20261230201017-9879e636b4a7 => ./harness
+replace tuios.dev/ui/chart v0.0.0-20261231062612-19f69dcb5499 => ./ui/chart
 
-replace tuios.dev/vt v0.3.4-0.20261231030135-9bc6e9270991 => ./vt
+replace tuios.dev/ui/cli v0.0.0-20261231062745-566a8b8f1b02 => ./ui/cli
+
+replace tuios.dev/vt v0.3.4-0.20261231062402-bd698ad48316 => ./vt
