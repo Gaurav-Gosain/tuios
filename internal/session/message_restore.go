@@ -605,10 +605,7 @@ func shownPrompt(e *queueEntry) (text string, whole bool) {
 		text, whole = e.text, false
 	}
 	quoted := strconv.Quote(text)
-	shown := quoted
-	if attentionMaySecret(quoted) {
-		shown = attentionSecret().ReplaceAllString(quoted, "${1}[redacted]")
-	}
+	shown := hideSecrets(quoted)
 	if len(shown) > queueQuestionMax {
 		return cutUTF8(shown, queueQuestionMax/2) + "… (" + strconv.Itoa(len(text)) + " bytes in all)", false
 	}

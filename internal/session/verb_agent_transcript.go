@@ -225,9 +225,7 @@ func transcriptText(s string) string {
 		}
 		s = b.String()
 	}
-	if attentionMaySecret(s) {
-		s = attentionSecret().ReplaceAllString(s, "${1}[redacted]")
-	}
+	s = hideSecrets(s)
 	if strings.IndexByte(s, '\n') >= 0 {
 		lines := strings.Split(s, "\n")
 		if maskSecretLines(lines) {

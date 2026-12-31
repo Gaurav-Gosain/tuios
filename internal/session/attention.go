@@ -15,7 +15,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
-	"github.com/Gaurav-Gosain/tuios/internal/lazyre"
 	"github.com/Gaurav-Gosain/tuios/internal/risk"
 	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
@@ -1510,20 +1509,6 @@ func (a *attentionStore) loadKeeping(path string, live, waiting func(session, wi
 	}
 }
 
-var attentionSecret = lazyre.New(`(?i)\b((?:[a-z0-9_]*(?:token|secret|password|passwd|api[_-]?key|access[_-]?key|private[_-]?key|credential)s?)\s*[=:]\s*|bearer\s+)("[^"]*"|'[^']*'|[^\s"']+)`)
-
-var attentionSecretWords = []string{"token", "secret", "passw", "key", "credential", "bearer"}
-
-func attentionMaySecret(s string) bool {
-	lower := strings.ToLower(s)
-	for _, w := range attentionSecretWords {
-		if strings.Contains(lower, w) {
-			return true
-		}
-	}
-	return false
-}
-
 //go:noinline
 func attentionText(s string, limit int) string {
 	var b strings.Builder
@@ -1546,10 +1531,7 @@ func attentionText(s string, limit int) string {
 			break
 		}
 	}
-	out := b.String()
-	if attentionMaySecret(out) {
-		out = attentionSecret().ReplaceAllString(out, "${1}[redacted]")
-	}
+	out := hideSecrets(b.String())
 	if len(out) <= limit {
 		return out
 	}
