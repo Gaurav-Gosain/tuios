@@ -89,8 +89,6 @@ func markerColumn(s tuitest.Screen, marker string) int {
 	return -1
 }
 
-// A dock update can write bytes before the client reads the key. Use the
-// client's settle probe, then let the caller check what the key changed.
 func send(t *testing.T, term *tuitest.Terminal, keys ...any) {
 	t.Helper()
 	if err := term.SendKeys(keys...); err != nil {
@@ -101,8 +99,6 @@ func send(t *testing.T, term *tuitest.Terminal, keys ...any) {
 	}
 }
 
-// In terminal mode the cursor follows the shell. In window mode the client
-// parks the hidden cursor on the focused pane. Both work without a daemon.
 func sendFocus(t *testing.T, term *tuitest.Terminal, side string, keys ...any) {
 	t.Helper()
 	send(t, term, keys...)
