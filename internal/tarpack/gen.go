@@ -3,13 +3,14 @@
 // gen.go packs files into a gzipped tar archive. Run it from a package's
 // go:generate line:
 //
-//	go run ../tarpack/gen.go OUT.tar.gz PATH...
+//	go run ../tarpack/gen.go [-map FROM TO | -flat] OUT.tar.gz PATH...
 //
-// A path may be a pattern such as *.json. A path that is a folder adds every
-// file under it. Each file is stored under
-// its path relative to the current folder, with forward slashes. The archive
-// is deterministic: names in order, no times, no owners, so the same files give
-// the same bytes on the same Go version.
+// A path may be a pattern such as *.json. A folder adds every file under it.
+// Names are relative to the current folder and use forward slashes.
+// Use -map to replace the folder prefix FROM with TO in the archive.
+// Use -flat to read only matching files and store their base names. A pattern
+// can match no files. A matching directory is an error.
+// The archive is deterministic: names in order, no times, no owners.
 package main
 
 import (
@@ -21,36 +22,57 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 )
 
 func main() {
-	if len(os.Args) < 3 {
-		log.Fatal("usage: gen.go OUT.tar.gz PATH...")
+	args := os.Args[1:]
+	var from, to string
+	flat := len(args) >= 3 && args[0] == "-flat"
+	if flat {
+		args = args[1:]
+	} else if len(args) >= 3 && args[0] == "-map" {
+		from, to, args = args[1], args[2], args[3:]
 	}
-	var paths []string
-	var roots []string
-	for _, arg := range os.Args[2:] {
+	if len(args) < 2 {
+		log.Fatal("usage: gen.go [-map FROM TO | -flat] OUT.tar.gz PATH...")
+	}
+	type file struct{ name, path string }
+	var files []file
+	add := func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		name := p
+		if from != "" {
+			if rel, err := filepath.Rel(from, p); err == nil && filepath.IsLocal(rel) {
+				name = filepath.Join(to, rel)
+			}
+		}
+		files = append(files, file{filepath.ToSlash(name), p})
+		return nil
+	}
+	for _, arg := range args[1:] {
 		matches, err := filepath.Glob(arg)
+		if flat {
+			if err != nil {
+				log.Fatal(err)
+			}
+			for _, p := range matches {
+				files = append(files, file{filepath.Base(p), p})
+			}
+			continue
+		}
 		if err != nil || len(matches) == 0 {
 			matches = []string{arg}
 		}
-		roots = append(roots, matches...)
-	}
-	for _, root := range roots {
-		err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
-			if err != nil {
-				return err
+		for _, root := range matches {
+			if err := filepath.WalkDir(root, add); err != nil {
+				log.Fatal(err)
 			}
-			if !d.IsDir() {
-				paths = append(paths, filepath.ToSlash(p))
-			}
-			return nil
-		})
-		if err != nil {
-			log.Fatal(err)
 		}
 	}
-	slices.Sort(paths)
+	slices.SortFunc(files, func(a, b file) int { return strings.Compare(a.name, b.name) })
 
 	var buf bytes.Buffer
 	zw, err := gzip.NewWriterLevel(&buf, gzip.BestCompression)
@@ -58,14 +80,17 @@ func main() {
 		log.Fatal(err)
 	}
 	tw := tar.NewWriter(zw)
-	for _, p := range paths {
-		data, err := os.ReadFile(p)
+	for i, f := range files {
+		if i > 0 && files[i-1].name == f.name && filepath.Clean(files[i-1].path) != filepath.Clean(f.path) {
+			log.Fatalf("duplicate archive path %q", f.name)
+		}
+		data, err := os.ReadFile(f.path)
 		if err != nil {
 			log.Fatal(err)
 		}
 		hdr := &tar.Header{
 			Typeflag: tar.TypeReg,
-			Name:     p,
+			Name:     f.name,
 			Mode:     0o644,
 			Size:     int64(len(data)),
 			Format:   tar.FormatUSTAR,
@@ -83,7 +108,7 @@ func main() {
 	if err := zw.Close(); err != nil {
 		log.Fatal(err)
 	}
-	if err := os.WriteFile(os.Args[1], buf.Bytes(), 0o644); err != nil {
+	if err := os.WriteFile(args[0], buf.Bytes(), 0o644); err != nil {
 		log.Fatal(err)
 	}
 }
