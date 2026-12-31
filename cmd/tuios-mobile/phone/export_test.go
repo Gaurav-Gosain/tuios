@@ -143,8 +143,6 @@ func (a *App) ReviewReady(r Route) bool {
 	return st != nil && a.reviewFaceOf(st) != reviewReads
 }
 
-// LoadPage waits for the first pane list or transcript from the in-memory backend.
-// A reply always posts to the window, including an empty list or an error.
 func (a *App) LoadPage(tt *ui.Tester, open func()) {
 	posted := make(chan struct{}, 1)
 	post := a.post.Load()

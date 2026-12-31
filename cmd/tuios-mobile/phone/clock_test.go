@@ -11,8 +11,6 @@ import (
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 )
 
-// Settle runs the frames requested by input, posted work and transitions.
-// A repeating animation must not consume the lifetime of a notice.
 func Settle(tt *ui.Tester) {
 	end := tt.Now().Add(time.Second)
 	for {
@@ -25,7 +23,6 @@ func Settle(tt *ui.Tester) {
 	}
 }
 
-// Until checks every frame, including the one that first shows a transient label.
 func Until(t testing.TB, tt *ui.Tester, what string, ok func() bool) {
 	t.Helper()
 	for end := tt.Now().Add(10 * time.Second); !ok(); tt.Frame() {
@@ -36,9 +33,6 @@ func Until(t testing.TB, tt *ui.Tester, what string, ok func() bool) {
 	}
 }
 
-// ClockView gives each mount its own epoch, including mounts on a reused
-// window. Workers see the last published frame without reading MyGo off-thread.
-// The startup tests use View directly and exercise speculative font warming.
 func (a *App) ClockView() {
 	c := ui.Current()
 	start := c.Now()
@@ -71,7 +65,6 @@ func (a *App) ClockView() {
 	a.view(false)
 }
 
-// WithWorkers runs an in-memory test with a private scheduler and clock.
 func WithWorkers(run func(*testing.T)) func(*testing.T) {
 	return func(t *testing.T) { synctest.Test(t, run) }
 }

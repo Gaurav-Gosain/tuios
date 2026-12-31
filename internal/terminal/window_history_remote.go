@@ -40,7 +40,13 @@ type remoteHistory struct {
 	reading  bool
 	awaiting bool
 	inFlight int64
-	sentAt   uint64
+	drops    uint64
+}
+
+type pageRequest struct {
+	wantedPage
+	queued     bool
+	gen, drops uint64
 }
 
 type wantedPage struct {
@@ -241,14 +247,15 @@ func (w *Window) readHistoryPages(r *remoteHistory) {
 		}
 		want := r.wanted[len(r.wanted)-1]
 		r.wanted = r.wanted[:len(r.wanted)-1]
-		r.inFlight, r.sentAt, r.awaiting = want.idx, r.gen, true
+		r.inFlight, r.awaiting = want.idx, true
+		req := pageRequest{wantedPage: want, queued: true, gen: r.gen, drops: r.drops}
 		fetch := r.fetch
 		r.mu.Unlock()
-		w.readHistoryPage(r, fetch, want)
+		w.readHistoryPage(r, fetch, req)
 	}
 }
 
-func (w *Window) readHistoryPage(r *remoteHistory, fetch HistoryFetch, want wantedPage) bool {
+func (w *Window) readHistoryPage(r *remoteHistory, fetch HistoryFetch, want pageRequest) bool {
 	page, err := fetch((want.idx+1)*historyPageLines, historyPageLines)
 	var p *historyPage
 	var local uint64
@@ -268,11 +275,13 @@ func (w *Window) readHistoryPage(r *remoteHistory, fetch HistoryFetch, want want
 		held = false
 	}
 	r.mu.Lock()
-	stale := !held || !r.awaiting || (local != want.local && !(r.known && local == r.localEpoch))
-	if r.sentAt != r.gen && (err != nil || page == nil || page.Epoch != r.epoch) {
+	stale := !held || want.drops != r.drops || (local != want.local && !(r.known && local == r.localEpoch))
+	if want.gen != r.gen && (err != nil || page == nil || page.Epoch != r.epoch) {
 		stale = true
 	}
-	r.awaiting = false
+	if want.queued {
+		r.awaiting = false
+	}
 	switch {
 	case stale:
 	case err != nil:
@@ -345,6 +354,7 @@ func (r *remoteHistory) touchLocked(idx int64) {
 func (r *remoteHistory) dropPages() {
 	r.pages, r.used, r.failed, r.wanted = nil, nil, nil, nil
 	r.awaiting = false
+	r.drops++
 }
 
 func (w *Window) remoteGeneration() uint64 {
@@ -372,6 +382,10 @@ func (w *Window) UnreadHistory() int {
 func (w *Window) LoadSearchHistory() {
 	w.RLockIO()
 	span := w.remoteLines()
+	var generation uint64
+	if span.n > 0 {
+		generation = w.Terminal.ScrollbackGeneration()
+	}
 	w.RUnlockIO()
 	if span.n == 0 {
 		return
@@ -382,15 +396,29 @@ func (w *Window) LoadSearchHistory() {
 		r.mu.Lock()
 		fetch := r.fetch
 		stop := !r.known || r.localEpoch != span.local || pageIndex(r.daemonBase) > idx || fetch == nil || time.Since(r.failed[idx]) < historyRetry
-		cached := r.pages[idx] != nil
+		cached := r.holdsLocked(idx, span)
+		req := pageRequest{
+			wantedPage: wantedPage{idx: idx, local: span.local, generation: generation + r.snapshots},
+			gen:        r.gen, drops: r.drops,
+		}
 		r.mu.Unlock()
 		if stop {
 			return
 		}
 		if !cached {
-			if !w.readHistoryPage(r, fetch, wantedPage{idx: idx, local: span.local}) {
+			if !w.readHistoryPage(r, fetch, req) {
 				return
 			}
 		}
 	}
+}
+
+func (r *remoteHistory) holdsLocked(idx int64, span remoteSpan) bool {
+	p := r.pages[idx]
+	if p == nil {
+		return false
+	}
+	lo := max(idx*historyPageLines, span.first)
+	hi := min((idx+1)*historyPageLines, span.first+int64(span.n))
+	return p.rows.First() <= lo && p.rows.First()+int64(p.rows.Len()) >= hi
 }

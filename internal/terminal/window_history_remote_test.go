@@ -37,7 +37,7 @@ func TestAHistoryPageWaitsForReaders(t *testing.T) {
 	w.RLockIO()
 	done := make(chan struct{})
 	go func() {
-		w.readHistoryPage(r, fetch, wantedPage{})
+		w.readHistoryPage(r, fetch, pageRequest{})
 		close(done)
 	}()
 	<-fetched
