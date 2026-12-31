@@ -240,7 +240,7 @@ func (m *OS) resumeBatch(items []session.AttentionItem) tea.Cmd {
 func (m *OS) dismissBatch(batch []session.AttentionItem) tea.Cmd {
 	var cmds []tea.Cmd
 	for _, it := range batch {
-		if cmd := m.inboxDismissCmd(it.ID, len(cmds) > 0); cmd != nil {
+		if cmd := m.inboxDismissItem(it); cmd != nil {
 			cmds = append(cmds, cmd)
 		}
 	}
