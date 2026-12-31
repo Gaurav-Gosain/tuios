@@ -2,6 +2,7 @@ package terminal
 
 import (
 	"os/exec"
+	"runtime"
 	"sync"
 	"testing"
 
@@ -111,6 +112,27 @@ func TestTerminalRefAfterClose(t *testing.T) {
 	}
 
 	w.StartDaemonResponseReader()
+}
+
+func TestDaemonResponseReaderSpawnsNoGoroutine(t *testing.T) {
+	ptyDataChan := make(chan struct{}, 1)
+	windows := make([]*Window, 20)
+	for i := range windows {
+		windows[i] = NewDaemonWindow("no-goroutine", "t", 0, 0, 80, 24, 0, "pty", ptyDataChan, 64)
+	}
+	defer func() {
+		for _, w := range windows {
+			w.Close()
+		}
+	}()
+	before := runtime.NumGoroutine()
+	for _, w := range windows {
+		w.StartDaemonResponseReader()
+	}
+	after := runtime.NumGoroutine()
+	if after-before >= 10 {
+		t.Fatalf("StartDaemonResponseReader spawned %d goroutines for 20 windows, want 0", after-before)
+	}
 }
 
 // TestWaitForCmdRacesClose pins the same ownership rule for w.Cmd. The

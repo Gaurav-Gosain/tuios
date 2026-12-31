@@ -507,17 +507,18 @@ func (w *Window) FocusReportingOn() bool {
 	return term != nil && term.FocusReportingEnabled()
 }
 
-// StartDaemonResponseReader starts a goroutine to read and DRAIN responses from
-// the terminal emulator. We don't forward these to the PTY because:
-//  1. Responses were appearing as visible escape sequences in the output
-//  2. Applications in daemon mode receive queries from the daemon's VT emulator
-//     and don't need responses from client emulators
-//
-// This must be called after the Terminal is set up. DaemonMode is set at
-// construction and never written again, so reading it here needs no lock;
-// w.Terminal does, and is read inside the goroutine via terminalRef.
+// StartDaemonResponseReader discards replies from a client emulator.
+// The daemon sends its own replies to the PTY.
 func (w *Window) StartDaemonResponseReader() {
 	if !w.DaemonMode {
+		return
+	}
+	term := w.terminalRef()
+	if term == nil {
+		return
+	}
+	if d, ok := term.(interface{ DiscardResponses() }); ok {
+		d.DiscardResponses()
 		return
 	}
 
@@ -528,10 +529,6 @@ func (w *Window) StartDaemonResponseReader() {
 			}
 		}()
 
-		term := w.terminalRef()
-		if term == nil {
-			return
-		}
 		buf := make([]byte, 4096)
 		for {
 			_, err := term.Read(buf)

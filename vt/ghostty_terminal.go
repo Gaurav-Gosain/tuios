@@ -434,6 +434,9 @@ func (t *GhosttyTerminal) TakeResponses() []byte {
 // goroutine that queued it. It must not block. nil clears it.
 func (t *GhosttyTerminal) OnResponse(fn func()) { t.pipe.setNotify(fn) }
 
+// DiscardResponses wakes waiting readers and drops queued and future replies.
+func (t *GhosttyTerminal) DiscardResponses() { t.pipe.setDiscard() }
+
 // WriteResponse injects a response produced outside the emulator.
 func (t *GhosttyTerminal) WriteResponse(data []byte) {
 	_, _ = t.pipe.Write(data)

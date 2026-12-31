@@ -1444,6 +1444,9 @@ func (e *Emulator) TakeResponses() []byte {
 // goroutine that queued it. It must not block. nil clears it.
 func (e *Emulator) OnResponse(fn func()) { e.pipe.setNotify(fn) }
 
+// DiscardResponses wakes waiting readers and drops queued and future replies.
+func (e *Emulator) DiscardResponses() { e.pipe.setDiscard() }
+
 // Close closes the terminal.
 func (e *Emulator) Close() error {
 	if e.closed.Load() {
