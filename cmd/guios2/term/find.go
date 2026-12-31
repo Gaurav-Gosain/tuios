@@ -1,6 +1,7 @@
 package term
 
 import (
+	"context"
 	"embed"
 	"strconv"
 	"unicode/utf8"
@@ -11,6 +12,8 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/theme"
+	"github.com/Gaurav-Gosain/tuios/internal/guios/client"
+	"github.com/Gaurav-Gosain/tuios/internal/plural"
 )
 
 //go:embed icons/*.svg
@@ -68,6 +71,7 @@ func (p *Pane) FindStep(back bool) {
 
 // CloseFind closes the find bar and gives the terminal the keys again.
 func (p *Pane) CloseFind() {
+	p.stopFindHistory()
 	if t := p.term.Peek(); t != nil {
 		t.EndSearch()
 	}
@@ -75,17 +79,78 @@ func (p *Pane) CloseFind() {
 	p.Focus()
 }
 
+type historyFinder interface {
+	FetchSearchHistory(context.Context, client.HistoryHolder, int) (bool, error)
+}
+
+func (p *Pane) stopFindHistory() {
+	if p.stopHistory != nil {
+		p.stopHistory()
+		p.stopHistory = nil
+	}
+	p.findProgress.Set("")
+}
+
+func (p *Pane) search(t *terminal.Terminal, q string) {
+	t.Search(q)
+	if q == "" {
+		p.stopFindHistory()
+		return
+	}
+	l, ok := p.link.(historyFinder)
+	if !ok || p.stopHistory != nil || p.closed {
+		return
+	}
+	v := t.Viewport()
+	if v.Alt || v.Cols == 0 {
+		return
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	p.stopHistory = cancel
+	p.findProgress.Set("Searching…")
+	c := p.ctx
+	go func() {
+		limited, err := l.FetchSearchHistory(ctx, t, v.Cols)
+		c.Post(func() {
+			if ctx.Err() != nil {
+				return
+			}
+			switch {
+			case err != nil:
+				p.findProgress.Set("History unavailable. Reopen Find.")
+			case limited:
+				p.findProgress.Set("History limit reached.")
+			default:
+				p.findProgress.Set("")
+			}
+		})
+	}()
+}
+
 func (p *Pane) findCount() string {
 	st, q := p.found.Get(), p.findQuery.Get()
-	switch {
-	case q == "":
+	progress := p.findProgress.Get()
+	if q == "" {
 		return ""
-	case st.Total == 0 && !st.Searching:
-		return locales.FindNoMatches()
-	case st.Total > 0:
-		return locales.FindCount(strconv.Itoa(st.Selected), strconv.Itoa(st.Total))
 	}
-	return ""
+	if st.Searching || st.Text != q {
+		return "Searching…"
+	}
+	count := ""
+	switch {
+	case st.Total == 0 && progress == "":
+		count = locales.FindNoMatches()
+	case st.Total == 0:
+		return progress
+	case st.Selected == 0:
+		count = strconv.Itoa(st.Total) + " " + plural.Word(st.Total, "match", "matches")
+	default:
+		count = locales.FindCount(strconv.Itoa(st.Selected), strconv.Itoa(st.Total))
+	}
+	if progress != "" {
+		return count + "  " + progress
+	}
+	return count
 }
 
 func iconButton(icon *ui.SVG, label string, fn func()) {
@@ -95,7 +160,7 @@ func iconButton(icon *ui.SVG, label string, fn func()) {
 }
 
 func (p *Pane) findBar(t *terminal.Terminal) {
-	ui.Watch(p.findQuery.Get, func(q, _ string) { t.Search(q) })
+	ui.Watch(p.findQuery.Get, func(q, _ string) { p.search(t, q) })
 	ui.Row().Style(findBar).Label(locales.FindLabel()).Children(func() {
 		ui.Icon(searchIcon).Style(findIcon)
 		in := ui.TextInput(p.findQuery).Placeholder(locales.FindPlaceholder()).OnSubmit(t.SearchNext)

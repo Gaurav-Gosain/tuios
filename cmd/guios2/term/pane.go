@@ -3,6 +3,7 @@
 package term
 
 import (
+	"context"
 	"io"
 	"runtime"
 	"strings"
@@ -57,10 +58,12 @@ type Pane struct {
 	history    *ui.Signal[*scrollback]
 	historyVer *ui.Signal[int]
 
-	finding   *ui.Signal[bool]
-	findAgain *ui.Signal[int]
-	findQuery *ui.Signal[string]
-	found     *ui.Signal[terminal.SearchStatus]
+	finding      *ui.Signal[bool]
+	findAgain    *ui.Signal[int]
+	findQuery    *ui.Signal[string]
+	found        *ui.Signal[terminal.SearchStatus]
+	findProgress *ui.Signal[string]
+	stopHistory  context.CancelFunc
 
 	armed   *ui.Signal[string]
 	waiting string
@@ -125,11 +128,12 @@ func New(id string, dial client.Dialer, set settings.Settings) *Pane {
 		history:    ui.NewSignal[*scrollback](nil),
 		historyVer: ui.NewSignal(0),
 
-		armed:     ui.NewSignal(""),
-		finding:   ui.NewSignal(false),
-		findAgain: ui.NewSignal(0),
-		findQuery: ui.NewSignal(""),
-		found:     ui.NewSignal(terminal.SearchStatus{}),
+		armed:        ui.NewSignal(""),
+		finding:      ui.NewSignal(false),
+		findAgain:    ui.NewSignal(0),
+		findQuery:    ui.NewSignal(""),
+		found:        ui.NewSignal(terminal.SearchStatus{}),
+		findProgress: ui.NewSignal(""),
 	}
 }
 
@@ -139,6 +143,7 @@ func (p *Pane) Terminal() *terminal.Terminal { return p.term.Get() }
 // Close ends the stream and frees the terminal.
 func (p *Pane) Close() {
 	p.closed = true
+	p.stopFindHistory()
 	if t := p.term.Peek(); t != nil {
 		t.Close()
 	}
