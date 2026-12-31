@@ -105,6 +105,8 @@ func (a *App) notices() {
 		top, ok := a.top()
 		return ok && (top.Kind == routePane || top.Kind == routeSession) || !ok && a.tab.Get() == TabTerminal
 	}
+	inBar := func() bool { return stage() && (a.wide() || a.note.Get().act == "" && !a.keyboardUp()) }
+	phoneBar := func() bool { return inBar() && !a.wide() }
 	height := func() float32 { return size.Get().Height - safe.Get().Top - safe.Get().Bottom }
 	pageWidth := func() float32 { return size.Get().Width - safe.Get().Left - safe.Get().Right - a.pageLeft() }
 	split := func() bool {
@@ -139,7 +141,10 @@ func (a *App) notices() {
 			return 0
 		}
 		if stage() {
-			if a.wide() {
+			if phoneBar() {
+				return 0
+			}
+			if inBar() {
 				return 8
 			}
 			if size.Get().Height-safe.Get().Bottom < 420 {
@@ -162,6 +167,9 @@ func (a *App) notices() {
 	ui.Show(func() bool { return a.note.Get().text != "" }, func() {
 		ui.Overlay(func() {
 			inset := func() float32 {
+				if phoneBar() {
+					return 52
+				}
 				if overTitle() {
 					return 56 - margin
 				}
@@ -176,8 +184,11 @@ func (a *App) notices() {
 				if overList() {
 					return s.Px(size.Get().Width - safe.Get().Left - railWidth - a.listWidth())
 				}
+				if phoneBar() {
+					return s.Px(safe.Get().Right + inset())
+				}
 				return s.Px(safe.Get().Right)
-			}), s.Justify(s.Center), s.PaddingX(margin), s.Top(func() s.Length {
+			}), s.Justify(s.Center), s.PaddingX(margin), s.When(phoneBar, s.PaddingX(0), s.Background(tone.Ground), s.MinHeight(56), s.Align(s.Center)), s.Top(func() s.Length {
 				if high() {
 					return s.Px(safe.Get().Top + head())
 				}
@@ -198,7 +209,15 @@ func (a *App) notices() {
 				return s.Px(room)
 			})).Children(func() {
 				ui.DynamicOn(a.note.Get, func(now notice) {
-					a.noticeCard(now, func() float32 { return min(520, width()-inset()-2*margin) }, overTitle, func() bool { return a.wide() && stage() })
+					if now.answer {
+						c.Announce(now.text)
+					}
+					a.noticeCard(now, func() float32 {
+						if phoneBar() {
+							return width() - 2*inset()
+						}
+						return min(520, width()-inset()-2*margin)
+					}, overTitle, inBar)
 				})
 			})
 		})

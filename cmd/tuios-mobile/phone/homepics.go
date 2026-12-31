@@ -26,7 +26,7 @@ func homeViewChoice(now func() string, choose func(id string)) {
 
 func homeViewRows(now func() string, choose func(id string)) {
 	size, scale := ui.Current().Size(), textScale()
-	narrow := func() bool { return size.Get().Width < 260*scale() }
+	narrow := func() bool { return size.Get().Width < 112+150*scale() }
 	column(s.Gap(12)).Children(func() {
 		for _, v := range homeViews {
 			on := func() bool { return now() == v.id }

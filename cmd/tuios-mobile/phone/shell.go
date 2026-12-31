@@ -364,6 +364,9 @@ func (a *App) warmFonts() {
 			{draw: uiFace(font.Small, 0, base), extra: []s.Attr{uiFace(font.Small, 0, tab)}},
 			{draw: uiFace(workFont, 0, base)},
 			{draw: monoWarm(fontCode)},
+			{draw: faceAt(10), words: []string{probe}},
+			{draw: faceAt(termSize)},
+			{draw: faceAt(termLarge)},
 			{icons: []warmIcon{
 				{"columns-2", 20}, {"rows-2", 20}, {"plus", 20}, {"chevrons-right", 20}, {"maximize-2", 20}, {"x", 20},
 				{"clipboard-paste", 20}, {"command", 20}, {"laptop", 20}, {"bell", 20}, {"settings-2", 20},
@@ -612,12 +615,14 @@ func (a *App) lowerEdge(content func()) {
 func (a *App) pinned() bool { return !a.wide() || a.keyboardUp() }
 
 func (a *App) mainAtEdge(foot func()) {
-	ui.Show(a.pinned, func() {
-		a.lowerEdge(func() {
-			el := column(s.PaddingTop(8), s.Width(s.Fill), s.MaxWidth(readWidth), s.AlignSelf(s.Center))
-			a.footed(el)
-			el.Children(foot)
-		})
+	ui.Show(a.pinned, func() { a.edgeButton(foot) })
+}
+
+func (a *App) edgeButton(foot func()) {
+	a.lowerEdge(func() {
+		el := column(s.PaddingTop(8), s.Width(s.Fill), s.MaxWidth(readWidth), s.AlignSelf(s.Center))
+		a.footed(el)
+		el.Children(foot)
 	})
 }
 

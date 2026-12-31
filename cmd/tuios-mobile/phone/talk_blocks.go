@@ -199,7 +199,7 @@ func (a *App) showCode(b *markdown.CodeBlockView, language string) {
 		if language == "" {
 			withMark(b.Body(), MarkWide)
 		} else {
-			a.coloredCode(language, code())
+			coloredCode(language, code()).Selectable()
 		}
 	}
 	a.holdText(box, "the code", code, true, func() { column(s.Background(tone.Well)).Children(face) })

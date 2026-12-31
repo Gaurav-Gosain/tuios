@@ -170,6 +170,11 @@ func (v *view) part(list []block, i int, inset float32) {
 func (v *view) block(b *block, inset float32) {
 	switch b.kind {
 	case paragraph:
+		if len(b.runs) == 1 && b.runs[0].pic != nil {
+			r := b.runs[0]
+			ui.Row().Style(s.Width(s.Fill), s.Justify(b.align)).Children(func() { v.picture(r.pic, r.link, inset) })
+			return
+		}
 		v.words(b, inset)
 	case heading:
 		size := []float32{1.6, 1.35, 1.17, 1, 0.92, 0.88}[b.level-1]

@@ -75,25 +75,29 @@ func codeSpans(language, text string) []ui.Span {
 	return spans
 }
 
-func (a *App) coloredCode(language, text string) {
+func coloredCode(language, text string) ui.Element {
 	spans := ui.NewSignalFunc([]ui.Span{{Text: text}}, nil)
-	c := ui.Current()
-	gone := false
-	ui.OnCleanup(func() { gone = true })
-	go func() {
-		if colored := codeSpans(language, text); colored != nil {
-			c.Post(func() {
-				if !gone {
-					spans.Set(colored)
-				}
-			})
-		}
-	}()
+	if language != "" {
+		c := ui.Current()
+		gone := false
+		ui.OnCleanup(func() { gone = true })
+		go func() {
+			if colored := codeSpans(language, text); colored != nil {
+				c.Post(func() {
+					if !gone {
+						spans.Set(colored)
+					}
+				})
+			}
+		}()
+	}
+	var body ui.Element
 	size := ui.Untrack(textSize(font.Body))
 	pad := size * .85
 	el := withMark(column(s.Font(MonoFont), s.FontSize(size*font.Command.Size/font.Body.Size), s.LineHeight(1.5), s.TabSize(4), s.Overflow(s.ScrollX)), MarkWide)
 	transientScroll(el, true)
 	el.Children(func() {
-		column(s.Padding(size*.25, pad, pad, pad), s.NoShrink(true), s.Align(s.Start)).Children(func() { ui.Spans(spans).Style(s.NoWrap(true)).Selectable() })
+		column(s.Padding(size*.25, pad, pad, pad), s.NoShrink(true), s.Align(s.Start)).Children(func() { body = ui.Spans(spans).Style(s.NoWrap(true)) })
 	})
+	return body
 }

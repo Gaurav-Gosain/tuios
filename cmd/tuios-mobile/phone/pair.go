@@ -114,7 +114,7 @@ func (a *App) pairPage(r Route) {
 	at := func(ph pairPhase) func() bool { return func() bool { a.on(); return p.phase() == ph } }
 	ui.Show(at(pairAsksName), func() { a.mainAtEdge(a.nameOnce) })
 	ui.Show(at(pairCompares), func() { a.mainAtEdge(a.pairWaits) })
-	ui.Show(func() bool { return at(pairIsDone)() && a.isUp(p.done) }, func() { a.mainAtEdge(a.pairHome) })
+	ui.Show(func() bool { return at(pairIsDone)() && a.isUp(p.done) && a.pinPairHome() }, func() { a.edgeButton(a.pairHome) })
 }
 
 func (a *App) camera() CameraState {
@@ -393,7 +393,13 @@ func (a *App) pairCompare() {
 		a.on()
 		return p.step.Machine
 	}
-	size := ui.Current().Size()
+	c := ui.Current()
+	ui.Watch(func() PairStep { a.on(); return p.step }, func(step, _ PairStep) {
+		if step.Machine != "" && len(step.Check) == 6 {
+			c.Announce("Compare the code on " + step.Machine + ". " + strings.Join(strings.Split(step.Check, ""), " ") + ". Tap Cancel if the codes differ.")
+		}
+	})
+	size := c.Size()
 	brief := func(compact bool) bool { return compact || size.Get().Height < 640 }
 	ui.Show(func() bool { return who() != "" }, func() {
 		card(func() {
@@ -471,6 +477,8 @@ func (a *App) pairWaits() {
 	})
 }
 
+func (a *App) pinPairHome() bool { return a.pinned() || a.scale() >= hugeText }
+
 func (a *App) pairHome() {
 	name := a.pair.done
 	of := a.machineIn(name)
@@ -543,6 +551,12 @@ func (a *App) pairDone() {
 	of := a.machineIn(name)
 	up := func() bool { return of().Up() }
 	down := func() bool { return of().Status.State == dc.TransportDown }
+	c := ui.Current()
+	ui.Watch(up, func(connected, _ bool) {
+		if connected {
+			c.Announce(name + " is connected.")
+		}
+	})
 	machineHead(fixed(name), func() s.Color { return machineLamp(of()).color() })
 	column(s.Gap(6)).Children(func() {
 		txt(func() string {
@@ -594,7 +608,7 @@ func (a *App) pairDone() {
 				txt("You can change it later at the top of Home.", font.Line, tone.Text2).Style(s.TextAlign(s.Center))
 			})
 		}
-		ui.Show(func() bool { return !a.pinned() }, a.pairHome)
+		ui.Show(func() bool { return !a.pinPairHome() }, a.pairHome)
 	}, func() {
 		column(s.Gap(10)).Children(func() {
 			ui.Show(down, func() { a.retryButton(lookMain, func() []Machine { return []Machine{of()} }) })
