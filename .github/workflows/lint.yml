@@ -117,6 +117,15 @@ jobs:
             exit 1
           fi
 
+      - name: Test the install scripts
+        if: ${{ !cancelled() }}
+        run: |
+          r=0
+          for t in scripts/install-*-test.sh; do
+            bash "$t" > /dev/null || { echo "$t failed" >&2; r=1; }
+          done
+          exit $r
+
       # The go.mod toolchain line sets the stdlib that govulncheck scans, as
       # it did when govulncheck had a job of its own.
       - uses: ./.github/actions/setup-go
