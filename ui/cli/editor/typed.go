@@ -84,9 +84,10 @@ func ownKept(d *edit.Doc, ptr string) error {
 
 func settleKept(d *edit.Doc) error {
 	keys := keptKeys(d.Root())
+	src := d.Source()
 	left := slices.DeleteFunc(slices.Clone(keys), func(key string) bool {
 		parts, _ := usesKey(d.Root(), key)
-		return len(parts) == 0
+		return len(parts) == 0 && !regexp.MustCompile(`state\.`+regexp.QuoteMeta(key)+`\b`).Match(src)
 	})
 	if len(left) == len(keys) {
 		return nil
