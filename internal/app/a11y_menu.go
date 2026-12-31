@@ -57,6 +57,8 @@ func (m *OS) a11yContextMenu(cm *ContextMenu) a11y.Node {
 		}
 		if r, ok := m.ContextMenuRowRect(i); ok {
 			row.Rect = a11y.Rect{X: r.X0, Y: r.Y0, W: r.X1 - r.X0, H: r.Y1 - r.Y0}
+		} else if cm.drawn {
+			row.States &^= a11y.States(0).With(a11y.Showing)
 		}
 		menu.Kids = append(menu.Kids, row)
 	}
