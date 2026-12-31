@@ -49,7 +49,7 @@ func (m *OS) quickLookFilmTo(atMs int64) bool {
 	if p := ql.playOf(); p != nil {
 		on := p.on
 		m.quickLookPlayStop(true)
-		if on {
+		if on && ql.filmWant < ql.res.durationMs-quickLookFilmEndMs {
 			m.QuickLookPlayPause()
 		}
 	}
