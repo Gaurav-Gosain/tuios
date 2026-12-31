@@ -267,7 +267,10 @@ func (w *rexWatch) run() {
 		if time.Since(start) > time.Minute {
 			wait = rexRetryMin
 		}
-		w.failed(err)
+		if w.failed(err) && w.waitForLocalSocket() {
+			wait = rexRetryMin
+			continue
+		}
 		select {
 		case <-w.stop:
 			return
@@ -285,7 +288,7 @@ func (w *rexWatch) resolve() (rexclient.Endpoint, error) {
 	return rexclient.ParseEndpoint(w.target, server, os.Getenv("XDG_RUNTIME_DIR"), os.Getuid())
 }
 
-func (w *rexWatch) failed(err error) {
+func (w *rexWatch) failed(err error) bool {
 	dir := w.dir
 	dir.mu.Lock()
 	status, reason, listed := w.status, w.reason, w.sessions != nil
@@ -303,10 +306,35 @@ func (w *rexWatch) failed(err error) {
 	}
 	w.ctl = nil
 	same := w.status == status && w.reason == reason && (w.sessions != nil) == listed
+	absent := w.status == "absent"
 	dir.mu.Unlock()
 	if !same {
 		dir.changed()
 	}
+	return absent
+}
+
+func (w *rexWatch) waitForLocalSocket() bool {
+	ep, err := w.resolve()
+	if err != nil || ep.Network != "unix" || !filepath.IsAbs(ep.Addr) {
+		return false
+	}
+	f := fileWaiter{path: ep.Addr, events: make(chan struct{}, 1)}
+	defer f.close()
+	for !w.stopped() {
+		if err := f.watch(); err != nil {
+			return false
+		}
+		if _, err := os.Stat(ep.Addr); !errors.Is(err, os.ErrNotExist) {
+			return err == nil
+		}
+		select {
+		case <-w.stop:
+			return false
+		case <-f.events:
+		}
+	}
+	return false
 }
 
 func rexSocketMissing(w *rexWatch) bool {
