@@ -409,10 +409,18 @@ const (
 
 func (a *App) wideBoard(view *ui.Memo[boardView]) {
 	size, safe, scale := ui.Current().Size(), ui.Current().SafeArea(), textScale()
-	width := func() s.Length {
+	const tightGap = 6
+	room := func() float32 {
 		in := safe.Get()
-		room := size.Get().Width - in.Left - in.Right - railWidth - 2*margin - columnGap*float32(appui.Columns-1)
-		return s.Px(max(columnMin*max(1, scale()), float32(int(room/float32(appui.Columns)))))
+		return size.Get().Width - in.Left - in.Right - railWidth
+	}
+	tight := func() bool {
+		cards := 4 * columnMin * max(1, scale())
+		return room() >= cards+5*tightGap && room() < cards+2*margin+3*columnGap
+	}
+	width := func() s.Length {
+		available := room() - 2*margin - columnGap*float32(appui.Columns-1)
+		return s.Px(max(columnMin*max(1, scale()), float32(int(available/float32(appui.Columns)))))
 	}
 	needs := func() bool { a.on(); return len(view.Get()[appui.ColNeedsYou]) > 0 }
 	columns := func() {
@@ -453,7 +461,8 @@ func (a *App) wideBoard(view *ui.Memo[boardView]) {
 			}
 		}
 	}
-	withMark(ui.Row().Style(s.Overflow(s.ScrollX), s.Grow(1), s.Basis(0), s.Align(s.Stretch), s.Gap(columnGap), s.Padding(8, margin, 28, margin)), MarkWide).Children(columns)
+	withMark(ui.Row().Style(s.Overflow(s.ScrollX), s.Grow(1), s.Basis(0), s.Align(s.Stretch), s.Gap(columnGap), s.Padding(8, margin, 28, margin),
+		s.When(tight, s.Gap(tightGap), s.PaddingX(tightGap))), MarkWide).Children(columns)
 }
 
 func waitDot() {

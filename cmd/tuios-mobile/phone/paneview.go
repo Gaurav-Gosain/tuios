@@ -84,7 +84,7 @@ func (a *App) newPaneView(r Route, chosen, alone func() bool) *paneView {
 	v.layer = ui.Box().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.MinHeight(0), s.Overflow(s.Clip), s.Position(s.Relative), columnStyle, s.Background(v.ground), s.PaddingBottom(func() float32 { return a.lifted(r) }))
 	v.layer.Children(func() {
 		v.box = ui.Box().Style(s.Grow(1), s.Basis(0), s.Overflow(s.Clip)).Focusable().FocusRing(false).KeepFocus().
-			Label(func() string { return v.name() }).Role(ui.RoleTextField).Multiline(true).ReadOnly(true).AccessText(v.read).
+			Label(func() string { return v.name() }).Role(ui.RoleTextField).AccessSelected(chosen).Multiline(true).ReadOnly(true).AccessText(v.read).
 			Draw(v.draw).OnTouch(v.touch).OnLongPress(v.longPress).OnPointer(v.pointer).OnScroll(v.wheelTurn).
 			OnKey(func(ev ui.KeyEvent) bool { return v.key(ev, false) }).ObserveInput(v.observe)
 		v.notices = v.inputNotices(false)

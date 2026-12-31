@@ -99,7 +99,7 @@ func (a *App) notices() {
 	}
 	size := c.Size()
 	stage := func() bool {
-		if a.wide() {
+		if a.wide() && a.note.Get().act != "" {
 			return false
 		}
 		top, ok := a.top()
@@ -139,6 +139,9 @@ func (a *App) notices() {
 			return 0
 		}
 		if stage() {
+			if a.wide() {
+				return 2
+			}
 			if size.Get().Height-safe.Get().Bottom < 420 {
 				return 4
 			}

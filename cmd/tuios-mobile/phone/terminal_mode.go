@@ -155,7 +155,7 @@ func (a *App) terminalHome() {
 						return Route{}
 					}, func(r Route) {
 						if r.Session != "" {
-							column(s.PaddingTop(12)).Children(func() { a.sessionCard(r, "", 4, make(chan struct{}, 1)) })
+							column(s.PaddingTop(12)).Children(func() { a.sessionCard(r, "", 4, func() int { return 4 }, make(chan struct{}, 1)) })
 						}
 					})
 					names := ui.NewMemoFunc(func() []string {

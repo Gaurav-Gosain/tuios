@@ -703,6 +703,12 @@ func (p *stagePart) pane(id string, at func() arrange.Rect) {
 		ui.Show(func() bool { return !chosen() && !bare() }, func() {
 			ui.Box().PassThrough(true).Style(full, s.Background(tone.Ground.Alpha(1-stepsBack)))
 		})
+		ui.Show(func() bool {
+			v := p.view.Get()
+			return chosen() && !bare() && v.tree != nil && v.tree.Pane == ""
+		}, func() {
+			ui.Box().IgnoreInput(true).Style(full, s.Radius(appui.PaneRadius), s.BorderWidth(2), s.BorderColor(tone.Accent))
+		})
 	})
 	if v := a.viewIn(st.route(id)); v != nil {
 		v.ahead = func() (float32, float32) {

@@ -13,7 +13,14 @@ import (
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 )
 
-const previewEvery = 5 * time.Second
+const (
+	previewEvery     = 5 * time.Second
+	previewRows      = 13
+	previewRowHeight = 22
+	previewPadding   = 12
+	sessionHeader    = 54
+	sessionFooter    = 46
+)
 
 func (a *App) openFromHome(r Route) {
 	if !ui.Untrack(a.machineIn(r.Machine)).Up() {
@@ -38,6 +45,17 @@ func (a *App) sessionGrid(recent *ui.Memo[[]Machine]) {
 		return out
 	}, slices.Equal)
 	const gap = 18
+	const pageHead, pageFoot = 88, 24
+	size, safe := ui.Current().Size(), ui.Current().SafeArea()
+	lines := ui.NewMemo(func() int {
+		if len(cells.Get()) <= 2 {
+			return previewRows
+		}
+		in := safe.Get()
+		room := size.Get().Height - in.Top - in.Bottom - pageHead - pageFoot - gap
+		available := int(room/2) - sessionHeader - sessionFooter - 2*previewPadding
+		return min(previewRows, max(4, available/previewRowHeight))
+	})
 	width := func() s.Length {
 		half := (a.width() - railWidth - 2*margin - gap) / 2
 		return s.Px(min(450, max(310, half)))
@@ -49,7 +67,7 @@ func (a *App) sessionGrid(recent *ui.Memo[[]Machine]) {
 				if slots[c.machine] == nil {
 					slots[c.machine] = make(chan struct{}, 1)
 				}
-				a.sessionCard(r, c.folder, 13, slots[c.machine])
+				a.sessionCard(r, c.folder, previewRows, lines.Get, slots[c.machine])
 			})
 		})
 	})
@@ -67,7 +85,7 @@ func (a *App) sessionGrid(recent *ui.Memo[[]Machine]) {
 	})
 }
 
-func (a *App) sessionCard(r Route, folder string, lines int, slot chan struct{}) {
+func (a *App) sessionCard(r Route, folder string, lines int, visible func() int, slot chan struct{}) {
 	of := a.machineIn(r.Machine)
 	if folder != "" {
 		folder = a.fs.short(r.Machine, folder)
@@ -75,22 +93,22 @@ func (a *App) sessionCard(r Route, folder string, lines int, slot chan struct{})
 	card := tap(inWords(r.Session, r.Machine, folder), func() { a.openFromHome(r) }).Style(cardStyle)
 	in := card.InView(ui.InViewOptions{Amount: 0.05})
 	card.Children(func() {
-		row(s.Padding(10, 16), s.MinHeight(54), s.Gap(10)).Children(func() {
+		row(s.Padding(10, 16), s.MinHeight(sessionHeader), s.Gap(10)).Children(func() {
 			Icon("terminal", 20, tone.Accent)
 			line(r.Session, font.Header, tone.Text).Style(s.Grow(1), s.Basis(0), s.MinWidth(0))
 			ui.Box().Style(s.Size(s.Px(8)), s.Radius(4), s.Background(func() s.Color { return machineLamp(of()).color() }))
 			line(r.Machine, font.Line, tone.Text2).Style(s.MaxWidth(s.Percent(40)))
 			Icon("chevron-right", 18, tone.Text3)
 		})
-		column(s.Padding(12, 16), s.Background(tone.Pane), s.MinHeight(float32(lines*22+24))).Children(func() {
+		column(s.Padding(previewPadding, 16), s.Background(tone.Pane), s.MinHeight(func() float32 { return float32(visible()*previewRowHeight + 2*previewPadding) })).Children(func() {
 			ui.Show(func() bool {
 				return a.tab.Get() == TabHome && a.routers[TabHome].Path() == "/" && !a.away.Get() && in.Get() && of().Up()
-			}, func() { a.previewLines(r, lines, slot) }, func() {
+			}, func() { a.previewLines(r, lines, visible, slot) }, func() {
 				ui.Show(func() bool { return !of().Up() }, func() { txt("Tap to reconnect.", font.Line, tone.Text2) })
 			})
 		})
 		if folder != "" {
-			row(s.MinHeight(46), s.PaddingX(16), s.Gap(8)).Children(func() {
+			row(s.MinHeight(sessionFooter), s.PaddingX(16), s.Gap(8)).Children(func() {
 				Icon("folder", 16, tone.Text3)
 				pathLine(fixed(folder), font.Line, tone.Text2).Style(s.Grow(1), s.Basis(0), s.MinWidth(0))
 			})
@@ -98,7 +116,7 @@ func (a *App) sessionCard(r Route, folder string, lines int, slot chan struct{})
 	})
 }
 
-func (a *App) previewLines(r Route, lines int, slot chan struct{}) {
+func (a *App) previewLines(r Route, lines int, visible func() int, slot chan struct{}) {
 	c := ui.Current()
 	text := ui.NewSignal("Reading output…")
 	var stop func()
@@ -149,15 +167,16 @@ func (a *App) previewLines(r Route, lines int, slot chan struct{}) {
 		value string
 		dark  bool
 		pane  s.Color
+		lines int
 	}
 	ui.DynamicOn(func() preview {
 		theme := c.Theme()
-		return preview{text.Get(), theme.Dark, theme.Resolve(tone.Pane)}
+		return preview{text.Get(), theme.Dark, theme.Resolve(tone.Pane), visible()}
 	}, func(v preview) {
 		pal := panePalette(v.dark, v.pane)
 		rows := pal.CaptureLines(v.value)
-		for _, row := range rows[max(0, len(rows)-lines):] {
-			coded(previewSpans(row), font.Line).Style(s.MinHeight(22), s.SingleLine(true), s.MinWidth(0))
+		for _, row := range rows[max(0, len(rows)-v.lines):] {
+			coded(previewSpans(row), font.Line).Style(s.MinHeight(previewRowHeight), s.SingleLine(true), s.MinWidth(0))
 		}
 	})
 }
