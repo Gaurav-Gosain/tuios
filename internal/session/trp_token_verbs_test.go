@@ -20,7 +20,7 @@ var targetShaped = regexp.MustCompile(`session|window|pane|path|host|pid|dir|cwd
 // target check fails.
 func TestTokenVerbParamsCoverTheRegistry(t *testing.T) {
 	reg := verbRegistry()
-	for verb, roles := range tokenVerbParams {
+	for verb, roles := range tokenVerbParams() {
 		e, ok := reg[verb]
 		if !ok {
 			t.Errorf("%s is in tokenVerbParams and not in the registry", verb)

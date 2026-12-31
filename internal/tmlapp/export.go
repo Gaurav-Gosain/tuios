@@ -7,19 +7,13 @@ import (
 	"path/filepath"
 
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
+	"github.com/Gaurav-Gosain/tuios/internal/tarpack"
 )
 
-//go:embed main.go.tmpl
-var mainGo []byte
+//go:generate go run ../tarpack/gen.go tmlapp.tar.bz2 go.mod.tmpl go.sum.tmpl main.go.tmpl run.go
 
-//go:embed run.go
-var runGo []byte
-
-//go:embed go.mod.tmpl
-var mod []byte
-
-//go:embed go.sum.tmpl
-var sum []byte
+//go:embed tmlapp.tar.bz2
+var tmlappArchive []byte
 
 // Export writes a standalone module. Never overwrite someone's own Go code.
 func Export(dir string, src []byte) error {
@@ -33,15 +27,19 @@ func Export(dir string, src []byte) error {
 	if len(entries) > 0 {
 		return errfmt.Errorf("%s contains files. Choose an empty directory", dir)
 	}
-	_, body, _ := bytes.Cut(runGo, []byte("package tmlapp\n"))
+	packed, err := tarpack.Unpack(tmlappArchive)
+	if err != nil {
+		return errfmt.Errorf("tmlapp archive: %w", err)
+	}
+	_, body, _ := bytes.Cut(packed["run.go"], []byte("package tmlapp\n"))
 	for _, file := range []struct {
 		name string
 		data []byte
 	}{
-		{"main.go", mainGo},
+		{"main.go", packed["main.go.tmpl"]},
 		{"run.go", append([]byte("package main\n"), body...)},
-		{"go.mod", mod},
-		{"go.sum", sum},
+		{"go.mod", packed["go.mod.tmpl"]},
+		{"go.sum", packed["go.sum.tmpl"]},
 		{"design.tml", src},
 	} {
 		f, err := os.OpenFile(filepath.Join(dir, file.name), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)

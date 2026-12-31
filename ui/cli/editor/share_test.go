@@ -162,7 +162,7 @@ func FuzzShare(f *testing.F) {
 	f.Add([]byte(lostApp))
 	f.Add([]byte(pressApp))
 	for _, i := range ideas {
-		if b, err := ideaFiles.ReadFile("ideas/" + i.file + ".tml"); err == nil {
+		if b, err := readEditorAsset("ideas/" + i.file + ".tml"); err == nil {
 			f.Add(b)
 		}
 	}
