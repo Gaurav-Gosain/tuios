@@ -307,7 +307,7 @@ func (c *Client) connect(ctx context.Context) error {
 			return err
 		}
 		if time.Since(start) >= transport.BusyFor || !transport.BusyPause(ctx) {
-			return errfmt.Errorf("the server at %s is busy with other new connections. Try again in a minute: %w", c.opts.Addr, err)
+			return errfmt.Errorf("the server at %s is busy with other new connections. Try again in a minute: %w", c.name, err)
 		}
 	}
 }
@@ -316,6 +316,9 @@ func (c *Client) connectOnce(ctx context.Context) error {
 	conn, err := c.open(ctx, false)
 	if err != nil {
 		if errors.Is(err, transport.ErrPinMismatch) {
+			if c.opts.Addr == "" {
+				return errfmt.Errorf("the server key does not match node %s. Check the node ID on the server before you connect again. %w", c.name, err)
+			}
 			return errfmt.Errorf("the key of the server at %s does not match the pin %s. Someone may be in the path, or the server has a new key. Check the server with 'tuios server pin' and run 'tuios connect --forget %s' if you trust the new key: %w", c.name, c.opts.Pin, c.name, err)
 		}
 		return err
@@ -349,7 +352,7 @@ func (c *Client) establish(ctx context.Context, conn transport.Conn) error {
 		_ = conn.CloseWithError(session.CodeOK, "")
 		var tre *session.TokenRefusedError
 		if errors.As(err, &tre) {
-			return errfmt.Errorf("the server at %s refused the agent token: %s. It may have expired or been revoked: ask for a new one (tuios server token create on the server)", c.opts.Addr, tre.Reason)
+			return errfmt.Errorf("the server at %s refused the agent token: %s. It may have expired or been revoked: ask for a new one (tuios server token create on the server)", c.name, tre.Reason)
 		}
 		if pe := closeReason(err); pe != nil {
 			return pe
@@ -451,7 +454,7 @@ func (c *Client) supervise() {
 			if why == nil {
 				why = errors.New("the server closed the connection")
 			}
-			c.fail(errfmt.Errorf("lost the TRP connection to %s: %w", c.opts.Addr, why))
+			c.fail(errfmt.Errorf("lost the TRP connection to %s: %w", c.name, why))
 			return
 		}
 		c.mu.Lock()
