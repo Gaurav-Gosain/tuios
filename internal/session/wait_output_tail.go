@@ -170,7 +170,7 @@ func (t *outputTail) read(p *PTY) string {
 	sb.WriteString(p.terminal.String())
 	content := sb.String()
 	t.term, t.epoch, t.resizes, t.next = p.terminal, epoch, p.vtResizes, end
-	t.carry, t.carryRows = lastTextLines(content[:history], t.spaces)
+	t.carry, t.carryRows = lastTextLines(vt.StripSixelMarkers(content[:history]), t.spaces)
 	return vt.StripSixelMarkers(content)
 }
 

@@ -178,6 +178,28 @@ func TestOutputTailReadsTheWholeHistoryAgain(t *testing.T) {
 	}
 }
 
+// TestOutputTailKeepsTheLineBeforeAPicture has a match that starts on the
+// last text line of the history, with a picture between it and the screen.
+func TestOutputTailKeepsTheLineBeforeAPicture(t *testing.T) {
+	term := vt.NewWithScrollback(20, 3, 100)
+	_, _ = term.Write([]byte("BUILD\r\n"))
+	term.PlaceImageMarkers(1, 1, 7, true)
+	_, _ = term.Write([]byte("\r\n\r\n"))
+	p := &PTY{terminal: term}
+	re := regexp.MustCompile(`BUILD\s+OK`)
+	tail := newOutputTail(re.String())
+	if re.MatchString(tail.read(p)) {
+		t.Fatal("matched before OK was written")
+	}
+	_, _ = term.Write([]byte("OK"))
+	if full := p.captureContent(true, false); !re.MatchString(full) {
+		t.Fatalf("the full capture does not match: %q", full)
+	}
+	if got := tail.read(p); !re.MatchString(got) {
+		t.Fatalf("the check of the new rows does not match: %q", got)
+	}
+}
+
 func BenchmarkWaitOutputCheck(b *testing.B) {
 	for _, bc := range []struct{ name, pattern string }{
 		{"literal", "BUILD OK"}, {"fold", "(?i)build (ok|failed)"}, {"space", `tests:\s+\d+ passed`}, {"any", `(?s)BUILD.*OK`},
