@@ -217,11 +217,11 @@ func connView(conn func() store.Conn, retry func()) {
 			ui.DynamicOn(func() store.Phase { return conn().Phase }, func(phase store.Phase) {
 				if phase == store.Connecting {
 					ui.Spinner()
-					ui.Text("Connecting to the tuios daemon.").Style(s.FontSize(14), s.FontWeight(s.Medium), s.TextColor(theme.Text))
+					ui.Text("Connecting to this computer.").Style(s.FontSize(14), s.FontWeight(s.Medium), s.TextColor(theme.Text))
 					ui.Text("Your sessions appear when guios connects.").Style(s.FontSize(12.5), s.TextColor(theme.Text3), s.TextAlign(s.Center))
 					return
 				}
-				ui.Text("Cannot reach the tuios daemon").Style(s.FontSize(16), s.FontWeight(s.Semibold), s.TextColor(theme.Text), s.TextAlign(s.Center))
+				ui.Text("Cannot connect to this computer.").Style(s.FontSize(16), s.FontWeight(s.Semibold), s.TextColor(theme.Text), s.TextAlign(s.Center))
 				ui.Text("Choose Try again to reconnect.").Style(s.FontSize(13), s.TextColor(theme.Text2), s.TextAlign(s.Center))
 				ui.Show(func() bool { return cleanConnErr(conn().Err) != "" }, func() {
 					ui.Box().Style(connErr, s.Background(theme.Well), s.BorderColor(theme.Line)).Children(func() {

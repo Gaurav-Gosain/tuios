@@ -57,7 +57,7 @@ func TestReconnectWithOpenPage(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if st.Conn.Peek().Phase != store.Connecting || !tt.HasText("Connecting to the tuios daemon.") {
+	if st.Conn.Peek().Phase != store.Connecting || !tt.HasText("Connecting to this computer.") {
 		t.Fatal("retry did not start")
 	}
 	st.Conn.Set(store.Conn{Phase: store.Connected})

@@ -238,7 +238,7 @@ func TestStage4Gap4PopupAndTMLSurface(t *testing.T) {
 
 	a, tt, cl := startAppForStage3(t, hubSock, true)
 	stageWaitUntil(t, tt, 6*time.Second, "session connected to real daemon", func() bool {
-		return len(a.st.Sessions.Peek()) > 0 && !tt.HasText("Connecting to the tuios daemon.")
+		return len(a.st.Sessions.Peek()) > 0 && !tt.HasText("Connecting to this computer.")
 	})
 	if !cl.ActsAsPerson() {
 		t.Fatalf("expected attached guios2 client to register presence with draws_popups")
@@ -299,7 +299,7 @@ func TestStage4Gap4PopupAndTMLSurface(t *testing.T) {
 		return tt.HasText("Approval Inspector") &&
 			tt.HasText("Production deploy checklist") &&
 			tt.HasText("Approve release") &&
-			!tt.HasText("Connecting to the tuios daemon.")
+			!tt.HasText("Connecting to this computer.")
 	})
 	_ = openErr
 
