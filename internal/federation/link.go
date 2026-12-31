@@ -652,6 +652,7 @@ func (l *link) serve(ctx context.Context, m linkStreams, x11Off string, closed <
 	<-muxDone
 
 	if ctx.Err() != nil {
+		l.noteMailHeld(MailHeld{})
 		return true
 	}
 	reason, detail := loss(m.Err())

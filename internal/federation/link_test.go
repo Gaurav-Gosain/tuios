@@ -427,3 +427,25 @@ func TestAListingTheCallerGaveUpOnDoesNotEndListings(t *testing.T) {
 		t.Fatalf("ASSERTION: a listing after one the caller gave up on failed: %v", err)
 	}
 }
+
+func TestDisconnectClearsHeldMail(t *testing.T) {
+	stub := startStubDaemon(t, helloOK("1", 1))
+	opts := testOptions(proxyDialer(t, stub))
+	opts.Heartbeat = time.Hour
+	counts := make(chan int, 2)
+	opts.OnMailHeld = func(_ string, held MailHeld) { counts <- held.Count }
+	m := managerFor(t, opts, Host{Name: "build", Addr: "unused"})
+	waitForStatus(t, m, "build", StatusUp)
+	m.link("build").noteMailHeld(MailHeld{Count: 1})
+	if <-counts != 1 || !m.Disconnect("build") {
+		t.Fatal("Could not disconnect the host with pending mail")
+	}
+	select {
+	case n := <-counts:
+		if n != 0 {
+			t.Fatalf("The host still reports %d messages", n)
+		}
+	default:
+		t.Fatal("The host did not clear its mail count")
+	}
+}
