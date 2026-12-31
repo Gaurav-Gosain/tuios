@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
+	"github.com/Gaurav-Gosain/tuios/internal/transcriptview"
 )
 
 const (
@@ -795,5 +796,79 @@ func TestReadAgentCodexEarlier(t *testing.T) {
 	rows := readTurns(t, callP(c, t, "read-agent", map[string]any{"session": "work", "window": w, "earlier": true, "turn": convA + ".t1"}))
 	if len(rows) != 1 || fmt.Sprint(rows[0]["earlier"]) != "[checking tested]" || rows[0]["answer"] != "done" {
 		t.Errorf("wrong Codex output: %v", rows)
+	}
+}
+
+func TestEarlierTurnFollowsThePane(t *testing.T) {
+	d, sp := startTestDaemonWith(t, &DaemonConfig{AgentDetectInterval: -1})
+	work, worker, _ := twoWindowSession(t, d, "work")
+	review := makeSessionWithWindow(t, d, "review")
+	c := dialVerb(t, sp)
+	joinRecord(t, work, worker, "claude-code", "claude-code-jsonl", convA, ccRecord(t, "k1", "Old", "OLD"))
+	joinRecord(t, work, worker, "claude-code", "claude-code-jsonl", convB, ccRecord(t, "k2", "New", "NEW"))
+	check := func(s *Session) {
+		t.Helper()
+		turns := readTurns(t, callP(c, t, "read-agent", map[string]any{"session": s.Name(), "window": worker, "turn": convA + ".k1"}))
+		if len(turns) != 1 || turns[0]["answer"] != "OLD" || turns[0]["conversation"] != convA {
+			t.Fatalf("the earlier turn in %s is %v", s.Name(), turns)
+		}
+	}
+	check(work)
+	if _, err := d.moveWindowToSession(work, review, worker, 1, false); err != nil {
+		t.Fatal(err)
+	}
+	check(review)
+	if len(work.pastConversations(worker)) != 0 {
+		t.Fatal("the earlier conversation stayed in the old session")
+	}
+	var saved handoffSession
+	roundTripJSON(t, review.handoffRecord(), &saved)
+	restored := &Session{}
+	restored.transcripts.restore(saved.Transcripts, saved.PastTranscripts)
+	if past := restored.pastConversations(worker); len(past) != 1 || past[0].id() != convA {
+		t.Fatal("the record for the live upgrade lost the earlier conversation")
+	}
+	if _, err := d.moveWindowToSession(review, work, worker, 1, false); err != nil {
+		t.Fatal(err)
+	}
+	check(work)
+}
+
+func TestPiBranchFollowsThePane(t *testing.T) {
+	d, _ := startTestDaemonWith(t, &DaemonConfig{AgentDetectInterval: -1})
+	work, worker, _ := twoWindowSession(t, d, "work")
+	review := makeSessionWithWindow(t, d, "review")
+	path := writeTranscript(t, t.TempDir(), "pi.jsonl", `{"type":"session","version":3,"id":"s"}
+{"type":"message","id":"a","parentId":null,"message":{"role":"user","content":"first"}}
+{"type":"message","id":"b","parentId":null,"message":{"role":"user","content":"last"}}
+`)
+	for _, selected := range []string{"a", ""} {
+		if err := work.joinAgentTranscriptLeaf(worker, "pi", transcriptview.FormatPi, path, true, &selected); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := d.moveWindowToSession(work, review, worker, 1, false); err != nil {
+			t.Fatal(err)
+		}
+		file, _, format, _, leaf, ok := review.transcriptViewOf(worker)
+		if !ok || leaf == nil || *leaf != selected {
+			t.Fatalf("the move lost the selected entry %q", selected)
+		}
+		page, err := transcriptview.Read(file, transcriptview.Options{Format: format, Leaf: leaf})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if selected == "" && len(page.Entries) != 0 || selected == "a" && (len(page.Entries) != 1 || page.Entries[0].Text != "first") {
+			t.Fatalf("entry %q shows %v", selected, page.Entries)
+		}
+		var saved handoffSession
+		roundTripJSON(t, review.handoffRecord(), &saved)
+		restored := &Session{}
+		restored.transcripts.restore(saved.Transcripts, saved.PastTranscripts)
+		if _, _, _, _, got, ok := restored.transcriptViewOf(worker); !ok || got == nil || *got != selected {
+			t.Fatalf("the record for the live upgrade lost the selected entry %q", selected)
+		}
+		if _, err := d.moveWindowToSession(review, work, worker, 1, false); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
