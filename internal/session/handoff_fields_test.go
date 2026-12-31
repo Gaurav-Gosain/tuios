@@ -43,7 +43,7 @@ var handoffFields = []struct {
 	{Session{}, `ID name startDir startDirs ptys reportBgHex reportFgHex reportBg reportFg reportPalHex reportPal state
 		workspaceTrail returnTo crew tabKeys width height Created lastActive lastUsed agentClaims agentHarnessPIDs
 		agentSharedGuards agentTurns completionSeen protocolPanes transcripts`, map[string]string{
-		"a lock, a channel, a timer or a callback, made new": `agentPlacementMu fileClipMu agentDirsMu attachMu optionApplyMu persistMu ptysMu spawning zoomSyncMu
+		"a lock, a channel, a timer or a callback, made new": `agentPlacementMu fileClipMu agentDirsMu attachMu optionApplyMu reportApplyMu persistMu ptysMu spawning zoomSyncMu
 			cwdCacheMu stopResurrection stateMu afterUnlock exitedAloneMu recountMu wakes stateWake stateWakeMu
 			eventSink eventSinkMu paneMarkSink stateSink stateSinkMu pushMu sizeMu activeMu config harnessNamedMu
 			agentHoldTimer agentHoldMu idle jobEndMu jobEnds agentMetaPrune subagentPrune subagentFlush graphicsMu fed

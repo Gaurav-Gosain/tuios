@@ -2,6 +2,8 @@ package session
 
 import (
 	"image/color"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/charmbracelet/x/ansi"
@@ -28,21 +30,27 @@ func (d *Daemon) ownsReportColors(cs *connState, sessionID string) bool {
 }
 
 func (s *Session) applyReportColors(bgHex, fgHex, palHex string) {
+	s.reportApplyMu.Lock()
+	defer s.reportApplyMu.Unlock()
+	bg, fg, pal := parseReportColor(bgHex), parseReportColor(fgHex), parseReportPalette(palHex)
+	for _, p := range s.takeReportColors(bgHex, fgHex, palHex, bg, fg, pal) {
+		p.setReportColors(fg, bg, pal)
+	}
+}
+
+func (s *Session) takeReportColors(bgHex, fgHex, palHex string, bg, fg color.Color, pal [16]color.Color) []*PTY {
 	s.ptysMu.Lock()
 	defer s.ptysMu.Unlock()
 	if s.reportsHeld {
 		s.reportHeld = &heldReportColors{Bg: bgHex, Fg: fgHex, Palette: palHex}
-		return
+		return nil
 	}
 	if s.reportBgHex == bgHex && s.reportFgHex == fgHex && s.reportPalHex == palHex {
-		return
+		return nil
 	}
 	s.reportBgHex, s.reportFgHex, s.reportPalHex = bgHex, fgHex, palHex
-	s.reportBg, s.reportFg = parseReportColor(bgHex), parseReportColor(fgHex)
-	s.reportPal = parseReportPalette(palHex)
-	for _, p := range s.ptys {
-		p.setReportColors(s.reportFg, s.reportBg, s.reportPal)
-	}
+	s.reportBg, s.reportFg, s.reportPal = bg, fg, pal
+	return slices.Collect(maps.Values(s.ptys))
 }
 
 type heldReportColors struct {

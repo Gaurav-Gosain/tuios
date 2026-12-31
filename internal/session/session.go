@@ -1492,6 +1492,7 @@ type Session struct {
 	reportPal                [16]color.Color
 	reportsHeld              bool
 	reportHeld               *heldReportColors
+	reportApplyMu            sync.Mutex
 	tuiClients               atomic.Int32
 	viewers                  sessionViewers
 	zoomSyncMu               sync.Mutex
