@@ -31,8 +31,14 @@ func keybindsUnbind(action, key string) error {
 	var removed []config.Removal
 	if key == "" {
 		removed, _ = cfg.Keybindings.UnbindAction(section, action)
-	} else if r, ok := cfg.Keybindings.UnbindKey(section, action, key); ok {
-		removed = []config.Removal{r}
+	} else {
+		for _, name := range cfg.Keybindings.SectionNamesFor() {
+			if r, ok := cfg.Keybindings.UnbindKey(name, action, key); ok {
+				section = name
+				removed = []config.Removal{r}
+				break
+			}
+		}
 	}
 
 	if len(removed) == 0 {
