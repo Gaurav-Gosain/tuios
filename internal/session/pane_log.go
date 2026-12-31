@@ -542,6 +542,7 @@ func (pp *panePipe) loop() string {
 		}
 		if pp.sub != nil && pp.sub.gapped.Load() && pp.sub.out.Len() == 0 {
 			pp.recoverGap()
+			wake = pp.sub.out.Wake()
 		}
 	}
 }
