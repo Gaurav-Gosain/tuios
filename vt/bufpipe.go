@@ -8,7 +8,7 @@ import (
 
 type bufPipe struct {
 	mu     sync.Mutex
-	cond   *sync.Cond
+	cond   sync.Cond
 	buf    bytes.Buffer
 	closed bool
 	notify func()
@@ -24,7 +24,7 @@ const maxBufPipeBytes = 1 << 22
 
 func newBufPipe() *bufPipe {
 	p := &bufPipe{}
-	p.cond = sync.NewCond(&p.mu)
+	p.cond.L = &p.mu
 	return p
 }
 
