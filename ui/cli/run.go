@@ -373,7 +373,7 @@ func (a *tmlApp) loop(ctx context.Context, d *dataSource, real string) {
 		if d.file != "" {
 			out, err = readRows(real)
 		} else {
-			out, err = runCommand(ctx, shellLine(d.cmd), d.app)
+			out, err = runCommand(ctx, shellLine(d.cmd), true)
 		}
 		if ctx.Err() != nil {
 			return
@@ -635,7 +635,19 @@ func runCommand(ctx context.Context, argv []string, whole bool) ([]byte, error) 
 	c := exec.CommandContext(ctx, argv[0], argv[1:]...)
 	out := &tail{}
 	c.Stdout, c.Stderr = out, out
+	var diagnostics tail
+	if whole {
+		c.Stderr = &diagnostics
+	}
 	err := c.Run()
+	if whole {
+		if err != nil && len(diagnostics.Bytes()) > 0 {
+			return diagnostics.Bytes(), err
+		}
+		if err == nil && out.truncated {
+			return nil, fmt.Errorf("the command returned more than %d bytes. Make its output smaller", spinKeep)
+		}
+	}
 	return out.Bytes(), err
 }
 
