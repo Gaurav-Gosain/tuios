@@ -185,6 +185,10 @@
       {
         "name": "receive",
         "description": "Make the receive folder instead, and ignore path: where a copy from the caller lands when it names no folder. For a linked machine it is the first folder of its files_roots, else ~/Downloads/tuios."
+      },
+      {
+        "name": "hold",
+        "description": "The id of a hold of the caller, from hold-thing. When it ended, or another caller holds the path, nothing changes."
       }
     ],
     "returns": [

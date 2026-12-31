@@ -310,7 +310,7 @@
   },
   {
     "n": "file-mkdir",
-    "p": "*path;receive:bool",
+    "p": "*path;receive:bool;hold",
     "r": "path"
   },
   {

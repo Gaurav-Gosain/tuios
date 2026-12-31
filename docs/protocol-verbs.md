@@ -1879,6 +1879,7 @@ Make a folder on this machine, with its parents.
 |---|---|---|---|---|
 | `path` | string | yes |  | The folder. An absolute path, or one that starts with ~. |
 | `receive` | bool |  |  | Make the receive folder instead, and ignore path: where a copy from the caller lands when it names no folder. For a linked machine it is the first folder of its files_roots, else ~/Downloads/tuios. |
+| `hold` | string |  |  | The id of a hold of the caller, from hold-thing. When it ended, or another caller holds the path, nothing changes. |
 
 | Result field | Type | Description |
 |---|---|---|

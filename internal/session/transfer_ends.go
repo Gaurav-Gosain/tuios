@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -847,6 +848,18 @@ const (
 )
 
 func (c *hostFiles) call(ctx context.Context, verb string, params any, timeout time.Duration) (json.RawMessage, error) {
+	raw, err := c.callOnce(ctx, verb, params, timeout)
+	if ve, ok := errors.AsType[*VerbCallError](err); ok && ve.Code == ErrVerbInvalidParams && ve.Message == "verb "+verb+" has no parameter hold" {
+		if m, ok := params.(map[string]any); ok && m["hold"] != nil {
+			m = maps.Clone(m)
+			delete(m, "hold")
+			return c.callOnce(ctx, verb, m, timeout)
+		}
+	}
+	return raw, err
+}
+
+func (c *hostFiles) callOnce(ctx context.Context, verb string, params any, timeout time.Duration) (json.RawMessage, error) {
 	c.id++
 	req := map[string]any{"id": c.id, "verb": verb, "params": params}
 	line, err := jsonx.Marshal(req)
