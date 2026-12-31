@@ -73,6 +73,9 @@ launched_from_windows() {
     esac
 }
 
+# Bash 3.2 keeps the backslashes in a literal replacement inside double quotes.
+PS_DOUBLE_APOSTROPHE="''"
+
 # Install the Windows build for this user: the .exe goes in
 # %LOCALAPPDATA%\Programs\tuios, and that folder goes on the user PATH, which
 # every terminal opened afterwards picks up. Runs from Git Bash, MSYS2, Cygwin,
@@ -111,7 +114,7 @@ install_windows() {
             [Environment]::SetEnvironmentVariable("TUIOS_INSTALL", $null, "User")
             "added"
         }'
-    ADDED=$(powershell.exe -NoProfile -NonInteractive -Command "\$dir = '${WIN_DIR//\'/\'\'}'; $PS_SCRIPT" < /dev/null | tr -d '\r')
+    ADDED=$(powershell.exe -NoProfile -NonInteractive -Command "\$dir = '${WIN_DIR//\'/$PS_DOUBLE_APOSTROPHE}'; $PS_SCRIPT" < /dev/null | tr -d '\r')
     if [ "$ADDED" = "added" ]; then
         print_success "Added $WIN_DIR to your user PATH"
         print_info "Open a new terminal for the PATH change to take effect"
@@ -124,21 +127,17 @@ install_windows() {
 
 # Get latest release version from GitHub API
 get_latest_version() {
-    if command -v curl &> /dev/null; then
-        VERSION=$(curl -fsSL "https://api.github.com/repos/${REPO}/releases/latest" | grep '"tag_name":' | sed -E 's/.*"([^"]+)".*/\1/')
-    elif command -v wget &> /dev/null; then
-        VERSION=$(wget -qO- "https://api.github.com/repos/${REPO}/releases/latest" | grep '"tag_name":' | sed -E 's/.*"([^"]+)".*/\1/')
-    else
-        print_error "Neither curl nor wget found. Please install one of them."
+    local release tag
+    if ! release=$(download_file "https://api.github.com/repos/${REPO}/releases/latest" -); then
+        print_error "Cannot get the latest release. Check your connection and try again." >&2
         exit 1
     fi
-
-    if [ -z "$VERSION" ]; then
-        print_error "Failed to get latest version from GitHub"
+    tag=$(printf '%s\n' "$release" | sed -nE 's/.*"tag_name"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/p')
+    if [[ -z "$tag" || "$tag" == *$'\n'* ]]; then
+        print_error "Cannot read the release tag from GitHub. Try again later." >&2
         exit 1
     fi
-
-    echo "$VERSION"
+    printf '%s\n' "$tag"
 }
 
 # Download file
@@ -189,8 +188,8 @@ verify_checksum() {
     fi
 
     if ! ACTUAL=$(sha256_of "$ARCHIVE"); then
-        print_warning "No sha256sum, shasum or sha256 found, so the download was not verified"
-        return 0
+        print_error "Cannot verify the download. Install sha256sum, shasum or sha256 and try again."
+        exit 1
     fi
 
     if [ "$EXPECTED" != "$ACTUAL" ]; then
@@ -210,6 +209,9 @@ main() {
     # Detect system
     OS=$(detect_os)
     ARCH=$(detect_arch)
+    if [[ "$OS/$ARCH" == Darwin/x86_64 && $(sysctl -in sysctl.proc_translated 2>/dev/null) == 1 ]]; then
+        ARCH=arm64
+    fi
 
     if [ "$OS" = "Linux" ] && launched_from_windows; then
         OS="Windows"
@@ -273,7 +275,7 @@ main() {
 
     if [ "$OS" = "Windows" ]; then
         install_windows
-        local program="& '${WIN_DIR//\'/\'\'}\\$BINARY_NAME.exe'"
+        local program="& '${WIN_DIR//\'/$PS_DOUBLE_APOSTROPHE}\\$BINARY_NAME.exe'"
         print_info "To start the web server, run this command in PowerShell."
         printf '  %s --random-password\n' "$program"
         print_info "Open http://localhost:7681 in your browser."
@@ -294,7 +296,7 @@ main() {
 
 install_unix() {
     # Determine installation directory
-    if [ -w "/usr/local/bin" ]; then
+    if [[ -w /usr/local/bin && ! -L "/usr/local/bin/$BINARY_NAME" ]]; then
         INSTALL_DIR="/usr/local/bin"
     elif [ -w "$HOME/.local/bin" ]; then
         INSTALL_DIR="$HOME/.local/bin"
@@ -304,16 +306,30 @@ install_unix() {
         mkdir -p "$INSTALL_DIR"
     fi
 
+    local candidate="$TMP_DIR/$BINARY_NAME"
+    if [[ ${OS:-} == Darwin ]] && xattr -p com.apple.quarantine "$candidate" &>/dev/null; then
+        print_error "macOS marked $BINARY_NAME for quarantine. Review the download before you install it."
+        exit 1
+    fi
+    chmod +x "$candidate"
+    if [[ ${OS:-} == Darwin ]] && ! "$candidate" --version </dev/null >/dev/null; then
+        print_error "The new $BINARY_NAME cannot start. Check the download and try again."
+        exit 1
+    fi
+
+    if [[ -L "$INSTALL_DIR/$BINARY_NAME" ]]; then
+        print_error "$INSTALL_DIR/$BINARY_NAME is a symbolic link. Update it with its package manager or move the link first."
+        exit 1
+    fi
+
     # Install binary
     print_info "Installing to $INSTALL_DIR..."
 
     if [ -w "$INSTALL_DIR" ]; then
         mv "$TMP_DIR/$BINARY_NAME" "$INSTALL_DIR/$BINARY_NAME"
-        chmod +x "$INSTALL_DIR/$BINARY_NAME"
     else
         print_info "Need sudo permissions to install to $INSTALL_DIR"
         sudo mv "$TMP_DIR/$BINARY_NAME" "$INSTALL_DIR/$BINARY_NAME"
-        sudo chmod +x "$INSTALL_DIR/$BINARY_NAME"
     fi
 
     print_success "Installed $BINARY_NAME to $INSTALL_DIR"

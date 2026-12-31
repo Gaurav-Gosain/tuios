@@ -10,7 +10,7 @@ export PATH="$tmp/old:$HOME/.local/bin:$PATH"
 
 for script in install.sh install-web.sh; do
     (
-        source <(sed -e '/^main$/d' -e 's|/usr/local/bin|$HOME/absent|g' "$script")
+        eval "$(sed -e '/^main$/d' -e 's|/usr/local/bin|$HOME/absent|g' "$script")"
         TMP_DIR="$tmp/unpack"
         printf '#!/bin/sh\necho old-version\n' >"$tmp/old/$BINARY_NAME"
         chmod +x "$tmp/old/$BINARY_NAME"

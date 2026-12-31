@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -eu
 cd "$(dirname "$0")/.."
-source <(sed -n '/^detect_os() {/,/^}/p; /^detect_arch() {/,/^}/p' install-web.sh)
+eval "$(sed -n '/^detect_os() {/,/^}/p; /^detect_arch() {/,/^}/p' install-web.sh)"
 uname() {
     case "$1" in
         -s) echo "$system" ;;
@@ -30,7 +30,7 @@ for pair in Linux:Linux Darwin:Darwin MINGW64_NT:Windows FreeBSD:Freebsd OpenBSD
 done
 
 (
-    source <(sed '/^main$/d' install-web.sh)
+    eval "$(sed '/^main$/d' install-web.sh)"
     detect_os() { echo Linux; }
     detect_arch() { echo x86_64; }
     launched_from_windows() { return 1; }

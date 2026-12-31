@@ -3,7 +3,7 @@ set -eu
 cd "$(dirname "$0")/.."
 
 probe() (
-    source <(sed '/^main$/d' "$script")
+    eval "$(sed '/^main$/d' "$script")"
     uname() {
         case "$1" in
             -s) echo "$system" ;;
