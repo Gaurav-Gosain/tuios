@@ -77,9 +77,10 @@ func TestBinaryClipboard(t *testing.T) {
 
 func TestTextWithOddBytesIsPasted(t *testing.T) {
 	for text, want := range map[string]string{
-		"caf\xe9 au lait":                    "caf au lait",
-		"BM\xfc a line longer than a header": "BM a line longer than a header",
-		"cut \xe2\x82":                       "cut ",
+		"caf\xe9 au lait":                    "caf� au lait",
+		"BM\xfc a line longer than a header": "BM� a line longer than a header",
+		"cut \xe2\x82":                       "cut ��",
+		"\xff\xfe":                           "��",
 	} {
 		for _, msg := range []tea.Msg{tea.PasteMsg{Content: text}, tea.ClipboardMsg{Content: text}} {
 			o, sent := pasteHarness(t, false)

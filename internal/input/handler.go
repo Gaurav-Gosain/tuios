@@ -5,6 +5,7 @@ package input
 
 import (
 	"strings"
+	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/app"
@@ -809,6 +810,9 @@ func handleMessageViewKey(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 func splitPaste(s string) (text, binary string) {
 	if strings.IndexByte(s, 0) >= 0 {
 		return "", s
+	}
+	if !utf8.ValidString(s) {
+		s = string([]rune(s))
 	}
 	return s, ""
 }
