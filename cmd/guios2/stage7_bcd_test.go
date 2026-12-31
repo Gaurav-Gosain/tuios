@@ -146,10 +146,10 @@ func TestStage7PartBSmallMoments(t *testing.T) {
 		}, 1100, 720, ui.TesterOptions{Dark: true})
 		t.Cleanup(ttSess.Close)
 		ttSess.Frame()
-		if !ttSess.HasText("This session has no panes.") {
+		if !ttSess.HasText("This session has no windows.") {
 			t.Fatal("empty session missing one-line message")
 		}
-		if err := ttSess.Click("New pane"); err != nil {
+		if err := ttSess.Click("New window"); err != nil {
 			t.Fatalf("empty session missing New pane action: %v", err)
 		}
 
@@ -373,7 +373,7 @@ func TestStage7PartDFourSizesBothLooks125Percent(t *testing.T) {
 				assertInsideViewport(t, tt, "Server", sz.w, sz.h)
 				assertInsideViewport(t, tt, "Agents", sz.w, sz.h)
 				if sz.w == 3440 {
-					rEq := assertInsideViewport(t, tt, "Make panes equal", sz.w, sz.h)
+					rEq := assertInsideViewport(t, tt, "Equalize splits", sz.w, sz.h)
 					if rEq.X+rEq.W < 3200 {
 						t.Fatalf("ultrawide 3440x1440 top bar did not span window: right edge=%.1f of %.1f", rEq.X+rEq.W, sz.w)
 					}

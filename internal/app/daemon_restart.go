@@ -22,8 +22,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/restartplan"
 )
 
-const paletteRestartDaemonName = "Restart the daemon"
-
 func (m *OS) restartHint() string {
 	if m.DaemonRestartAvailable() {
 		return `To update it, use "Restart the daemon" in the command palette.`

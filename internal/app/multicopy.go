@@ -22,8 +22,6 @@ import (
 	"tuios.dev/vt"
 )
 
-const paletteMultiCopyName = "Multi copy mode"
-
 const multiCopyLargeYank = 100 * 1024
 
 // MultiCopy is multi copy mode's state.

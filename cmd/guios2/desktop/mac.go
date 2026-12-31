@@ -36,6 +36,9 @@ func (m MyGo) macMenu(spec MenuSpec) *mygo.Menu {
 		if id == "app.quit" {
 			action = "gui_quit"
 		}
+		if items[id] == nil {
+			items[id] = &mygo.MenuItem{ID: id, Label: actions.TitleOf(id)}
+		}
 		for _, key := range cfg.Keybindings.GUI[action] {
 			if acc := actions.Accelerator(key); acc != "" {
 				items[id].Accelerator = acc
@@ -44,7 +47,7 @@ func (m MyGo) macMenu(spec MenuSpec) *mygo.Menu {
 		}
 	}
 	items["settings.open"].Label = "Settings…"
-	items["app.quitAll"].Label = "End all sessions and quit…"
+	items["app.quitAll"].Label = items["app.quitAll"].Label + "…"
 	app := &mygo.MenuItem{Role: mygo.RoleAppMenu, Label: "guios", Submenu: []*mygo.MenuItem{
 		{Role: mygo.RoleAbout, Label: "About guios"}, mygo.Separator(),
 		items["settings.open"], items["cli.install"], mygo.Separator(),

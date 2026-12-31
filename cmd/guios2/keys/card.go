@@ -3,6 +3,7 @@ package keys
 import (
 	"slices"
 	"strconv"
+	"unicode/utf8"
 
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
@@ -31,7 +32,7 @@ var (
 	groupStyle = s.Of(s.Gap(2))
 	groupTitle = s.Of(s.FontSize(11), s.FontWeight(s.Semibold), s.TextColor(text3), s.Margin(0, 0, 2, 0))
 	rowStyle   = s.Of(s.Direction(s.Horizontal), s.Gap(8), s.Align(s.Center))
-	capCell    = s.Of(s.Direction(s.Horizontal), s.Width(44), s.NoShrink(true))
+	capCell    = s.Of(s.Direction(s.Horizontal), s.NoShrink(true))
 	capStyle   = s.Of(s.Direction(s.Horizontal), s.Height(18), s.MinWidth(18), s.Padding(0, 5), s.Radius(5),
 		s.Background(fill), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true))
 	capText  = s.Of(s.FontSize(11), s.FontWeight(s.Medium), s.TextColor(text2), s.SingleLine(true))
@@ -130,6 +131,7 @@ func (r *Router) cardBody(menu string) {
 	in := balance(groups, cols)
 	ui.Row().Style(colsStyle).Children(func() {
 		for col := range cols {
+			keyWidth := capWidth(groups, in, col)
 			ui.Column().Key("col" + strconv.Itoa(col)).Style(colStyle).Children(func() {
 				for i, g := range groups {
 					if in[i] != col {
@@ -140,12 +142,12 @@ func (r *Router) cardBody(menu string) {
 							ui.Text(g.Title).Style(groupTitle)
 						}
 						for _, b := range g.Bindings {
-							desc := bindingWords(b)
+							desc := b.Description
 							if b.Submenu {
 								desc += " …"
 							}
 							ui.Row().Style(rowStyle).Children(func() {
-								ui.Row().Style(capCell).Children(func() { keyCap(b.Key) })
+								ui.Row().Style(capCell, s.Width(keyWidth)).Children(func() { keyCap(b.Key) })
 								ui.Text(desc).Style(descText)
 							})
 						}
@@ -155,6 +157,21 @@ func (r *Router) cardBody(menu string) {
 		}
 	})
 	ui.Text(locales.KeysEscape()).Style(footText)
+}
+
+func capWidth(groups []config.KeybindingGroup, in []int, col int) float32 {
+	w := float32(28)
+	for i, g := range groups {
+		if in[i] != col {
+			continue
+		}
+		for _, b := range g.Bindings {
+			if n := utf8.RuneCountInString(b.Key); n > 2 {
+				w = max(w, float32(n)*7.5+12)
+			}
+		}
+	}
+	return w
 }
 
 func balance(groups []config.KeybindingGroup, cols int) []int {

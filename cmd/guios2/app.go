@@ -18,6 +18,7 @@ import (
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/actions"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/agents"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/browser"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/changes"
@@ -120,6 +121,8 @@ type app struct {
 	dirtyTick        *ui.Signal[int]
 	dirtyByRoot      map[string]dirtyEntry
 	dirtyInFlight    map[string]bool
+	focusHidden      map[string][]string
+	laidOut          map[string]bool
 }
 
 type dirtyEntry struct {
@@ -316,6 +319,8 @@ func newApp(opts appOptions) *app {
 		},
 		PreviewOpen:       previewOpen,
 		ShowWorkspaceMaps: true,
+		PaneMenu:          a.paneMenu,
+		Run:               func(id string) { a.ch.reg.Run(actions.Entry{ID: id}) },
 		Settings:          func(page string) { a.ch.openSettings(page) },
 		Notify:            func(text string) { a.ch.notify(text) },
 		Hosts:             a.hm,
@@ -396,6 +401,7 @@ func newApp(opts appOptions) *app {
 			})
 		},
 		StageActions: true,
+		PaneMenu:     a.paneMenu,
 		LabelsActive: func() bool { return a.router != nil && a.router.Menu.Get() == "labels" },
 	})
 
@@ -493,6 +499,7 @@ func newApp(opts appOptions) *app {
 	slot.Register(slot.TML, a.tmlSlot)
 	a.ch = newChrome(a.st, a.sh, pr, cfg, func(updated *config.UserConfig) { a.cfg = updated; a.router.Load(updated) })
 	a.ch.palette.Extra = a.paletteExtras
+	a.ch.palette.Facts = a.commandFacts
 	a.ch.reg.Handle(func() { quit() }, "app.quit", "gui_quit", "app_quit", "app_close_window")
 	a.ch.reg.Handle(func() { a.closeTopPopup() }, "popup.close")
 	a.ch.reg.Handle(func() { a.openNavigator("") }, "navigator.open")
@@ -613,6 +620,7 @@ func newApp(opts appOptions) *app {
 	a.wirePartBActions()
 	a.wireGroup3Actions()
 	a.wireParityTools()
+	a.wireCommands()
 	a.wireQuickTerminal()
 	routeEntries(a.ch.reg, a.router, a.st)
 	a.browsers = make(map[string]*browser.View)
@@ -865,7 +873,10 @@ func (a *app) paletteExtras() []*palette.Item {
 		it := &palette.Item{
 			Key:        "a:" + row.Key,
 			Kind:       palette.KindAgent,
-			Title:      row.Name,
+			Group:      "Running agents",
+			Desktop:    true,
+			Title:      "Agent: " + row.Name,
+			Also:       strings.Join(parts, " "),
 			Detail:     strings.Join(parts, " · "),
 			Trail:      trail,
 			TrailColor: trailColor,
@@ -898,12 +909,14 @@ func (a *app) paletteExtras() []*palette.Item {
 			trail = fmt.Sprintf("%d ms", rep.RTTMillis)
 		}
 		it := &palette.Item{
-			Key:    "m:" + rep.Host,
-			Kind:   palette.KindMachine,
-			Title:  rep.Host,
-			Detail: detail,
-			Trail:  trail,
-			Status: st,
+			Key:     "m:" + rep.Host,
+			Kind:    palette.KindMachine,
+			Group:   "Machines",
+			Desktop: true,
+			Title:   "Machine: " + rep.Host,
+			Detail:  detail,
+			Trail:   trail,
+			Status:  st,
 		}
 		it.OnRun(func() {
 			a.ag.OpenMachine(rep.Host)

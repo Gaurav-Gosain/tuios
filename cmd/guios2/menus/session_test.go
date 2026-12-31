@@ -62,7 +62,7 @@ func TestTheMenuDrawsInTheWindow(t *testing.T) {
 	if m := r.tt.Menu(); m != nil {
 		t.Fatalf("the system's menu shows: %v", m)
 	}
-	for _, want := range []string{"Rename", "Color", "Move to project", "Copy session ID", "Copy directory", "Close session"} {
+	for _, want := range []string{"Rename", "Accent color", "Move to a project", "Copy session ID", "Copy directory", "Kill session"} {
 		if !r.tt.HasText(want) {
 			t.Errorf("the menu has no %q", want)
 		}
@@ -72,7 +72,7 @@ func TestTheMenuDrawsInTheWindow(t *testing.T) {
 func TestTheMenuRunsAndSkipsOffRows(t *testing.T) {
 	r := newRig(t)
 	r.open(t)
-	if err := r.tt.Click("Move to project"); err != nil {
+	if err := r.tt.Click("Move to a project"); err != nil {
 		t.Fatal(err)
 	}
 	r.tt.Frame()
@@ -86,7 +86,7 @@ func TestTheMenuRunsAndSkipsOffRows(t *testing.T) {
 	if !slices.Equal(r.ran, []string{"copy dir"}) {
 		t.Fatalf("ran %v", r.ran)
 	}
-	if r.tt.HasText("Close session") {
+	if r.tt.HasText("Kill session") {
 		t.Fatal("the menu stays open after a choice")
 	}
 }
@@ -101,12 +101,12 @@ func TestTheMenuKeys(t *testing.T) {
 		t.Fatalf("Down, Enter ran %v", r.ran)
 	}
 	r.open(t)
-	r.tt.Key(0, ui.KeyC)
-	r.tt.Key(0, ui.KeyL)
+	r.tt.Key(0, ui.KeyK)
+	r.tt.Key(0, ui.KeyI)
 	r.tt.Key(0, ui.KeyEnter)
 	r.tt.Frame()
 	if !slices.Equal(r.ran, []string{"rename", "close"}) {
-		t.Fatalf("typing cl ran %v", r.ran)
+		t.Fatalf("typing ki ran %v", r.ran)
 	}
 	r.open(t)
 	r.tt.Key(0, ui.KeyEscape)
@@ -119,7 +119,7 @@ func TestTheMenuKeys(t *testing.T) {
 func TestTheColorSubmenu(t *testing.T) {
 	r := newRig(t)
 	r.open(t)
-	if err := r.tt.Hover("Color"); err != nil {
+	if err := r.tt.Hover("Accent color"); err != nil {
 		t.Fatal(err)
 	}
 	r.tt.Frame()
@@ -157,7 +157,7 @@ func TestFrame(t *testing.T) {
 		r.tt.SetScale(2)
 		r.tt.SetDark(dark)
 		r.open(t)
-		if err := r.tt.Hover("Color"); err != nil {
+		if err := r.tt.Hover("Accent color"); err != nil {
 			t.Fatal(err)
 		}
 		r.tt.Frame()

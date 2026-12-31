@@ -171,7 +171,7 @@ func Header(p Pane) {
 	}, func() {
 		hovered := ui.NewSignal(false)
 		hideTitle := func() bool { return p.ID != "" && hovered.Get() && p.Rect.Get().W < 80 }
-		ui.Row().Style(s.Height(layout.ThinHeader), s.Padding(0, 4), s.Justify(s.Center), s.NoShrink(true), s.Align(s.Center), s.Background(theme.PaneHdr)).OnHover(hovered.Set).Children(func() {
+		ui.Row().Style(s.Height(layout.ThinHeader), s.Padding(0, 4), s.Justify(s.Center), s.NoShrink(true), s.Align(s.Center), s.Background(theme.PaneHdr)).OnHover(hovered.Set).ContextMenu(paneMenu(p)).Children(func() {
 			ui.Text(p.Title).Hidden(hideTitle).Style(title, s.Grow(1), s.Margin(0, 5), s.FontSize(12), s.TextColor(func() s.Color {
 				if p.Focused.Get() {
 					return theme.AccentText()
@@ -200,6 +200,7 @@ func fullHeader(p Pane, multi ui.Reader[bool]) {
 		}
 		return theme.PaneHdr()
 	})).OnHover(hovered.Set)
+	row.ContextMenu(paneMenu(p))
 	if p.ToggleMultifocus != nil {
 		row.OnClick(func() {
 			if c.Modifiers() == ui.Cmd|ui.Shift {
@@ -370,10 +371,10 @@ func paneButtons(p Pane, multi, hovered ui.Reader[bool], thin bool) {
 			ui.Show(multi.Get, func() {
 				ui.Dynamic(func() {
 					if sigGet(p.Session.Zoomed) == id {
-						add(unzoomIcon, locales.PaneShowAll(), func() { p.Store.Zoom(sess, id) })
+						add(unzoomIcon, "Show all panes", func() { p.Store.Zoom(sess, id) })
 						return
 					}
-					add(zoomIcon, locales.ActionZoomPane(), func() { p.Store.Zoom(sess, id) })
+					add(zoomIcon, "Zoom", func() { p.Store.Zoom(sess, id) })
 				})
 			})
 			ui.Show(canClose, func() {
@@ -411,4 +412,12 @@ func multifocusClick() string {
 		return "⇧⌘-click"
 	}
 	return "Ctrl+Shift+click"
+}
+
+func paneMenu(p Pane) func(*ui.Menu) {
+	return func(m *ui.Menu) {
+		if p.Menu != nil {
+			p.Menu(m)
+		}
+	}
 }

@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 
@@ -265,25 +266,37 @@ func startDaemon(tuios string) error {
 
 func routeEntries(reg *actions.Registry, router *keys.Router, st *store.Store) {
 	for _, e := range actions.Catalog() {
-		if e.Action == "" {
-			continue
-		}
-		if reg.Runs(e) {
-			if !router.Handles(e.Action) {
-				router.Handle(func(keys.Action) { reg.Run(e) }, e.Action)
+		names := e.Names()
+		run := ""
+		for _, n := range names {
+			if reg.Runs(actions.Entry{ID: n}) {
+				run = n
+				break
 			}
-			continue
 		}
-		if !router.Handles(e.Action) {
-			continue
-		}
-		reg.Handle(func() {
-			pane := ""
-			if s := st.Session(st.Selected.Peek()); s != nil {
-				pane = s.Focus.Peek()
+		if run != "" {
+			for _, n := range names {
+				if !strings.Contains(n, ".") && !router.Handles(n) {
+					router.Handle(func(keys.Action) { reg.Run(actions.Entry{ID: run}) }, n)
+				}
 			}
-			router.Do(e.Action, pane)
-		}, e.ID)
+		} else if i := slices.IndexFunc(names, router.Handles); i >= 0 {
+			run = names[i]
+			reg.Handle(func() {
+				pane := ""
+				if s := st.Session(st.Selected.Peek()); s != nil {
+					pane = s.Focus.Peek()
+				}
+				router.Do(run, pane)
+			}, run)
+		} else {
+			continue
+		}
+		for _, n := range names {
+			if n != run && !reg.Runs(actions.Entry{ID: n}) {
+				reg.Handle(func() { reg.Run(actions.Entry{ID: run}) }, n)
+			}
+		}
 	}
 	for id := range reg.IDs() {
 		if !strings.Contains(id, ".") && !router.Handles(id) {

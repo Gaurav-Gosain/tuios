@@ -227,7 +227,7 @@ func (p *parityRig) trigger(id, via string) string {
 		if action == "" {
 			action = id
 		}
-		aliases := map[string]string{"prefix_help": "toggle_help", "prefix_settings": "open_settings", "prefix_toggle_spotlight": "toggle_spotlight", "prefix_command_palette": "command_palette"}
+		aliases := map[string]string{"prefix_help": "toggle_help", "prefix_settings": "open_settings", "prefix_command_palette": "command_palette"}
 		if a := aliases[action]; a != "" {
 			action = a
 		}
@@ -265,13 +265,13 @@ func (p *parityRig) trigger(id, via string) string {
 		}
 		p.desk.ClickMenuItem("palette.open")
 		p.tt.Frame()
-		_ = p.tt.Focus("Find a session, a pane or a command…")
+		_ = p.tt.Focus("Find a command, a session or a window")
 		p.tt.Key(ui.Cmd, ui.KeyA)
 		p.tt.Type(title)
 		p.tt.Frame()
 		for range 10 {
 			if pal.Chosen.Peek() == id {
-				_ = p.tt.Focus("Find a session, a pane or a command…")
+				_ = p.tt.Focus("Find a command, a session or a window")
 				p.tt.Key(0, ui.KeyEnter)
 				return "Palette / " + title
 			}

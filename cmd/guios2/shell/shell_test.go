@@ -104,7 +104,7 @@ func TestEmptyWorkspaceWithPanesElsewhere(t *testing.T) {
 	s.Sessions[0].Workspaces[0].Panes = 0
 	st.Apply(s)
 	tt.Frame()
-	if !tt.HasText("This workspace has no panes.") {
+	if !tt.HasText("This workspace has no windows.") {
 		t.Fatal("the session still has a pane in workspace 2")
 	}
 }

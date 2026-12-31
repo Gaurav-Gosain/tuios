@@ -381,7 +381,7 @@ func TestRound6A11yScale150(t *testing.T) {
 		}
 	}
 
-	checkVisible("stage", "Inbox", "Agents", "Files", "Review", "Split pane down")
+	checkVisible("stage", "Inbox", "Agents", "Files", "Review", "Split down")
 	saveScenePNG(t, outDir, "a11y-150-stage.png", tt)
 
 	a.openMode("agents")
@@ -420,7 +420,7 @@ func TestRound6A11yScale150(t *testing.T) {
 	a.openMode("")
 	a.ch.palette.Show()
 	tt.Type("gpu")
-	checkVisible("palette", "eval-runner")
+	checkVisible("palette", "Agent: eval-runner")
 	saveScenePNG(t, outDir, "a11y-150-palette.png", tt)
 	a.ch.palette.Open.Set(false)
 

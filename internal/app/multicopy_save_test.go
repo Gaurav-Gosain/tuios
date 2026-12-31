@@ -138,7 +138,7 @@ func TestMultiCopyPaletteEntryNeedsMultifocus(t *testing.T) {
 	has := func() bool {
 		m.rebuildPaletteItems()
 		for _, it := range m.PaletteItems {
-			if it.Name == paletteMultiCopyName {
+			if it.Name == "Multi copy mode" {
 				return true
 			}
 		}

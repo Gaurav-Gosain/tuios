@@ -172,7 +172,7 @@ func workspacePill(st *store.Store, sess *store.Session, n int, renaming *ui.Sig
 		ContextMenu(menu.Of(func(m *ui.Menu) {
 			m.Item(locales.SessionRename()).OnClick(func() { renaming.Set(n) })
 			if o.MovePane != nil && !shown.Peek() {
-				m.Item(locales.MenuMovePaneToWorkspace()).Disabled(sess.Focus.Peek() == "").OnClick(func() {
+				m.Item("Move the window here").Disabled(sess.Focus.Peek() == "").OnClick(func() {
 					o.MovePane(sess.ID, sess.Focus.Peek(), n)
 				})
 			}

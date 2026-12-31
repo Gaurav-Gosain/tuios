@@ -646,9 +646,9 @@ sleep 60`
 	}
 	saveStagePNG(t, outDir, "solo.png", tt)
 
-	pal.ShowWith("split")
+	pal.ShowWith("split right")
 	tt.Advance(250 * time.Millisecond)
-	if !tt.HasText("Split right") || !tt.HasText("Open a shell beside this one.") {
+	if !tt.HasText("Split vertical") || !tt.HasText("Open a shell beside this one.") {
 		t.Fatalf("palette split preview missing: %q", tt.Texts())
 	}
 	saveStagePNG(t, outDir, "palette.png", tt)

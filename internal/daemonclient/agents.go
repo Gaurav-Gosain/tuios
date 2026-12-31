@@ -139,6 +139,7 @@ type HostReport struct {
 	RTTMillis       int64   `json:"rtt_ms"`
 	Queued          int     `json:"queued"`
 	Events          string  `json:"events"`
+	Muted           bool    `json:"muted"`
 }
 
 // Link states, as list-hosts says them.

@@ -6,9 +6,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/Gaurav-Gosain/tuios/internal/config"
+	"github.com/Gaurav-Gosain/tuios/internal/commands"
 	"github.com/Gaurav-Gosain/tuios/internal/listnav"
-	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 func paletteWantsSettings(q string) bool {
@@ -47,7 +46,7 @@ func (m *OS) allPaletteItems() []CommandPaletteItem {
 }
 
 func (m *OS) rebuildPaletteItems() {
-	static := paletteCommands(m.KeybindRegistry)
+	static := paletteRows(m.KeybindRegistry, m.commandFacts())
 	for i, it := range static {
 		if ws, ok := strings.CutPrefix(it.Bind, "workspace_prefix_switch_"); ok {
 			if n, err := strconv.Atoi(ws); err == nil {
@@ -57,21 +56,6 @@ func (m *OS) rebuildPaletteItems() {
 		if it.Bind == "close_workspace" {
 			static[i].Name = "Close " + m.workspaceWord()
 		}
-	}
-	if !m.agentsSeen() {
-		static = sortx.DeleteFunc(static, func(it CommandPaletteItem) bool { return it.Category == paletteCategoryAgents })
-	}
-	if !m.agentsPageAvailable() {
-		static = sortx.DeleteFunc(static, func(it CommandPaletteItem) bool { return it.Name == paletteAgentsSettingsName })
-	}
-	if !m.DaemonRestartAvailable() {
-		static = sortx.DeleteFunc(static, func(it CommandPaletteItem) bool { return it.Name == paletteRestartDaemonName })
-	}
-	if len(m.MultifocusSet) == 0 {
-		static = sortx.DeleteFunc(static, func(it CommandPaletteItem) bool { return it.Name == paletteMultiCopyName })
-	}
-	if m.WindowModeOff() {
-		static = sortx.DeleteFunc(static, func(it CommandPaletteItem) bool { return config.IsWindowModeAction(it.Bind) })
 	}
 	items := make([]CommandPaletteItem, 0,
 		len(static)+len(m.PaletteSessionItems)+len(m.PaletteKeybindItems)+len(m.PaletteSettingItems))
@@ -103,7 +87,7 @@ func (m *OS) filteredPaletteItems() []CommandPaletteItem {
 	}
 	found := FilterCommandPalette(m.allPaletteItems(), query)
 	keybinds, _ := splitPaletteKeybinds(query)
-	_, states, _ := splitPaletteQuery(query)
+	_, states, _ := commands.SplitState(query)
 	if keybinds || states {
 		return found
 	}

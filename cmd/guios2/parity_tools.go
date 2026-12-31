@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
@@ -14,6 +15,7 @@ import (
 	"github.com/adrg/xdg"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/actions"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/dialog"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/palette"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/store"
@@ -30,14 +32,14 @@ type parityTools struct {
 	sheet        *ui.Signal[string]
 	rightSidebar *ui.Signal[bool]
 	showKeys     *ui.Signal[bool]
-	spotlight    *ui.Signal[bool]
+	keysPressed  *ui.Signal[string]
 	calm         *ui.Signal[bool]
 	pip          *ui.Signal[bool]
 	screensaver  *ui.Signal[bool]
 	noteDraft    *ui.Signal[string]
 	scrollDraft  *ui.Signal[string]
 	pathItems    *ui.Signal[[]string]
-	notes        map[string]string
+	noteSession  string
 }
 
 func newParityTools() *parityTools {
@@ -45,14 +47,13 @@ func newParityTools() *parityTools {
 		sheet:        ui.NewSignal(""),
 		rightSidebar: ui.NewSignal(false),
 		showKeys:     ui.NewSignal(false),
-		spotlight:    ui.NewSignal(false),
+		keysPressed:  ui.NewSignal(""),
 		calm:         ui.NewSignal(false),
 		pip:          ui.NewSignal(false),
 		screensaver:  ui.NewSignal(false),
 		noteDraft:    ui.NewSignal(""),
 		scrollDraft:  ui.NewSignal(""),
 		pathItems:    ui.NewSignalFunc[[]string](nil, func(_, _ []string) bool { return false }),
-		notes:        map[string]string{},
 	}
 }
 
@@ -63,7 +64,7 @@ func (a *app) closeToolOverlays() {
 	a.tools.sheet.Set("")
 	a.tools.rightSidebar.Set(false)
 	a.tools.showKeys.Set(false)
-	a.tools.spotlight.Set(false)
+	a.tools.keysPressed.Set("")
 	a.tools.calm.Set(false)
 	a.tools.pip.Set(false)
 	a.tools.screensaver.Set(false)
@@ -89,9 +90,18 @@ func (a *app) wireParityTools() {
 	a.ch.reg.Handle(func() { a.openToolSheet("presets") }, "open_keybind_presets")
 	a.ch.reg.Handle(func() { a.openPathPicker() }, "pick_path")
 	a.ch.reg.Handle(func() { a.toggleToolSheet("debug") }, "prefix_debug", "toggle_logs", "debug_prefix_logs", "toggle_cache_stats", "debug_prefix_cache")
-	a.ch.reg.Handle(func() { a.tools.showKeys.Set(!a.tools.showKeys.Peek()) }, "debug_prefix_showkeys")
+	a.router.Pressed = func(key string) {
+		if !a.tools.showKeys.Peek() {
+			return
+		}
+		shown := append(strings.Fields(a.tools.keysPressed.Peek()), actions.ChordFor(key, ""))
+		a.tools.keysPressed.Set(strings.Join(shown[max(len(shown)-6, 0):], "  "))
+	}
+	a.ch.reg.Handle(func() {
+		a.tools.keysPressed.Set("")
+		a.tools.showKeys.Set(!a.tools.showKeys.Peek())
+	}, "debug_prefix_showkeys")
 	a.ch.reg.Handle(func() { a.openToolSheet("tapes") }, "prefix_tape", "toggle_tape_manager", "tape_prefix_review")
-	a.ch.reg.Handle(func() { a.tools.spotlight.Set(!a.tools.spotlight.Peek()) }, "prefix_toggle_spotlight")
 	a.ch.reg.Handle(func() { a.openSessionNote() }, "set_note")
 	a.ch.reg.Handle(func() { a.tools.screensaver.Set(!a.tools.screensaver.Peek()) }, "start_screensaver")
 	a.ch.reg.Handle(func() {
@@ -231,8 +241,24 @@ func (a *app) openConversationsPalette() {
 
 func (a *app) openSessionNote() {
 	sid := a.st.Selected.Peek()
-	a.tools.noteDraft.Set(a.tools.notes[sid])
-	a.openToolSheet("note")
+	if sid == "" {
+		return
+	}
+	a.ask(sid, "get-note", map[string]any{}, func(raw json.RawMessage, err error) {
+		var res struct {
+			Note string `json:"note"`
+		}
+		if err == nil {
+			err = json.Unmarshal(raw, &res)
+		}
+		if err != nil {
+			a.say(plainErr(err))
+			return
+		}
+		a.tools.noteSession = sid
+		a.tools.noteDraft.Set(res.Note)
+		a.openToolSheet("note")
+	})
 }
 
 func (a *app) openScrollbackEditor() {
@@ -303,16 +329,13 @@ func (a *app) parityToolsView() {
 	})
 	ui.Show(a.tools.showKeys, func() {
 		ui.Row().Style(toolPill, s.Background(theme.Raised), s.BorderColor(theme.Line2)).Children(func() {
-			ui.Text("Show keys").Style(s.FontSize(12), s.FontWeight(s.Semibold), s.TextColor(theme.AccentText))
-			ui.Text("Active").Style(s.FontSize(12), s.TextColor(theme.Text3))
-		})
-	})
-	ui.Show(a.tools.spotlight, func() {
-		ui.Row().Style(toolPill, s.Bottom(54), s.Background(theme.Raised), s.BorderColor(theme.AccentLine)).Children(func() {
-			ui.Text("Spotlight").Style(s.FontSize(12), s.FontWeight(s.Semibold), s.TextColor(theme.AccentText))
-			ui.ButtonBase().Style(toolBtn, s.Height(22), s.Padding(0, 8), s.Background(theme.Fill), s.TextColor(theme.Text2)).
-				Label("Exit spotlight").OnClick(func() { a.tools.spotlight.Set(false) }).
-				Children(func() { ui.Text("Off") })
+			ui.Text("Keys").Style(s.FontSize(12), s.FontWeight(s.Semibold), s.TextColor(theme.Text3))
+			ui.Text(func() string {
+				if k := a.tools.keysPressed.Get(); k != "" {
+					return k
+				}
+				return "Press a key"
+			}).Style(s.FontSize(13), s.FontWeight(s.Semibold), s.TextColor(theme.Text), s.SingleLine(true))
 		})
 	})
 	ui.Show(a.tools.calm, func() {
@@ -616,12 +639,18 @@ func (a *app) renderToolSheet(which string) {
 				}
 			case "note":
 				saveNote := func() {
-					a.tools.notes[a.st.Selected.Peek()] = a.tools.noteDraft.Peek()
-					a.notify("Saved session note.")
+					sid := a.tools.noteSession
+					a.ask(sid, "set-note", map[string]any{"note": strings.TrimSpace(a.tools.noteDraft.Peek())}, func(_ json.RawMessage, err error) {
+						if err != nil {
+							a.say(plainErr(err))
+							return
+						}
+						a.say("Saved the session note.")
+					})
 					closeSheet()
 				}
 				ui.Text("Keep a short reminder attached to this session.").Style(s.FontSize(12.5), s.TextColor(theme.Text3))
-				ui.TextInputBase(a.tools.noteDraft).Placeholder("Write a session note…").OnSubmit(saveNote).
+				ui.TextInputBase(a.tools.noteDraft).Placeholder("What this session is for, or what comes next").OnSubmit(saveNote).
 					Label("Session note").Style(s.Height(36), s.Padding(0, 10), s.Radius(8), s.Background(theme.Well), s.BorderWidth(1), s.BorderColor(theme.Line), s.FontSize(13), s.TextColor(theme.Text))
 				ui.Row().Style(s.Direction(s.Horizontal), s.Justify(s.End), s.Align(s.Center), s.Gap(8), s.PaddingTop(10), s.BorderWidth(1, 0, 0, 0), s.BorderColor(theme.Line)).Children(func() {
 					ui.ButtonBase().Style(toolBtn, theme.ButtonHover(), s.Background(theme.Fill2), s.TextColor(theme.Text)).

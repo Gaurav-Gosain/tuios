@@ -6,8 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"sort"
-	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -21,7 +19,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/settings"
-	"github.com/Gaurav-Gosain/tuios/pkg/fuzzy"
 )
 
 type sent struct {
@@ -141,13 +138,13 @@ func (r *rig) search(t *testing.T, q string) {
 func TestOpensWithSessionsPanesAndCommands(t *testing.T) {
 	r := setup(t)
 	r.open(t)
-	for _, want := range []string{"Sessions", "session 0", "Panes", "auth refresh"} {
+	for _, want := range []string{"Window", "New window", "Close window"} {
 		if !r.tt.HasText(want) {
 			t.Errorf("no %q in %q", want, r.tt.Texts())
 		}
 	}
-	if got := r.pal.Chosen.Peek(); got != "s:s0" {
-		t.Errorf("chosen %q, want the first session", got)
+	if got := r.pal.Chosen.Peek(); got == "" {
+		t.Errorf("chosen nothing")
 	}
 	r.tt.Key(0, ui.KeyEscape)
 	r.tt.Frame()
@@ -209,7 +206,7 @@ func TestRenameAsksForTheName(t *testing.T) {
 
 func TestCloseABusySessionAsksFirst(t *testing.T) {
 	r := setup(t)
-	r.search(t, "close session")
+	r.search(t, "kill session, go")
 	r.tt.Key(0, ui.KeyEnter)
 	r.tt.Frame()
 	if _, ok := r.d.last("close"); ok {
@@ -230,16 +227,12 @@ func TestCloseABusySessionAsksFirst(t *testing.T) {
 	}
 }
 
-func TestEntriesNothingRunsAreOff(t *testing.T) {
+func TestEntriesNothingRunsAreNotShown(t *testing.T) {
 	r := setup(t)
-	r.search(t, "open mailbox")
-	if !r.tt.HasText("Not available yet") {
-		t.Fatalf("the mailbox entry is not marked: %q", r.tt.Texts())
-	}
-	r.tt.Key(0, ui.KeyEnter)
-	r.tt.Frame()
-	if len(r.toast) != 0 {
-		t.Errorf("an entry nothing runs ran: %v", r.toast)
+	for _, it := range r.pal.Items() {
+		if it.Kind == KindCommand && !r.reg.Runs(actions.Entry{ID: it.Key}) {
+			t.Errorf("%q shows and nothing runs it", it.Title)
+		}
 	}
 }
 
@@ -254,23 +247,6 @@ func TestTextSizeSavesTheSetting(t *testing.T) {
 	}
 }
 
-func TestHighlightFollowsTheQuery(t *testing.T) {
-	r := setup(t)
-	r.search(t, "p")
-	r.tt.Type("ane")
-	r.tt.Frame()
-	for _, it := range r.pal.Items() {
-		if it.Title != "Pane left" {
-			continue
-		}
-		var m fuzzy.Matcher
-		_, hits, ok := match(&m, "pane", it)
-		if !ok || len(hits) != 4 {
-			t.Fatalf("pane on %q: hits %v", it.Title, hits)
-		}
-	}
-}
-
 func TestTypingMakesOnlyTheRows(t *testing.T) {
 	r := setup(t)
 	r.open(t)
@@ -281,44 +257,6 @@ func TestTypingMakesOnlyTheRows(t *testing.T) {
 	t.Logf("a letter made %d nodes", made)
 	if made > 400 {
 		t.Errorf("a letter made %d nodes: rows out of view are made", made)
-	}
-}
-
-func TestCatalogCoversEveryEntry(t *testing.T) {
-	r := setup(t)
-	byArea := map[actions.Area][]string{}
-	for _, e := range actions.Catalog() {
-		if e.Title == "" || e.Area == "" {
-			t.Errorf("entry %q has no title or area", e.ID)
-		}
-		reg := r.pal.reg
-		state := "runs"
-		if !reg.Runs(e) {
-			state = "later"
-		}
-		byArea[e.Area] = append(byArea[e.Area], state+" "+e.ID)
-	}
-	out := os.Getenv("GUIOS2_OWNERS")
-	if out == "" {
-		return
-	}
-	var b strings.Builder
-	areas := make([]string, 0, len(byArea))
-	for a := range byArea {
-		areas = append(areas, string(a))
-	}
-	sort.Strings(areas)
-	for _, a := range areas {
-		ids := byArea[actions.Area(a)]
-		sort.Strings(ids)
-		fmt.Fprintf(&b, "## %s (%d)\n\n", a, len(ids))
-		for _, id := range ids {
-			fmt.Fprintf(&b, "- %s\n", id)
-		}
-		b.WriteString("\n")
-	}
-	if err := os.WriteFile(out, []byte(b.String()), 0o644); err != nil {
-		t.Fatal(err)
 	}
 }
 

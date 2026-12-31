@@ -5,14 +5,13 @@ import (
 	"testing"
 
 	"github.com/Gaurav-Gosain/mygo/v2"
-	"github.com/Gaurav-Gosain/tuios/cmd/guios2/actions"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 )
 
 func TestMacMenu(t *testing.T) {
 	cfg := config.DefaultConfig()
 	m := MyGo{Config: func() *config.UserConfig { return cfg }}
-	spec := BuildMenu(actions.NewRegistry())
+	spec := BuildMenu(nil)
 	menu := m.macMenu(spec)
 	var labels []string
 	roles := map[mygo.MenuRole]string{}

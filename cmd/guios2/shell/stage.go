@@ -35,7 +35,7 @@ type stageKey struct {
 	returning bool
 }
 
-func stage(st *store.Store, size func() ui.Size, start func(), labels func() bool, lineHeight func() float32) {
+func stage(st *store.Store, size func() ui.Size, start func(), labels func() bool, lineHeight func() float32, paneMenu PaneMenu) {
 	var prev stageKey
 	ui.Box().Style(stageHost).Children(func() {
 		ui.Show(func() bool { return st.OpeningSession.Get() != "" }, func() {
@@ -91,23 +91,23 @@ func stage(st *store.Store, size func() ui.Size, start func(), labels func() boo
 					ui.Text(func() string {
 						for _, w := range sess.Workspaces.Get() {
 							if w.N != sess.Workspace.Get() && w.Panes > 0 {
-								return "This workspace has no panes."
+								return "This workspace has no windows."
 							}
 						}
-						return "This session has no panes."
+						return "This session has no windows."
 					}).Style(s.FontSize(14), s.FontWeight(s.Medium), s.TextColor(theme.Text2))
 					ui.ButtonBase().Style(emptyBtn, theme.PrimaryHover(), s.Background(theme.Accent), s.TextColor(theme.AccentInk)).
-						Label("New pane").OnClick(func() { st.Split(sess.ID, "", "right") }).
-						Children(func() { ui.Text("New pane") })
+						Label("New window").OnClick(func() { st.Split(sess.ID, "", "") }).
+						Children(func() { ui.Text("New window") })
 				})
 				return
 			}
-			sessionStage(st, sess, size, sameSession, forward, labels, lineHeight)
+			sessionStage(st, sess, size, sameSession, forward, labels, lineHeight, paneMenu)
 		})
 	})
 }
 
-func sessionStage(st *store.Store, sess *store.Session, size func() ui.Size, animateWS, forward bool, labels func() bool, lineHeight func() float32) {
+func sessionStage(st *store.Store, sess *store.Session, size func() ui.Size, animateWS, forward bool, labels func() bool, lineHeight func() float32, paneMenu PaneMenu) {
 	res := ui.NewMemoFunc(func() layout.Result {
 		sz := size()
 		in := layout.Input{
@@ -153,7 +153,7 @@ func sessionStage(st *store.Store, sess *store.Session, size func() ui.Size, ani
 	})
 	ui.Box().Style(stageStyle, motion).Children(func() {
 		ui.For(sess.Panes, func(id string) string { return id }, func(id string) {
-			paneSlot(st, sess, id, res, labels, !initialPanes[id] && !previewing)
+			paneSlot(st, sess, id, res, labels, !initialPanes[id] && !previewing, paneMenu)
 			previewing = false
 			delete(initialPanes, id)
 		})
@@ -278,7 +278,7 @@ func fitPreview(in layout.Input, p *proto.CreateParams, line float32) layout.Res
 	return r
 }
 
-func paneSlot(st *store.Store, sess *store.Session, id string, res *ui.Memo[layout.Result], labels func() bool, animateEnter bool) {
+func paneSlot(st *store.Store, sess *store.Session, id string, res *ui.Memo[layout.Result], labels func() bool, animateEnter bool, paneMenu PaneMenu) {
 	p := st.Pane(id)
 	if p == nil {
 		return
@@ -327,7 +327,11 @@ func paneSlot(st *store.Store, sess *store.Session, id string, res *ui.Memo[layo
 		}).
 		Children(func() {
 			slot.FuncFor(slot.KindOf(p.Data.Peek()))(slot.Pane{
-				Pane: p, Session: sess, Store: st, Focused: focused, Rect: rect,
+				Pane: p, Session: sess, Store: st, Focused: focused, Rect: rect, Menu: func(m *ui.Menu) {
+					if paneMenu != nil {
+						paneMenu(m, sess.ID, id)
+					}
+				},
 			})
 			if labels != nil {
 				ui.Show(labels, func() {

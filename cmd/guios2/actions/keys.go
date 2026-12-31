@@ -3,6 +3,7 @@ package actions
 import (
 	"runtime"
 	"strings"
+	"unicode"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 )
@@ -19,12 +20,15 @@ func KeysFor(reg *config.KeybindRegistry, cfg *config.UserConfig, e Entry, targe
 	if targetOS == "" {
 		targetOS = runtime.GOOS
 	}
-	if e.Action == "" || cfg == nil {
+	if cfg == nil {
 		return "", ""
 	}
-	for _, k := range cfg.Keybindings.GUI[e.Action] {
-		if window = ChordFor(k, targetOS); window != "" {
-			break
+	names := e.Names()
+	for _, name := range names {
+		for _, k := range cfg.Keybindings.GUI[name] {
+			if window == "" {
+				window = ChordFor(k, targetOS)
+			}
 		}
 	}
 	if reg == nil {
@@ -34,13 +38,16 @@ func KeysFor(reg *config.KeybindRegistry, cfg *config.UserConfig, e Entry, targe
 	if lead == "" {
 		lead = "ctrl+b"
 	}
-	for _, p := range config.PressesByAction(reg)[e.Action] {
-		if rest, ok := strings.CutPrefix(p, lead+" "); ok {
-			parts := []string{ChordFor(lead, targetOS)}
-			for k := range strings.FieldsSeq(rest) {
-				parts = append(parts, ChordFor(k, targetOS))
+	presses := config.PressesByAction(reg)
+	for _, name := range names {
+		for _, p := range presses[name] {
+			if rest, ok := strings.CutPrefix(p, lead+" "); ok {
+				parts := []string{ChordFor(lead, targetOS)}
+				for k := range strings.FieldsSeq(rest) {
+					parts = append(parts, ChordFor(k, targetOS))
+				}
+				return window, strings.Join(parts, " ")
 			}
-			return window, strings.Join(parts, " ")
 		}
 	}
 	return window, ""
@@ -119,6 +126,9 @@ func Chord(key string) string {
 func ChordFor(key, targetOS string) string {
 	if targetOS == "" {
 		targetOS = runtime.GOOS
+	}
+	if r := []rune(key); len(r) == 1 && unicode.IsLetter(r[0]) {
+		return key
 	}
 	canon := config.CanonicalKey(resolveModFor(key, targetOS))
 	if canon == "" {

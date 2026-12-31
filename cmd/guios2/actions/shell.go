@@ -164,33 +164,34 @@ func (sh *Handlers) register(r *Registry) {
 	r.Handle(func() { sh.d.Sidebar.Set(!sh.d.Sidebar.Peek()) }, "sidebar.toggle", "prefix_toggle_sidebar")
 	r.Handle(sh.with(func(s *store.Session, f string) {
 		st.Split(s.ID, f, "right")
-	}), "pane.split.right", "pane.new", "new_window")
+	}), "pane.split.right")
+	r.Handle(sh.with(func(s *store.Session, f string) { st.Split(s.ID, f, "") }), "pane.new", "new_window", "smart_split")
 	r.Handle(sh.with(func(s *store.Session, f string) {
 		st.Split(s.ID, f, "down")
 	}), "pane.split.down")
 	r.Handle(sh.with(func(s *store.Session, _ string) {
 		d := s.Data.Peek()
-		st.SplitWith(proto.CreateParams{Split: s.ID, Direction: "root_right", Dir: d.WorkDir()}, sh.after("Split root right"))
+		st.SplitWith(proto.CreateParams{Split: s.ID, Direction: "root_right", Dir: d.WorkDir()}, sh.after("Split"))
 	}), "gui_split_root_right")
 	r.Handle(sh.with(func(s *store.Session, _ string) {
 		d := s.Data.Peek()
-		st.SplitWith(proto.CreateParams{Split: s.ID, Direction: "root_down", Dir: d.WorkDir()}, sh.after("Split root down"))
+		st.SplitWith(proto.CreateParams{Split: s.ID, Direction: "root_down", Dir: d.WorkDir()}, sh.after("Split"))
 	}), "gui_split_root_down")
 	r.Handle(sh.with(func(s *store.Session, f string) {
 		at := f
 		if at == "" {
 			at = s.ID
 		}
-		st.SplitWith(proto.CreateParams{Split: at, Direction: "right", URL: proto.BlankURL}, sh.after(locales.ActionNewBrowser()))
+		st.SplitWith(proto.CreateParams{Split: at, Direction: "right", URL: proto.BlankURL}, sh.after("New browser pane"))
 	}), "pane.browser")
 	r.Handle(sh.with(func(s *store.Session, _ string) {
 		p, ok := st.LastClosedPane(s.ID)
 		if !ok {
-			sh.d.Notify("No recently closed pane in this session.")
+			sh.d.Notify("No window closed in this session yet.")
 			return
 		}
 		st.ClearLastClosedPane(s.ID)
-		st.SplitWith(p, sh.after("Reopen closed pane"))
+		st.SplitWith(p, sh.after("Reopen the window"))
 	}), "gui_reopen_closed")
 	r.Handle(sh.with(func(s *store.Session, _ string) { st.LastPane(s.ID) }), "last_pane")
 	r.Handle(sh.stepRecentPane(-1), "gui_switcher")
@@ -233,13 +234,13 @@ func (sh *Handlers) register(r *Registry) {
 					sh.d.Notify("Saved screenshot to " + res.Path)
 					return
 				}
-				sh.d.Notify("Saved pane screenshot.")
+				sh.d.Notify("Saved the screenshot.")
 			})
 		})
 	}), "screenshot_window", "prefix_screenshot")
 	r.Handle(sh.with(func(s *store.Session, f string) {
 		if f != "" {
-			st.RestartPane(f, sh.after("Restart pane"))
+			st.RestartPane(f, sh.after("Restart window"))
 		}
 	}), "pane.restart", "gui_restart_pane")
 	r.Handle(sh.with(func(s *store.Session, f string) {
@@ -340,8 +341,8 @@ func (sh *Handlers) register(r *Registry) {
 		panes := slices.Clone(s.Panes.Peek())
 		sh.d.Ask(dialog.Ask{
 			Icon:    dialog.IconClose,
-			Title:   "Close workspace " + itoa(ws) + "?",
-			Detail:  "This closes every pane in workspace " + itoa(ws) + ".",
+			Title:   "Close workspace " + strconv.Itoa(ws) + "?",
+			Detail:  "This closes every window in workspace " + strconv.Itoa(ws) + ".",
 			Action:  "Close workspace",
 			Destroy: true,
 			Run: func() {
@@ -364,22 +365,22 @@ func (sh *Handlers) register(r *Registry) {
 	}), "workspace.new")
 	for n := 1; n <= 9; n++ {
 		ws := n
-		r.Handle(sh.with(func(s *store.Session, _ string) { st.ShowWorkspace(s.ID, ws) }), "workspace."+itoa(ws), "switch_workspace_"+itoa(ws))
+		r.Handle(sh.with(func(s *store.Session, _ string) { st.ShowWorkspace(s.ID, ws) }), "workspace."+strconv.Itoa(ws), "switch_workspace_"+strconv.Itoa(ws))
 		r.Handle(sh.with(func(s *store.Session, f string) {
 			if f != "" && ws != s.Workspace.Peek() {
 				st.MovePane(s.ID, f, ws)
 			}
-		}), "send_to_workspace_"+itoa(ws))
+		}), "send_to_workspace_"+strconv.Itoa(ws))
 		r.Handle(sh.with(func(s *store.Session, f string) {
 			if f != "" && ws != s.Workspace.Peek() {
 				st.MovePaneAndFollow(s.ID, f, ws)
 			}
-		}), "pane.workspace."+itoa(ws))
+		}), "pane.workspace."+strconv.Itoa(ws))
 		r.Handle(func() {
 			if ids := st.Sessions.Peek(); ws <= len(ids) {
 				st.Select(ids[ws-1])
 			}
-		}, "switch_session_"+itoa(ws))
+		}, "switch_session_"+strconv.Itoa(ws))
 	}
 	r.Handle(sh.textSize(1), "text.bigger")
 	r.Handle(sh.textSize(-1), "text.smaller")

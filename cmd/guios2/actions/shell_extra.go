@@ -49,7 +49,7 @@ func (sh *Handlers) renameFocusedPane() {
 		old = p.Title.Peek()
 	}
 	sh.d.Ask(dialog.Ask{
-		Title:       "Rename pane?",
+		Title:       "Rename window",
 		Subtitle:    s.Name.Peek(),
 		Action:      "Rename",
 		Value:       old,
@@ -59,7 +59,7 @@ func (sh *Handlers) renameFocusedPane() {
 			if name == "" || name == old {
 				return
 			}
-			sh.d.Store.Verb(s.ID, "set-window", map[string]any{"window": focus, "name": name}, sh.after("Rename pane"))
+			sh.d.Store.Verb(s.ID, "set-window", map[string]any{"window": focus, "name": name}, sh.after("Rename window"))
 		},
 	})
 }
@@ -74,7 +74,7 @@ func (sh *Handlers) openProjectFolder() {
 	}
 	sh.d.Ask(dialog.Ask{
 		Icon:        dialog.IconPlus,
-		Title:       locales.ActionOpenProject(),
+		Title:       TitleOf("project.open"),
 		Detail:      "Choose a folder to open a session there.",
 		Action:      "Open",
 		Value:       curDir,
@@ -85,7 +85,7 @@ func (sh *Handlers) openProjectFolder() {
 			if dir == "" {
 				return
 			}
-			sh.d.Store.CreateSession(proto.CreateParams{Dir: dir}, sh.after(locales.ActionOpenProject()))
+			sh.d.Store.CreateSession(proto.CreateParams{Dir: dir}, sh.after(TitleOf("project.open")))
 		},
 	})
 }
@@ -97,9 +97,9 @@ func (sh *Handlers) moveSessionSpace() {
 	}
 	cur := s.Project.Peek()
 	sh.d.Ask(dialog.Ask{
-		Title:       "Move session to space",
+		Title:       "Move the session to a project",
 		Subtitle:    s.Name.Peek(),
-		Detail:      "Enter the space or project name.",
+		Detail:      "Type the name of the project.",
 		Action:      "Move",
 		Value:       cur,
 		Placeholder: "project",
@@ -124,7 +124,7 @@ func (sh *Handlers) renameSessionSpace() {
 		return
 	}
 	sh.d.Ask(dialog.Ask{
-		Title:       "Rename space",
+		Title:       "Rename project",
 		Subtitle:    cur,
 		Action:      "Rename",
 		Value:       cur,
@@ -134,7 +134,7 @@ func (sh *Handlers) renameSessionSpace() {
 			if name == "" || name == cur {
 				return
 			}
-			sh.d.Store.RenameProject(cur, name, sh.after("Rename space"))
+			sh.d.Store.RenameProject(cur, name, sh.after("Rename project"))
 		},
 	})
 }
@@ -169,7 +169,7 @@ func (sh *Handlers) choosePaneAccent() {
 		return
 	}
 	sh.d.Ask(dialog.Ask{
-		Title:       locales.AccentPaneLabel(),
+		Title:       "Choose a color for the window",
 		Subtitle:    s.Name.Peek(),
 		Detail:      "Choose one of: " + strings.Join(settings.Accents, ", ") + ", or leave blank to clear.",
 		Action:      "Apply",

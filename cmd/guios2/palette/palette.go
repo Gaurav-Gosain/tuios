@@ -1,7 +1,9 @@
-// Package palette is the command palette of guios2: one search over the
-// sessions, their panes and every entry of the actions table. It opens
-// from the keys of command_palette in the tuios config and from the
-// palette.open entry, and runs what the user picks through the registry.
+// Package palette is the command palette of guios: one search over the
+// commands that guios shares with the terminal client, the sessions and
+// their windows. The rows, their order and the ranking are those of the
+// terminal client (internal/commands), so a query finds the same row first
+// in both. It opens from the keys of command_palette in the tuios config and
+// from the palette.open entry.
 package palette
 
 import (
@@ -20,6 +22,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/actions"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/store"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/theme"
+	"github.com/Gaurav-Gosain/tuios/internal/commands"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
 	"github.com/Gaurav-Gosain/tuios/pkg/fuzzy"
@@ -66,13 +69,18 @@ type Item struct {
 	// (Text4 when nil).
 	Trail      string
 	TrailColor func() s.Color
-	// Off marks an entry nothing in guios2 runs yet; Current the
+	// Group is the section the command palette lists the row in, Also other
+	// words the row is found by, and Desktop marks a row that the terminal
+	// client does not have.
+	Group, Also string
+	Desktop     bool
+	// Off marks a row that says something and runs nothing; Current the
 	// session, workspace or pane the window shows.
 	Off, Danger, Current bool
 	Status               proto.Status
 	// NoDot drops the status column, for rows that have no status.
 	NoDot         bool
-	words         string
+	words, state  string
 	run           func()
 	score         int
 	hits          []int
@@ -114,6 +122,9 @@ type Palette struct {
 	// Extra supplies dynamic rows (such as live agents and remote machines)
 	// searched alongside sessions, panes, and commands.
 	Extra func() []*Item
+	// Facts tells what guios knows about itself, for the commands that apply
+	// only then. Nil offers every command.
+	Facts func() commands.Facts
 
 	st     *store.Store
 	reg    *actions.Registry
@@ -140,6 +151,7 @@ type spec struct {
 	none     func() string
 	groups   []func() string
 	counts   bool
+	commands bool
 	items    func() []*Item
 	filter   func(q string) (kind int, only bool, rest string)
 	make     func(q string) (string, bool)
@@ -148,6 +160,9 @@ type spec struct {
 	keys     func(ev ui.KeyEvent, it *Item) bool
 }
 
+// Placeholder is what the empty search field of the palette says.
+const Placeholder = "Find a command, a session or a window"
+
 // New returns a closed palette over the store that runs entries through
 // reg. config returns the tuios config, for the key hints and the
 // commands; it may return nil.
@@ -155,16 +170,9 @@ func New(st *store.Store, reg *actions.Registry, cfg func() *config.UserConfig) 
 	p := newPicker(st, reg, cfg)
 	p.spec = spec{
 		id: "palette.open", action: "command_palette", defaults: []string{"mod+shift+p"}, width: PreviewWidth, preview: true,
-		label: locales.PaletteLabel, hint: locales.PalettePlaceholder, none: locales.PaletteNoMatches,
-		groups: []func() string{
-			locales.PaletteSessions,
-			locales.PalettePanes,
-			func() string { return "Agents" },
-			func() string { return "Machines" },
-			locales.PaletteCommands,
-		},
-		counts: true,
-		items:  p.Items,
+		label: locales.PaletteLabel, hint: func() string { return Placeholder }, none: func() string { return "No matching commands" },
+		commands: true,
+		items:    p.Items,
 		foot: func(*Item) [][2]string {
 			return [][2]string{{"↑", ""}, {"↓", "Select"}}
 		},
@@ -229,89 +237,148 @@ func (p *Palette) ShowFileSearch(find func(string) ([]*Item, string)) {
 	p.searchFiles = find
 }
 
-// Items returns every row of the palette, unranked: the sessions, the
-// panes of the sessions with more than one, and the entries.
+// Items returns every row of the palette, unranked and in the order of the
+// terminal client: the commands, the commands of the config, and the
+// sessions with their windows. The rows only guios has come last.
 func (p *Palette) Items() []*Item {
+	cfg := p.config()
+	if cfg != nil && p.keys == nil {
+		p.keys = config.NewKeybindRegistry(cfg)
+	}
+	facts := commands.Facts{Agents: true, Local: true, LocalDaemon: true, Multifocus: true}
+	if p.Facts != nil {
+		facts = p.Facts()
+	}
+	var shared, own []*Item
+	for _, e := range slices.Concat(actions.Catalog(), actions.Commands(cfg)) {
+		if e.Hidden || !e.Applies(facts) || !p.reg.Runs(e) {
+			continue
+		}
+		it := &Item{Key: e.ID, Kind: KindCommand, Title: e.Title, Also: e.Also, Group: e.Group, Desktop: e.Desktop, Danger: e.Danger,
+			run: func() { p.reg.Run(e) }}
+		it.Window, it.Leader = actions.KeysFor(p.keys, cfg, e, p.OS)
+		if it.Window == "" && it.Leader == "" {
+			it.Trail = e.Hint
+		}
+		if e.Desktop {
+			own = append(own, it)
+		} else {
+			shared = append(shared, it)
+		}
+	}
+	items := append(shared, p.sessionItems()...)
+	items = append(items, own...)
+	if p.Extra != nil {
+		items = append(items, p.Extra()...)
+	}
+	return items
+}
+
+// Results returns the rows the palette shows for query, best first.
+func (p *Palette) Results(query string) []*Item {
+	var out []*Item
+	for _, r := range p.spec.rank(p.spec.items(), query) {
+		if r.it != nil {
+			out = append(out, r.it)
+		}
+	}
+	return out
+}
+
+func (p *Palette) sessionItems() []*Item {
 	var items []*Item
 	st := p.st
+	sel := st.Selected.Peek()
 	for i, id := range st.Sessions.Peek() {
 		ss := st.Session(id)
 		if ss == nil || ss.Offline.Peek() {
 			continue
 		}
-		d := ss.Data.Peek()
-		var parts []string
-		if pr := strings.TrimPrefix(ss.Project.Peek(), ss.Host+"/"); pr != "" && !strings.EqualFold(pr, "sessions") {
-			parts = append(parts, pr)
+		name := ss.Name.Peek()
+		it := &Item{Key: "s:" + id, Kind: KindSession, Group: "Sessions", Title: "Session: " + name, Status: ss.Status.Peek(),
+			state: stateOf(ss.Status.Peek()), Current: id == sel, run: func() { st.Select(id) }}
+		if ss.Host != "" {
+			it.Title, it.Trail = it.Title+" @ "+ss.Host, "another machine"
 		}
-		if d.Process != "" {
-			parts = append(parts, d.Process)
-		}
-		it := &Item{Key: "s:" + id, Kind: KindSession, Title: ui.Untrack(ss.Caption), Detail: strings.Join(parts, " · "), Status: ss.Status.Peek(),
-			run: func() { st.Select(id) }}
 		if i < 9 {
 			it.Window = actions.ChordFor("mod+"+string(rune('1'+i)), p.OS)
 		}
 		items = append(items, it)
-	}
-	for _, id := range st.Sessions.Peek() {
-		ss := st.Session(id)
-		if ss == nil || ss.Offline.Peek() || len(ss.Panes.Peek()) < 2 {
-			continue
-		}
-		name := ui.Untrack(ss.Caption)
 		for _, pid := range ss.Panes.Peek() {
 			pn := st.Pane(pid)
 			if pn == nil {
 				continue
 			}
-			detail := name
-			if dir := pn.Dir.Peek(); dir != "" && dir != name {
-				detail += " · " + dir
-			}
-			items = append(items, &Item{Key: "p:" + pid, Kind: KindPane, Title: pn.Title.Peek(), Detail: detail, Status: pn.Status.Peek(),
-				words: name + " " + pn.Process.Peek() + " " + pn.Agent.Peek() + " pane window",
+			w := &Item{Key: "p:" + pid, Kind: KindPane, Group: "Sessions", Title: "Window: " + pn.Title.Peek(), Status: pn.Status.Peek(),
+				Current: id == sel && pid == ss.Focus.Peek(),
 				run: func() {
 					st.Select(id)
 					st.FocusPane(id, pid)
-				}})
+				}}
+			if w.state = pn.Data.Peek().AgentState; w.state == "none" || w.state == "unknown" {
+				w.state = ""
+			}
+			if id != sel {
+				w.Title, w.Trail = "Window: "+name+"/"+pn.Title.Peek(), "switches session"
+			}
+			items = append(items, w)
 		}
 	}
-	if p.Extra != nil {
-		items = append(items, p.Extra()...)
+	return items
+}
+
+func stateOf(st proto.Status) string {
+	switch st {
+	case proto.Working:
+		return "working"
+	case proto.Waiting:
+		return "needs_input"
+	case proto.Failed:
+		return "errored"
 	}
-	cfg := p.config()
-	if cfg != nil && p.keys == nil {
-		p.keys = config.NewKeybindRegistry(cfg)
+	return ""
+}
+
+func rankCommands(items []*Item, query string) []row {
+	states, only, rest := commands.SplitState(query)
+	if only {
+		var kept []*Item
+		for _, it := range items {
+			if it.state != "" && (states == nil || slices.Contains(states, it.state)) {
+				kept = append(kept, it)
+			}
+		}
+		items, query = kept, rest
 	}
-	var on, off []*Item
-	for _, e := range slices.Concat(actions.Catalog(), actions.Commands(cfg)) {
-		if e.ID == "palette.open" {
-			continue
+	group := func(i int) string { return items[i].Group }
+	if strings.TrimSpace(query) == "" {
+		order := commands.Order(len(items), group)
+		rows := make([]row, 0, len(items)+12)
+		for n, i := range order {
+			if n == 0 || group(order[n-1]) != group(i) {
+				rows = append(rows, row{head: group(i)})
+			}
+			rows = append(rows, row{it: items[i]})
 		}
-		if (e.ID == "machine.keepAwake" || e.ID == "quickTerminal.toggle") && !p.reg.Runs(e) {
-			continue
-		}
-		it := &Item{Key: e.ID, Kind: KindCommand, Title: e.Title, Danger: e.Danger, words: e.Words + " " + string(e.Area)}
-		it.Window, it.Leader = actions.KeysFor(p.keys, cfg, e, p.OS)
-		if p.reg.Runs(e) {
-			it.run = func() { p.reg.Run(e) }
-			on = append(on, it)
-		} else {
-			it.Off, it.Detail = true, "Not available yet"
-			off = append(off, it)
-		}
+		return rows
 	}
-	slices.SortStableFunc(on, func(a, b *Item) int {
-		switch {
-		case a.Danger == b.Danger:
-			return 0
-		case a.Danger:
-			return 1
-		}
-		return -1
+	hits := commands.Rank(query, commands.Rows{
+		Len:   len(items),
+		Name:  func(i int) string { return items[i].Title },
+		Also:  func(i int) string { return items[i].Also },
+		Group: group,
 	})
-	return slices.Concat(items, on, off)
+	holds := func(h commands.Hit) bool { return commands.Holds(query, items[h.Index].Title, items[h.Index].Also) }
+	if n := slices.IndexFunc(hits, func(h commands.Hit) bool { return !items[h.Index].Desktop }); n > 0 && (holds(hits[n]) || !holds(hits[0])) {
+		first := hits[n]
+		copy(hits[1:n+1], hits[:n])
+		hits[0] = first
+	}
+	rows := make([]row, 0, len(hits))
+	for _, h := range hits {
+		rows = append(rows, row{it: items[h.Index]})
+	}
+	return rows
 }
 
 func match(m *fuzzy.Matcher, query string, it *Item) (int, []int, bool) {
@@ -351,6 +418,9 @@ func startsWord(text, t string) bool {
 }
 
 func (sp *spec) rank(items []*Item, query string) []row {
+	if sp.commands {
+		return rankCommands(items, query)
+	}
 	var m fuzzy.Matcher
 	kind, only, q := 0, false, strings.TrimSpace(query)
 	if sp.filter != nil {
@@ -551,6 +621,7 @@ func (p *Palette) body() {
 		lbl := p.customLabel
 		items = p.customItems
 		sp.preview = false
+		sp.commands = false
 		sp.width = Width
 		sp.counts = false
 		sp.groups = []func() string{
@@ -697,7 +768,15 @@ func (p *Palette) body() {
 				})
 				ui.Spans(func() []ui.Span {
 					var m fuzzy.Matcher
-					_, hits, _ := match(&m, p.Query.Get(), it)
+					q := p.Query.Get()
+					if sp.commands {
+						_, _, q = commands.SplitState(q)
+						if r, ok := m.Find(strings.TrimSpace(q), it.Title); ok {
+							return spans(it.Title, r.Positions)
+						}
+						return spans(it.Title, nil)
+					}
+					_, hits, _ := match(&m, q, it)
 					return spans(it.Title, hits)
 				}).Style(title, s.TextColor(color))
 				if it.Detail != "" {
@@ -777,7 +856,7 @@ func (p *Palette) foot(rows *ui.Memo[[]row]) {
 					case KindSession:
 						return "Switch session"
 					case KindPane:
-						return "Focus pane"
+						return "Focus window"
 					case KindAgent:
 						return "Open agent"
 					case KindMachine:

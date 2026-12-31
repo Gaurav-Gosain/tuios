@@ -144,7 +144,7 @@ func TestMovePaneFromTheMenu(t *testing.T) {
 	if err := tt.RightClick("logs"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ChooseMenuItem("Move pane to workspace"); err != nil {
+	if err := tt.ChooseMenuItem("Move the window here"); err != nil {
 		t.Fatal(err)
 	}
 	if want := []move{{"s0", "a", 2}}; !slices.Equal(*moves, want) {

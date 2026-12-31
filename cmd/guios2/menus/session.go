@@ -48,13 +48,13 @@ func SessionMenu(sess func() Session) func(*ui.Menu) {
 		} else {
 			m.Item(locales.AccentMenu()).Disabled(true)
 		}
-		item(m, locales.SessionMoveToProject(), c.Move)
+		item(m, "Move to a project", c.Move)
 		m.Separator()
 		item(m, locales.SessionCopyId(), c.CopyID)
 		item(m, locales.SessionCopyDirectory(), c.CopyDir)
 		item(m, locales.SessionRevealIn(FileManager()), c.Reveal)
 		m.Separator()
-		if it := item(m, locales.ActionCloseSession(), c.Close); c.Close != nil {
+		if it := item(m, "Kill session", c.Close); c.Close != nil {
 			it.Danger()
 		}
 	})

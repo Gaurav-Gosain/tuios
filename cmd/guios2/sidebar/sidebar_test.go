@@ -304,7 +304,7 @@ func TestCloseAsksOnlyWhenAProgramRuns(t *testing.T) {
 	if err := tt.RightClick("session 1"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ChooseMenuItem("Close session"); err != nil {
+	if err := tt.ChooseMenuItem("Kill session"); err != nil {
 		t.Fatalf("%v: %q", err, tt.Menu())
 	}
 	tt.Frame()
@@ -315,7 +315,7 @@ func TestCloseAsksOnlyWhenAProgramRuns(t *testing.T) {
 	if err := tt.RightClick("session 2"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ChooseMenuItem("Close session"); err != nil {
+	if err := tt.ChooseMenuItem("Kill session"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()

@@ -110,5 +110,5 @@ func Submenu(m *ui.Menu, themeID, current string, set func(string)) *ui.MenuItem
 	if cur == "" {
 		cur = strings.TrimSpace(current)
 	}
-	return menu.Colors(m, locales.AccentMenu(), locales.AccentNone(), cur, Choices(themeID), set)
+	return menu.Colors(m, "Accent color", "Clear accent", cur, Choices(themeID), set)
 }

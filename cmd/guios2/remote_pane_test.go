@@ -22,7 +22,7 @@ func TestLinkedPaneOpensAndSplitsOnItsMachine(t *testing.T) {
 	p.selectName("Juniper", 1)
 	live := func() bool { return p.data().Focus != "" && p.panes.Pane(p.data().Focus).State.Peek() == term.Live }
 	p.wait("linked terminal", live)
-	if err := p.tt.Click("Split pane right"); err != nil {
+	if err := p.tt.Click("Split right"); err != nil {
 		t.Fatal(err)
 	}
 	p.wait("second linked terminal", func() bool { return len(p.data().Panes) == 2 && live() })

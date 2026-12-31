@@ -59,6 +59,8 @@ type Router struct {
 	// prefix table, "workspace", "window", "layout", "minimize", "labels",
 	// or a declared menu, as "menu:git".
 	Menu *ui.Signal[string]
+	// Pressed, when not nil, is told each key that comes to a pane.
+	Pressed func(key string)
 	// Repeating tells whether a repeating action's key may come again.
 	Repeating *ui.Signal[bool]
 	// Nest tells whether the keys go to the program in the pane, the
@@ -168,6 +170,9 @@ func (r *Router) ShowLabels(pane string) {
 // letter follows the keyboard layout.
 func (r *Router) Key(pane string, mods ui.Modifiers, key ui.Key) bool {
 	k, ok := KeyString(mods, key)
+	if ok && r.Pressed != nil {
+		r.Pressed(k)
+	}
 	if r.Nest.Peek() {
 		if ok && k == r.nestExit {
 			r.Nest.Set(false)
@@ -448,7 +453,6 @@ var shiftedDigits = map[string]string{
 
 var aliases = map[string]string{
 	"focus_up": "terminal_focus_up", "focus_down": "terminal_focus_down",
-	"toggle_spotlight":      "prefix_toggle_spotlight",
 	"toggle_help":           "prefix_help",
 	"open_settings":         "prefix_settings",
 	"settings_sidebar":      "prefix_settings",
@@ -465,10 +469,12 @@ var aliases = map[string]string{
 }
 
 var notInGuios = map[string]bool{
-	"enter_terminal_mode": true,
-	"enter_window_mode":   true,
-	"hold_window_mode":    true,
-	"terminal_exit_mode":  true,
-	"toggle_mouse":        true,
-	"prefix_tuios":        true,
+	"enter_terminal_mode":     true,
+	"enter_window_mode":       true,
+	"hold_window_mode":        true,
+	"terminal_exit_mode":      true,
+	"toggle_mouse":            true,
+	"prefix_tuios":            true,
+	"toggle_spotlight":        true,
+	"prefix_toggle_spotlight": true,
 }

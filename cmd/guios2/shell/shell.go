@@ -36,6 +36,9 @@ type Options struct {
 	// LabelsActive, when non-nil and returning true, draws numbered pane badges
 	// (1..9, 0) over every visible pane on the stage.
 	LabelsActive func() bool
+	// PaneMenu builds the menu of a right-click on a pane's header. Nil
+	// shows none.
+	PaneMenu PaneMenu
 	// ShowTrafficLights renders the three macOS window buttons in the top-left
 	// of the sidebar for headless macOS previews. Native macOS windows draw
 	// their own controls and leave this false.
@@ -44,6 +47,9 @@ type Options struct {
 	// clicks Try again on the disconnected card.
 	RetryConnect func()
 }
+
+// PaneMenu adds the rows of the menu of a pane to m.
+type PaneMenu func(m *ui.Menu, session, pane string)
 
 // Shell is the state of the window's chrome.
 type Shell struct {
@@ -174,7 +180,7 @@ func (sh *Shell) View() {
 					ui.Show(func() bool { return sh.Store.Conn.Get().Phase != store.Connected }, func() {
 						connView(sh.Store.Conn.Get, sh.opts.RetryConnect)
 					}, func() {
-						stage(sh.Store, stageSize, sh.opts.Empty, sh.opts.LabelsActive, sh.opts.LineHeight)
+						stage(sh.Store, stageSize, sh.opts.Empty, sh.opts.LabelsActive, sh.opts.LineHeight, sh.opts.PaneMenu)
 					})
 				})
 				ui.Show(showPage, func() {
@@ -197,7 +203,7 @@ func (sh *Shell) View() {
 				ui.Show(func() bool { return sh.Store.Conn.Get().Phase != store.Connected }, func() {
 					connView(sh.Store.Conn.Get, sh.opts.RetryConnect)
 				}, func() {
-					stage(sh.Store, stageSize, sh.opts.Empty, sh.opts.LabelsActive, sh.opts.LineHeight)
+					stage(sh.Store, stageSize, sh.opts.Empty, sh.opts.LabelsActive, sh.opts.LineHeight, sh.opts.PaneMenu)
 				})
 			}
 		})
@@ -369,7 +375,7 @@ func (sh *Shell) topBar() {
 			compactActions := func() bool { return win.Get().Width > 0 && win.Get().Width < 760 }
 			ui.Show(func() bool { return cur.Get() != nil }, func() {
 				ui.Row().Style(s.Direction(s.Horizontal), s.Gap(4), s.Align(s.Center), s.NoShrink(true)).Children(func() {
-					ui.ButtonBase().Style(topBtn, s.TextColor(theme.Text2)).KeepFocus().Label("Split pane right").Tooltip("Split pane right").
+					ui.ButtonBase().Style(topBtn, s.TextColor(theme.Text2)).KeepFocus().Label("Split right").Tooltip("Split right").
 						OnClick(func() {
 							if s := cur.Peek(); s != nil {
 								st.Split(s.ID, s.Focus.Peek(), "right")
@@ -379,7 +385,7 @@ func (sh *Shell) topBar() {
 							ui.Icon(splitActionIcon).Style(topBtnIc)
 							ui.Text("Split right").Style(s.SingleLine(true)).Hidden(compactActions)
 						})
-					ui.ButtonBase().Style(topBtn, s.TextColor(theme.Text2)).KeepFocus().Label("Split pane down").Tooltip("Split pane down").
+					ui.ButtonBase().Style(topBtn, s.TextColor(theme.Text2)).KeepFocus().Label("Split down").Tooltip("Split down").
 						OnClick(func() {
 							if s := cur.Peek(); s != nil {
 								st.Split(s.ID, s.Focus.Peek(), "down")
@@ -389,7 +395,7 @@ func (sh *Shell) topBar() {
 							ui.Icon(splitDownIcon).Style(topBtnIc)
 							ui.Text("Split down").Style(s.SingleLine(true)).Hidden(compactActions)
 						})
-					ui.ButtonBase().Style(topBtn, s.TextColor(theme.Text2)).Label("Make panes equal").Tooltip("Make panes equal").
+					ui.ButtonBase().Style(topBtn, s.TextColor(theme.Text2)).Label("Equalize splits").Tooltip("Equalize splits").
 						OnClick(func() {
 							if s := cur.Peek(); s != nil {
 								st.Arrange(proto.ArrangeParams{Session: s.ID, Op: "equalize"})

@@ -70,7 +70,7 @@ func samePreviewState(a, b PreviewState) bool {
 // current session layout.
 func BuildPreview(st *store.Store, it *Item, width, height float32) PreviewState {
 	if it == nil {
-		return PreviewState{Title: "Command palette", Detail: "Search sessions, panes, and commands."}
+		return PreviewState{Title: "Command palette", Detail: "Search commands, sessions and windows."}
 	}
 	if it.Kind == KindSession {
 		sid := strings.TrimPrefix(it.Key, "s:")
@@ -93,7 +93,7 @@ func BuildPreview(st *store.Store, it *Item, width, height float32) PreviewState
 					HasDiagram: len(cells) > 0,
 					Cells:      cells,
 					Title:      it.Title,
-					Detail:     "Focus this pane in " + sess.Caption() + ".",
+					Detail:     "Go to this window in " + sess.Caption() + ".",
 				}
 			}
 		}
@@ -110,7 +110,7 @@ func BuildPreview(st *store.Store, it *Item, width, height float32) PreviewState
 		}
 	}
 	if it.Kind == KindMachine {
-		detail := "Show agents running on " + it.Title + "."
+		detail := "Show the agents that run on " + strings.TrimPrefix(it.Title, "Machine: ") + "."
 		if it.Detail != "" {
 			detail = it.Detail + ". " + detail
 		}
@@ -122,13 +122,12 @@ func BuildPreview(st *store.Store, it *Item, width, height float32) PreviewState
 	}
 	sess := st.Session(st.Selected.Peek())
 	if sess != nil {
-		if cells, ok := previewCommandCells(st, sess, it.Key, width, height); ok {
-			return PreviewState{
-				HasDiagram: true,
-				Cells:      cells,
-				Title:      it.Title,
-				Detail:     commandDescription(it),
-			}
+		cells, ok := previewCommandCells(st, sess, it.Key, width, height)
+		if !ok && it.Kind == KindCommand {
+			cells = previewSessionCells(st, sess, sess.Focus.Peek(), "", width, height)
+		}
+		if len(cells) > 0 {
+			return PreviewState{HasDiagram: true, Cells: cells, Title: it.Title, Detail: commandDescription(it)}
 		}
 	}
 	return PreviewState{
@@ -137,13 +136,12 @@ func BuildPreview(st *store.Store, it *Item, width, height float32) PreviewState
 		Detail:     commandDescription(it),
 	}
 }
-
 func sessionPreviewDetail(sess *store.Session) string {
 	n := len(sess.Panes.Peek())
 	if n == 1 {
-		return "Switch to this session (1 pane)."
+		return "Switch to this session. It has 1 window."
 	}
-	return "Switch to this session (" + itoa(n) + " panes)."
+	return "Switch to this session. It has " + itoa(n) + " windows."
 }
 
 func itoa(n int) string {
@@ -331,48 +329,48 @@ func commandDescription(it *Item) string {
 	case "pane.split.down":
 		return "Open a shell below this one."
 	case "pane.new":
-		return "Open a new terminal pane."
+		return "Open a new shell."
 	case "pane.browser":
-		return "Open a browser beside this pane."
+		return "Open a browser beside this window."
 	case "pane.zoom":
-		return "Expand this pane to fill the window."
+		return "Show only this window. Do it again to show the others."
 	case "pane.close":
-		return "Close the focused pane."
+		return "Close the focused window."
 	case "layout.bsp":
-		return "Arrange panes in a split tree."
+		return "Arrange the windows in a split tree."
 	case "layout.master":
-		return "Keep one main pane beside a stack."
+		return "Keep one main window beside a stack."
 	case "layout.scrolling":
-		return "Place panes in a horizontal strip."
+		return "Put the windows in columns on a strip that scrolls."
 	case "layout.floating":
-		return "Move and size panes freely."
+		return "Move and size the windows freely."
 	case "layout.equalize":
-		return "Make every pane the same size."
+		return "Give every window the same space."
 	case "layout.rotate":
-		return "Swap vertical and horizontal splits."
+		return "Turn the split around this window."
 	case "pane.left", "pane.right", "pane.up", "pane.down":
-		return "Move focus to the neighbor pane."
+		return "Focus the window on that side."
 	case "pane.next", "pane.previous":
-		return "Move focus to another pane."
+		return "Focus another window."
 	case "session.new":
-		return "Start a new terminal session."
+		return "Start a new session."
 	case "session.rename":
 		return "Change the name of this session."
 	case "session.close":
-		return "Close this session and its panes."
+		return "End this session and its windows."
 	case "agents.toggle":
-		return "Open the Agents list and conversations."
+		return "Show the agents and what they need."
 	case "agents.new":
-		return "Start a coding agent in a new pane."
+		return "Start a coding agent in a new window."
 	case "workspace.new":
-		return "Create a fresh workspace in this session."
+		return "Open an empty workspace in this session."
 	case "settings.open":
-		return "Open appearance, key, and machine settings."
+		return "Change the look, the keys and the machines."
 	}
 	if it.Detail != "" {
 		return it.Detail
 	}
-	return "Run this command in the current window."
+	return ""
 }
 
 var (
@@ -426,10 +424,10 @@ func previewIconFor(k PreviewKind) *ui.SVG {
 }
 
 var (
-	previewCol   = s.Of(s.Width(previewPaneW), s.NoShrink(true), s.Padding(24, 28), s.Gap(18), s.Justify(s.Center), s.BorderWidth(0, 0, 0, 1))
+	previewCol   = s.Of(s.Width(previewPaneW), s.NoShrink(true), s.AlignSelf(s.Stretch), s.Padding(24, 28), s.Gap(18), s.Justify(s.Center), s.BorderWidth(0, 0, 0, 1))
 	previewStage = s.Of(s.Width(previewBoxW), s.Height(previewBoxH), s.NoShrink(true))
 	previewCell  = s.Of(s.Position(s.Absolute), s.Radius(8), s.Align(s.Center), s.Justify(s.Center))
-	previewTitle = s.Of(s.FontSize(15.5), s.FontWeight(s.Semibold), s.SingleLine(true), s.Ellipsis("…"))
+	previewTitle = s.Of(s.FontSize(15.5), s.FontWeight(s.Semibold), s.LineHeight(1.35))
 	previewDesc  = s.Of(s.FontSize(13.5), s.LineHeight(1.45))
 	previewBadge = s.Of(s.Width(54), s.Height(54), s.Radius(12), s.Align(s.Center), s.Justify(s.Center), s.BorderWidth(1))
 )
@@ -464,7 +462,7 @@ func (p *Palette) previewPanel(rows *ui.Memo[[]row]) {
 		})
 		ui.Column().Style(s.Gap(6), s.Width(s.Fill)).Children(func() {
 			ui.Text(func() string { return state.Get().Title }).Style(previewTitle, s.TextColor(theme.Text))
-			ui.Text(func() string { return state.Get().Detail }).Style(previewDesc, s.TextColor(theme.Text3))
+			ui.Text(func() string { return state.Get().Detail }).Style(previewDesc, s.TextColor(theme.Text3)).Hidden(func() bool { return state.Get().Detail == "" })
 		})
 	})
 }

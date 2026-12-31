@@ -644,7 +644,7 @@ func generateStage7Films(t *testing.T, dir string) {
 		r.tt.Advance(240 * time.Millisecond)
 		fw := startFilm(t, dir, "02-pane-split-move-grow")
 		r.step(fw, 12)
-		r.hoverAndClick(fw, "Split pane right", ui.Point{X: 1790, Y: 24}, 18, 12, 6)
+		r.hoverAndClick(fw, "Split right", ui.Point{X: 1790, Y: 24}, 18, 12, 6)
 		r.step(fw, 22)
 		div := r.findPoint("Resize the panes", ui.Point{X: 1100, Y: 600})
 		r.glideTo(fw, div, 16)
@@ -657,7 +657,7 @@ func generateStage7Films(t *testing.T, dir string) {
 		r.ripple = 1.0
 		r.tt.Release(r.cursor)
 		r.step(fw, 10)
-		r.hoverAndClick(fw, "Make panes equal", ui.Point{X: 1830, Y: 24}, 16, 10, 6)
+		r.hoverAndClick(fw, "Equalize splits", ui.Point{X: 1830, Y: 24}, 16, 10, 6)
 		r.step(fw, 22)
 		r.st.Apply(motionState(1, false))
 		r.step(fw, 18)

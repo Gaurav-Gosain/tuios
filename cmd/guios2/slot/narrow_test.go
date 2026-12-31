@@ -26,7 +26,7 @@ func TestCompactHeaderKeepsZoom(t *testing.T) {
 		if !tt.HasText("Shell") {
 			t.Fatal("the title is missing without hover")
 		}
-		for _, label := range []string{locales.ActionZoomPane(), locales.PaneClose()} {
+		for _, label := range []string{"Zoom", locales.PaneClose()} {
 			if _, ok := tt.Find(label); ok {
 				t.Fatalf("%s visible without hover", label)
 			}
@@ -36,7 +36,7 @@ func TestCompactHeaderKeepsZoom(t *testing.T) {
 		t.Helper()
 		checkTitle()
 		tt.MoveTo(ui.Point{X: 12, Y: 10})
-		for _, label := range []string{locales.ActionZoomPane(), locales.PaneClose()} {
+		for _, label := range []string{"Zoom", locales.PaneClose()} {
 			b, ok := tt.Find(label)
 			if !ok || b.X < 0 || b.X+b.W > box.Peek().W || b.Y < 0 || b.Y+b.H > layout.ThinHeader || b.W < 20 || b.H < 20 {
 				t.Fatalf("%s outside thin header: %v", label, b)
@@ -47,7 +47,7 @@ func TestCompactHeaderKeepsZoom(t *testing.T) {
 	if tt.HasText("Shell") {
 		t.Fatal("the title did not give way to the controls")
 	}
-	if err := tt.Click(locales.ActionZoomPane()); err != nil {
+	if err := tt.Click("Zoom"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()

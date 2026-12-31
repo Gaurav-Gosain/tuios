@@ -19,8 +19,6 @@ import (
 
 const agentsTabName = "Agents"
 
-const paletteAgentsSettingsName = "Agents: settings, install and update integrations"
-
 const agentsCommand = "tuios"
 
 type agentsPageState struct {

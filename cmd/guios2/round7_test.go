@@ -272,7 +272,7 @@ func TestRound7Point6PolishAndFolderPicker(t *testing.T) {
 			inToolbar = true
 			continue
 		}
-		if txt == "Split pane right" {
+		if txt == "Split right" {
 			break
 		}
 		if inToolbar && strings.EqualFold(strings.TrimSpace(txt), "rillmap") {

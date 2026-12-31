@@ -372,7 +372,7 @@ func TestRound6MorningTenScenes(t *testing.T) {
 	tt.Frame()
 	tt.Type("gpu")
 	tt.Frame()
-	if !tt.HasText("eval-runner") || !tt.HasText("quant-sweep") || !tt.HasText("Machines") {
+	if !tt.HasText("Agent: eval-runner") || !tt.HasText("Agent: quant-sweep") || !tt.HasText("Machine: gpu-01") {
 		t.Fatalf("scene 10 palette did not surface gpu-01 agents and machine: %q", tt.Texts())
 	}
 	saveScenePNG(t, outDir, "scene-10-palette-jump.png", tt)

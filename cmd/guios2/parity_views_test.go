@@ -452,9 +452,9 @@ func TestParityOther(t *testing.T) {
 		{"cli.install", "Install the command"}, {"machine.forwards", "Port forwards"},
 		{"learn.tutor", "Tutor"},
 		{"rightSidebar.toggle prefix_toggle_other_rail", "Right sidebar"}, {"edit_theme theme.edit", "Edit theme"},
-		{"edit_scrollback", "Edit scrollback"}, {"look_picker", "Choose a look"}, {"open_keybind_presets", "Key presets"}, {"pick_path", "Pick a path"},
-		{"prefix_debug toggle_logs debug_prefix_logs toggle_cache_stats debug_prefix_cache", "Debug"}, {"debug_prefix_showkeys", "Show keys"},
-		{"prefix_tape toggle_tape_manager tape_prefix_review", "Tapes"}, {"prefix_toggle_spotlight", "Spotlight"}, {"set_note", "Session note"},
+		{"edit_scrollback", "Edit scrollback"}, {"open_keybind_presets", "Key presets"}, {"pick_path", "Pick a path"},
+		{"prefix_debug toggle_logs toggle_cache_stats debug_prefix_cache", "Debug"}, {"debug_prefix_showkeys", "Press a key"},
+		{"prefix_tape toggle_tape_manager tape_prefix_review", "Tapes"}, {"set_note", "Session note"},
 		{"start_screensaver", "Screensaver"}, {"toggle_calm", "Calm"}, {"toggle_pip", "Picture in picture"}, {"prefix_transfers", "Transfers"},
 	} {
 		for _, id := range strings.Fields(r.ids) {

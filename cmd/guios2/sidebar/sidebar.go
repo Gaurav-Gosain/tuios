@@ -78,6 +78,10 @@ type Options struct {
 	AgentList ui.Reader[[]client.Agent]
 	// SubagentView is how subagent rows show. Nil takes the defaults.
 	SubagentView func() config.SidebarSubagentView
+	// PaneMenu adds the rows of the menu of a pane to m.
+	PaneMenu func(m *ui.Menu, session, pane string)
+	// Run runs an entry of the command table on the shown session.
+	Run func(id string)
 	// Notify shows a short message.
 	Notify func(text string)
 	// Dock is the dock section of the settings. Its custom components

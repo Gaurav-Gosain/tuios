@@ -203,9 +203,9 @@ func (sb *Sidebar) sessionMenu(m *ui.Menu, c *ui.Context, sess *store.Session) {
 	d := sess.Data.Peek()
 	it := m.Item(locales.SessionRename()).OnClick(func() { sb.renaming.Set(id) })
 	if k := sb.key("session.rename"); k != "" {
-		it.Subtitle(k)
+		it.Trailing(k)
 	}
-	m.Submenu(locales.AccentMenu(), func(m *ui.Menu) {
+	m.Submenu("Session color", func(m *ui.Menu) {
 		cur := sess.Accent.Peek()
 		m.Item(locales.AccentNone()).Checked(cur == "").OnClick(func() { sb.st.SetSessionAccent(id, "") })
 		m.Separator()
@@ -213,6 +213,10 @@ func (sb *Sidebar) sessionMenu(m *ui.Menu, c *ui.Context, sess *store.Session) {
 			m.Item(accentLabels[n]()).Checked(cur != "" && sameAccent(cur, n)).OnClick(func() { sb.st.SetSessionAccent(id, n) })
 		}
 	})
+	if sb.o.Run != nil {
+		m.Item("Note…").OnClick(func() { sb.st.Select(id); sb.o.Run("set_note") })
+		m.Item("New worktree…").OnClick(func() { sb.st.Select(id); sb.o.Run("session.newWorktree") })
+	}
 	if d.Status == proto.Exited {
 		m.Item(locales.CommonRestart()).OnClick(func() { sb.st.RestartSession(id) })
 	}
@@ -222,7 +226,7 @@ func (sb *Sidebar) sessionMenu(m *ui.Menu, c *ui.Context, sess *store.Session) {
 	m.Item(locales.SessionCopyDirectory()).Disabled(dir == "").OnClick(func() { c.WriteClipboard(dir) })
 	m.Item(locales.SessionRevealIn(fileManager())).Disabled(dir == "").OnClick(func() { c.OpenURL("file://" + dir) })
 	m.Separator()
-	m.Item(locales.ActionCloseSession()).OnClick(func() { sb.closeSession(id) })
+	m.Item("Kill session").OnClick(func() { sb.closeSession(id) }).Danger()
 }
 
 func fileManager() string {
@@ -326,7 +330,9 @@ func (sb *Sidebar) paneRow(sess *store.Session, id string) {
 			sb.st.FocusPane(sess.ID, id)
 		}).
 		ContextMenu(menu.Of(func(m *ui.Menu) {
-			m.Item(locales.ActionZoomPane()).OnClick(func() { sb.st.Zoom(sess.ID, id) })
+			if sb.o.PaneMenu != nil {
+				sb.o.PaneMenu(m, sess.ID, id)
+			}
 		})).
 		Children(func() {
 			paneTile(p, focused)

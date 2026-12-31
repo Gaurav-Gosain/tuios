@@ -21,7 +21,7 @@ func readAgentChrome(m *OS) agentChrome {
 	}
 	m.rebuildPaletteItems()
 	for _, it := range m.allPaletteItems() {
-		if it.Category == paletteCategoryAgents {
+		if it.Category == "Agents" {
 			c.paletteEntries = true
 		}
 	}

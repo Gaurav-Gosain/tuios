@@ -5,7 +5,6 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
-	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/Gaurav-Gosain/tuios/pkg/applist"
 )
 
@@ -15,19 +14,9 @@ import (
 // out. The rows the palette builds from the session (panes, sessions, the
 // keybind and settings rows) are not here: the renderer builds its own.
 func (m *OS) BridgePaletteItems() []CommandPaletteItem {
-	items := GetCommandPaletteItems()
-	if !m.agentsSeen() {
-		items = sortx.DeleteFunc(items, func(it CommandPaletteItem) bool { return it.Category == paletteCategoryAgents })
-	}
-	if !m.agentsPageAvailable() {
-		items = sortx.DeleteFunc(items, func(it CommandPaletteItem) bool { return it.Name == paletteAgentsSettingsName })
-	}
-	if !m.DaemonRestartAvailable() {
-		items = sortx.DeleteFunc(items, func(it CommandPaletteItem) bool { return it.Name == paletteRestartDaemonName })
-	}
-	if len(m.MultifocusSet) == 0 {
-		items = sortx.DeleteFunc(items, func(it CommandPaletteItem) bool { return it.Name == paletteMultiCopyName })
-	}
+	facts := m.commandFacts()
+	facts.WindowMode = true
+	items := paletteRows(nil, facts)
 	items = append(items, m.commandPaletteItems()...)
 	return append(items, m.pluginPaletteItems()...)
 }

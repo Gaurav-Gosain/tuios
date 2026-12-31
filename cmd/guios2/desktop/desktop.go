@@ -93,18 +93,21 @@ type Platform interface {
 }
 
 // BuildMenu constructs the guios2 OS menu bar backed by reg in clear top-level
-// menus and grouped submenus. Every leaf item runs its registered action
-// through reg.Run.
+// menus and grouped submenus. Each item has the name the palette gives it,
+// runs its registered action through reg.Run, and is left out when nothing
+// runs it. The menu of the focused window is called Pane, because a desktop
+// has a Window menu of its own.
 func BuildMenu(reg *actions.Registry) MenuSpec {
-	run := func(id, title string) func() {
-		return func() {
+	named := func(id, title string) MenuItem {
+		return MenuItem{ID: id, Title: title, OnClick: func() {
 			if reg != nil {
 				reg.Run(actions.Entry{ID: id, Title: title})
 			}
-		}
+		}}
 	}
-	item := func(id, fallback string) MenuItem {
-		return MenuItem{ID: id, Title: fallback, OnClick: run(id, fallback)}
+	item := func(id string) MenuItem { return named(id, actions.TitleOf(id)) }
+	num := func(prefix string, n int) MenuItem {
+		return named(prefix+strconv.Itoa(n), "Workspace "+strconv.Itoa(n))
 	}
 	group := func(title string, items ...MenuItem) MenuItem {
 		return MenuItem{Title: title, Submenu: items}
@@ -115,100 +118,99 @@ func BuildMenu(reg *actions.Registry) MenuSpec {
 	}
 
 	sessionItems := []MenuItem{
-		item("session.new", "New session"),
-		item("session.newHome", "New session in home"),
-		item("session.newWorktree", "New worktree session"),
-		item("project.open", "Open folder"),
-		item("host.add", "Add machine"),
+		item("session.new"),
+		item("session.newHome"),
+		item("session.newWorktree"),
+		item("project.open"),
+		item("host.add"),
 		sep,
-		item("palette.open", "Go to session"),
-		item("navigator.open", "Pane navigator"),
-		item("scrollback.open", "Scrollback browser"),
-		item("conversation.resume", "Resume conversation"),
+		item("palette.open"),
+		item("navigator.open"),
+		item("scrollback.open"),
+		item("conversation.resume"),
 		sep,
-		item("agents.toggle", "Agents"),
-		item("agents.new", "New agent"),
-		item("session.attention", "Next agent needing you"),
-		item("files.toggle", "Files"),
-		item("changes.toggle", "Review"),
-		item("reply.preview", "Preview"),
-		item("preview.toggle", "Web preview"),
-		item("fan.compare", "Compare attempts"),
-		item("inbox_ship", "Ship changes"),
+		item("agents.toggle"),
+		item("agents.new"),
+		item("session.attention"),
+		item("files.toggle"),
+		item("changes.toggle"),
+		item("reply.preview"),
+		item("preview.toggle"),
+		item("fan.compare"),
+		item("inbox_ship"),
 		group("Agent tools",
-			item("reply.mention", "Mention file in reply"),
-			item("agents.artifacts", "Artifacts"),
-			item("popup.close", "Close popup"),
+			item("reply.mention"),
+			item("agents.artifacts"),
+			item("popup.close"),
 		),
 		sep,
-		group("Manage session",
-			item("session.next", "Next session"),
-			item("session.previous", "Previous session"),
+		group("This session",
+			item("session.next"),
+			item("session.previous"),
 			sep,
-			item("session.rename", "Rename session"),
-			item("session.color", "Session color"),
-			item("session.space", "Move to project"),
-			item("space.rename", "Rename project"),
+			item("session.rename"),
+			item("session.color"),
+			item("session.space"),
+			item("space.rename"),
 		),
 	}
-	machineGroup := []MenuItem{item("machine.forwards", "Port forwards")}
+	machineGroup := []MenuItem{item("machine.forwards")}
 	if has("machine.keepAwake") {
-		machineGroup = append([]MenuItem{item("machine.keepAwake", "Keep machine awake")}, machineGroup...)
+		machineGroup = append([]MenuItem{item("machine.keepAwake")}, machineGroup...)
 	}
 	sessionItems = append(sessionItems, sep)
 	sessionItems = append(sessionItems, machineGroup...)
 	sessionItems = append(sessionItems,
 		sep,
-		item("pane.restart", "Restart pane"),
-		item("session.close", "Close session"),
+		item("pane.restart"),
+		item("session.close"),
 	)
 
 	wsSwitch := make([]MenuItem, 0, 9)
 	wsMove := make([]MenuItem, 0, 9)
 	wsSend := make([]MenuItem, 0, 9)
 	for n := 1; n <= 9; n++ {
-		num := strconv.Itoa(n)
-		wsSwitch = append(wsSwitch, item("workspace."+num, "Workspace "+num))
-		wsMove = append(wsMove, item("pane.workspace."+num, "Workspace "+num))
-		wsSend = append(wsSend, item("send_to_workspace_"+num, "Workspace "+num))
+		wsSwitch = append(wsSwitch, num("workspace.", n))
+		wsMove = append(wsMove, num("pane.workspace.", n))
+		wsSend = append(wsSend, num("send_to_workspace_", n))
 	}
 
 	viewItems := []MenuItem{
-		item("sidebar.toggle", "Toggle sidebar"),
-		item("rightSidebar.toggle", "Toggle right sidebar"),
-		item("usage.toggle", "Usage monitor"),
+		item("sidebar.toggle"),
+		item("rightSidebar.toggle"),
+		item("usage.toggle"),
 	}
 	if has("quickTerminal.toggle") {
-		viewItems = append(viewItems, item("quickTerminal.toggle", "Quick terminal"))
+		viewItems = append(viewItems, item("quickTerminal.toggle"))
 	}
 	viewItems = append(viewItems,
 		sep,
 		group("Text size",
-			item("text.bigger", "Bigger text"),
-			item("text.smaller", "Smaller text"),
-			item("text.reset", "Default text size"),
+			item("text.bigger"),
+			item("text.smaller"),
+			item("text.reset"),
 		),
 		group("Theme",
-			item("theme.pick", "Choose a theme"),
-			item("theme.edit", "Edit theme"),
+			item("theme.pick"),
+			item("theme.edit"),
 		),
 		sep,
-		item("learn.tour", "Take a tour"),
-		item("learn.tutor", "Practice shortcuts"),
-		item("help.keys", "Keyboard shortcuts"),
-		item("view.celebrate", "Celebrate"),
+		item("learn.tour"),
+		item("learn.tutor"),
+		item("help.keys"),
+		item("view.celebrate"),
 	)
 
-	return MenuSpec{
+	spec := MenuSpec{
 		Sections: []MenuSection{
 			{
 				Title: "guios",
 				Items: []MenuItem{
-					item("settings.open", "Settings"),
-					item("cli.install", "Install command line tool"),
+					item("settings.open"),
+					item("cli.install"),
 					sep,
-					item("app.quit", "Quit guios"),
-					item("app.quitAll", "End all sessions and quit"),
+					item("app.quit"),
+					item("app.quitAll"),
 				},
 			},
 			{
@@ -218,115 +220,115 @@ func BuildMenu(reg *actions.Registry) MenuSpec {
 			{
 				Title: "Edit",
 				Items: []MenuItem{
-					item("gui_copy", "Copy"),
-					item("gui_paste", "Paste"),
-					item("choose_buffer", "Paste from history"),
-					item("gui_copy_mode", "Copy mode"),
+					item("gui_copy"),
+					item("gui_paste"),
+					item("choose_buffer"),
+					item("gui_copy_mode"),
 					sep,
-					item("find.open", "Find"),
-					item("find.next", "Find next"),
-					item("find.previous", "Find previous"),
+					item("find.open"),
+					item("find.next"),
+					item("find.previous"),
 				},
 			},
 			{
 				Title: "Pane",
 				Items: []MenuItem{
-					item("pane.new", "New pane"),
-					item("pane.split.right", "Split right"),
-					item("pane.split.down", "Split down"),
-					item("gui_split_root_right", "Split root right"),
-					item("gui_split_root_down", "Split root down"),
-					item("pane.browser", "New browser pane"),
-					item("browser.address", "Open location"),
+					item("pane.new"),
+					item("pane.split.right"),
+					item("pane.split.down"),
+					item("gui_split_root_right"),
+					item("gui_split_root_down"),
+					item("pane.browser"),
+					item("browser.address"),
 					sep,
-					item("pane.zoom", "Zoom pane"),
-					item("pane.color", "Pane color"),
-					item("gui_pane_picker", "Show pane numbers"),
-					item("toggle_multifocus_active", "Toggle multifocus"),
+					item("pane.zoom"),
+					item("pane.color"),
+					item("gui_pane_picker"),
+					item("toggle_multifocus_active"),
 					sep,
-					item("pane.next", "Next pane"),
-					item("pane.previous", "Previous pane"),
-					item("gui_switcher", "Recent pane"),
-					item("gui_switcher_back", "Previous recent pane"),
+					item("pane.next"),
+					item("pane.previous"),
+					item("gui_switcher"),
+					item("gui_switcher_back"),
 					group("Focus",
-						item("pane.left", "Focus left"),
-						item("pane.right", "Focus right"),
-						item("pane.up", "Focus up"),
-						item("pane.down", "Focus down"),
+						item("pane.left"),
+						item("pane.right"),
+						item("pane.up"),
+						item("pane.down"),
 					),
 					group("Swap",
-						item("swap_left", "Swap left"),
-						item("swap_right", "Swap right"),
-						item("swap_up", "Swap up"),
-						item("swap_down", "Swap down"),
+						item("swap_left"),
+						item("swap_right"),
+						item("swap_up"),
+						item("swap_down"),
 					),
 					group("Resize",
-						item("gui_resize_left", "Resize left"),
-						item("gui_resize_right", "Resize right"),
-						item("gui_resize_up", "Resize up"),
-						item("gui_resize_down", "Resize down"),
+						item("gui_resize_left"),
+						item("gui_resize_right"),
+						item("gui_resize_up"),
+						item("gui_resize_down"),
 					),
 					group("Stack",
-						item("pane.stack.with", "Stack with neighbor"),
-						item("pane.stack.next", "Next in stack"),
-						item("pane.stack.previous", "Previous in stack"),
-						item("pane.unstack", "Unstack"),
+						item("pane.stack.with"),
+						item("pane.stack.next"),
+						item("pane.stack.previous"),
+						item("pane.unstack"),
 					),
 					sep,
-					item("gui_reopen_closed", "Reopen closed pane"),
-					item("pane.close", "Close pane"),
+					item("gui_reopen_closed"),
+					item("pane.close"),
 				},
 			},
 			{
 				Title: "Layout",
 				Items: []MenuItem{
-					item("layout.bsp", "BSP"),
-					item("layout.master", "Master"),
-					item("layout.scrolling", "Scrolling"),
-					item("layout.floating", "Floating"),
-					item("layout.next", "Next layout"),
-					item("layout.tiling", "Toggle tiling"),
+					item("layout.bsp"),
+					item("layout.master"),
+					item("layout.scrolling"),
+					item("layout.floating"),
+					item("layout.next"),
+					item("layout.tiling"),
 					sep,
-					item("layout.rotate", "Rotate"),
-					item("layout.equalize", "Equalize"),
-					item("layout.float", "Float focused pane"),
+					item("layout.rotate"),
+					item("layout.equalize"),
+					item("layout.float"),
 					sep,
-					item("layout.save", "Save this layout"),
-					item("layout.load", "Saved layouts"),
+					item("layout.save"),
+					item("layout.load"),
 					sep,
 					group("Master",
-						item("layout.master.position", "Cycle master position"),
-						item("layout.master.add", "Add master"),
-						item("layout.master.remove", "Remove master"),
-						item("layout.master.swap", "Swap with master"),
-						item("layout.master.focus", "Focus master"),
+						item("layout.master.position"),
+						item("layout.master.add"),
+						item("layout.master.remove"),
+						item("layout.master.swap"),
+						item("layout.master.focus"),
 					),
 					group("Scrolling",
-						item("layout.scroll.width", "Next column width"),
-						item("layout.scroll.max", "Widest column"),
-						item("layout.scroll.consume", "Pull next pane into column"),
-						item("layout.scroll.expel", "Move last pane to own column"),
-						item("layout.scroll.moveLeft", "Move column left"),
-						item("layout.scroll.moveRight", "Move column right"),
+						item("layout.scroll.width"),
+						item("layout.scroll.max"),
+						item("layout.scroll.consume"),
+						item("layout.scroll.expel"),
+						item("layout.scroll.moveLeft"),
+						item("layout.scroll.moveRight"),
 					),
 					group("Snap",
-						item("layout.snap.left", "Snap left"),
-						item("layout.snap.right", "Snap right"),
-						item("layout.snap.full", "Fill pane area"),
-						item("layout.snap.unsnap", "Unsnap"),
+						item("layout.snap.left"),
+						item("layout.snap.right"),
+						item("layout.snap.full"),
+						item("layout.snap.unsnap"),
 					),
 				},
 			},
 			{
 				Title: "Workspace",
 				Items: []MenuItem{
-					item("workspace.next", "Next workspace"),
-					item("workspace.previous", "Previous workspace"),
-					item("workspace.new", "New workspace"),
+					item("workspace.next"),
+					item("workspace.previous"),
+					item("workspace.new"),
 					sep,
 					group("Switch to workspace", wsSwitch...),
-					group("Move pane and follow", wsMove...),
-					group("Send pane to workspace", wsSend...),
+					group("Move window to workspace", wsMove...),
+					group("Send window to workspace", wsSend...),
 				},
 			},
 			{
@@ -335,6 +337,35 @@ func BuildMenu(reg *actions.Registry) MenuSpec {
 			},
 		},
 	}
+	if reg != nil {
+		for i := range spec.Sections {
+			spec.Sections[i].Items = wired(reg, spec.Sections[i].Items)
+		}
+	}
+	return spec
+}
+
+func wired(reg *actions.Registry, items []MenuItem) []MenuItem {
+	var out []MenuItem
+	for _, it := range items {
+		switch {
+		case it.Separator:
+			if len(out) == 0 || out[len(out)-1].Separator {
+				continue
+			}
+		case it.Submenu != nil:
+			if it.Submenu = wired(reg, it.Submenu); len(it.Submenu) == 0 {
+				continue
+			}
+		case !reg.Runs(actions.Entry{ID: it.ID}):
+			continue
+		}
+		out = append(out, it)
+	}
+	if n := len(out); n > 0 && out[n-1].Separator {
+		out = out[:n-1]
+	}
+	return out
 }
 
 // MyGo is the live Platform implementation backed by mygo.App. Call it only in
