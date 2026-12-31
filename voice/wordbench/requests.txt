@@ -1,0 +1,150 @@
+Open main.go and check the goroutine
+Run git rebase on the main branch
+Start a new session in tuios
+Find the goroutine that reads from the channel
+Check the diff before you run git rebase
+Show me the changes to main.go
+Why does Docker keep restarting
+Run go test with --race
+Fix the typo in README.md
+Show the last git commit
+Check the import in app.go
+Pass --force to the installer
+Look for leaks under /internal/app
+Rename the field to userID
+Write first line \n second line
+Ask Codex to review the patch
+Does the parser handle JSON
+Rebuild the tuios binary
+Check whether git status is clean
+Log the error in server.go
+List the files in /cmd
+Use curl to test the route
+Find references to StartServer
+Add a unit test for parseConfig
+Can we cancel that goroutine
+Run npm install again
+Explain what --quiet does
+Compare the Dockerfile with main
+Open go.mod in the editor
+Send the diff to the reviewer
+Check the logs in Kubernetes
+How does Redis expire keys
+Switch to the hotfix branch
+Move this handler to app.go
+Revert the edit in client.go
+Search /internal/app for panics
+Keep the old userID
+Add a flag called --verbose
+Find a smaller JSON example
+What changed in tuios today
+Run git diff on server.go
+Show me the output from pytest
+Use Python for this script
+Fix the broken YAML example
+Start the worker in Docker
+Run the tests with --count
+Find the caller of LoadFile
+Update README.md with the command
+Add a timeout to this goroutine
+Check the settings in config.yaml
+Remove the debug print from main.go
+Tell Codex to stop
+Does git rebase preserve tags
+Save the result in test.json
+Make the session name unique
+Open the log in Vim
+Update the GitHub workflow
+Install the dependencies with npm
+Explain the failure in parseConfig
+Add --force to the example
+Set the default to false
+Test the path /internal/app
+Find the race in the goroutine
+Check that userID is unique
+Use a map for the cache
+Fix the branch name in the docs
+Try the request with curl
+Why does git fetch hang
+Build tuios for Linux
+Review the patch for regressions
+Print ready \n print done
+Remove the stale Docker image
+Look at the error in app.go
+What calls StartServer twice
+Search for code that opens a socket
+Add a benchmark for LoadFile
+Read the comments in main.go
+Which goroutine owns the lock
+Add a test for missing keys
+Run the linter on /cmd
+Use --quiet in the script
+Rename the session to staging
+Check the cache in Redis
+Run git log for this file
+Document the new flag in README.md
+Look for a missing return
+Why is the JSON empty
+Keep the client in client.go
+Move the parser into /internal/app
+Close the old connection first
+Start tuios with --verbose
+Explain the diff in go.mod
+Find the duplicate import
+Run the Go tests again
+Check for an empty userID
+Can Docker run this locally
+Stop the server after the test
+Find the schema in config.yaml
+Show me the latest branch
+Undo the edit to server.go
+Ask the reviewer about the race
+Check if the goroutine exits
+Run git rebase after the tests
+Make this work on Android
+Fix the failing pytest case
+Add a sample to test.json
+Check the file permissions
+Open a pull request for tuios
+Look for parseConfig in the diff
+Switch back to main
+Add a comment above StartServer
+What does the worker do
+Print the value of userID
+Which package imports Redis
+Run npm test in the client
+Can we skip --force here
+Check the path in the Dockerfile
+Start a session for Codex
+Write title \n write body
+Find the merge conflict in main.go
+Explain why the build failed
+Use git status to verify it
+Remove the unused helper
+Does LoadFile close the handle
+Try a smaller buffer in app.go
+Run curl with --verbose
+Get the latest changes from GitHub
+Show all files under /internal/app
+Use git diff before editing
+Compare the two JSON responses
+Why does tuios exit early
+Find a test for the handler
+Add --race to the workflow
+Return an error from parseConfig
+Run the script in Python
+Fix the link in README.md
+Stop the goroutine on cancel
+Show me the branch for this session
+Set the key to userID
+Try the hotfix branch instead
+Log start \n log finish
+Check the response in client.go
+Why does Docker need this mount
+Run git rebase in the other checkout
+Show the line that caused the panic
+Save the settings in config.yaml
+Replace the loop with a channel
+Look at the last commit in tuios
+Run go test under /internal/app
+Open main.go again
