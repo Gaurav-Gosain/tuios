@@ -16,6 +16,7 @@ package store
 import (
 	"reflect"
 	"slices"
+	"strconv"
 
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
@@ -80,6 +81,7 @@ type Session struct {
 	// Name is the name the sidebar shows; Project the project it is in;
 	// Accent its colour as the daemon records it.
 	Name, Project, Accent *ui.Signal[string]
+	ordinal               *ui.Signal[int]
 	// Status is the lead pane's, the one that most needs the user.
 	Status *ui.Signal[proto.Status]
 	// Panes are the ids of the panes of the shown workspace, in the
@@ -99,6 +101,18 @@ type Session struct {
 	// every change to the session or one of its panes: read the fields
 	// above where one fits.
 	Data *ui.Signal[proto.Session]
+}
+
+// Caption distinguishes sessions with the same name without renaming them.
+func (s *Session) Caption() string {
+	name := s.Name.Get()
+	if n := s.ordinal.Get(); n > 1 {
+		name += " (" + strconv.Itoa(n) + ")"
+	}
+	if s.Host != "" {
+		return s.Host + " / " + name
+	}
+	return name
 }
 
 // Pane is a pane's record.
@@ -273,6 +287,7 @@ func (st *Store) applyMerged() {
 		if host == "" {
 			viewed = s.Viewed
 		}
+		counts := make(map[string]int, len(s.Sessions))
 		for i := range s.Sessions {
 			ss := &s.Sessions[i]
 			ids = append(ids, ss.ID)
@@ -309,6 +324,9 @@ func (st *Store) applyMerged() {
 				stillInSession[ss.Stacked[j].ID] = true
 			}
 			st.applySession(rec, ss)
+			name := rec.Name.Peek()
+			counts[name]++
+			rec.ordinal.Set(counts[name])
 		}
 	}
 	for id, pr := range st.panes {
@@ -351,6 +369,7 @@ func (st *Store) applyMerged() {
 
 func newSession(id string) *Session {
 	return &Session{
+		ordinal:      ui.NewSignal(0),
 		ID:           id,
 		Name:         ui.NewSignal(""),
 		Project:      ui.NewSignal(""),

@@ -100,7 +100,7 @@ func (sb *Sidebar) sessionRow(sess *store.Session, shown *ui.Memo[bool]) {
 			return s.Attr{}
 		}
 		return hover
-	})).Focusable().Role(ui.RoleButton).Label(sess.Name).Tooltip(tip.Get).
+	})).Focusable().Role(ui.RoleButton).Label(sess.Caption).Tooltip(tip.Get).
 		OnClick(func() { sb.st.Select(id) }).
 		OnPointer(func(ev ui.PointerEvent) {
 			if ev.Kind == ui.PointerPress && ev.Button == 0 && ev.Clicks == 2 {
@@ -111,7 +111,7 @@ func (sb *Sidebar) sessionRow(sess *store.Session, shown *ui.Memo[bool]) {
 		Children(func() {
 			glyph(sb.st, sess)
 			ui.Show(editing.Get, func() { sb.renameInput(sess) }, func() {
-				ui.Text(sess.Name).Style(name, s.TextColor(func() s.Color {
+				ui.Text(sess.Caption).Style(name, s.TextColor(func() s.Color {
 					if exited.Get() {
 						return theme.Text3()
 					}

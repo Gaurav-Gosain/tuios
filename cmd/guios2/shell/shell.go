@@ -314,7 +314,7 @@ func (sh *Shell) topBar() {
 		})
 		ui.Text(func() string {
 			if s := cur.Get(); s != nil {
-				return s.Name.Get()
+				return s.Caption()
 			}
 			return "guios"
 		}).Style(nameText, s.TextColor(theme.Text))
