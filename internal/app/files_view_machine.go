@@ -82,6 +82,9 @@ func (m *OS) ChooseHostForFilesSide(item HostPickerItem) tea.Cmd {
 	if !e.open || s == nil {
 		return nil
 	}
+	if e.waitHost.side == s.id {
+		e.waitHost = filesWaitHost{}
+	}
 	switch {
 	case item.Add:
 		e.waitHost = filesWaitHost{side: s.id, host: item.Name}
