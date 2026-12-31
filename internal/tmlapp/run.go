@@ -57,16 +57,21 @@ func Run(src []byte, onClose func(json.RawMessage)) int {
 		return cli.Usage
 	}
 
-	args := []string{"run"}
-	if *allow {
-		args = append(args, "--allow-commands")
-	} else {
-		args = append(args, "--no-commands")
+	return runEmbedded(src, *allow, onClose, cli.RunApp)
+}
+
+func runEmbedded(src []byte, allow bool, onClose func(json.RawMessage), run func(string, []byte, []string, cli.IO) int) int {
+	path, err := os.Executable()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "Could not find this app. Check its path and start it again.", err)
+		return cli.Usage
+	}
+	mode := "--no-commands"
+	if allow {
+		mode = "--allow-commands"
 	}
 	var answer bytes.Buffer
-	status := cli.Main(os.Args[0], append(args, "-"), cli.IO{
-		In: bytes.NewReader(src), Out: &answer, Err: os.Stderr,
-	})
+	status := run(path, src, []string{mode}, cli.IO{In: os.Stdin, Out: &answer, Err: os.Stderr})
 	if status == cli.OK {
 		onClose(bytes.TrimSpace(answer.Bytes()))
 	}
