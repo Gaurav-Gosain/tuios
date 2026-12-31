@@ -5,7 +5,13 @@ import (
 	"slices"
 )
 
-const PageBar = 34
+const (
+	PageBar           = 34
+	ThinHeader        = 21
+	FullHeaderAt      = 170
+	verticalPadding   = 2 * 18
+	borderAndRounding = 6
+)
 
 // Fit keeps the split tree whenever the smallest tile can show three rows.
 // A crowded tree gets a temporary grid. Its page follows keyboard focus.
@@ -13,7 +19,11 @@ func Fit(in Input, r Result, line float32) Result {
 	if in.Zoomed != "" || len(in.Panes) < 2 || in.W <= 0 || in.H <= 0 {
 		return r
 	}
-	minH := float32(63) + 3*float32(math.Ceil(float64(max(line, 18))*1.37))
+	rowHeight := float32(math.Ceil(float64(max(line, 18)) * 1.37))
+	minH := ThinHeader + verticalPadding + borderAndRounding + 3*rowHeight
+	if minH+ThinHeader > FullHeaderAt {
+		minH += ThinHeader
+	}
 	const minW = 156
 	crowded := false
 	for _, b := range r.Rects {
@@ -26,7 +36,7 @@ func Fit(in Input, r Result, line float32) Result {
 		return r
 	}
 	g := in.Gap
-	w, h := in.W+g, in.H+g
+	w, h := in.W-2*in.Outer+g, in.H-2*in.Outer+g
 	cols := max(1, int(w/(minW+g)))
 	rows := max(1, int(h/(minH+g)))
 	n := len(in.Panes)
@@ -62,7 +72,7 @@ func Fit(in Input, r Result, line float32) Result {
 	for i, id := range out.Order {
 		row := i / cols
 		dx := w / float32(min(cols, count-row*cols))
-		out.Rects[id] = Rect{X: float32(i%cols) * dx, Y: float32(row) * dy, W: dx - g, H: dy - g}
+		out.Rects[id] = Rect{X: in.Outer + float32(i%cols)*dx, Y: in.Outer + float32(row)*dy, W: dx - g, H: dy - g}
 	}
 	return out
 }

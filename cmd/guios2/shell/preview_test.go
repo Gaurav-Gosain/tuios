@@ -7,6 +7,7 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/layout"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
+	"github.com/Gaurav-Gosain/tuios/internal/session"
 )
 
 type delayedSplit struct{ reply func(error) }
@@ -79,5 +80,15 @@ func TestPreviewKeepsTheGap(t *testing.T) {
 		} else if a.W != 400 || b.X != 410 || b.W != 400 {
 			t.Fatal(side, a, b)
 		}
+	}
+}
+
+func TestPreviewPreservesOtherTiles(t *testing.T) {
+	ar := &proto.Arrange{Box: session.ArrangeRect{W: 120, H: 60}, Rects: map[string]session.ArrangeRect{"a": {W: 60, H: 60}, "b": {X: 60, W: 60, H: 60}}}
+	in := layout.Input{Panes: []string{"a", "b"}, W: 1190, H: 590, Gap: 10, Arrange: ar}
+	before := layout.Compute(in)
+	r := splitPreview(in, &proto.CreateParams{Split: "b", Direction: "down"})
+	if r.Rects["a"] != before.Rects["a"] || r.Preview.X != 600 || r.Preview.Y != 300 || r.Preview.H != 290 {
+		t.Fatal(r)
 	}
 }

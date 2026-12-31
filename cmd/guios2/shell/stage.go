@@ -186,7 +186,11 @@ func sessionStage(st *store.Store, sess *store.Session, size func() ui.Size, ani
 				button("Previous", -1)
 				ui.Text(func() string {
 					r := res.Get()
-					return fmt.Sprintf("Panes %d–%d of %d", r.First+1, r.First+len(r.Order), len(sess.Panes.Get()))
+					total := len(sess.Panes.Get())
+					if r.Preview.W > 0 {
+						total++
+					}
+					return fmt.Sprintf("Panes %d–%d of %d", r.First+1, r.First+len(r.Order), total)
 				})
 				button("Next", 1)
 			})
@@ -207,19 +211,35 @@ func fitPreview(in layout.Input, p *proto.CreateParams, line float32) layout.Res
 		return layout.Fit(in, layout.Compute(in), line)
 	}
 	const next = "__opening__"
-	if in.Tree == nil {
-		in.Tree = &proto.Layout{Pane: p.Split}
-	}
-	if p.Direction == "root_right" || p.Direction == "root_down" {
-		in.Tree = &proto.Layout{Row: p.Direction == "root_right", Ratio: 0.5, A: in.Tree, B: &proto.Layout{Pane: next}}
-	} else {
-		in.Tree = in.Tree.Split(p.Split, next, p.Direction, 0)
-	}
-	in.Arrange = nil
 	in.Zoomed = ""
+	base := layout.Compute(in)
 	in.Focus = next
 	in.Panes = append(slices.Clone(in.Panes), next)
-	r := layout.Fit(in, layout.Compute(in), line)
+	var r layout.Result
+	if target, ok := base.Rects[p.Split]; in.Arrange != nil && ok {
+		pair := layout.Input{Panes: []string{p.Split, next}, W: target.W, H: target.H, Gap: in.Gap}
+		pair.Tree = pair.Tree.Split(p.Split, next, p.Direction, p.Ratio)
+		r = base
+		for id, box := range layout.Compute(pair).Rects {
+			box.X += target.X
+			box.Y += target.Y
+			r.Rects[id] = box
+		}
+		r.Order = append(r.Order, next)
+		r.Master = nil
+	} else {
+		if in.Tree == nil {
+			in.Tree = &proto.Layout{Pane: p.Split}
+		}
+		if p.Direction == "root_right" || p.Direction == "root_down" {
+			in.Tree = &proto.Layout{Row: p.Direction == "root_right", Ratio: 0.5, A: in.Tree, B: &proto.Layout{Pane: next}}
+		} else {
+			in.Tree = in.Tree.Split(p.Split, next, p.Direction, p.Ratio)
+		}
+		in.Arrange = nil
+		r = layout.Compute(in)
+	}
+	r = layout.Fit(in, r, line)
 	r.Preview = r.Rects[next]
 	delete(r.Rects, next)
 	r.Splits = nil

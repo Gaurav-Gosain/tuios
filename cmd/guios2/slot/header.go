@@ -10,6 +10,7 @@ import (
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/layout"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/store"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/theme"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
@@ -179,9 +180,9 @@ func paneSubtitle(p Pane) string {
 // focused and unfocused panes.
 func Header(p Pane) {
 	ui.Show(func() bool {
-		return p.Rect != nil && p.Rect.Get().H > 0 && (p.Rect.Get().H < 170 || p.Rect.Get().W < 190)
+		return p.Rect != nil && p.Rect.Get().H > 0 && (p.Rect.Get().H < layout.FullHeaderAt || p.Rect.Get().W < 190)
 	}, func() {
-		ui.Row().Style(s.Height(21), s.Padding(0, 9), s.NoShrink(true), s.Align(s.Center), s.Background(theme.PaneHdr)).Children(func() {
+		ui.Row().Style(s.Height(layout.ThinHeader), s.Padding(0, 9), s.NoShrink(true), s.Align(s.Center), s.Background(theme.PaneHdr)).Children(func() {
 			ui.Text(p.Title).Style(title, s.FontSize(12), s.TextColor(func() s.Color {
 				if p.Focused.Get() {
 					return theme.AccentText()
