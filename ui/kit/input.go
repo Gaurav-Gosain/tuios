@@ -79,6 +79,12 @@ type Input struct {
 	blink    blink
 }
 
+// SetValue replaces the text and keeps the input on one line.
+func (in *Input) SetValue(s string) {
+	in.SingleLine = true
+	in.TextEdit.SetValue(s)
+}
+
 // Message is the validation message, empty when the value is valid or the
 // field was not changed yet.
 func (in *Input) Message() string {
