@@ -40,6 +40,9 @@ func runOverCopyKey(msg tea.KeyPressMsg, o *app.OS, oc overCopy) (*app.OS, tea.C
 	fx := &copyModeEffects{}
 	state := cm.State
 	runCopyModeKey(msg, copyModeAction(msg, o), cm, oc.grid, fx, &o.Settings)
+	if fx.appends && oc.text != nil && state.InVisual() {
+		fx.appendText = oc.text(cm.VisualStart, cm.VisualEnd, state == terminal.CopyModeVisualLine, state == terminal.CopyModeVisualBlock)
+	}
 	if fx.setClipboard && state.InVisual() {
 		line, block := state == terminal.CopyModeVisualLine, state == terminal.CopyModeVisualBlock
 		if oc.text != nil {
