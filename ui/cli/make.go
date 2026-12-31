@@ -40,11 +40,12 @@ type Builder interface {
 const checkTime = 10 * time.Second
 
 type maker struct {
-	b       Builder
-	app     *appFile
-	host    *atomic.Pointer[term.Host]
-	path    string
-	opening bool
+	b           Builder
+	app         *appFile
+	host        *atomic.Pointer[term.Host]
+	path        string
+	opening     bool
+	lastProgram string
 }
 
 func (m *maker) wake() {
@@ -67,7 +68,7 @@ func (m *maker) Make(o editor.Order) (editor.Made, error) {
 	if err != nil {
 		return editor.Made{}, err
 	}
-	m.path = path
+	m.path, m.lastProgram = path, sum(program)
 	return editor.Made{App: run}, nil
 }
 
@@ -156,8 +157,16 @@ func (m *maker) place(program []byte) (string, error) {
 			name += ".exe"
 		}
 		at := filepath.Join(dir, name)
-		if _, err := os.Lstat(at); err == nil && !m.b.Ours(at) {
-			continue
+		if st, err := os.Lstat(at); err == nil {
+			if !st.Mode().IsRegular() || !m.b.Ours(at) {
+				continue
+			}
+			old, err := os.ReadFile(at)
+			if err != nil || !bytes.Equal(old, program) && (at != m.path || sum(old) != m.lastProgram) {
+				continue
+			}
+		} else if !errors.Is(err, fs.ErrNotExist) {
+			return "", err
 		}
 		return at, putFile(at, program, 0o755)
 	}
