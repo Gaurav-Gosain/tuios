@@ -38,7 +38,11 @@ async function tour(req, env, url) {
   const cols = int(url.searchParams.get("cols"), 100, 40, 300);
   const rows = int(url.searchParams.get("rows"), 30, 12, 100);
   const theme = url.searchParams.get("theme") === "light" ? "light" : "dark";
-  const [w, h] = SIZES.find(([w, h]) => w <= cols && h <= rows) || SIZES[SIZES.length - 1];
+  const size = SIZES.find(([w, h]) => w <= cols && h <= rows);
+  if (!size) {
+    return new Response("The terminal is too small.\nUse at least 80 columns and 24 rows.\n", { status: 400 });
+  }
+  const [w, h] = size;
   const res = await env.ASSETS.fetch(new URL(`/tour/${theme}-${w}x${h}.ans`, url));
   if (!res.ok) return new Response("The tour is not built.\n", { status: 500 });
   const pages = split(new Uint8Array(await res.arrayBuffer()));
