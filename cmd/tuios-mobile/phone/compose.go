@@ -203,7 +203,7 @@ func (a *App) messageBox(t *talk) {
 	column(s.NoShrink(true), s.MarginTop(8), s.Radius(24), raisedStyle).Children(func() {
 		ui.Show(func() bool { return t.asking.Get() && some() }, func() {
 			txt(func() string { a.on(); return "To " + a.nameAt(r) + " on " + r.Machine }, font.Small, tone.Accent).
-				Style(s.SingleLine(true), s.Padding(12, 16, 0, 16), s.FontWeight(500)).TruncateMiddle()
+				Style(s.MaxLines(2), s.SingleLine(func() bool { return !stacked.Get() || a.keyboardUp() }), s.Padding(12, 16, 0, 16), s.FontWeight(500))
 		})
 		ui.Show(func() bool { a.on(); return len(x.pics)+len(x.files) > 0 }, func() {
 			ui.ScrollView().KeepFocus().Style(s.NoShrink(true), s.Gap(10), s.Padding(12, 12, 0, 12), s.MaxHeight(func() float32 { return max(boxFillLeast, t.page().Height*boxFill) })).Children(func() {
