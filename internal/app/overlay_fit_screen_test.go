@@ -67,7 +67,7 @@ func panelDoors() []panelDoor {
 			f.Action("open_settings")
 			f.Keys("/")
 			f.Type("Preferred shell")
-			f.Keys("enter", "enter")
+			f.Keys("enter")
 		}, steps: []func(*apptest.Fixture){typed(strings.Repeat("/very/long/path", 8))}},
 		{name: "keybind manager", open: func(f *apptest.Fixture) { f.Action("prefix_keybinds") },
 			steps: append(repeat(6, keys("tab")), typed("zzzz-no-match"))},
@@ -156,6 +156,9 @@ func runPanelDoor(t testing.TB, w, h int, d panelDoor) {
 	checkPanel(t, f, "open")
 	for i, step := range d.steps {
 		step(f)
+		if d.name == "settings editing" && (!f.M.SettingsEditActive() || f.M.SettingsSearchQuery() != "Preferred shell") {
+			t.Errorf("The path did not go to the shell editor at %d columns and %d rows.", w, h)
+		}
 		checkPanel(t, f, "step "+itoa(i+1))
 	}
 }
