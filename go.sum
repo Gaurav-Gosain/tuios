@@ -199,8 +199,8 @@ tuios.dev/shot v0.2.2-0.20261231140216-0a23a00855c1 h1:XsVNS1NVBB5TXGP75nOpwhdBX
 tuios.dev/shot v0.2.2-0.20261231140216-0a23a00855c1/go.mod h1:xp5YbWJlDkd3AWkBWPn04Nq1ajRXbk0HQvS33Ro3ISo=
 tuios.dev/sketch v0.4.1-0.20261231142224-6ff7c43725b2 h1:E3boTiukPMSiar4tZU3GuwKk26XdgO00bb4PBJ6fkHk=
 tuios.dev/sketch v0.4.1-0.20261231142224-6ff7c43725b2/go.mod h1:mmcaGBdNav0uKcE6e3Dzmvf0yWepVHKYfnrtG4lkeYg=
-tuios.dev/swatch v0.1.2-0.20261231140216-0a23a00855c1 h1:6ZB4QBa1BAjo0SG4tKj3zqp9rXs4lSuimjEmHSLDP/E=
-tuios.dev/swatch v0.1.2-0.20261231140216-0a23a00855c1/go.mod h1:+ugij9/if5+9Gn+LQWgYwkr+KJgEKacdCGVGV+d5gzw=
+tuios.dev/swatch v0.1.2-0.20261231151855-2404a8fc3ab0 h1:N/wNchSXulczorsCBGTKMnPALbm9BUOtRGqopNtOJjk=
+tuios.dev/swatch v0.1.2-0.20261231151855-2404a8fc3ab0/go.mod h1:+ugij9/if5+9Gn+LQWgYwkr+KJgEKacdCGVGV+d5gzw=
 tuios.dev/tml v0.1.2-0.20261225233214-97f4dc9e30a8 h1:oGnOp4s7gfPxYoK2bIltVJIp7ZIxaavPiKnVN4z8Hmk=
 tuios.dev/tml v0.1.2-0.20261225233214-97f4dc9e30a8/go.mod h1:8F9rKdZTa4zslNLjGxEMDA+UUw3RODNSU/tbYDcSMdc=
 tuios.dev/trp v0.0.0-20261231143723-2e8d2aa614f7 h1:AL9g7uX4QMrUitG9/Klw93vTP744UYORTAmY9HueFoY=
