@@ -415,7 +415,7 @@ func option(n string, label func() string, fn func()) ui.Element {
 }
 
 func numberedAnswer(n string, label func() string, fn func(), grouped bool) ui.Element {
-	el := tap(label, fn).Style(s.Direction(s.Horizontal), s.MinHeight(52), s.Padding(12), s.Gap(12), s.Align(s.Start))
+	el := tap(label, fn).Style(s.Direction(s.Horizontal), s.MinHeight(52), s.Padding(12), s.Gap(12), s.Align(s.Center))
 	fg, bg := tone.Accent, tone.Accent.Alpha(0.12)
 	if grouped {
 		el.Style(s.Position(s.Relative), s.Radius(14))
@@ -427,7 +427,7 @@ func numberedAnswer(n string, label func() string, fn func(), grouped bool) ui.E
 		if grouped {
 			ui.Box().PassThrough(true).Style(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Top(3.5), s.Bottom(3.5), s.Radius(14), s.Background(tone.Accent.Alpha(0.09)))
 		}
-		row(s.MinWidth(24), s.MinHeight(24), s.MarginTop(1), s.NoShrink(true), s.Justify(s.Center), s.Radius(8), s.Background(bg)).Children(func() {
+		row(s.MinWidth(24), s.MinHeight(24), s.NoShrink(true), s.Justify(s.Center), s.Radius(8), s.Background(bg)).Children(func() {
 			txt(n, font.Section, fg).Style(tabular)
 		})
 		txt(label, font.Body, tone.Text).Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.FontWeight(500), s.TextAlign(s.Start))
