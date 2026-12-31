@@ -109,9 +109,6 @@ func checkOpaqueOverlay(t *testing.T, name string, width, height float32, dark b
 	}
 }
 
-// A pure green page stays green under black dimming. A translucent panel
-// adds red and blue but keeps the green cast. Sample flat areas inside
-// each surface to exclude antialiased corners, type and the outside shadow.
 func checkPanelPixels(t *testing.T, im *image.RGBA, sample int) bool {
 	t.Helper()
 	visible := false

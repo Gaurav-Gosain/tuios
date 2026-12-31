@@ -103,8 +103,6 @@ func backInset() float32 {
 	return 0
 }
 
-// The native thumb brightens the same two points while a finger scrolls.
-// Keep its position visible when the system fades the indicator.
 func (t *talk) scrollThumb(sc *ui.ScrollState) {
 	bar := ui.ScrollbarStyle{ThumbWidth: 2, TrackWidth: 6}
 	t.list.ScrollbarStyle(bar)

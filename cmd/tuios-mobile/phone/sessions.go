@@ -378,8 +378,6 @@ func (a *App) readStage(st *stage) {
 	}()
 }
 
-// An exited shell has no foreground process to satisfy AtRest. As on the
-// desktop, confirm that the same PTY is still gone before closing its pane.
 func (a *App) closeExited(t Target, pty string) {
 	ws, err := a.B.Windows(t.Machine, t.Session)
 	if err != nil {

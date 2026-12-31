@@ -394,7 +394,7 @@ func (a *App) pairCompare() {
 		return p.step.Machine
 	}
 	size := ui.Current().Size()
-	brief := func() bool { return a.pairWaitBelow() || size.Get().Height < 640 }
+	brief := func(compact bool) bool { return compact || size.Get().Height < 640 }
 	ui.Show(func() bool { return who() != "" }, func() {
 		card(func() {
 			ui.DynamicOn(a.pairWaitBelow, func(compact bool) {
@@ -418,7 +418,7 @@ func (a *App) pairCompare() {
 					row(s.Gap(8), s.Align(s.Start)).Children(func() {
 						Icon("circle-alert", 20, tone.Need)
 						txt(func() string {
-							if brief() {
+							if brief(compact) {
 								return "Codes match? Accept on " + who() + ". If not, tap Cancel."
 							}
 							return "Tap Cancel if the codes differ."
@@ -427,7 +427,7 @@ func (a *App) pairCompare() {
 				})
 			})
 		})
-		ui.Show(func() bool { return !brief() }, func() {
+		ui.Show(func() bool { return !brief(a.pairWaitBelow()) }, func() {
 			column(s.Gap(12)).Children(func() {
 				pairStep("1", func() {
 					txt(func() string { return "Check that " + who() + " shows the same code." }, font.Body, tone.Text)

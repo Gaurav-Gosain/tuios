@@ -368,10 +368,7 @@ func (b *barView) keysTop() float32 {
 	return b.win.Get().Height - b.safe.Get().Bottom - panelUnder - b.size.Get().Height
 }
 
-// A pane can still have a layer below the keyboard as the stage changes.
-// Use the view taking input, and measure only the part on screen.
-func (b *barView) pane() *paneView {
-	r := b.at.Get().Route
+func (b *barView) pane(r Route) *paneView {
 	if v := b.a.term.typing; v != nil && v.r.key() == r.key() {
 		return v
 	}
@@ -379,7 +376,7 @@ func (b *barView) pane() *paneView {
 }
 
 func (b *barView) paneTop() float32 {
-	if v := b.pane(); v != nil && v.layer.Size().Get().Height > 0 {
+	if v := b.pane(b.at.Get().Route); v != nil && v.layer.Size().Get().Height > 0 {
 		if rect := v.layer.Bounds(); rect.Y < b.keysTop() && rect.Y+rect.H > b.safe.Get().Top {
 			return rect.Y + b.a.covered(v.r)
 		}
@@ -527,7 +524,7 @@ func (b *barView) liftPane(box *ui.Memo[trayBox]) {
 		}
 	}
 	ui.OnCleanup(func() { set(0) })
-	v := b.pane()
+	v := b.pane(r)
 	if v == nil {
 		return
 	}

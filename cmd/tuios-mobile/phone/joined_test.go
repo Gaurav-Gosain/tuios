@@ -19,7 +19,7 @@ func joinedTalk(r *rig, scale float32, dark bool) *rig {
 	m := r.b.Machines[0]
 	ag := &m.State.Agents[2]
 	r.a.OpenAlert(phone.Row{Machine: m.Name, Agent: ag, State: ag.State})
-	r.until("conversation", func() bool { return r.named("Read checkout.go") })
+	r.until("conversation", func() bool { return r.named("Conversation menu") && r.named("Previous message of mine") })
 	r.settle()
 	return r
 }

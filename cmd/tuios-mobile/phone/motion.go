@@ -37,7 +37,6 @@ func rises() s.Attr {
 	return s.Of(ui.Animate(overMove), s.Enter(s.Opacity(0), s.Y(12)), s.Exit(s.Opacity(0), s.Y(6)))
 }
 
-// Animate the scrim color. Fading the layer also fades the panel and its text.
 func dimBehind(motion ui.Animation) s.Attr {
 	clear := s.Of(s.Background(s.Transparent), s.Opacity(1))
 	return s.Of(ui.Animate(&ui.Transition{Animation: motion, Colors: true}), s.Enter(clear), s.Exit(clear))
