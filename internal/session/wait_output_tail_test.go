@@ -153,6 +153,9 @@ func TestOutputTailReadsRowsAResizeTookBack(t *testing.T) {
 // the wait calls before it reports a timeout.
 func TestOutputTailReadsTheWholeHistoryAgain(t *testing.T) {
 	term := vt.NewWithScrollback(40, 4, 100)
+	if _, numbered := term.ScrollbackBase(); !numbered {
+		t.Skip("this terminal does not number its history, so each read goes over all of it")
+	}
 	_, _ = term.Write([]byte("needle\r\n" + strings.Repeat("hay\r\n", 20)))
 	p := &PTY{terminal: term}
 	tail := newOutputTail("needle")

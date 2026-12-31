@@ -74,16 +74,12 @@ func echoTo(m *OS, s string) {
 	w.HasNewOutput.Store(true)
 }
 
-// lateAnswer puts the client where the wait for the pane's answer is over and
-// the next frame is not due yet.
 func lateAnswer(m *OS) {
 	m.frameRate.replyUntil = time.Time{}
 	m.frameRate.lastAnswered = time.Time{}
 	m.frameRate.lastCompose = time.Now()
 }
 
-// drawDue gives the client the message of the timer that it armed for output
-// that came too soon after a frame, as the program loop does.
 func drawDue(t *testing.T, m *OS) {
 	t.Helper()
 	for deadline := time.Now().Add(10 * time.Second); m.frameRate.dueArmed; {
