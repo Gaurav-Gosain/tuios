@@ -1123,12 +1123,11 @@ func (c *Controller) PaneStatus(host, paneID string) (proto.Status, bool) {
 	return st, ok
 }
 
-// FindAgentForSession returns the best agent row for session on host (or any
-// agent in session when host is empty).
+// FindAgentForSession returns the first agent on that machine in that session.
 func (c *Controller) FindAgentForSession(host, session string) (Row, bool) {
 	rows := c.Rows.Peek()
 	for _, r := range rows {
-		if r.Session == session && (host == "" || r.Host == host) {
+		if r.Session == session && r.Host == host {
 			return r, true
 		}
 	}

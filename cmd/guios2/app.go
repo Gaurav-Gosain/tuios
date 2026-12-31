@@ -212,10 +212,13 @@ func newApp(opts appOptions) *app {
 		}
 		a.mu.Lock()
 		cl := a.localClient
+		if r.Host != "" {
+			cl = a.remoteClients[r.Host]
+		}
 		a.mu.Unlock()
 		for _, id := range a.st.Sessions.Peek() {
 			ss := a.st.Session(id)
-			if ss == nil {
+			if ss == nil || ss.Host != r.Host || ss.Offline.Peek() {
 				continue
 			}
 			if ss.ID == r.Session || ss.Name.Peek() == r.Session || (cl != nil && cl.SessionName(ss.ID) == r.Session) {
@@ -228,7 +231,10 @@ func newApp(opts appOptions) *app {
 		}
 	}
 	a.st.ResolvePaneStatus = func(paneID string) (proto.Status, bool) {
-		return a.ag.PaneStatus("", paneID)
+		if p := a.st.Pane(paneID); p != nil {
+			return a.ag.PaneStatus(p.Host, paneID)
+		}
+		return proto.Idle, false
 	}
 
 	a.trayCtrl = tray.New(tray.Options{
@@ -326,7 +332,10 @@ func newApp(opts appOptions) *app {
 		OnResumeEnded:  a.resumeEnded,
 		OnArchiveEnded: a.archiveEnded,
 		AgentState: func(paneID string) (string, proto.Status, bool) {
-			return a.ag.PaneState("", paneID)
+			if p := a.st.Pane(paneID); p != nil {
+				return a.ag.PaneState(p.Host, paneID)
+			}
+			return "", proto.Idle, false
 		},
 		Sections: ui.NewMemo(func() string { return pr.Settings.Get().RailSections }),
 		Custom:   ui.NewMemo(func() config.SidebarCustomConfig { return pr.Settings.Get().RailCustom }),
@@ -488,14 +497,17 @@ func newApp(opts appOptions) *app {
 	a.ch.reg.Handle(func() {
 		if a.ag.Open.Peek() {
 			a.openMode("")
+		} else if a.ag.NeedsCount.Peek() > 0 {
+			a.openInbox()
 		} else {
+			a.ag.Filter.Set("all")
 			a.openMode("agents")
 		}
 	}, "agents.toggle")
 	a.ch.reg.Handle(a.openInbox, "prefix_inbox")
 	a.ch.reg.Handle(func() {
 		if s := a.st.Session(a.st.Selected.Peek()); s != nil {
-			if row, ok := a.ag.RowForPane("", s.Focus.Peek()); ok {
+			if row, ok := a.ag.RowForPane(s.Host, s.Focus.Peek()); ok {
 				a.ag.Select(row.Key)
 			}
 		}
@@ -1202,6 +1214,9 @@ func (a *app) selectedSessionName() string {
 	}
 	a.mu.Lock()
 	cl := a.localClient
+	if ss := a.st.Session(sid); ss != nil && ss.Host != "" {
+		cl = a.remoteClients[ss.Host]
+	}
 	a.mu.Unlock()
 	if cl != nil {
 		if n := cl.SessionName(sid); n != "" {
@@ -1243,7 +1258,9 @@ func (a *app) loadReviewForSelectedSession(agent *agents.Row) {
 	}
 	rs.Branch.Set(branch)
 	if agent == nil {
-		if row, ok := a.ag.FindAgentForSession(host, sessName); ok {
+		if row, ok := a.ag.RowForPane(host, winID); ok && row.Session == sessName {
+			agent = &row
+		} else if row, ok := a.ag.FindAgentForSession(host, sessName); ok {
 			agent = &row
 		}
 	}

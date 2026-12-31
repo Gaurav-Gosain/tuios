@@ -38,3 +38,34 @@ func TestConfirmSentChoice(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestReviewRecipientStaysOnMachine(t *testing.T) {
+	c := New("Local", nil)
+	defer c.Close()
+	c.Rows.Set([]Row{{Key: "other", Session: "Atlas", Host: "lab"}, {Key: "local", Session: "Atlas"}})
+	if r, ok := c.FindAgentForSession("", "Atlas"); !ok || r.Key != "local" {
+		t.Fatal(r)
+	}
+	if _, ok := c.FindAgentForSession("office", "Atlas"); ok {
+		t.Fatal("wrong machine")
+	}
+}
+
+func TestEmptyInboxReturnsToPanes(t *testing.T) {
+	c := New("Local", nil)
+	defer c.Close()
+	c.Rows.Set([]Row{{Key: "a", Name: "Cache", Group: appui.GroupWorking}})
+	c.Filter.Set("needs")
+	back := false
+	c.OnBack = func() { back = true }
+	tt := ui.NewTester(func() { theme.Apply(); c.View() }, 1100, 720)
+	defer tt.Close()
+	tt.Frame()
+	if !tt.HasText("No agents need you. Press Escape to return.") {
+		t.Fatal(tt.Texts())
+	}
+	tt.Key(0, ui.KeyEscape)
+	if !back {
+		t.Fatal("Escape did not leave Inbox")
+	}
+}

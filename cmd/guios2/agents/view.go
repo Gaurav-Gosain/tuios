@@ -179,7 +179,13 @@ func (c *Controller) View() {
 		}
 		return true
 	})
-	ui.Row().Style(stageWrap).Children(func() {
+	ui.Row().Style(stageWrap).Focusable().AutoFocus().OnKey(func(ev ui.KeyEvent) bool {
+		if ev.Mods == 0 && ev.Key == ui.KeyEscape && c.OnBack != nil {
+			c.OnBack()
+			return true
+		}
+		return false
+	}).Children(func() {
 		ui.Show(showList.Get, func() {
 			c.listColumn()
 		})
@@ -413,7 +419,7 @@ func (c *Controller) listColumn() {
 					}
 					return "Filtered"
 				}).Style(s.FontSize(12), s.FontWeight(s.Medium), s.TextColor(func() s.Color {
-					if c.Filter.Get() == "needs" {
+					if c.Filter.Get() == "needs" && c.NeedsCount.Get() > 0 {
 						return theme.Need()
 					}
 					return theme.AccentText()
@@ -456,7 +462,12 @@ func (c *Controller) listColumn() {
 		}).EstimatedRowHeight(76).MoveAnimation(theme.MotionListMove()).Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill)).Label("Agents list").Children(func() {
 			ui.Column().Style(s.Padding(24, 16), s.Align(s.Center), s.Gap(10)).Children(func() {
 				ui.Show(func() bool { return len(c.Rows.Get()) > 0 }, func() {
-					ui.Text("No agents match.").Style(s.FontSize(13), s.FontWeight(s.Medium), s.TextColor(theme.Text2))
+					ui.Text(func() string {
+						if c.Filter.Get() == "needs" && c.Query.Get() == "" && c.NeedsCount.Get() == 0 {
+							return "No agents need you. Press Escape to return."
+						}
+						return "No agents match."
+					}).Style(s.FontSize(13), s.FontWeight(s.Medium), s.TextColor(theme.Text2))
 					ui.ButtonBase().Style(newBtn, theme.ButtonHover(), s.Background(theme.Fill), s.BorderColor(theme.Line2), s.TextColor(theme.Text)).
 						Label("Clear filters").OnClick(func() { c.Query.Set(""); c.Filter.Set("all") }).
 						Children(func() { ui.Text("Clear filters") })
