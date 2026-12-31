@@ -223,6 +223,8 @@ type cockpitState struct {
 	dispatch                     *session.DispatchStatus
 	dispatchBoard                string
 	dispatchBusy                 bool
+	dispatchGen                  uint64
+	dispatchLoad                 tea.Cmd
 	dispatchSteps                int
 	dispatchThen                 string
 	listMode                     string

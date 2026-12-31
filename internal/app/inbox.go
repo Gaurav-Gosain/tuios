@@ -1223,6 +1223,9 @@ func (m *OS) openInbox(filter, focus string, probe bool) {
 		return
 	}
 	st := &m.Inbox
+	if !m.ShowInbox && st.ck.board {
+		st.ck.dispatchLoad = m.cockpitDispatchCmd()
+	}
 	m.ShowInbox = true
 	if m.hasResumeLead() {
 		m.foreignSessionReplan = true

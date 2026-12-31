@@ -18,9 +18,15 @@ type ckDispatchMsg struct {
 	err     error
 	set     bool
 	host    string
+	gen     uint64
 }
 
 func (m *OS) cockpitDispatchCmd() tea.Cmd {
+	ck := &m.Inbox.ck
+	ck.dispatchGen++
+	gen := ck.dispatchGen
+	ck.dispatch, ck.dispatchBoard, ck.dispatchBusy = nil, "", false
+	ck.dispatchSteps, ck.dispatchThen = 0, ""
 	if m.SessionName == "" || (m.DaemonClient == nil && m.Inbox.call == nil) {
 		return nil
 	}
@@ -44,7 +50,7 @@ func (m *OS) cockpitDispatchCmd() tea.Cmd {
 			params["window"] = win
 		}
 		raw, err := call("get-task-dispatch", params, 5*time.Second)
-		msg := ckDispatchMsg{project: project, err: err, host: host}
+		msg := ckDispatchMsg{project: project, err: err, host: host, gen: gen}
 		if err == nil {
 			msg.err = jsonx.Unmarshal(raw, &msg.st)
 		}
@@ -54,7 +60,7 @@ func (m *OS) cockpitDispatchCmd() tea.Cmd {
 
 func (m *OS) applyDispatch(msg ckDispatchMsg) {
 	ck := &m.Inbox.ck
-	if msg.host != m.AttachedHost {
+	if msg.host != m.AttachedHost || msg.gen != ck.dispatchGen {
 		return
 	}
 	if msg.set {
@@ -131,6 +137,7 @@ func dispatchHeld(st *session.DispatchStatus) string {
 func (m *OS) setDispatch(params map[string]any, nonce string) tea.Cmd {
 	ck := &m.Inbox.ck
 	ck.dispatchBusy = true
+	gen := ck.dispatchGen
 	params["human_nonce"] = nonce
 	call, host := m.inboxActCaller(), m.AttachedHost
 	project := ""
@@ -139,7 +146,7 @@ func (m *OS) setDispatch(params map[string]any, nonce string) tea.Cmd {
 	}
 	return func() tea.Msg {
 		raw, err := call("set-task-dispatch", params, 5*time.Second)
-		msg := ckDispatchMsg{project: project, err: err, set: true, host: host}
+		msg := ckDispatchMsg{project: project, err: err, set: true, host: host, gen: gen}
 		if err == nil {
 			msg.err = jsonx.Unmarshal(raw, &msg.st)
 		}
