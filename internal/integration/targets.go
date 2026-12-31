@@ -22,9 +22,9 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/tarpack"
 )
 
-//go:generate go run ../tarpack/gen.go assets.tar.gz assets
+//go:generate go run ../tarpack/gen.go assets.tar.bz2 assets
 
-//go:embed assets.tar.gz
+//go:embed assets.tar.bz2
 var assetArchive []byte
 
 var assets = sync.OnceValue(func() map[string][]byte {

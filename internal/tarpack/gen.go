@@ -1,9 +1,9 @@
 //go:build ignore
 
-// gen.go packs files into a gzipped tar archive. Run it from a package's
-// go:generate line:
+// gen.go packs files into a compressed tar archive (.tar.gz or .tar.bz2). Run
+// it from a package's go:generate line:
 //
-//	go run ../tarpack/gen.go OUT.tar.gz PATH...
+//	go run ../tarpack/gen.go OUT.tar.bz2 PATH...
 //
 // A path may be a pattern such as *.json. A path that is a folder adds every
 // file under it. Each file is stored under
@@ -19,13 +19,15 @@ import (
 	"io/fs"
 	"log"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
+	"strings"
 )
 
 func main() {
 	if len(os.Args) < 3 {
-		log.Fatal("usage: gen.go OUT.tar.gz PATH...")
+		log.Fatal("usage: gen.go OUT.tar.{gz,bz2} PATH...")
 	}
 	var paths []string
 	var roots []string
@@ -52,12 +54,8 @@ func main() {
 	}
 	slices.Sort(paths)
 
-	var buf bytes.Buffer
-	zw, err := gzip.NewWriterLevel(&buf, gzip.BestCompression)
-	if err != nil {
-		log.Fatal(err)
-	}
-	tw := tar.NewWriter(zw)
+	var rawTar bytes.Buffer
+	tw := tar.NewWriter(&rawTar)
 	for _, p := range paths {
 		data, err := os.ReadFile(p)
 		if err != nil {
@@ -80,10 +78,31 @@ func main() {
 	if err := tw.Close(); err != nil {
 		log.Fatal(err)
 	}
-	if err := zw.Close(); err != nil {
-		log.Fatal(err)
+
+	var out []byte
+	if strings.HasSuffix(os.Args[1], ".bz2") {
+		cmd := exec.Command("bzip2", "-9", "-c")
+		cmd.Stdin = &rawTar
+		var err error
+		out, err = cmd.Output()
+		if err != nil {
+			log.Fatal(err)
+		}
+	} else {
+		var buf bytes.Buffer
+		zw, err := gzip.NewWriterLevel(&buf, gzip.BestCompression)
+		if err != nil {
+			log.Fatal(err)
+		}
+		if _, err := zw.Write(rawTar.Bytes()); err != nil {
+			log.Fatal(err)
+		}
+		if err := zw.Close(); err != nil {
+			log.Fatal(err)
+		}
+		out = buf.Bytes()
 	}
-	if err := os.WriteFile(os.Args[1], buf.Bytes(), 0o644); err != nil {
+	if err := os.WriteFile(os.Args[1], out, 0o644); err != nil {
 		log.Fatal(err)
 	}
 }

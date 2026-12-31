@@ -2,7 +2,7 @@ package config
 
 import (
 	"bytes"
-	"compress/gzip"
+	"compress/bzip2"
 	_ "embed"
 	"errors"
 	"io"
@@ -186,7 +186,7 @@ const (
 
 //go:generate go run ./gen_options.go
 
-//go:embed options_specs.json.gz
+//go:embed options_specs.json.bz2
 var optionSpecsArchive []byte
 
 var optionSpecsDecoded atomic.Bool
@@ -235,12 +235,7 @@ var (
 func optionSpecsLoaded() []Option {
 	optionSpecsOnce.Do(func() {
 		optionSpecsDecoded.Store(true)
-		zr, err := gzip.NewReader(bytes.NewReader(optionSpecsArchive))
-		if err != nil {
-			panic("config: open option specs: " + err.Error())
-		}
-		defer zr.Close()
-		raw, err := io.ReadAll(zr)
+		raw, err := io.ReadAll(bzip2.NewReader(bytes.NewReader(optionSpecsArchive)))
 		if err != nil {
 			panic("config: read option specs: " + err.Error())
 		}

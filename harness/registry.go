@@ -3,7 +3,7 @@ package harness
 import (
 	"archive/tar"
 	"bytes"
-	"compress/gzip"
+	"compress/bzip2"
 	_ "embed"
 	"errors"
 	"io"
@@ -17,7 +17,7 @@ import (
 
 //go:generate go run gen.go
 
-//go:embed manifests.tar.gz
+//go:embed manifests.tar.bz2
 var bundledArchive []byte
 
 type bundledFile struct {
@@ -28,11 +28,7 @@ type bundledFile struct {
 const maxBundledBytes = 4 << 20
 
 func bundledFiles() ([]bundledFile, error) {
-	zr, err := gzip.NewReader(bytes.NewReader(bundledArchive))
-	if err != nil {
-		return nil, errorf("bundled manifests: %w", err)
-	}
-	tr := tar.NewReader(io.LimitReader(zr, maxBundledBytes))
+	tr := tar.NewReader(io.LimitReader(bzip2.NewReader(bytes.NewReader(bundledArchive)), maxBundledBytes))
 	var out []bundledFile
 	for {
 		h, err := tr.Next()
@@ -93,7 +89,7 @@ func Load(dirs ...string) (*Registry, []LoadError) {
 
 	files, err := bundledFiles()
 	if err != nil {
-		errs = append(errs, LoadError{Source: "manifests.tar.gz", Err: err})
+		errs = append(errs, LoadError{Source: "manifests.tar.bz2", Err: err})
 	}
 	for _, f := range files {
 		m, err := parseManifest(f.name, f.data)

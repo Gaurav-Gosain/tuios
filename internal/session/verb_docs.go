@@ -3,7 +3,7 @@ package session
 import (
 	"archive/tar"
 	"bytes"
-	"compress/gzip"
+	"compress/bzip2"
 	"io"
 	"maps"
 	"path"
@@ -16,9 +16,9 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/tarpack"
 )
 
-//go:generate go run ../tarpack/gen.go verbdocs.tar.gz *.verbs.json
+//go:generate go run ../tarpack/gen.go verbdocs.tar.bz2 *.verbs.json
 
-//go:embed verbdocs.tar.gz
+//go:embed verbdocs.tar.bz2
 var verbDocsArchive []byte
 
 type verbDocText struct {
@@ -57,13 +57,7 @@ func verbDocTextFor(verb string) verbDocText {
 
 func readVerbDocText(verb string) verbDocText {
 	verbDocsDecoded.Store(true)
-	zr, err := gzip.NewReader(bytes.NewReader(verbDocsArchive))
-	if err != nil {
-		LogBasic("verb docs: %v", err)
-		return verbDocText{}
-	}
-	defer zr.Close()
-	tr := tar.NewReader(zr)
+	tr := tar.NewReader(bzip2.NewReader(bytes.NewReader(verbDocsArchive)))
 	needle := []byte(`"` + verb + `"`)
 	var buf bytes.Buffer
 	for {

@@ -359,6 +359,7 @@ internal/bisect
 internal/fmtsort
 os/signal
 runtime/debug
+compress/bzip2
 crypto/sha1
 crypto/internal/fips140/tls13
 github.com/adrg/xdg/...

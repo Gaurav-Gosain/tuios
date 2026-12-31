@@ -18,7 +18,7 @@ import (
 	"archive/tar"
 	"bytes"
 	"cmp"
-	"compress/gzip"
+	"os/exec"
 	"fmt"
 	"go/format"
 	"log"
@@ -38,11 +38,7 @@ func main() {
 	slices.Sort(paths)
 
 	var buf bytes.Buffer
-	zw, err := gzip.NewWriterLevel(&buf, gzip.BestCompression)
-	if err != nil {
-		log.Fatal(err)
-	}
-	tw := tar.NewWriter(zw)
+	tw := tar.NewWriter(&buf)
 	for _, p := range paths {
 		data, err := os.ReadFile(p)
 		if err != nil {
@@ -65,10 +61,13 @@ func main() {
 	if err := tw.Close(); err != nil {
 		log.Fatal(err)
 	}
-	if err := zw.Close(); err != nil {
+	cmd := exec.Command("bzip2", "-9", "-c")
+	cmd.Stdin = &buf
+	out, err := cmd.Output()
+	if err != nil {
 		log.Fatal(err)
 	}
-	if err := os.WriteFile("manifests.tar.gz", buf.Bytes(), 0o644); err != nil {
+	if err := os.WriteFile("manifests.tar.bz2", out, 0o644); err != nil {
 		log.Fatal(err)
 	}
 	writeNames(paths)

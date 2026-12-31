@@ -22,7 +22,7 @@ package skills
 import (
 	"archive/tar"
 	"bytes"
-	"compress/gzip"
+	"compress/bzip2"
 	_ "embed"
 	"fmt"
 	"io"
@@ -32,15 +32,11 @@ import (
 	"sync"
 )
 
-//go:embed tuios.tar.gz
+//go:embed tuios.tar.bz2
 var archive []byte
 
 var load = sync.OnceValues(func() (string, []Topic) {
-	zr, err := gzip.NewReader(bytes.NewReader(archive))
-	if err != nil {
-		panic(fmt.Sprintf("skills: embedded archive: %v", err))
-	}
-	tr := tar.NewReader(zr)
+	tr := tar.NewReader(bzip2.NewReader(bytes.NewReader(archive)))
 	var core string
 	var out []Topic
 	for {
