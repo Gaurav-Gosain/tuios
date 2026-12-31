@@ -11,6 +11,16 @@ import (
 
 func (p *Prompt) readAntigravityMenu(lines []string, first int) {
 	a := p.answers
+	if p.Kind == PromptKindQuestion && a.Skip != nil && *a == (harness.Answers{Skip: a.Skip}) && slices.Equal(a.Skip.Keys, []string{"0"}) {
+		for i := len(lines) - 1; i >= max(0, len(lines)-2); i-- {
+			if strings.Contains(strings.ToLower(lines[i]), "the cli experience") {
+				p.Lines = slices.Clone(lines[i:])
+				p.Options = nil
+				p.Whole = true
+				return
+			}
+		}
+	}
 	p.answers = nil
 	if first < 1 || len(p.Options) < 2 || len(p.Options) > 9 {
 		return

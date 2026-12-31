@@ -96,6 +96,17 @@ all      = ["no, and tell antigravity cli what to do differently", "enter submit
 [screen.rule.answers]
 text = true
 
+[[screen.rule]]
+state    = "needs_input"
+priority = 296
+kind     = "question"
+message  = "Antigravity asks for a CLI rating."
+region   = "bottom_non_empty_lines(2)"
+regex    = ['(?i)^[ \t]*how[\x27’]s the CLI experience[?:]\s+1\s+2\s+3\s+0\s+skip\s*\z']
+
+[screen.rule.answers]
+skip = { keys = ["0"] }
+
 # herdr rule: question_prompt. The question dialog's hint row.
 #
 #   ↑/↓ Navigate · enter Select · esc Skip

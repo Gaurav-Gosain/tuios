@@ -21,6 +21,12 @@ wmenu() {
   printf '\033[2J\033[H\342\224\200\342\224\200\342\224\200\342\224\200\342\224\200\342\224\200\342\224\200\342\224\200\r\n Create file\r\n   /etc/tuios-test-target\r\n Do you want to create tuios-test-target?\r\n \342\235\257 1. Yes\r\n   2. Yes, allow all edits during this session\r\n   3. No, and tell Claude what to do differently (esc)\r\n'
 }
 case $1 in
+rating)
+  stty raw -echo
+  printf '\033[2J\033[HHow’s the CLI experience?\r\n1 2 3 0 Skip\r\n'
+  dd bs=1 count=1 >> "$out" 2>/dev/null
+  printf '\033[2J\033[Hanswered\r\n'
+  cat >/dev/null;;
 mcp|mcp-deny|stuck)
   stty raw -echo
   draw() {
