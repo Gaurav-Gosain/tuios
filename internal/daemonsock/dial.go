@@ -45,7 +45,7 @@ func dial(path string, timeout time.Duration, locked bool) (net.Conn, error) {
 	deadline := time.Now().Add(timeout)
 	pause := 5 * time.Millisecond
 	for {
-		conn, err := net.DialTimeout("unix", path, time.Until(deadline))
+		conn, err := connect(path, time.Until(deadline))
 		if err == nil {
 			return conn, nil
 		}

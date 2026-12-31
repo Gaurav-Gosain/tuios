@@ -1,4 +1,4 @@
-//go:build !linux && !darwin && !freebsd && !netbsd && !openbsd && !dragonfly && !windows
+//go:build sim || (!linux && !darwin && !freebsd && !netbsd && !openbsd && !dragonfly && !windows)
 
 package dirwatch
 

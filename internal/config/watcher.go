@@ -105,7 +105,7 @@ func NewWatcher(configPath string, callback ConfigReloadCallback) (*Watcher, err
 
 // NewWatcherWithOptions is NewWatcher with the options set.
 func NewWatcherWithOptions(configPath string, callback ConfigReloadCallback, opts WatcherOptions) (*Watcher, error) {
-	w, err := fsnotify.NewWatcher()
+	w, err := newFileWatcher()
 	if err != nil {
 		return nil, err
 	}

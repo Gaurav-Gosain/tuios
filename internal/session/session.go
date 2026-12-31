@@ -2468,7 +2468,7 @@ func (s *Session) createPTY(width, height int, sp ptySpawn) (*PTY, error) {
 			cancel()
 			return nil, err
 		}
-		if warm == nil {
+		if warm == nil && cmd.Process != nil {
 			panescope.Place(cmd.Process.Pid, log.Printf)
 		}
 	}
@@ -2596,6 +2596,10 @@ func (pty *PTY) startPTY() {
 		pty.wakeResponses()
 	}
 
+	if g, ok := pty.pty.(ptyspawn.Guest); ok {
+		go func() { pty.noteExit(g.GuestExit()) }()
+		return
+	}
 	pty.startExitMonitor()
 }
 
