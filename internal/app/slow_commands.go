@@ -68,6 +68,7 @@ func (m *OS) OpenSlowCommands() tea.Cmd {
 	m.raiseOverlay(overlayKindSlowCmds)
 	m.slowCmds.gen++
 	m.slowCmds.loading = true
+	m.slowCmds.rows = nil
 	gen := m.slowCmds.gen
 	call := m.inboxActCaller()
 	return func() tea.Msg {
