@@ -498,7 +498,7 @@ func (h *holdTable) handoffState() []handoffHold {
 		out = append(out, e.handoffRecord())
 	}
 	for _, e := range h.things.list {
-		out = append(out, *e)
+		out = append(out, e.handoffHold)
 	}
 	return out
 }

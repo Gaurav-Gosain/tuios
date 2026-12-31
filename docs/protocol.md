@@ -3331,8 +3331,8 @@ This verb holds one real thing on this machine while a command changes it.
 names the checkout. Two things overlap when one path is inside the other.
 
 A hold on a thing ends when its `ttl` passes and the holder did not call. It
-also ends when the holder releases it, or when the holder pane closes. Time
-that the machine sleeps counts.
+also ends when the holder releases it, or when the holder pane closes. The
+time that this machine sleeps does not count.
 
 To take a hold, send `id` (8 to 64 characters that the caller chooses at
 random), `things` (1 to 8) and `reason`. The `ttl` is 10 seconds to 5
@@ -3351,8 +3351,9 @@ true, the caller waits in line.
 With `number` in the answer, the caller has the hold. With `waits_for`, the
 caller is in line. Send the same request again to keep the place. That call
 answers after 20 seconds at most, or when the line changes. When an answer is
-lost, send the same request again. The daemon never gives a second hold for one
-`id`. Each hold has a higher `number` than the holds before it.
+lost, or has neither of the two, send the same request again. The daemon never
+gives a second hold for one `id`. Each hold has a higher `number` than the
+holds before it.
 
 To renew the hold, send `id` and `number`. To release it, add `release`.
 `id` and `release` without `number` also leave the line. A hold that ended

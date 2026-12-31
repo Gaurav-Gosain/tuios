@@ -1,6 +1,7 @@
 package session
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"slices"
@@ -351,11 +352,10 @@ func TestADamagedLogGivesNoHoldUntilEveryLeaseEnded(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	at := strings.Index(string(data), "request-01")
-	if at < 0 {
+	if !bytes.Contains(data, []byte("request-01")) {
 		t.Fatalf("the log does not have the hold:\n%s", data)
 	}
-	data[at] ^= 1
+	data = bytes.ReplaceAll(data, []byte("request-01"), []byte("request-00"))
 	if err := os.WriteFile(messageLogPath(), data, 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -363,7 +363,11 @@ func TestADamagedLogGivesNoHoldUntilEveryLeaseEnded(t *testing.T) {
 	d, sp = startTestDaemonInDir(t, dir)
 	clock := useThingClock(d, time.Millisecond)
 	one.sp, two.sp = sp, sp
-	mustRefuse(t, two.hold("request-02", false, repo), ErrVerbHeld, "a hold was given while a lost one can still be used")
+	resp := two.hold("request-02", false, repo)
+	mustRefuse(t, resp, ErrVerbHeld, "a hold was given while a lost one can still be used")
+	if msg := resp["error"].(map[string]any)["message"].(string); !strings.Contains(msg, "It was taken 0s ago") && !strings.Contains(msg, "It was taken 1s ago") {
+		t.Errorf("ASSERTION: the refusal does not say since when: %s", msg)
+	}
 	mustRefuse(t, two.hold("request-02", false, "phone:abc"), ErrVerbHeld, "a phone was given while a lost hold can still be used")
 	mustRefuse(t, one.renew("request-01", n1), ErrVerbStaleHold, "a lost hold was renewed")
 	result(t, two.hold("request-03", true, repo))

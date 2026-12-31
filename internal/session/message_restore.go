@@ -40,7 +40,7 @@ func (d *Daemon) loadMessages(inherited *handoffDaemon) {
 		clear(s.mailing)
 	}
 	d.queueDedup.restore(s.clients)
-	if damaged && inherited == nil {
+	if damaged && inherited == nil && hadThings(path) {
 		d.holds.holdAllThings()
 	}
 	handOver := encodeLogRow(nil, &logRow{Op: rowHandOver})
@@ -96,6 +96,11 @@ func (d *Daemon) loadMessages(inherited *handoffDaemon) {
 	if damaged && inherited == nil {
 		d.attention.noteDamagedMessages()
 	}
+}
+
+func hadThings(path string) bool {
+	data, err := os.ReadFile(path)
+	return err != nil || bytes.Contains(data, []byte(`"things":`))
 }
 
 func markHandedOver(path string, good int64, row []byte) error {
