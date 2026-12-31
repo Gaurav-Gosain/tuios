@@ -9,7 +9,9 @@ import (
 )
 
 func TestPaneTextClipsHistoryToVisibleColumns(t *testing.T) {
-	skipWithoutRowNumbers(t)
+	if vt.Backend == "ghostty" {
+		t.Skip("Ghostty reflows history to the new width.")
+	}
 	for _, tc := range []struct{ full, visible string }{
 		{"abcdMORE", "abcd"},
 		{"abc界XYZ", "abc"},

@@ -122,6 +122,8 @@ type GhosttyTerminal struct {
 	kittyPlaceholderMode   KittyPlaceholderMode
 	sixelPassthroughFunc   SixelPassthroughFunc
 	sixelAdvertised        func() bool
+	lineShift              func(bool, int, int, uv.Rectangle)
+	reflow                 func(func(int) int)
 	textSizingFunc         func(rawOSC []byte, cursorX, cursorY, scale, textLen int)
 
 	restore *ghosttyRestore
@@ -478,9 +480,18 @@ func (t *GhosttyTerminal) Resize(width, height int) {
 		return
 	}
 	t.flushRestoreLocked()
+	oldWidth := t.width
 	marks, refs := t.trackMarksLocked()
 	main := !t.activeAltLiveLocked()
 	cursor := t.mainCursorNumberLocked()
+	top := int(t.historyBase) + t.mainSbLen
+	var screen []*gh.TrackedGridRef
+	if main && t.reflow != nil && t.width != width {
+		screen = make([]*gh.TrackedGridRef, t.height)
+		for y := range screen {
+			screen[y], _ = t.term.TrackGridRef(gh.Point{Tag: gh.PointTagActive, Y: uint32(y)})
+		}
+	}
 
 	t.releaseAnchorLocked()
 	if main {
@@ -511,7 +522,8 @@ func (t *GhosttyTerminal) Resize(width, height int) {
 		t.updateHiddenHistoryLocked()
 	}
 	t.renumberLocked(t.historyBase + cursor - t.mainCursorNumberLocked())
-	t.placeMarksLocked(marks, refs)
+	t.placeMarksLocked(marks, refs, oldWidth)
+	t.reportReflowLocked(top, screen)
 	t.bufs[0].Resize(width, height)
 	if t.bufs[1] != nil {
 		t.bufs[1].Resize(width, height)
@@ -522,6 +534,33 @@ func (t *GhosttyTerminal) Resize(width, height int) {
 	q := t.takeQueue()
 	t.mu.Unlock()
 	t.drain(q)
+}
+
+func (t *GhosttyTerminal) reportReflowLocked(top int, screen []*gh.TrackedGridRef) {
+	if screen == nil {
+		return
+	}
+	rows := make([]int, len(screen))
+	for y, ref := range screen {
+		rows[y] = top + y
+		if ref == nil {
+			continue
+		}
+		p, err := ref.Point(gh.PointTagScreen)
+		ref.Close()
+		if err == nil {
+			rows[y] = int(t.historyBase) + int(p.Y) - t.historyStart
+		}
+	}
+	fn := t.reflow
+	t.queue(func(Callbacks) {
+		fn(func(line int) int {
+			if y := line - top; y >= 0 && y < len(rows) {
+				return rows[y]
+			}
+			return line
+		})
+	})
 }
 
 func (t *GhosttyTerminal) mainCursorNumberLocked() int64 {
@@ -539,6 +578,13 @@ func (t *GhosttyTerminal) trackMarksLocked() ([]SemanticMarker, []*gh.TrackedGri
 	}
 	t.scanner.flushOut()
 	marks := t.semanticMarkers.All()
+	if len(marks) >= 32 && t.singlePlainRunLocked(marks) {
+		last := marks[len(marks)-1]
+		ref, err := t.term.TrackGridRef(gh.Point{Tag: gh.PointTagScreen, X: uint16(last.Col), Y: uint32(t.historyStart + last.AbsLine)})
+		if err == nil && ref != nil {
+			return marks, []*gh.TrackedGridRef{ref}
+		}
+	}
 	refs := make([]*gh.TrackedGridRef, len(marks))
 	for i, m := range marks {
 		ref, err := t.term.TrackGridRef(gh.Point{Tag: gh.PointTagScreen, X: uint16(max(m.Col, 0)), Y: uint32(t.historyStart + m.AbsLine)})
@@ -549,11 +595,58 @@ func (t *GhosttyTerminal) trackMarksLocked() ([]SemanticMarker, []*gh.TrackedGri
 	return marks, refs
 }
 
-func (t *GhosttyTerminal) placeMarksLocked(marks []SemanticMarker, refs []*gh.TrackedGridRef) {
+func (t *GhosttyTerminal) singlePlainRunLocked(marks []SemanticMarker) bool {
+	first, last := marks[0], marks[len(marks)-1]
+	length := (last.AbsLine-first.AbsLine)*t.width + last.Col - first.Col + 1
+	if length <= 0 || length > 1<<20 {
+		return false
+	}
+	for _, m := range marks {
+		offset := (m.AbsLine-first.AbsLine)*t.width + m.Col - first.Col
+		if m.Col < 0 || m.Col >= t.width || offset < 0 || offset >= length {
+			return false
+		}
+	}
+	start, err := t.term.GridRef(gh.Point{Tag: gh.PointTagScreen, X: uint16(first.Col), Y: uint32(t.historyStart + first.AbsLine)})
+	if err != nil || start == nil {
+		return false
+	}
+	end, err := t.term.GridRef(gh.Point{Tag: gh.PointTagScreen, X: uint16(last.Col), Y: uint32(t.historyStart + last.AbsLine)})
+	if err != nil || end == nil {
+		return false
+	}
+	f, err := gh.NewFormatter(t.term, gh.WithFormatterFormat(gh.FormatterFormatPlain),
+		gh.WithFormatterSelection(&gh.Selection{Start: *start, End: *end}), gh.WithFormatterUnwrap(true), gh.WithFormatterTrim(true))
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	text, err := f.Format()
+	return err == nil && len(text) == length && asciiRunLen(text) == length
+}
+
+func (t *GhosttyTerminal) placeMarksLocked(marks []SemanticMarker, refs []*gh.TrackedGridRef, oldWidth int) {
 	if marks == nil {
 		return
 	}
 	kept := marks[:0]
+	if len(refs) == 1 && len(marks) > 1 {
+		last := marks[len(marks)-1]
+		p, err := refs[0].Point(gh.PointTagScreen)
+		refs[0].Close()
+		if err == nil {
+			end := (int(p.Y)-t.historyStart)*t.width + int(p.X)
+			for _, m := range marks {
+				pos := end - ((last.AbsLine-m.AbsLine)*oldWidth + last.Col - m.Col)
+				if pos >= 0 {
+					m.AbsLine, m.Col = pos/t.width, pos%t.width
+					kept = append(kept, m)
+				}
+			}
+		}
+		t.semanticMarkers.replace(kept)
+		return
+	}
 	for i, m := range marks {
 		ref := refs[i]
 		if ref == nil {

@@ -12,22 +12,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 	"github.com/Gaurav-Gosain/tuios/internal/termio"
 	"github.com/charmbracelet/colorprofile"
-	"tuios.dev/vt"
 )
-
-func skipWithoutRowNumbers(t *testing.T) {
-	t.Helper()
-	if vt.Backend == "ghostty" {
-		t.Skip("the ghostty backend does not number its history or report a reflow")
-	}
-}
-
-func skipWithoutLineShifts(t *testing.T) {
-	t.Helper()
-	if vt.Backend == "ghostty" {
-		t.Skip("the ghostty backend reports no line shifts")
-	}
-}
 
 const scrollTestImage = "\x1b_Ga=T,f=32,s=20,v=40,t=d,i=%d,c=2,r=2,C=1,q=2;AAAA\x1b\\"
 
@@ -96,9 +81,6 @@ func TestKittyPlacementFollowsMainScreenScroll(t *testing.T) {
 		{"history at its cap", 50, 80},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if tc.historyCap > 0 {
-				skipWithoutRowNumbers(t)
-			}
 			m, win := newScrollKittyOS(t, tc.historyCap)
 			writePane(t, win, "\x1b[24;1H"+strings.Repeat("fill\n", tc.fill))
 			placeScrollTestImage(t, win, 7, 10, 4)
@@ -113,7 +95,6 @@ func TestKittyPlacementFollowsMainScreenScroll(t *testing.T) {
 }
 
 func TestKittyPlacementFollowsAltScreenScroll(t *testing.T) {
-	skipWithoutLineShifts(t)
 	m, win := newScrollKittyOS(t, 0)
 	writePane(t, win, "\x1b[?1049h\x1b[2J")
 	placeScrollTestImage(t, win, 7, 10, 4)
@@ -126,7 +107,6 @@ func TestKittyPlacementFollowsAltScreenScroll(t *testing.T) {
 }
 
 func TestKittyPlacementFollowsItsTextThroughAReflowAtTheHistoryCap(t *testing.T) {
-	skipWithoutRowNumbers(t)
 	m, win := newScrollKittyOS(t, 50)
 	writePane(t, win, "\x1b[24;1H"+strings.Repeat("fill\r\n", 80))
 	writePane(t, win, "IMGROW\r")
@@ -155,7 +135,6 @@ func TestKittyPlacementFollowsItsTextThroughAReflowAtTheHistoryCap(t *testing.T)
 }
 
 func TestKittyPlacementFollowsAnInsertedLineOnTheMainScreen(t *testing.T) {
-	skipWithoutLineShifts(t)
 	m, win := newScrollKittyOS(t, 0)
 	placeScrollTestImage(t, win, 7, 10, 4)
 	before := placementRows(t, m, win)[7]
@@ -166,7 +145,6 @@ func TestKittyPlacementFollowsAnInsertedLineOnTheMainScreen(t *testing.T) {
 }
 
 func TestKittyPlacementOnTheAltScreenKeepsToItsScrollRegion(t *testing.T) {
-	skipWithoutLineShifts(t)
 	m, win := newScrollKittyOS(t, 0)
 	writePane(t, win, "\x1b[?1049h\x1b[2J")
 	placeScrollTestImage(t, win, 1, 1, 4)
@@ -188,7 +166,6 @@ func TestKittyPlacementOnTheAltScreenKeepsToItsScrollRegion(t *testing.T) {
 }
 
 func TestKittyPlacementScrolledOffTheAltScreenIsDropped(t *testing.T) {
-	skipWithoutLineShifts(t)
 	m, win := newScrollKittyOS(t, 0)
 	writePane(t, win, "\x1b[?1049h\x1b[2J")
 	placeScrollTestImage(t, win, 7, 10, 4)
