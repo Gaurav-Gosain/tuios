@@ -52,12 +52,13 @@ import (
 )
 
 type appOptions struct {
-	Prefs          *prefs.Prefs
-	Config         *config.UserConfig
-	LocalName      string
-	Quit           func()
-	SendNotif      func(mygo.NotificationOptions) error
-	NewPreviewPage func() (browser.Page, error)
+	Prefs              *prefs.Prefs
+	Config             *config.UserConfig
+	LocalName          string
+	Quit               func()
+	SendNotif          func(mygo.NotificationOptions) error
+	NewPreviewPage     func() (browser.Page, error)
+	KeepAwakeSupported func() bool
 }
 
 type app struct {
@@ -93,14 +94,18 @@ type app struct {
 	localName string
 	notify    func(text string)
 
-	mu           sync.Mutex
-	localClient  *client.Client
-	previewKey   []byte
-	navCaptures  map[string]*ui.Signal[string]
-	tmlViews     map[string]*tmlview.View
-	workingSince map[string]time.Time
-	finishedSeen map[string]bool
-	finishedKeep []tray.Event
+	mu               sync.Mutex
+	localClient      *client.Client
+	previewKey       []byte
+	navCaptures      map[string]*ui.Signal[string]
+	tmlViews         map[string]*tmlview.View
+	workingSince     map[string]time.Time
+	finishedSeen     map[string]bool
+	finishedKeep     []tray.Event
+	keepAwakeSupport func() bool
+	keepAwakeMode    string
+	keepAwakeLoaded  bool
+	quick            quickTerm
 }
 
 func newApp(opts appOptions) *app {
@@ -136,8 +141,9 @@ func newApp(opts appOptions) *app {
 		lookMounted:    ui.NewSignal(false),
 		scrollMounted:  ui.NewSignal(false),
 		navMounted:     ui.NewSignal(false),
-		ended:          ui.NewSignalFunc[[]proto.Conversation](nil, func(a, b []proto.Conversation) bool { return false }),
-		localName:      localName,
+		ended:            ui.NewSignalFunc[[]proto.Conversation](nil, func(a, b []proto.Conversation) bool { return false }),
+		localName:        localName,
+		keepAwakeSupport: opts.KeepAwakeSupported,
 		navCaptures:    map[string]*ui.Signal[string]{},
 		tmlViews:       map[string]*tmlview.View{},
 		workingSince:   map[string]time.Time{},
@@ -462,6 +468,8 @@ func newApp(opts appOptions) *app {
 		a.openMode("compare")
 	}, "fan.compare")
 	a.wirePartBActions()
+	a.wireGroup3Actions()
+	a.wireQuickTerminal()
 	routeEntries(a.ch.reg, a.router, a.st)
 	slot.Register(slot.Browser, browser.Slot(browser.SlotOptions{Window: func() *mygo.Window { return a.win }, Settings: pr.Settings}))
 	return a

@@ -82,15 +82,21 @@ func (a *app) wirePartBActions() {
 	a.ch.reg.Handle(func() { a.openMode("files") }, "prefix_explore", "prefix_file_search")
 
 	a.ch.reg.Handle(func() {
-		a.openMode("review")
+		if a.mode.Peek() != "review" {
+			a.openMode("review")
+		}
 		a.Review().StepHunk(1)
 	}, "review_next_hunk")
 	a.ch.reg.Handle(func() {
-		a.openMode("review")
+		if a.mode.Peek() != "review" {
+			a.openMode("review")
+		}
 		a.Review().StepHunk(-1)
 	}, "review_prev_hunk")
 	a.ch.reg.Handle(func() {
-		a.openMode("review")
+		if a.mode.Peek() != "review" {
+			a.openMode("review")
+		}
 		a.Review().UndoLastStage()
 	}, "review_undo_stage")
 

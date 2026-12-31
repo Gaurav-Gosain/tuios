@@ -62,6 +62,14 @@ func general(w *Window) []group {
 				return opts([]string{"ask", "auto", "off"}, locales.SetResumeAsk(), locales.SetResumeAuto(), locales.SetResumeOff())
 			})})
 	startup := []row{{label: locales.SetOpenAtLogin(), control: w.loginSwitch}}
+	if w.d.KeepAwakeSupported != nil && w.d.KeepAwakeSupported() {
+		startup = append(startup, row{
+			label:   locales.KeepAwakeTitle(),
+			detail:  locales.KeepAwakeDetail(),
+			words:   "keep awake sleep suspend caffeinate power inhibit",
+			control: w.keepAwakeControl,
+		})
+	}
 	if w.isMac() {
 		startup = append(startup, row{label: locales.SetAppIcon(), detail: locales.SetAppIconDetail(), control: choose(w, locales.SetAppIcon(), func(s *settings.Settings) *string { return &s.AppIcon },
 			func() []opt[string] {
@@ -69,6 +77,24 @@ func general(w *Window) []group {
 			})})
 	}
 	return []group{{title: locales.SetSessions(), rows: sessions}, {title: locales.SetStartup(), rows: startup}}
+}
+
+func (w *Window) keepAwakeControl() {
+	values := []string{config.KeepAwakeOff, config.KeepAwakeAgents, config.KeepAwakeOn}
+	cur := config.KeepAwakeOff
+	if w.d.KeepAwakeMode != nil {
+		if m := w.d.KeepAwakeMode(); m != "" {
+			cur = m
+		}
+	}
+	idx := ui.NewSignal(max(slices.Index(values, cur), 0))
+	ui.Watch(idx.Get, func(i, old int) {
+		if i == old || i < 0 || i >= len(values) || w.d.SetKeepAwake == nil {
+			return
+		}
+		w.d.SetKeepAwake(values[i])
+	})
+	ui.Segmented(idx, locales.KeepAwakeOff(), locales.KeepAwakeAgents(), locales.KeepAwakeOn()).Label(locales.KeepAwakeTitle())
 }
 
 func (w *Window) loginSwitch() {

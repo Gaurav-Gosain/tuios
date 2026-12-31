@@ -3,6 +3,7 @@ package agents
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -390,7 +391,94 @@ func (c *Controller) SendHumanMailReplyTo(host, sess, to string, replyTo uint64,
 	}()
 }
 
+func sameBoardRow(a, b Row) bool {
+	if a.Key != b.Key || a.Host != b.Host || a.Machine != b.Machine ||
+		a.Session != b.Session || a.Name != b.Name || a.Group != b.Group ||
+		a.State != b.State || a.Preview != b.Preview {
+		return false
+	}
+	al, as := RowState(a)
+	bl, bs := RowState(b)
+	return al == bl && as == bs
+}
+
+type boardIndex struct {
+	rows []Row
+	idx  map[string]int
+}
+
+func (bi boardIndex) row(key string) Row {
+	if i, ok := bi.idx[key]; ok && i >= 0 && i < len(bi.rows) {
+		return bi.rows[i]
+	}
+	return Row{}
+}
+
+func (c *Controller) boardCard(key string, group appui.Group, index *ui.Memo[boardIndex]) {
+	row := ui.NewMemoFunc(func() Row { return index.Get().row(key) }, sameBoardRow)
+	ui.Box().Style(s.Width(s.Fill), s.Padding(0, 0, 8, 0)).Children(func() {
+		ui.Row().Style(s.Direction(s.Horizontal), s.Width(s.Fill), s.Radius(9), s.Background(theme.Pane),
+			s.BorderWidth(1), s.BorderColor(theme.Line), s.Overflow(s.Clip), s.Cursor(s.CursorPointer)).
+			Role(ui.RoleButton).Label(func() string { return "Board card " + row.Get().Name }).
+			OnClick(func() {
+				c.Select(key)
+				c.ViewMode.Set("list")
+			}).Children(func() {
+			if group == appui.GroupNeeds {
+				ui.Box().Style(s.Width(3), s.Height(s.Fill), s.NoShrink(true), s.Background(func() s.Color {
+					_, st := RowState(row.Get())
+					if st == proto.Failed {
+						return theme.Err()
+					}
+					return theme.Need()
+				}))
+			}
+			ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Padding(10, 12), s.Gap(5)).Children(func() {
+				ui.Row().Style(s.Direction(s.Horizontal), s.Gap(6), s.Align(s.Center)).Children(func() {
+					ui.Text(func() string { return row.Get().Name }).Style(s.FontSize(13), s.FontWeight(s.Semibold), s.TextColor(theme.Text), s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"))
+					ui.Show(func() bool { return row.Get().Machine != "" }, func() {
+						ui.Row().Style(s.Padding(1, 6), s.Radius(4), s.NoShrink(true), s.Background(func() s.Color {
+							if row.Get().Host != "" {
+								return theme.AccentSoft()
+							}
+							return theme.Fill()
+						})).Children(func() {
+							ui.Text(func() string { return row.Get().Machine }).Style(s.FontSize(10.5), s.FontWeight(s.Medium), s.SingleLine(true), s.TextColor(func() s.Color {
+								if row.Get().Host != "" {
+									return theme.AccentText()
+								}
+								return theme.Text3()
+							}))
+						})
+					})
+				})
+				ui.Text(func() string { return row.Get().Session }).Style(s.FontSize(11.5), s.TextColor(theme.Text3), s.SingleLine(true), s.Ellipsis("…"))
+				ui.Show(func() bool { return row.Get().Preview != "" }, func() {
+					ui.Text(func() string { return row.Get().Preview }).Style(s.FontSize(12), s.LineHeight(1.38), s.TextColor(theme.Text2), s.MaxLines(2), s.Ellipsis("…"))
+				})
+			})
+		})
+	})
+}
+
 func (c *Controller) boardView() {
+	byKey := ui.NewMemoFunc(func() boardIndex {
+		rows := c.Rows.Get()
+		idx := make(map[string]int, len(rows))
+		for i, r := range rows {
+			idx[r.Key] = i
+		}
+		return boardIndex{rows: rows, idx: idx}
+	}, func(_, _ boardIndex) bool { return false })
+	cols := []struct {
+		title string
+		group appui.Group
+		col   func() s.Color
+	}{
+		{"Needs you", appui.GroupNeeds, theme.Need},
+		{"Working", appui.GroupWorking, theme.AccentText},
+		{"Done", appui.GroupDone, theme.Ok},
+	}
 	ui.Column().Style(detailPane, s.Background(theme.Pane), s.BorderColor(theme.Line)).Children(func() {
 		ui.Row().Style(detailHead, s.BorderWidth(0, 0, 1, 0), s.BorderColor(theme.Line)).Children(func() {
 			ui.Icon(icBoard).Style(s.Width(17), s.Height(17), s.TextColor(theme.AccentText))
@@ -399,83 +487,35 @@ func (c *Controller) boardView() {
 				Label("Back to list").OnClick(func() { c.ViewMode.Set("list") }).
 				Children(func() { ui.Text("List view") })
 		})
-		ui.Dynamic(func() {
-			rows := c.Rows.Get()
-			cols := []struct {
-				title string
-				group appui.Group
-				col   func() s.Color
-			}{
-				{"Needs you", appui.GroupNeeds, theme.Need},
-				{"Working", appui.GroupWorking, theme.AccentText},
-				{"Done", appui.GroupDone, theme.Ok},
-			}
-			ui.Row().Style(s.Direction(s.Horizontal), s.Grow(1), s.Width(s.Fill), s.MinHeight(0), s.Padding(16), s.Gap(12)).Children(func() {
-				for _, col := range cols {
-					grp := col
-					var items []Row
+		ui.Row().Style(s.Direction(s.Horizontal), s.Grow(1), s.Width(s.Fill), s.MinHeight(0), s.Padding(16), s.Gap(12)).Children(func() {
+			for _, col := range cols {
+				grp := col
+				keys := ui.NewMemoFunc(func() []string {
+					rows := c.Rows.Get()
+					var out []string
 					for _, r := range rows {
 						if r.Group == grp.group {
-							items = append(items, r)
+							out = append(out, r.Key)
 						}
 					}
-					ui.Column().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Height(s.Fill), s.Radius(10),
-						s.Background(theme.Well), s.BorderWidth(1), s.BorderColor(theme.Line), s.Padding(12), s.Gap(10)).Children(func() {
-						ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8), s.NoShrink(true)).Children(func() {
-							ui.Box().Style(s.Width(7), s.Height(7), s.Radius(3.5), s.Background(grp.col))
-							ui.Text(grp.title).Style(s.FontSize(13), s.FontWeight(s.Semibold), s.TextColor(theme.Text), s.Grow(1))
-							ui.Row().Style(s.Padding(1, 7), s.Radius(99), s.Background(theme.Fill)).Children(func() {
-								ui.Text(strconv.Itoa(len(items))).Style(s.FontSize(11.5), s.FontWeight(s.Medium), s.FontFeatures("tnum"), s.TextColor(theme.Text2))
-							})
-						})
-						ui.ScrollView().Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0)).Children(func() {
-							if len(items) == 0 {
-								ui.Text("None").Style(s.FontSize(12), s.TextColor(theme.Text4))
-								return
-							}
-							ui.Column().Style(s.Gap(8), s.Width(s.Fill)).Children(func() {
-								for _, item := range items {
-									r := item
-									ui.Row().Style(s.Direction(s.Horizontal), s.Radius(9), s.Background(theme.Pane),
-										s.BorderWidth(1), s.BorderColor(theme.Line), s.Overflow(s.Clip), s.Cursor(s.CursorPointer)).
-										Role(ui.RoleButton).Label("Board card " + r.Name).
-										OnClick(func() {
-											c.Select(r.Key)
-											c.ViewMode.Set("list")
-										}).Children(func() {
-										if grp.group == appui.GroupNeeds {
-											_, st := RowState(r)
-											stripe := theme.Need
-											if st == proto.Failed {
-												stripe = theme.Err
-											}
-											ui.Box().Style(s.Width(3), s.Height(s.Fill), s.Background(stripe), s.NoShrink(true))
-										}
-										ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Padding(10, 12), s.Gap(5)).Children(func() {
-											ui.Row().Style(s.Direction(s.Horizontal), s.Gap(6), s.Align(s.Center)).Children(func() {
-												ui.Text(r.Name).Style(s.FontSize(13), s.FontWeight(s.Semibold), s.TextColor(theme.Text), s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"))
-												if r.Machine != "" {
-													machBg, machFg := theme.Fill, theme.Text3
-													if r.Host != "" {
-														machBg, machFg = theme.AccentSoft, theme.AccentText
-													}
-													ui.Row().Style(s.Padding(1, 6), s.Radius(4), s.Background(machBg), s.NoShrink(true)).Children(func() {
-														ui.Text(r.Machine).Style(s.FontSize(10.5), s.FontWeight(s.Medium), s.TextColor(machFg), s.SingleLine(true))
-													})
-												}
-											})
-											ui.Text(r.Session).Style(s.FontSize(11.5), s.TextColor(theme.Text3), s.SingleLine(true), s.Ellipsis("…"))
-											if r.Preview != "" {
-												ui.Text(r.Preview).Style(s.FontSize(12), s.LineHeight(1.38), s.TextColor(theme.Text2), s.MaxLines(2), s.Ellipsis("…"))
-											}
-										})
-									})
-								}
-							})
+					return out
+				}, slices.Equal)
+				ui.Column().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Height(s.Fill), s.Radius(10),
+					s.Background(theme.Well), s.BorderWidth(1), s.BorderColor(theme.Line), s.Padding(12), s.Gap(10)).Children(func() {
+					ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8), s.NoShrink(true)).Children(func() {
+						ui.Box().Style(s.Width(7), s.Height(7), s.Radius(3.5), s.Background(grp.col))
+						ui.Text(grp.title).Style(s.FontSize(13), s.FontWeight(s.Semibold), s.TextColor(theme.Text), s.Grow(1))
+						ui.Row().Style(s.Padding(1, 7), s.Radius(99), s.Background(theme.Fill)).Children(func() {
+							ui.Text(func() string { return strconv.Itoa(len(keys.Get())) }).Style(s.FontSize(11.5), s.FontWeight(s.Medium), s.FontFeatures("tnum"), s.TextColor(theme.Text2))
 						})
 					})
-				}
-			})
+					ui.List(keys, func(k string) string { return k }, func(k string, _ ui.ListRow) {
+						c.boardCard(k, grp.group, byKey)
+					}).EstimatedRowHeight(96).Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0)).Label(grp.title + " board").Children(func() {
+						ui.Text("None").Style(s.FontSize(12), s.TextColor(theme.Text4))
+					})
+				})
+			}
 		})
 	})
 }

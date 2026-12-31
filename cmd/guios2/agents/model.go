@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"reflect"
 	"slices"
 	"sort"
 	"strconv"
@@ -163,7 +162,38 @@ func New(localName string, post func(func())) *Controller {
 	}
 }
 
-func sameRows(a, b []Row) bool { return reflect.DeepEqual(a, b) }
+func sameRows(a, b []Row) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if !sameRow(&a[i], &b[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+func sameRow(a, b *Row) bool {
+	if a.Key != b.Key || a.Host != b.Host || a.Machine != b.Machine ||
+		a.Session != b.Session || a.Window != b.Window || a.Workspace != b.Workspace ||
+		a.Name != b.Name || a.Harness != b.Harness || a.Group != b.Group ||
+		a.State != b.State || a.StateAt != b.StateAt || a.Preview != b.Preview {
+		return false
+	}
+	if (a.Item == nil) != (b.Item == nil) || (a.Prompt == nil) != (b.Prompt == nil) {
+		return false
+	}
+	if a.Item != nil && (a.Item.ID != b.Item.ID || a.Item.RequestID != b.Item.RequestID ||
+		a.Item.Summary != b.Item.Summary || a.Item.Kind != b.Item.Kind || !slices.Equal(a.Item.Options, b.Item.Options)) {
+		return false
+	}
+	if a.Prompt != nil && (a.Prompt.PromptID != b.Prompt.PromptID || a.Prompt.Message != b.Prompt.Message ||
+		len(a.Prompt.Options) != len(b.Prompt.Options) || !slices.Equal(a.Prompt.Actions, b.Prompt.Actions)) {
+		return false
+	}
+	return a.Agent.State == b.Agent.State && a.Agent.Message == b.Agent.Message && a.Agent.StateAt == b.Agent.StateAt
+}
 
 func sameBlocks(a, b []appui.Block) bool {
 	if len(a) != len(b) {
@@ -1144,22 +1174,4 @@ func harnessLabel(harness string) string {
 	default:
 		return strings.ToUpper(harness[:1]) + harness[1:]
 	}
-}
-
-func slicesEqualItems(a, b []listItem) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for i := range a {
-		if a[i].header != b[i].header || a[i].count != b[i].count || a[i].group != b[i].group {
-			return false
-		}
-		if (a[i].row == nil) != (b[i].row == nil) {
-			return false
-		}
-		if a[i].row != nil && !reflect.DeepEqual(*a[i].row, *b[i].row) {
-			return false
-		}
-	}
-	return true
 }

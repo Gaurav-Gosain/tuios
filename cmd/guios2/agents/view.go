@@ -1,6 +1,7 @@
 package agents
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -78,7 +79,6 @@ var (
 	tabItem     = s.Of(s.Direction(s.Horizontal), s.Height(40), s.Gap(7), s.Align(s.Center), s.Justify(s.Center), s.FontSize(13.5), s.FontWeight(s.Medium), s.BorderWidth(0, 0, 2, 0), s.Cursor(s.CursorPointer))
 
 	threadWrap  = s.Of(s.Grow(1), s.MinHeight(0), s.Width(s.Fill))
-	threadInner = s.Of(s.Width(s.Fill), s.Padding(22, 28), s.Gap(20))
 	msgBlock    = s.Of(s.Width(s.Fill), s.Gap(6))
 	msgHead     = s.Of(s.Direction(s.Horizontal), s.Gap(8), s.Align(s.Center))
 	msgAuthor   = s.Of(s.FontSize(13.5), s.FontWeight(s.Semibold))
@@ -164,10 +164,72 @@ func (c *Controller) View() {
 	})
 }
 
+type listHeader struct {
+	title string
+	count int
+}
+
+type listState struct {
+	keys    []string
+	headers map[string]listHeader
+	rows    []Row
+	idx     map[string]int
+}
+
+func (ls listState) row(key string) Row {
+	if i, ok := ls.idx[key]; ok && i >= 0 && i < len(ls.rows) {
+		return ls.rows[i]
+	}
+	return Row{}
+}
+
+func buildListState(rows []Row, query, filter string) listState {
+	q := strings.ToLower(strings.TrimSpace(query))
+	var byGroup [4][]int
+	for i, r := range rows {
+		if filter == "needs" && r.Group != appui.GroupNeeds {
+			continue
+		}
+		if filter == "working" && r.Group != appui.GroupWorking {
+			continue
+		}
+		if q != "" {
+			hay := strings.ToLower(r.Name + " " + r.Session + " " + r.Machine + " " + r.Preview + " " + r.Harness)
+			if !strings.Contains(hay, q) {
+				continue
+			}
+		}
+		g := int(r.Group)
+		if g < 0 || g >= len(byGroup) {
+			g = int(appui.GroupQuiet)
+		}
+		byGroup[g] = append(byGroup[g], i)
+	}
+	titles := [4]string{"Needs you", "Working", "Done", "Quiet"}
+	keys := make([]string, 0, len(rows)+4)
+	headers := make(map[string]listHeader, 4)
+	idx := make(map[string]int, len(rows))
+	for g, list := range byGroup {
+		if len(list) == 0 {
+			continue
+		}
+		hk := "g:" + strconv.Itoa(g)
+		keys = append(keys, hk)
+		headers[hk] = listHeader{title: titles[g], count: len(list)}
+		for _, ri := range list {
+			k := rows[ri].Key
+			keys = append(keys, k)
+			idx[k] = ri
+		}
+	}
+	return listState{keys: keys, headers: headers, rows: rows, idx: idx}
+}
+
 func (c *Controller) listColumn() {
-	items := ui.NewMemoFunc(func() []listItem {
-		return FilteredItems(c.Rows.Get(), c.Query.Get(), c.Filter.Get())
-	}, slicesEqualItems)
+	state := ui.NewMemoFunc(func() listState {
+		return buildListState(c.Rows.Get(), c.Query.Get(), c.Filter.Get())
+	}, func(_, _ listState) bool { return false })
+	keys := ui.NewMemoFunc(func() []string { return state.Get().keys }, slices.Equal)
 	sel := ui.NewSelector[string](c.Selected)
 	ui.Column().Style(listPane, s.Background(theme.Pane), s.BorderColor(theme.Line)).Children(func() {
 		ui.Row().Style(listHead).Children(func() {
@@ -220,16 +282,16 @@ func (c *Controller) listColumn() {
 				}))
 			})
 		})
-		ui.List(items, listItem.key, func(li listItem, _ ui.ListRow) {
-			if li.row == nil {
+		ui.List(keys, func(k string) string { return k }, func(k string, _ ui.ListRow) {
+			if strings.HasPrefix(k, "g:") {
 				ui.Row().Style(groupHead).Children(func() {
-					ui.Text(li.header).Style(groupTitle, s.TextColor(theme.Text3))
-					ui.Text(strconv.Itoa(li.count)).Style(groupCount, s.TextColor(theme.Text4))
+					ui.Text(func() string { return state.Get().headers[k].title }).Style(groupTitle, s.TextColor(theme.Text3))
+					ui.Text(func() string { return strconv.Itoa(state.Get().headers[k].count) }).Style(groupCount, s.TextColor(theme.Text4))
 				})
 				return
 			}
-			c.agentRowView(*li.row, sel)
-		}).Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill)).Label("Agents list").Children(func() {
+			c.agentRowView(k, state, sel)
+		}).EstimatedRowHeight(76).Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill)).Label("Agents list").Children(func() {
 			ui.Column().Style(s.Padding(24, 16), s.Align(s.Center), s.Gap(6)).Children(func() {
 				ui.Text("No agents are running.").Style(s.FontSize(13), s.FontWeight(s.Medium), s.TextColor(theme.Text2))
 				ui.Text("Start an agent to see its work here.").Style(s.FontSize(12), s.TextColor(theme.Text3))
@@ -265,8 +327,19 @@ func (c *Controller) footerTab(ic *ui.SVG, label, mode string) {
 	})
 }
 
-func (c *Controller) agentRowView(r Row, sel *ui.Selector[string]) {
-	key := r.Key
+func sameListRow(a, b Row) bool {
+	if !sameBoardRow(a, b) {
+		return false
+	}
+	return a.StateAt == b.StateAt
+}
+
+func (c *Controller) agentRowView(key string, state *ui.Memo[listState], sel *ui.Selector[string]) {
+	row := ui.NewMemoFunc(func() Row { return state.Get().row(key) }, sameListRow)
+	chipState := ui.NewMemo(func() string {
+		lbl, st := RowState(row.Get())
+		return lbl + "|" + string(st)
+	})
 	ui.Row().Style(agentCard,
 		s.Background(func() s.Color {
 			if sel.Is(key) {
@@ -280,26 +353,28 @@ func (c *Controller) agentRowView(r Row, sel *ui.Selector[string]) {
 			}
 			return s.Transparent
 		}),
-	).Role(ui.RoleButton).Label(r.Name).OnClick(func() { c.Select(key) }).Children(func() {
+	).Role(ui.RoleButton).Label(func() string { return row.Get().Name }).OnClick(func() { c.Select(key) }).Children(func() {
 		ui.Box().Style(agentTile, s.Background(theme.AccentSoft)).Children(func() {
 			ui.Icon(icSparkle).Style(s.Width(15), s.Height(15), s.TextColor(theme.AccentText))
 		})
 		ui.Column().Style(agentInfo).Children(func() {
 			ui.Row().Style(agentNameRow).Children(func() {
-				ui.Text(r.Name).Style(agentName, s.TextColor(theme.Text))
-				ui.Text(formatAge(r.StateAt)).Style(agentAge, s.TextColor(theme.Text4))
+				ui.Text(func() string { return row.Get().Name }).Style(agentName, s.TextColor(theme.Text))
+				ui.Text(func() string { return formatAge(row.Get().StateAt) }).Style(agentAge, s.TextColor(theme.Text4))
 			})
 			ui.Row().Style(agentMeta).Children(func() {
-				ui.Text(r.Session).Style(s.FontSize(11.5), s.TextColor(theme.Text3), s.SingleLine(true), s.Shrink(1), s.MinWidth(0), s.Ellipsis("…"))
-				if r.Host != "" {
+				ui.Text(func() string { return row.Get().Session }).Style(s.FontSize(11.5), s.TextColor(theme.Text3), s.SingleLine(true), s.Shrink(1), s.MinWidth(0), s.Ellipsis("…"))
+				ui.Show(func() bool { return row.Get().Host != "" }, func() {
 					ui.Text("·").Style(s.FontSize(11.5), s.TextColor(theme.Text4), s.NoShrink(true))
 					ui.Icon(icServer).Style(s.Width(11), s.Height(11), s.TextColor(theme.Text3), s.NoShrink(true))
-					ui.Text(r.Machine).Style(s.FontSize(11.5), s.TextColor(theme.Text3), s.SingleLine(true), s.Shrink(1), s.MinWidth(0), s.Ellipsis("…"))
-				}
+					ui.Text(func() string { return row.Get().Machine }).Style(s.FontSize(11.5), s.TextColor(theme.Text3), s.SingleLine(true), s.Shrink(1), s.MinWidth(0), s.Ellipsis("…"))
+				})
 				ui.Text("·").Style(s.FontSize(11.5), s.TextColor(theme.Text4), s.NoShrink(true))
-				statusChip(r)
+				ui.DynamicOn(chipState.Get, func(string) {
+					statusChip(row.Peek())
+				})
 			})
-			ui.Text(r.Preview).Style(agentPrev, s.TextColor(theme.Text2))
+			ui.Text(func() string { return row.Get().Preview }).Style(agentPrev, s.TextColor(theme.Text2))
 		})
 	})
 }
@@ -472,14 +547,56 @@ func mergeWorkBlocks(in []appui.Block) []appui.Block {
 	return out
 }
 
+func sameBlock(a, b appui.Block) bool {
+	return a.Key == b.Key && a.Signature == b.Signature && a.Kind == b.Kind && len(a.Steps) == len(b.Steps)
+}
+
+type convState struct {
+	keys []string
+	blks []appui.Block
+	idx  map[string]int
+}
+
+func (cs convState) block(key string) appui.Block {
+	if i, ok := cs.idx[key]; ok && i >= 0 && i < len(cs.blks) {
+		return cs.blks[i]
+	}
+	return appui.Block{}
+}
+
 func (c *Controller) conversationArea(r Row) {
 	merged := ui.NewMemoFunc(func() []appui.Block { return mergeWorkBlocks(c.Blocks.Get()) }, sameBlocks)
-	ui.ScrollView().Style(threadWrap).Children(func() {
-		ui.Column().Style(threadInner).Children(func() {
-			ui.For(merged, func(b appui.Block) string { return b.Key }, func(b appui.Block) {
-				c.blockView(r, b)
-			})
-			ui.Show(func() bool { return len(c.Blocks.Get()) == 0 }, func() {
+	state := ui.NewMemoFunc(func() convState {
+		blks := merged.Get()
+		idx := make(map[string]int, len(blks))
+		keys := make([]string, 0, len(blks)+3)
+		for i, b := range blks {
+			k := b.Key
+			if k == "" {
+				k = "b:" + strconv.Itoa(i)
+			}
+			if _, dup := idx[k]; dup {
+				k = k + "#" + strconv.Itoa(i)
+			}
+			idx[k] = i
+			keys = append(keys, k)
+		}
+		if len(blks) == 0 {
+			keys = append(keys, "__preview__")
+		}
+		if cur, ok := c.SelectedRow(); ok && cur.Group == appui.GroupNeeds && len(QuestionOptions(cur)) > 0 {
+			keys = append(keys, "__question__")
+		}
+		if c.StatusText.Get() != "" {
+			keys = append(keys, "__status__")
+		}
+		return convState{keys: keys, blks: blks, idx: idx}
+	}, func(_, _ convState) bool { return false })
+	keys := ui.NewMemoFunc(func() []string { return state.Get().keys }, slices.Equal)
+	ui.List(keys, func(k string) string { return k }, func(k string, _ ui.ListRow) {
+		switch k {
+		case "__preview__":
+			ui.Box().Style(s.Width(s.Fill), s.Padding(22, 28, 12, 28)).Children(func() {
 				ui.Column().Style(msgBlock).Children(func() {
 					ui.Row().Style(msgHead).Children(func() {
 						ui.Text(harnessLabel(r.Harness)).Style(msgAuthor, s.TextColor(theme.Text))
@@ -490,17 +607,21 @@ func (c *Controller) conversationArea(r Row) {
 					ui.Text(r.Preview).Style(msgBody, s.TextColor(theme.Text2))
 				})
 			})
-			ui.Dynamic(func() {
-				cur, ok := c.SelectedRow()
-				if !ok {
-					return
-				}
-				opts := QuestionOptions(cur)
-				if cur.Group == appui.GroupNeeds && len(opts) > 0 {
-					c.questionCard(cur, opts)
-				}
+		case "__question__":
+			ui.Box().Style(s.Width(s.Fill), s.Padding(10, 28, 16, 28)).Children(func() {
+				ui.Dynamic(func() {
+					cur, ok := c.SelectedRow()
+					if !ok {
+						return
+					}
+					opts := QuestionOptions(cur)
+					if cur.Group == appui.GroupNeeds && len(opts) > 0 {
+						c.questionCard(cur, opts)
+					}
+				})
 			})
-			ui.Show(func() bool { return c.StatusText.Get() != "" }, func() {
+		case "__status__":
+			ui.Box().Style(s.Width(s.Fill), s.Padding(4, 28, 16, 28)).Children(func() {
 				ui.Text(c.StatusText.Get).Style(s.FontSize(12), s.TextColor(func() s.Color {
 					if c.StatusErr.Get() {
 						return theme.Err()
@@ -508,8 +629,15 @@ func (c *Controller) conversationArea(r Row) {
 					return theme.Ok()
 				}))
 			})
-		})
-	})
+		default:
+			blk := ui.NewMemoFunc(func() appui.Block { return state.Get().block(k) }, sameBlock)
+			ui.Box().Style(s.Width(s.Fill), s.Padding(10, 28, 10, 28)).Children(func() {
+				ui.Dynamic(func() {
+					c.blockView(r, blk.Get())
+				})
+			})
+		}
+	}).EstimatedRowHeight(76).FollowEnd().Style(threadWrap).Label("Conversation")
 }
 
 func proseSpans(text, monoFont string) []ui.Span {

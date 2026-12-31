@@ -100,7 +100,8 @@ func TestStage6PartCLoad60SessionsSidebar(t *testing.T) {
 	}
 
 	const frames = 25
-	durs := make([]time.Duration, 0, frames)
+	selectDurs := make([]time.Duration, 0, frames)
+	applyDurs := make([]time.Duration, 0, frames)
 	runtime.GC()
 	var before, after runtime.MemStats
 	runtime.ReadMemStats(&before)
@@ -108,11 +109,22 @@ func TestStage6PartCLoad60SessionsSidebar(t *testing.T) {
 		t0 := time.Now()
 		st.Select(fmt.Sprintf("sess-%02d", (i%60)+1))
 		tt.Frame()
-		durs = append(durs, time.Since(t0))
+		selectDurs = append(selectDurs, time.Since(t0))
+
+		t1 := time.Now()
+		sessions[i%60].Panes[1].Title = fmt.Sprintf("agent-tick-%d", i)
+		st.Apply(&proto.State{Viewed: fmt.Sprintf("sess-%02d", (i%60)+1), Sessions: sessions})
+		tt.Frame()
+		applyDurs = append(applyDurs, time.Since(t1))
 	}
 	runtime.ReadMemStats(&after)
-	kb := float64(after.TotalAlloc-before.TotalAlloc) / 1024.0 / frames
-	t.Logf("partc_60_sessions: median=%.2f ms/frame, p95=%.2f ms/frame, %.1f KB/frame", medianMs(durs), p95Ms(durs), kb)
+	kb := float64(after.TotalAlloc-before.TotalAlloc) / 1024.0 / (frames * 2)
+	selMed, appMed := medianMs(selectDurs), medianMs(applyDurs)
+	t.Logf("partc_60_sessions: select median=%.2f ms p95=%.2f ms; apply median=%.2f ms p95=%.2f ms; %.1f KB/frame",
+		selMed, p95Ms(selectDurs), appMed, p95Ms(applyDurs), kb)
+	if selMed >= 8.0 || appMed >= 8.0 {
+		t.Fatalf("60-session sidebar frame exceeded 8 ms budget: select=%.2f ms apply=%.2f ms", selMed, appMed)
+	}
 }
 
 func TestStage6PartCLoad200AgentsBoard(t *testing.T) {
@@ -180,8 +192,12 @@ func TestStage6PartCLoad200AgentsBoard(t *testing.T) {
 	}
 	runtime.ReadMemStats(&after)
 	kb := float64(after.TotalAlloc-before.TotalAlloc) / 1024.0 / frames
+	med := medianMs(durs)
 	t.Logf("partc_200_agents_board: mount=%.2f ms, median=%.2f ms/frame, p95=%.2f ms/frame, %.1f KB/frame",
-		mountMs, medianMs(durs), p95Ms(durs), kb)
+		mountMs, med, p95Ms(durs), kb)
+	if med >= 8.0 {
+		t.Fatalf("200-agent board frame exceeded 8 ms budget: median=%.2f ms", med)
+	}
 }
 
 func TestStage6PartCLoad5000EntryConversation(t *testing.T) {
@@ -220,20 +236,45 @@ func TestStage6PartCLoad5000EntryConversation(t *testing.T) {
 	mountMs := float64(time.Since(tMount).Microseconds()) / 1000.0
 
 	const frames = 20
-	durs := make([]time.Duration, 0, frames)
+	typeDurs := make([]time.Duration, 0, frames)
+	appendDurs := make([]time.Duration, 0, frames)
+	scrollDurs := make([]time.Duration, 0, frames)
 	runtime.GC()
 	var before, after runtime.MemStats
 	runtime.ReadMemStats(&before)
+	baseBlocks := append([]appui.Block(nil), ag.Blocks.Peek()...)
 	for i := range frames {
 		t0 := time.Now()
 		ag.ReplyText.Set(fmt.Sprintf("Reply draft keystroke %d", i))
 		tt.Frame()
-		durs = append(durs, time.Since(t0))
+		typeDurs = append(typeDurs, time.Since(t0))
+
+		t1 := time.Now()
+		baseBlocks = append(baseBlocks, appui.Block{
+			Key:       fmt.Sprintf("stream-%d", i),
+			Signature: uint64(i + 1),
+			Kind:      appui.BlockProse,
+			Entry:     appui.Entry{Kind: "assistant", Text: fmt.Sprintf("Streaming update %d after 5000 entries.", i)},
+		})
+		cp := make([]appui.Block, len(baseBlocks))
+		copy(cp, baseBlocks)
+		ag.Blocks.Set(cp)
+		tt.Frame()
+		appendDurs = append(appendDurs, time.Since(t1))
+
+		t2 := time.Now()
+		tt.Scroll(ui.Point{X: 900, Y: 400}, 0, -180)
+		tt.Frame()
+		scrollDurs = append(scrollDurs, time.Since(t2))
 	}
 	runtime.ReadMemStats(&after)
-	kb := float64(after.TotalAlloc-before.TotalAlloc) / 1024.0 / frames
-	t.Logf("partc_5000_conv: mount=%.2f ms, median=%.2f ms/frame, p95=%.2f ms/frame, %.1f KB/frame",
-		mountMs, medianMs(durs), p95Ms(durs), kb)
+	kb := float64(after.TotalAlloc-before.TotalAlloc) / 1024.0 / (frames * 3)
+	appMed, scrMed, typMed := medianMs(appendDurs), medianMs(scrollDurs), medianMs(typeDurs)
+	t.Logf("partc_5000_conv: mount=%.2f ms; append median=%.2f ms p95=%.2f ms; scroll median=%.2f ms p95=%.2f ms; type median=%.2f ms p95=%.2f ms; %.1f KB/frame",
+		mountMs, appMed, p95Ms(appendDurs), scrMed, p95Ms(scrollDurs), typMed, p95Ms(typeDurs), kb)
+	if appMed >= 8.0 || scrMed >= 8.0 || typMed >= 8.0 {
+		t.Fatalf("5000-entry conversation exceeded 8 ms budget: append=%.2f ms scroll=%.2f ms type=%.2f ms", appMed, scrMed, typMed)
+	}
 }
 
 func TestStage6PartCLoad30Panes4FloodingTypingAndMemory(t *testing.T) {
@@ -304,8 +345,13 @@ func TestStage6PartCLoad30Panes4FloodingTypingAndMemory(t *testing.T) {
 	}
 
 	const keystrokes = 30
+	frameDurs := make([]time.Duration, 0, keystrokes)
 	typeDurs := make([]time.Duration, 0, keystrokes)
 	for i := range keystrokes {
+		tf := time.Now()
+		tt.Frame()
+		frameDurs = append(frameDurs, time.Since(tf))
+
 		ch := []byte{byte('a' + (i % 26))}
 		t0 := time.Now()
 		_, _ = pipes[floodPanes].in.Write(ch)
@@ -321,14 +367,14 @@ func TestStage6PartCLoad30Panes4FloodingTypingAndMemory(t *testing.T) {
 
 	runtime.GC()
 	var mMid, mEnd runtime.MemStats
-	for tick := range 200 {
+	for tick := range 600 {
 		for f := range floodPanes {
 			_, _ = pipes[f].in.Write(batchBytes)
 		}
-		if tick%4 == 0 {
+		if tick%5 == 0 {
 			tt.Frame()
 		}
-		if tick == 49 {
+		if tick == 119 {
 			runtime.GC()
 			runtime.ReadMemStats(&mMid)
 		}
@@ -339,6 +385,16 @@ func TestStage6PartCLoad30Panes4FloodingTypingAndMemory(t *testing.T) {
 	midMB := float64(mMid.HeapAlloc) / (1 << 20)
 	endMB := float64(mEnd.HeapAlloc) / (1 << 20)
 	deltaMB := endMB - midMB
-	t.Logf("partc_30_panes_4_flood: typing median=%.2f ms/key, p95=%.2f ms/key; steady_heap mid=%.2f MiB end=%.2f MiB delta=%+.2f MiB",
-		medianMs(typeDurs), p95Ms(typeDurs), midMB, endMB, deltaMB)
+	frameMed, typeMed := medianMs(frameDurs), medianMs(typeDurs)
+	t.Logf("partc_30_panes_4_flood: frame median=%.2f ms p95=%.2f ms; typing median=%.2f ms/key p95=%.2f ms/key; 600-tick(10m) steady_heap mid=%.2f MiB end=%.2f MiB delta=%+.2f MiB",
+		frameMed, p95Ms(frameDurs), typeMed, p95Ms(typeDurs), midMB, endMB, deltaMB)
+	if frameMed >= 8.0 {
+		t.Fatalf("30-pane flood frame exceeded 8 ms budget: median=%.2f ms", frameMed)
+	}
+	if typeMed >= 16.6 {
+		t.Fatalf("30-pane flood typing exceeded 1 frame (16.6 ms) budget: median=%.2f ms", typeMed)
+	}
+	if deltaMB > 2.0 {
+		t.Fatalf("steady-state heap grew over 600 flood ticks: delta=%+.2f MiB (mid=%.2f end=%.2f)", deltaMB, midMB, endMB)
+	}
 }

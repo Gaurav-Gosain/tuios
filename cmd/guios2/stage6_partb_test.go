@@ -5,6 +5,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -104,6 +105,9 @@ func TestStage6PartBAllWeeklyAndRareActionsWiredAndWork(t *testing.T) {
 
 	a.openMode("review")
 	rs := a.Review()
+	stageWaitUntil(t, tt, 4*time.Second, "initial review load settled", func() bool {
+		return !rs.Loading.Peek()
+	})
 	rs.Diff.Set(&review.Diff{
 		Files: []review.File{{
 			Path: "cache.go",
@@ -155,8 +159,13 @@ func TestStage6PartBAllWeeklyAndRareActionsWiredAndWork(t *testing.T) {
 	a.ch.reg.Run(actions.Entry{ID: "gui_resize_right"})
 	tt.Frame()
 
-	pCount := len(ss.Panes.Peek())
-	a.st.ClosePane(ss.Focus.Peek())
+	panesNow := ss.Panes.Peek()
+	pCount := len(panesNow)
+	closeID := ss.Focus.Peek()
+	if closeID == "" || !slices.Contains(panesNow, closeID) {
+		closeID = panesNow[0]
+	}
+	a.st.ClosePane(closeID)
 	stageWaitUntil(t, tt, 5*time.Second, "pane closed before reopen", func() bool {
 		return len(ss.Panes.Peek()) < pCount
 	})

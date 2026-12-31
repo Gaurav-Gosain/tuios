@@ -173,10 +173,12 @@ func (st *Store) Event(m proto.Message) {
 // values changed wake their readers.
 func (st *Store) Apply(s *proto.State) {
 	ids := make([]string, 0, len(s.Sessions))
-	seen := map[string]bool{}
+	seenSess := make(map[string]bool, len(s.Sessions))
+	seen := make(map[string]bool, len(st.panes))
 	for i := range s.Sessions {
 		ss := &s.Sessions[i]
 		ids = append(ids, ss.ID)
+		seenSess[ss.ID] = true
 		rec := st.sessions[ss.ID]
 		if rec == nil {
 			rec = newSession(ss.ID)
@@ -197,7 +199,7 @@ func (st *Store) Apply(s *proto.State) {
 	}
 	st.Sessions.Set(ids)
 	for id := range st.sessions {
-		if !slices.Contains(ids, id) {
+		if !seenSess[id] {
 			delete(st.sessions, id)
 		}
 	}
@@ -258,13 +260,27 @@ func (st *Store) applySession(r *Session, s *proto.Session) {
 	r.Project.Set(s.Project)
 	r.Accent.Set(s.Accent)
 	r.Status.Set(s.Status)
-	ids := make([]string, len(s.Panes))
-	for i, p := range s.Panes {
-		ids[i] = p.ID
+	prevPanes := r.Panes.Peek()
+	panesSame := len(prevPanes) == len(s.Panes)
+	if panesSame {
+		for i, p := range s.Panes {
+			if prevPanes[i] != p.ID {
+				panesSame = false
+				break
+			}
+		}
 	}
-	r.Panes.Set(ids)
+	if !panesSame {
+		ids := make([]string, len(s.Panes))
+		for i, p := range s.Panes {
+			ids[i] = p.ID
+		}
+		r.Panes.Set(ids)
+	}
 	if !st.dragging[s.ID] {
-		r.Layout.Set(s.Layout.Clone())
+		if !layout.SameTree(r.Layout.Peek(), s.Layout) {
+			r.Layout.Set(s.Layout.Clone())
+		}
 		r.Arrange.Set(s.Arrange)
 	}
 	r.Focus.Set(s.Focus)

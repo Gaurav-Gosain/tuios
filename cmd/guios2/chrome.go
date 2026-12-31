@@ -37,6 +37,10 @@ type chrome struct {
 	shell   *actions.Handlers
 	cfg     *config.UserConfig
 	ctx     *ui.Context
+
+	keepAwakeSupported func() bool
+	keepAwakeMode      func() string
+	setKeepAwake       func(string)
 }
 
 func newChrome(st *store.Store, sh *shell.Shell, pr *prefs.Prefs, cfg *config.UserConfig) *chrome {
@@ -92,6 +96,9 @@ func (c *chrome) openSettings(page string) {
 	if c.prefs == nil {
 		c.prefs = setwin.New(setwin.Deps{
 			Settings: c.pr.Settings, TuiosTheme: c.pr.TuiosTheme.Peek, Notify: c.notify, RestartDaemon: cli.RestartDaemon,
+			KeepAwakeSupported: c.keepAwakeSupported,
+			KeepAwakeMode:      c.keepAwakeMode,
+			SetKeepAwake:       c.setKeepAwake,
 			Reload: func() {
 				if cfg, err := config.LoadUserConfig(); err == nil {
 					c.cfg = cfg

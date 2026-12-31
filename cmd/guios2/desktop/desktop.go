@@ -67,6 +67,48 @@ func BuildMenu(reg *actions.Registry) MenuSpec {
 		return MenuItem{ID: id, Title: fallback, OnClick: run(id, fallback)}
 	}
 	sep := MenuItem{Separator: true}
+	has := func(id string) bool {
+		return reg != nil && reg.Runs(actions.Entry{ID: id})
+	}
+	sessionItems := []MenuItem{
+		item("session.new", "New session"),
+		item("session.newWorktree", "New worktree session"),
+		item("project.open", "Open folder"),
+		sep,
+		item("agents.toggle", "Agents"),
+		item("session.attention", "Next agent needing you"),
+		item("files.toggle", "Files"),
+		item("changes.toggle", "Review"),
+		item("reply.preview", "Preview"),
+		item("fan.compare", "Compare attempts"),
+		item("inbox_ship", "Ship changes"),
+		sep,
+		item("palette.open", "Go to session"),
+		item("navigator.open", "Pane navigator"),
+		item("scrollback.open", "Scrollback browser"),
+	}
+	if has("machine.keepAwake") {
+		sessionItems = append(sessionItems, sep, item("machine.keepAwake", "Keep machine awake"))
+	}
+	sessionItems = append(sessionItems, sep, item("session.close", "Close session"))
+
+	viewItems := []MenuItem{
+		item("sidebar.toggle", "Toggle sidebar"),
+		item("usage.toggle", "Usage monitor"),
+	}
+	if has("quickTerminal.toggle") {
+		viewItems = append(viewItems, item("quickTerminal.toggle", "Quick terminal"))
+	}
+	viewItems = append(viewItems,
+		sep,
+		item("workspace.next", "Next workspace"),
+		item("workspace.previous", "Previous workspace"),
+		item("workspace.new", "New workspace"),
+		sep,
+		item("learn.tour", "Take a tour"),
+		item("help.keys", "Keyboard shortcuts"),
+		item("view.celebrate", "Celebrate"),
+	)
 	return MenuSpec{
 		Sections: []MenuSection{
 			{
@@ -79,25 +121,7 @@ func BuildMenu(reg *actions.Registry) MenuSpec {
 			},
 			{
 				Title: "Session",
-				Items: []MenuItem{
-					item("session.new", "New session"),
-					item("session.newWorktree", "New worktree session"),
-					item("project.open", "Open folder"),
-					sep,
-					item("agents.toggle", "Agents"),
-					item("session.attention", "Next agent needing you"),
-					item("files.toggle", "Files"),
-					item("changes.toggle", "Review"),
-					item("reply.preview", "Preview"),
-					item("fan.compare", "Compare attempts"),
-					item("inbox_ship", "Ship changes"),
-					sep,
-					item("palette.open", "Go to session"),
-					item("navigator.open", "Pane navigator"),
-					item("scrollback.open", "Scrollback browser"),
-					sep,
-					item("session.close", "Close session"),
-				},
+				Items: sessionItems,
 			},
 			{
 				Title: "Edit",
@@ -105,6 +129,8 @@ func BuildMenu(reg *actions.Registry) MenuSpec {
 					item("find.open", "Find"),
 					item("find.next", "Find next"),
 					item("find.previous", "Find previous"),
+					sep,
+					item("choose_buffer", "Paste from history"),
 				},
 			},
 			{
@@ -137,22 +163,14 @@ func BuildMenu(reg *actions.Registry) MenuSpec {
 					sep,
 					item("layout.rotate", "Rotate"),
 					item("layout.equalize", "Equalize"),
+					sep,
+					item("layout.save", "Save this layout"),
+					item("layout.load", "Saved layouts"),
 				},
 			},
 			{
 				Title: "View",
-				Items: []MenuItem{
-					item("sidebar.toggle", "Toggle sidebar"),
-					item("usage.toggle", "Usage monitor"),
-					sep,
-					item("workspace.next", "Next workspace"),
-					item("workspace.previous", "Previous workspace"),
-					item("workspace.new", "New workspace"),
-					sep,
-					item("learn.tour", "Take a tour"),
-					item("help.keys", "Keyboard shortcuts"),
-					item("view.celebrate", "Celebrate"),
-				},
+				Items: viewItems,
 			},
 		},
 	}

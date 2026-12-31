@@ -77,6 +77,12 @@ type Item struct {
 	rename, close func()
 }
 
+// OnRun attaches the handler run when the user chooses it.
+func (it *Item) OnRun(fn func()) *Item {
+	it.run = fn
+	return it
+}
+
 type row struct {
 	head  string
 	count int
@@ -110,6 +116,11 @@ type Palette struct {
 	keys   *config.KeybindRegistry
 	list   *ui.ListElement[row, string]
 	spec   spec
+
+	customLabel     string
+	customItems     []*Item
+	customMakeLabel func(name string) string
+	customMakeRun   func(name string)
 }
 
 type spec struct {
@@ -161,8 +172,40 @@ func (p *Palette) Show() { p.ShowWith("") }
 
 // ShowWith opens the palette with a query typed, from a handler.
 func (p *Palette) ShowWith(q string) {
+	p.customLabel = ""
+	p.customItems = nil
+	p.customMakeLabel = nil
+	p.customMakeRun = nil
 	p.Query.Set(q)
 	p.Closing.Set("")
+	p.Open.Set(true)
+}
+
+// ShowCustom opens the palette showing a focused custom list of items.
+func (p *Palette) ShowCustom(label string, items []*Item) {
+	p.ShowCustomWithCreate(label, items, nil, nil)
+}
+
+// ShowCustomWithCreate opens the palette showing a custom list where typing an
+// unmatched name and pressing Enter invokes onCreate.
+func (p *Palette) ShowCustomWithCreate(label string, items []*Item, makeLabel func(name string) string, onCreate func(name string)) {
+	p.customLabel = label
+	p.customItems = items
+	p.customMakeLabel = makeLabel
+	p.customMakeRun = onCreate
+	p.Query.Set("")
+	p.Closing.Set("")
+	first := ""
+	for _, it := range items {
+		if it != nil && !it.Off {
+			first = it.Key
+			break
+		}
+	}
+	p.Chosen.Set(first)
+	if p.Open.Peek() {
+		p.Open.Set(false)
+	}
 	p.Open.Set(true)
 }
 
@@ -221,6 +264,9 @@ func (p *Palette) Items() []*Item {
 	var on, off []*Item
 	for _, e := range slices.Concat(actions.Catalog(), actions.Commands(cfg)) {
 		if e.ID == "palette.open" {
+			continue
+		}
+		if (e.ID == "machine.keepAwake" || e.ID == "quickTerminal.toggle") && !p.reg.Runs(e) {
 			continue
 		}
 		it := &Item{Key: e.ID, Kind: KindCommand, Title: e.Title, Danger: e.Danger, words: e.Words + " " + string(e.Area)}
@@ -450,8 +496,37 @@ func (p *Palette) View() {
 }
 
 func (p *Palette) body() {
-	sp := &p.spec
-	items := sp.items()
+	sp := p.spec
+	var items []*Item
+	if p.customItems != nil {
+		lbl := p.customLabel
+		items = p.customItems
+		sp.preview = false
+		sp.width = Width
+		sp.counts = false
+		sp.groups = []func() string{func() string { return lbl }, func() string { return lbl }, func() string { return lbl }}
+		sp.hint = func() string { return lbl }
+		sp.label = func() string { return lbl }
+		if p.customMakeRun != nil {
+			makeLbl := p.customMakeLabel
+			sp.make = func(q string) (string, bool) {
+				q = strings.TrimSpace(q)
+				if q == "" {
+					return "", false
+				}
+				return q, true
+			}
+			sp.makeRun = p.customMakeRun
+			if makeLbl != nil {
+				sp.none = func() string { return makeLbl(strings.TrimSpace(p.Query.Get())) }
+			}
+		} else {
+			sp.make = nil
+			sp.makeRun = nil
+		}
+	} else {
+		items = sp.items()
+	}
 	rows := ui.NewMemoFunc(func() []row { return sp.rank(items, p.Query.Get()) }, nil)
 	ui.Watch(func() string { return p.Query.Get() }, func(string, string) {
 		p.Chosen.Set(firstOn(rows.Peek()))
@@ -462,13 +537,16 @@ func (p *Palette) body() {
 		ui.Icon(searchIcon).Style(s.Width(18), s.Height(18), s.TextColor(theme.Text3), s.NoShrink(true))
 		in := ui.TextInputBase(p.Query).Placeholder(sp.hint())
 		in.Style(input).Label(sp.hint()).FocusRing(false).AutoFocus()
-		in.OnKey(func(ev ui.KeyEvent) bool { return p.key(ev, rows.Peek()) })
+		in.OnKey(func(ev ui.KeyEvent) bool { return p.keyWith(&sp, ev, rows.Peek()) })
 		ui.Text("Esc").Style(escCap).Role(ui.RoleButton).Label("Close").OnClick(func() { p.Open.Set(false) })
 	})
 	listBody := func() {
 		ui.Show(func() bool { return len(rows.Get()) == 0 }, func() {
 			ui.Text(func() string {
-				if name, ok := p.makes(); ok {
+				if name, ok := p.makesWith(&sp); ok {
+					if p.customItems != nil && p.customMakeLabel != nil {
+						return p.customMakeLabel(name)
+					}
 					return locales.GotoMakeSession(name)
 				}
 				return sp.none()
@@ -651,11 +729,11 @@ func (p *Palette) item(rows []row, key string) *Item {
 	return nil
 }
 
-func (p *Palette) makes() (string, bool) {
-	if p.spec.make == nil {
+func (p *Palette) makesWith(sp *spec) (string, bool) {
+	if sp.make == nil {
 		return "", false
 	}
-	return p.spec.make(p.Query.Get())
+	return sp.make(p.Query.Get())
 }
 
 func (p *Palette) choose(it *Item) {
@@ -668,7 +746,7 @@ func (p *Palette) choose(it *Item) {
 
 const page = 8
 
-func (p *Palette) key(ev ui.KeyEvent, rows []row) bool {
+func (p *Palette) keyWith(sp *spec, ev ui.KeyEvent, rows []row) bool {
 	step := 0
 	switch {
 	case ev.Key == ui.KeyDown || ev.Mods == ui.Ctrl && ev.Key == ui.KeyN:
@@ -680,14 +758,14 @@ func (p *Palette) key(ev ui.KeyEvent, rows []row) bool {
 	case ev.Key == ui.KeyPageUp:
 		step = -page
 	case ev.Key == ui.KeyEnter:
-		if name, ok := p.makes(); ok && len(rows) == 0 {
+		if name, ok := p.makesWith(sp); ok && len(rows) == 0 {
 			p.Open.Set(false)
-			p.spec.makeRun(name)
+			sp.makeRun(name)
 			return true
 		}
 		p.choose(p.item(rows, p.Chosen.Peek()))
 		return true
-	case p.spec.keys != nil && p.spec.keys(ev, p.item(rows, p.Chosen.Peek())):
+	case sp.keys != nil && sp.keys(ev, p.item(rows, p.Chosen.Peek())):
 		return true
 	default:
 		return false

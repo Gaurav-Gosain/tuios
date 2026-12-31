@@ -48,7 +48,7 @@ func (sb *Sidebar) sessionList() {
 	ui.Box().Style(list, s.Overflow(s.Clip)).Children(func() {
 		ui.List(sb.st.Sessions, func(id string) string { return id }, func(id string, _ ui.ListRow) {
 			sb.sessionItem(id, sel)
-		}).Label(locales.PaletteSessions()).Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+		}).EstimatedRowHeight(SessionRow).Label(locales.PaletteSessions()).Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 			ui.Text(locales.SidebarNoSessions()).Style(meta, s.Padding(6, 10), s.TextColor(theme.Text3))
 		})
 		ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Bottom(0), s.Height(22)).Draw(func(p *ui.Painter, r ui.Rect) {

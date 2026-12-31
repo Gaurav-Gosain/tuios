@@ -87,6 +87,11 @@ type Deps struct {
 	LoadConfig func() (*config.UserConfig, error)
 	SaveConfig func(*config.UserConfig) error
 	Reload     func()
+	// KeepAwakeSupported reports whether this system can inhibit sleep. When
+	// nil or returning false, the keep-awake row is hidden.
+	KeepAwakeSupported func() bool
+	KeepAwakeMode      func() string
+	SetKeepAwake       func(mode string)
 	// OS selects the platform format for shortcut labels and window layout.
 	// Empty uses runtime.GOOS.
 	OS string
