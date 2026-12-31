@@ -97,14 +97,13 @@ func TestASnapshotSinceALineGivesTheSamePane(t *testing.T) {
 
 func TestASnapshotSinceAnUnknownLineIsWhole(t *testing.T) {
 	src := vt.NewWithScrollback(20, 4, 50)
-	base, ok := src.ScrollbackBase()
-	if !ok {
+	if _, ok := src.ScrollbackBase(); !ok {
 		t.Skip("this backend does not number its history")
 	}
 	for i := range 200 {
 		_, _ = fmt.Fprintf(src, "row %d\r\n", i)
 	}
-	base, _ = src.ScrollbackBase()
+	base, _ := src.ScrollbackBase()
 	for _, end := range []int64{0, -5, base, base - 10, base + 51, 1 << 60} {
 		state, finish := CapturePackedSince(src, 20, 4, 0, 50, end)
 		finish()
