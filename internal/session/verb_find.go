@@ -203,6 +203,7 @@ func (p *PTY) scanLines(deadline time.Time, fn func(row int, line string) bool) 
 	}
 	next := sbLen
 	chunk := make([]string, 0, searchChunkRows)
+	var text []byte
 	for next > 0 {
 		if time.Now().After(deadline) {
 			return bottom, false
@@ -224,8 +225,16 @@ func (p *PTY) scanLines(deadline time.Time, fn func(row int, line string) bool) 
 		}
 		lo := max(hi-searchChunkRows, 0)
 		chunk = chunk[:0]
-		term.ScrollbackRows(lo, hi, func(_ int, line uv.Line) bool {
-			chunk = append(chunk, searchRowText(line))
+		term.ScrollbackText(lo, hi, func(_, _ int, cells []vt.TextCell) bool {
+			text = text[:0]
+			for i := range cells {
+				if c := cells[i].Content; len(c) == 1 {
+					text = append(text, c[0])
+				} else {
+					text = append(text, c...)
+				}
+			}
+			chunk = append(chunk, strings.TrimRight(vt.StripSixelMarkers(string(text)), " "))
 			return true
 		})
 		p.terminalMu.RUnlock()

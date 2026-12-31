@@ -340,8 +340,8 @@ func TestFindPortsAndStartedBy(t *testing.T) {
 // TestSearchPanesKeepsToItsBudget searches four panes of 150,000 history lines
 // each for text none of them holds. Each pane gets 50 ms, read from the bottom
 // up in chunks with the pane's lock let go between them, so an answer comes in
-// well under a second. A pattern is matched line by line, runs out of time and
-// says truncated. Plain text is searched in the stored rows, reads every line
+// well under a second. A slow pattern is matched line by line, runs out of time
+// and says truncated. Plain text is searched in the stored rows, reads every line
 // inside the budget and does not: it finds the word on the oldest line of each
 // pane. The search copied every pane's whole history under its lock before it
 // looked at the clock: 134 ms and 5.7 MB for each 10,000 lines, so seconds
@@ -385,7 +385,7 @@ func TestSearchPanesKeepsToItsBudget(t *testing.T) {
 	var last findResult
 	for range 5 {
 		start := time.Now()
-		c.must("search-panes", map[string]any{"query": "NOT-IN-ANY-[P]ANE", "regex": true, "sessions": []string{session}}, &last)
+		c.must("search-panes", map[string]any{"query": "(?i)(h|i|s|t|o|r|y| |[0-9]){1,40}NOT-IN-ANY-[P]ANE", "regex": true, "sessions": []string{session}}, &last)
 		times = append(times, time.Since(start))
 	}
 	slices.Sort(times)
