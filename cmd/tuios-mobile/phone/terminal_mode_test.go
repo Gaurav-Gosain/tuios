@@ -3,6 +3,7 @@ package phone_test
 import (
 	"regexp"
 	"slices"
+	"strconv"
 	"testing"
 	"time"
 
@@ -563,5 +564,46 @@ func TestOnlyTerminalsCommandsCheckAccess(t *testing.T) {
 	r.tap("Run")
 	if r.b.Pane("w1").Got() != "" {
 		t.Fatal("sent after access changed")
+	}
+}
+
+func TestCompactHeaderShowsActiveTab(t *testing.T) {
+	d := device{"phone", 393, 852, 59, 0, 34, 0}
+	names := []string{"htop", "vim", "build", "checkout", "worker", "tests", "editor", "server"}
+	r := openSet(t, d, phone.Hooks{}, onlyTerminals(), func(b *phonetest.Backend) {
+		for i, name := range names {
+			b.Panes = append(b.Panes, dc.WindowRow{ID: "w" + strconv.Itoa(i+1), DisplayName: name})
+		}
+	})
+	r.a.SetTab(phone.TabTerminal)
+	r.until("first terminal", func() bool { return r.onScreen("Terminal htop") })
+	r.SetInsets(d.top, 0, 312, 0)
+	r.settle()
+	for i, name := range names {
+		if i > 0 {
+			r.Key(ui.Ctrl, ui.KeyTab)
+			r.settle()
+		}
+		tab, ok := r.AccessByRole(ui.RoleTab, name)
+		if !ok || !tab.Selected {
+			t.Fatalf("%s not selected", name)
+		}
+		left, close := r.box("Other terminals, web"), r.box("Close "+name)
+		start, end := left.X+left.W, close.X-4
+		if i > 0 {
+			start += 20
+		}
+		if i < len(names)-1 {
+			end -= 20
+		}
+		if b := tab.UnclippedBounds; b.X < start-0.01 || b.X+b.W > end+0.01 {
+			t.Errorf("%s at %v outside %.1f to %.1f", name, b, start, end)
+		}
+	}
+	r.tap("Pane menu")
+	for _, name := range []string{"Last pane", "Find"} {
+		if _, ok := r.AccessNamed(name); !ok {
+			t.Errorf("missing %s in the pane menu", name)
+		}
 	}
 }

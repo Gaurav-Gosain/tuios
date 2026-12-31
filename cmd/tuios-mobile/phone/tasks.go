@@ -165,7 +165,7 @@ const (
 )
 
 func (w cardWork) String() string {
-	return [...]string{"", "Start an agent", "Answer", "Look at the changes"}[w]
+	return [...]string{"", "Start an agent", "Answer", "See changes"}[w]
 }
 
 type cardView struct {

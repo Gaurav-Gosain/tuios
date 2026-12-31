@@ -290,7 +290,7 @@ func (b *barView) keyWidth() float32 {
 		return touch
 	}
 	if n.paired {
-		return max(touch, (b.room()-stopApart-1)/float32((n.per+1)/2+n.fixed()))
+		return max(touch, (b.room()-stopApart)/float32((n.per+1)/2+n.fixed()))
 	}
 	return min(max(touch, b.room()/float32(n.per+n.fixed())), keyRoomy)
 }
@@ -312,7 +312,7 @@ func (b *barView) paged() keyPages {
 	slots := int(w/touch) - n.fixed()
 	if slots < keysInRow+1 && !singleLineInput() && !(b.a.keyboardUp() && b.health().late > 0) {
 		n.paired = true
-		cols := int((w-stopApart-1)/touch) - n.fixed()
+		cols := int((w-stopApart)/touch) - n.fixed()
 		if cols >= 2 {
 			n.per = min(keysInRow, 2*cols-1, len(keys))
 			n.arrows = slices.Equal(names[:n.per], firstKeys)
@@ -375,13 +375,13 @@ func (b *barView) parts() {
 				b.tool("Mode", never, func() { b.a.nextMode(b.route()) }, func() { b.word("Mode", never, size) })
 			}
 			if n.paired {
-				column(s.Width(func() float32 { return b.keyWidth() + 1 }), s.NoShrink(true)).Children(func() {
-					row(s.Height(touch), s.PaddingRight(1)).Children(func() {
+				column(s.Width(b.keyWidth), s.NoShrink(true)).Children(func() {
+					row(s.Height(touch)).Children(func() {
 						if n.working {
 							b.stopKey()
 						}
 					})
-					row(s.Height(touch), s.PaddingLeft(1)).Children(drawMode)
+					row(s.Height(touch)).Children(drawMode)
 				})
 			} else {
 				if n.working {
@@ -437,11 +437,7 @@ func (b *barView) pairs(keys []termview.BarKey, page int, n keyPages, size func(
 	cols := (n.per + 1) / 2
 	column(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 		for j := range 2 {
-			pad := float32(j)
-			if page > 0 {
-				pad += 2
-			}
-			row(s.Height(touch), s.Align(s.Stretch), s.PaddingLeft(pad), s.PaddingRight(stopApart-pad)).Children(func() {
+			row(s.Height(touch), s.Align(s.Stretch), s.PaddingRight(stopApart)).Children(func() {
 				for i := range cols {
 					k := n.keyAt(i, j, page, len(keys))
 					switch {

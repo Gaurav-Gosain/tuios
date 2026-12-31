@@ -66,7 +66,7 @@ func (p *stagePart) bar(root bool) {
 			iconButton("chevron-left", "Back", func() { a.back() }).Style(s.Size(s.Px(touch)))
 			a.opens(iconButton("terminal", "Other terminals", nil).Label(func() string { return "Other terminals, " + name() }).Style(s.Size(s.Px(touch))), p.titlePage)
 			p.strip(ids, true)
-			p.barActions()
+			p.barActions(true)
 		})
 	}, func() {
 		narrow := func() bool { return p.phone() && a.terminalsOnly() && a.width() < max(370, 300*a.scale()) }
@@ -104,16 +104,16 @@ func (p *stagePart) bar(root bool) {
 				})
 				ui.Show(func() bool { return !p.phone() && len(p.view.Get().spaces) > 1 }, p.workspaces)
 			})
-			p.barActions()
+			p.barActions(false)
 		})
 		ui.Show(narrow, func() { column(s.Padding(0, 12, 4, 12)).Children(place) })
 		ui.Show(p.phone, func() { p.strip(ids, false) }, p.hiddenPanes)
 	})
 }
 
-func (p *stagePart) barActions() {
+func (p *stagePart) barActions(compact bool) {
 	a, st := p.a, p.st
-	if a.terminalsOnly() {
+	if !compact && a.terminalsOnly() {
 		current := func() Route { return st.route(p.view.Peek().pane) }
 		ui.Show(func() bool { return p.view.Get().pane != "" }, func() {
 			ui.Show(func() bool { a.on(); return !p.phone() && !a.viewOnly(st.at.Machine) }, func() {
@@ -305,6 +305,11 @@ func (p *stagePart) panePage(id string, split bool) menuPage {
 		}
 		c.add(a.chosenRows(r)...)
 	}
+	if a.terminalsOnly() && (look || !a.sheets()) {
+		if last := a.term.last.Peek(); last != nil && last.key() != r.key() {
+			c.add(menuRow{icon: "undo-2", name: "Last pane", run: func() { a.goToLastPane(r) }})
+		}
+	}
 	links := a.agentLinks(r)
 	low := a.sheets() && ui.Current().Size().Peek().Height < lowSheet
 	own := []menuRow{{icon: "a-large-small", name: "View", value: ui.Untrack(a.viewPage(r).groups[0][0].size.now), step: func() menuPage { return a.viewPage(r) }}}
@@ -395,7 +400,7 @@ func (p *stagePart) words(t arrange.Target) string {
 
 func chip(label func() string, on func() bool, fn func(), at *ui.ScrollState) ui.Element {
 	el := tap(label, fn).Role(ui.RoleTab).AccessSelected(on).KeepFocus().Style(tabFace(on), s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8), s.PaddingX(16))
-	inSight(el, on, at)
+	revealTab(el, on, at, s.Center)
 	return el
 }
 
@@ -420,8 +425,12 @@ func tabInk(on func() bool) func() s.Color {
 }
 
 func inSight(el ui.Element, on func() bool, at *ui.ScrollState) {
+	revealTab(el, on, at, 0)
+}
+
+func revealTab(el ui.Element, on func() bool, at *ui.ScrollState, align s.Alignment) {
 	c, turn, holds := ui.Current(), 0, false
-	show := func() { el.ScrollIntoView(ui.ScrollIntoViewOptions{NearestContainer: true}) }
+	show := func() { el.ScrollIntoView(ui.ScrollIntoViewOptions{NearestContainer: true, Align: align}) }
 	begin := func() {
 		turn++
 		n := turn
@@ -445,14 +454,17 @@ func inSight(el ui.Element, on func() bool, at *ui.ScrollState) {
 	}
 }
 
-const sightFor = 1500 * time.Millisecond
+const (
+	sightFor = 1500 * time.Millisecond
+	tabFade  = 20
+)
 
 func tabRow(ground s.Color, tabs func(at *ui.ScrollState), attrs ...s.Attr) ui.Element {
 	at := ui.NewScrollState()
 	return ui.Box().Style(columnStyle, s.MinWidth(0), s.Position(s.Relative), s.Overflow(s.Clip)).Style(attrs...).Children(func() {
 		withMark(ui.Row().Style(s.Overflow(s.ScrollX), s.Align(s.Center), s.Gap(4), s.Padding(4)).Scrollbars(false).TrackScroll(at), MarkWide).Children(func() { tabs(at) })
 		fade := func(side s.Attr, from, to s.Color) {
-			ui.Box().PassThrough(true).Style(s.Position(s.Absolute), side, s.Top(0), s.Bottom(0), s.Width(20), ui.GradientFill(ui.LinearGradient{From: from, To: to, Angle: 90}))
+			ui.Box().PassThrough(true).Style(s.Position(s.Absolute), side, s.Top(0), s.Bottom(0), s.Width(tabFade), ui.GradientFill(ui.LinearGradient{From: from, To: to, Angle: 90}))
 		}
 		ui.Show(func() bool { return at.X() > 1 }, func() { fade(s.Left(0), ground, ground.Alpha(0)) })
 		ui.Show(func() bool { return at.MaxX() > at.X()+1 }, func() { fade(s.Right(0), ground.Alpha(0), ground) })
@@ -537,7 +549,7 @@ func (p *stagePart) paneChip(id string, compact bool, at *ui.ScrollState) {
 	win := ui.Current().Size()
 	title, reserved := font.Name, float32(120)
 	if compact {
-		title, reserved = font.Line, 268
+		title, reserved = font.Line, 5*touch+8+4+2*tabFade+2*6
 	}
 	on := func() bool { return p.view.Get().pane == id }
 	face := func() {
