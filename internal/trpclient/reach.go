@@ -21,14 +21,15 @@ import (
 const (
 	relayWait = 15 * time.Second
 
-	silentRelayWait = 3 * time.Second
-	relayAfter      = time.Second
-	relayRest       = 5 * time.Second
-	directFirst     = 3 * time.Second
-	directSoon      = 10 * time.Second
-	directMax       = 5 * time.Minute
-	directDial      = 10 * time.Second
-	reachKey        = "reach_key"
+	silentRelayWait  = 3 * time.Second
+	silentDirectWait = time.Second
+	relayAfter       = time.Second
+	relayRest        = 5 * time.Second
+	directFirst      = 3 * time.Second
+	directSoon       = 10 * time.Second
+	directMax        = 5 * time.Minute
+	directDial       = 10 * time.Second
+	reachKey         = "reach_key"
 )
 
 // ConfigRelays are the relays of [trp.reach] in the config of this user.
@@ -249,6 +250,10 @@ type dialed struct {
 }
 
 func (c *Client) dialPaths(ctx context.Context) (transport.Conn, error) {
+	return c.racePaths(ctx, c.Down() > 0)
+}
+
+func (c *Client) racePaths(ctx context.Context, fresh bool) (transport.Conn, error) {
 	if c.opts.Addr == "" {
 		return c.dialRelay(ctx)
 	}
@@ -257,7 +262,7 @@ func (c *Client) dialPaths(ctx context.Context) (transport.Conn, error) {
 	results := make(chan dialed, 2)
 	left := 1
 	d, delay := c.dialer, relayAfter
-	if c.Down() > 0 {
+	if fresh {
 		d, delay = c.freshDialer(), 25*time.Millisecond
 	}
 	go func() {
@@ -544,6 +549,34 @@ func (c *Client) watchDirect(conn transport.Conn) {
 	}
 }
 
+func (c *Client) moveSilent(from transport.Conn) bool {
+	relays := c.hasRelays()
+	limit := silentDirectWait
+	if relays {
+		limit = silentRelayWait
+	}
+	ctx, cancel := context.WithTimeout(c.ctx, limit)
+	defer cancel()
+	var conn transport.Conn
+	var err error
+	switch {
+	case c.opts.Dial != nil:
+		conn, err = c.open(ctx, false)
+	case relays:
+		conn, err = c.racePaths(ctx, true)
+	case c.opts.Addr != "":
+		conn, err = dial(ctx, c.freshDialer(), c.opts.Addr)
+	default:
+		return false
+	}
+	if err != nil {
+		return false
+	}
+	moveCtx, stop := context.WithTimeout(c.ctx, silentRelayWait)
+	defer stop()
+	return c.moved(moveCtx, from, conn, "trp: the connection to %s went silent. A new connection carries the session")
+}
+
 func (c *Client) moveRelay(from transport.Conn, limit time.Duration) bool {
 	ctx, cancel := context.WithTimeout(c.ctx, limit)
 	defer cancel()
@@ -551,14 +584,7 @@ func (c *Client) moveRelay(from transport.Conn, limit time.Duration) bool {
 	if err != nil {
 		return false
 	}
-	switch err := c.move(ctx, from, conn); {
-	case errors.Is(err, errMoved), errors.Is(err, ErrSessionLost):
-		return true
-	case err != nil:
-		return false
-	}
-	c.opts.Logf("trp: the direct connection to %s went silent. The relay carries the session", c.name)
-	return true
+	return c.moved(ctx, from, conn, "trp: the direct connection to %s went silent. The relay carries the session")
 }
 
 func directProbe(recovering bool, gap time.Duration) (time.Duration, time.Duration) {
@@ -580,12 +606,5 @@ func (c *Client) moveDirect(from transport.Conn, limit time.Duration) bool {
 	}
 	moveCtx, stop := context.WithTimeout(c.ctx, directDial)
 	defer stop()
-	switch err := c.move(moveCtx, from, conn); {
-	case errors.Is(err, errMoved), errors.Is(err, ErrSessionLost):
-		return true
-	case err != nil:
-		return false
-	}
-	c.opts.Logf("trp: moved the session to %s from the relay to a direct connection", c.name)
-	return true
+	return c.moved(moveCtx, from, conn, "trp: moved the session to %s from the relay to a direct connection")
 }

@@ -28,6 +28,8 @@ type relay struct {
 	udp      *net.UDPConn
 	outage   atomic.Bool
 	blockUDP atomic.Bool
+	frozen   atomic.Int64
+	made     atomic.Int64
 
 	mu    sync.Mutex
 	conns map[net.Conn]struct{}
@@ -100,11 +102,12 @@ func (r *relay) serveTCP() {
 		r.mu.Lock()
 		r.conns[c], r.conns[up] = struct{}{}, struct{}{}
 		r.mu.Unlock()
+		id := r.made.Add(1)
 		pipe := func(dst, src net.Conn) {
 			buf := make([]byte, 32<<10)
 			for {
 				n, err := src.Read(buf)
-				if n > 0 && !r.outage.Load() {
+				if n > 0 && !r.outage.Load() && id > r.frozen.Load() {
 					if _, werr := dst.Write(buf[:n]); werr != nil {
 						break
 					}
@@ -348,6 +351,31 @@ func TestLinkMovesFromTCPToQUIC(t *testing.T) {
 	r.noNewDaemonConn(t)
 	if c.Moves() == 0 {
 		t.Fatal("ASSERTION: the client counted no move of the session")
+	}
+}
+
+// TestASilentTCPLinkMovesToANewConnection stops the bytes of the TCP connection
+// and lets new connections through, as a router that forgot the connection does.
+// Nothing tells the client. It must move the session to a new connection within
+// seconds, with no loss of the session, and the stream must go on.
+func TestASilentTCPLinkMovesToANewConnection(t *testing.T) {
+	r := newResumeRig(t, 0)
+	r.relay.blockUDP.Store(true)
+	lines := &logLines{}
+	c := r.dial(t, trpclient.Options{LinkResume: true, Logf: lines.logf})
+	if k := c.Kind(); k != "tcp" {
+		t.Fatalf("the connection is %s, want tcp", k)
+	}
+	lc := r.openEcho(t, c)
+	r.relay.frozen.Store(r.relay.made.Load())
+	froze := time.Now()
+	pump(t, lc, 3, nil)
+	if took := time.Since(froze); took > 8*time.Second {
+		t.Errorf("ASSERTION: the stream stood still for %s, want at most 8s", took)
+	}
+	r.noNewDaemonConn(t)
+	if c.Moves() != 1 || lines.count("lost the connection") != 0 {
+		t.Fatalf("ASSERTION: %d moves, want one and no lost connection:\n%s", c.Moves(), lines)
 	}
 }
 

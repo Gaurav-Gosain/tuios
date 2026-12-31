@@ -591,13 +591,17 @@ func (c *Client) moveToQUIC(tcp transport.Conn) bool {
 	if err != nil {
 		return false
 	}
-	switch err := c.move(ctx, tcp, qc); {
+	return c.moved(ctx, tcp, qc, "trp: moved the session to %s from TCP to QUIC")
+}
+
+func (c *Client) moved(ctx context.Context, from, to transport.Conn, said string) bool {
+	switch err := c.move(ctx, from, to); {
 	case errors.Is(err, errMoved), errors.Is(err, ErrSessionLost):
 		return true
 	case err != nil:
 		return false
 	}
-	c.opts.Logf("trp: moved the session to %s from TCP to QUIC", c.opts.Addr)
+	c.opts.Logf(said, c.name)
 	return true
 }
 
@@ -683,7 +687,7 @@ func (c *Client) waitLost(conn transport.Conn, ctl *control, cut string) error {
 		case <-conn.Context().Done():
 			return causeOf(conn)
 		case <-silence:
-			if c.hasRelays() && c.moveRelay(conn, silentRelayWait) {
+			if c.moveSilent(conn) {
 				return nil
 			}
 			return session.ErrPeerSilent
