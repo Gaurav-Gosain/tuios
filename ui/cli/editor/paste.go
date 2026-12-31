@@ -289,7 +289,7 @@ func (l *pasted) apply(d *edit.Doc) error {
 				key = k
 			} else if key == "" {
 				name := baseName(l.file)
-				key = slug(root, strings.TrimSuffix(name, path.Ext(name)))
+				key = feedSlug(root, strings.TrimSuffix(name, path.Ext(name)))
 			}
 			if err := d.Set(l.in, rowsAttr(n), "state."+key); err != nil {
 				return err
@@ -401,6 +401,10 @@ func (l *pasted) show() {
 	l.failed = false
 	if err := l.apply(&d); err != nil {
 		l.failed = true
+		if err == errFeedField {
+			l.e.fail(err)
+			return
+		}
 		l.e.note, l.e.bad = "These rows are too much for one app. Paste fewer rows.", true
 		return
 	}
