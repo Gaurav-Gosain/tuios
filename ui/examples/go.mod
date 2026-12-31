@@ -6,9 +6,9 @@ require (
 	charm.land/bubbletea/v2 v2.4.1
 	github.com/charmbracelet/colorprofile v0.4.3
 	github.com/charmbracelet/ultraviolet v0.0.0-20261204153200-39a299002c94
-	tuios.dev/cell v0.0.0-20261219035021-a480e31e40e1
+	tuios.dev/cell v0.0.0-20261227004701-6d7de5cafb67
 	tuios.dev/loom v0.2.3-0.20261223081543-015b6bc43c17
-	tuios.dev/plot v0.2.3-0.20261219081911-1121d8dc97d8
+	tuios.dev/plot v0.2.3-0.20261227004708-8739b3d31c81
 	tuios.dev/shot v0.2.2-0.20261231123644-5890ac8cb3b8
 	tuios.dev/tml v0.1.2-0.20261219012524-01588971d11f
 	tuios.dev/ui v0.0.0-20261223072053-9c285fa48b34
@@ -35,7 +35,7 @@ require (
 	golang.org/x/sys v0.50.0 // indirect
 	golang.org/x/text v0.44.0 // indirect
 	rsc.io/qr v0.2.0 // indirect
-	tuios.dev/cellstr v0.0.0-20261217073141-d654d7cc452b // indirect
+	tuios.dev/cellstr v0.0.0-20261226165542-ce209b3bd081 // indirect
 	tuios.dev/glint v0.0.0-20261218134205-1310751152f9 // indirect
-	tuios.dev/sketch v0.4.1-0.20261219082105-836227e43597 // indirect
+	tuios.dev/sketch v0.4.1-0.20261231123644-5890ac8cb3b8 // indirect
 )
