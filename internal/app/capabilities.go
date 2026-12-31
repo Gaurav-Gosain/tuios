@@ -339,26 +339,28 @@ func probeTerminal(caps *HostCapabilities) {
 // read, which returns what arrived once done reports the reply complete or
 // the timeout runs out. See probeTerminal.
 func ProbeTerminal(caps *HostCapabilities, out io.Writer, read func(timeout time.Duration, done func(string) bool) string) {
-	probeFile, probeFileErr := writeGraphicsProbeFile()
-	if probeFileErr == nil {
-		defer func() { _ = os.Remove(probeFile) }()
-	}
-
 	var q strings.Builder
 	q.WriteString("\x1b[14t")
 	q.WriteString("\x1b[16t")
-	q.WriteString("\x1b_Gi=1,a=q,t=d,f=24,s=1,v=1;AAAA\x1b\\")
-	if probeFileErr == nil {
-		fmt.Fprintf(&q, "\x1b_Gi=2,a=q,t=f,f=24,s=1,v=1;%s\x1b\\",
-			base64.StdEncoding.EncodeToString([]byte(probeFile)))
+	tmux := os.Getenv("TMUX") != "" && (strings.HasPrefix(caps.Term, "tmux") || strings.HasPrefix(caps.Term, "screen"))
+	var probedFile bool
+	var medium byte
+	if !tmux {
+		q.WriteString("\x1b_Gi=1,a=q,t=d,f=24,s=1,v=1;AAAA\x1b\\")
+		if file, err := writeGraphicsProbeFile(); err == nil {
+			defer func() { _ = os.Remove(file) }()
+			probedFile = true
+			fmt.Fprintf(&q, "\x1b_Gi=2,a=q,t=f,f=24,s=1,v=1;%s\x1b\\",
+				base64.StdEncoding.EncodeToString([]byte(file)))
+		}
+		if kind, path, name, err := writeKittyMediumProbe(); err == nil {
+			defer func() { _ = os.Remove(path) }()
+			medium = kind
+			fmt.Fprintf(&q, "\x1b_Gi=5,a=q,t=%c,f=24,s=1,v=1;%s\x1b\\",
+				medium, base64.StdEncoding.EncodeToString([]byte(name)))
+		}
+		writeAnimationProbe(&q)
 	}
-	medium, mediumPath, mediumName, mediumErr := writeKittyMediumProbe()
-	if mediumErr == nil {
-		defer func() { _ = os.Remove(mediumPath) }()
-		fmt.Fprintf(&q, "\x1b_Gi=5,a=q,t=%c,f=24,s=1,v=1;%s\x1b\\",
-			medium, base64.StdEncoding.EncodeToString([]byte(mediumName)))
-	}
-	writeAnimationProbe(&q)
 	writeFontQuery(&q)
 	writePaletteQuery(&q)
 	q.WriteString(xtversionQuery)
@@ -370,8 +372,8 @@ func ProbeTerminal(caps *HostCapabilities, out io.Writer, read func(timeout time
 	caps.DA1Late = !da1Response().MatchString(response)
 
 	parsePixelGeometry(caps, response)
-	parseGraphicsSupport(caps, response, probeFileErr == nil)
-	if mediumErr == nil && caps.KittyGraphics && kittyProbeOK(response, kittyMediumProbeID) {
+	parseGraphicsSupport(caps, response, probedFile)
+	if medium != 0 && caps.KittyGraphics && kittyProbeOK(response, kittyMediumProbeID) {
 		caps.KittyTempMedium = medium
 	}
 	parseHostFont(caps, response)
@@ -379,7 +381,7 @@ func ProbeTerminal(caps *HostCapabilities, out io.Writer, read func(timeout time
 	caps.HostPlaceholders = hostDrawsPlaceholders(response)
 	caps.KittyPlaceholders = caps.KittyGraphics && caps.HostPlaceholders
 	dropCellBoundGraphics(caps, response, os.Getenv)
-	caps.KittyLate = caps.DA1Late && !caps.KittyGraphics && !caps.CellBoundImages
+	caps.KittyLate = !tmux && caps.DA1Late && !caps.KittyGraphics && !caps.CellBoundImages
 	if caps.KittyLate {
 		caps.PendingDA1 = 1
 	}
