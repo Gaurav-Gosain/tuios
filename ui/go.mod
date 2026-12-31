@@ -8,7 +8,7 @@ require (
 	tuios.dev/cell v0.0.0-20261231141812-a5f2d542611d
 	tuios.dev/cellstr v0.0.0-20261231140216-eef684835573
 	tuios.dev/glint v0.0.0-20261231140216-a300dcce1e41
-	tuios.dev/shot v0.2.2-0.20261231140216-0a23a00855c1
+	tuios.dev/shot v0.2.2-0.20261231151855-2404a8fc3ab0
 )
 
 require github.com/clipperhouse/uax29/v2 v2.7.0 // indirect

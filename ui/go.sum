@@ -10,5 +10,5 @@ tuios.dev/cellstr v0.0.0-20261231140216-eef684835573 h1:s3Ntd2ofYbSdK0n/Ap1zE4zd
 tuios.dev/cellstr v0.0.0-20261231140216-eef684835573/go.mod h1:t3iUejJOjwhmZck+ytoCJ6mo64nzSirLeVKd/+QBvc8=
 tuios.dev/glint v0.0.0-20261231140216-a300dcce1e41 h1:WJxqVpXM9fM7zcGFTcS0+U7IMowqQhsZFf2gLf7gIBs=
 tuios.dev/glint v0.0.0-20261231140216-a300dcce1e41/go.mod h1:fpHLKxEQDo8YjcmFJEuAgyRu2EnrkPZYtE76IAjXBsk=
-tuios.dev/shot v0.2.2-0.20261231140216-0a23a00855c1 h1:XsVNS1NVBB5TXGP75nOpwhdBXXaI3ihbuy6M7Dc3jlo=
-tuios.dev/shot v0.2.2-0.20261231140216-0a23a00855c1/go.mod h1:xp5YbWJlDkd3AWkBWPn04Nq1ajRXbk0HQvS33Ro3ISo=
+tuios.dev/shot v0.2.2-0.20261231151855-2404a8fc3ab0 h1:A/0e3Aylr794sMXwRizlLedxmkTKdfqjq+aC46OL9l4=
+tuios.dev/shot v0.2.2-0.20261231151855-2404a8fc3ab0/go.mod h1:xp5YbWJlDkd3AWkBWPn04Nq1ajRXbk0HQvS33Ro3ISo=
