@@ -168,6 +168,7 @@ func (d *Daemon) sendOwnText(sess *Session, target *WindowState, pq *paneQueue, 
 		if gate == nil {
 			e.state = queueDelivering
 		}
+		retry.afterEnter = retry.pty.typedSeq.Load() + 1
 		return nil
 	})
 	at, err := submitPastes(ctx, retry.pty, nil, d.inputProfileFor(sess, window))
