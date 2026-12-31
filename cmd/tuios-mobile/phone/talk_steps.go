@@ -516,7 +516,7 @@ func (a *App) workingRow(t *talk) {
 		}
 		return "Working"
 	}
-	row(foldStyle, s.Gap(10), s.Radius(cardRound), s.Background(tone.Work.Alpha(0.12))).Children(func() {
+	row(foldStyle, s.PaddingY(7), s.Gap(10), s.Radius(cardRound), s.Background(tone.Work.Alpha(0.12))).Children(func() {
 		a.stepTile(func() {
 			ui.Show(func() bool { a.on(); return a.isUp(t.r.Machine) }, func() { ring(18, tone.Work) }, func() { Icon("wifi-off", 18, tone.Text2) })
 		})
