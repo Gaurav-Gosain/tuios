@@ -9,9 +9,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/Gaurav-Gosain/tuios/internal/federation"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
-	"github.com/Gaurav-Gosain/tuios/internal/session"
 )
 
 const (
@@ -102,20 +100,11 @@ func (m *OS) navigatorDeepSearch(msg navDeepTickMsg) tea.Cmd {
 }
 
 func navDeepOn(ctx context.Context, machine, build, q string) map[string]string {
-	var c *session.VerbClient
-	var err error
-	if machine == federation.LocalHostName {
-		c, err = session.DialVerbClientAs(build)
-	} else {
-		c, _, err = session.DialVerbClientThroughHost(machine, build)
-	}
-	if err != nil {
-		return nil
-	}
-	raw, err := c.CallWithTimeout("search-panes", map[string]any{
+	conn := navConn(ctx, machine, build)
+	defer conn.Close()
+	raw, err := conn.CallWithTimeout("search-panes", map[string]any{
 		"query": q, "per_pane": 1, "max": navDeepMax,
 	}, navCallTimeoutFor(ctx))
-	_ = c.Close()
 	if err != nil {
 		return nil
 	}

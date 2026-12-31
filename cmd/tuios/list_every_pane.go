@@ -3,7 +3,6 @@ package main
 import (
 	"cmp"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -12,6 +11,7 @@ import (
 
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/federation"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
@@ -66,7 +66,7 @@ func runListAllWindows(sessionName string, all, allHosts, foreground bool, text 
 		if err != nil {
 			return err
 		}
-		conn := &listConn{c: t.client, dial: func() (*session.VerbClient, error) {
+		conn := &daemonclient.Redialer{Client: t.client, Dial: func() (*session.VerbClient, error) {
 			t, err := dialSessionTarget(sessionName)
 			if err != nil {
 				return nil, err
@@ -83,7 +83,7 @@ func runListAllWindows(sessionName string, all, allHosts, foreground bool, text 
 	if err != nil {
 		return err
 	}
-	conn := &listConn{c: client, dial: dialVerb}
+	conn := &daemonclient.Redialer{Client: client, Dial: dialVerb}
 	defer conn.Close()
 	names, err := listSessionNames(conn)
 	if err != nil {
@@ -113,7 +113,7 @@ func runListAllWindows(sessionName string, all, allHosts, foreground bool, text 
 						continue
 					}
 					wg.Go(func() {
-						hc := &listConn{dial: func() (*session.VerbClient, error) {
+						hc := &daemonclient.Redialer{Dial: func() (*session.VerbClient, error) {
 							c, _, err := session.DialVerbClientThroughHost(h.Host, version)
 							return c, err
 						}}
@@ -135,62 +135,7 @@ func runListAllWindows(sessionName string, all, allHosts, foreground bool, text 
 	return printListedPanes(panes, errs, text, jsonOutput)
 }
 
-type listConn struct {
-	c    *session.VerbClient
-	dial func() (*session.VerbClient, error)
-}
-
-func (l *listConn) CallWithTimeout(verb string, params any, timeout time.Duration) (json.RawMessage, error) {
-	if l.c == nil {
-		c, err := l.dial()
-		if err != nil {
-			return nil, err
-		}
-		l.c = c
-	}
-	raw, err := l.c.CallWithTimeout(verb, params, timeout)
-	if err != nil {
-		if _, answered := errors.AsType[*session.VerbCallError](err); !answered {
-			_ = l.c.Close()
-			l.c = nil
-		}
-	}
-	return raw, err
-}
-
-func (l *listConn) callEach(verb string, params []map[string]any, answer func(i int, raw json.RawMessage, err error)) {
-	for i := 0; i < len(params); {
-		if l.c == nil {
-			raw, err := l.CallWithTimeout(verb, params[i], listCallTimeout)
-			answer(i, raw, err)
-			i++
-			continue
-		}
-		for _, a := range l.c.CallTogether(verb, params[i:], listCallTimeout) {
-			if session.VerbErrCode(a.Err) == session.ErrVerbUpgradeTryAgain {
-				l.Close()
-				a.Result, a.Err = l.CallWithTimeout(verb, params[i], listCallTimeout)
-				answer(i, a.Result, a.Err)
-				i++
-				break
-			}
-			if _, answered := errors.AsType[*session.VerbCallError](a.Err); a.Err != nil && !answered {
-				l.Close()
-			}
-			answer(i, a.Result, a.Err)
-			i++
-		}
-	}
-}
-
-func (l *listConn) Close() {
-	if l.c != nil {
-		_ = l.c.Close()
-		l.c = nil
-	}
-}
-
-func listSessionNames(client *listConn) ([]string, error) {
+func listSessionNames(client *daemonclient.Redialer) ([]string, error) {
 	raw, err := client.CallWithTimeout("list-sessions", nil, listCallTimeout)
 	if err != nil {
 		return nil, err
@@ -234,7 +179,7 @@ type listedSession struct {
 	Windows []listedWindow `json:"windows"`
 }
 
-func listSessionPanes(client *listConn, host string, names []string, foreground bool, text int) ([]listedPane, []listError) {
+func listSessionPanes(client *daemonclient.Redialer, host string, names []string, foreground bool, text int) ([]listedPane, []listError) {
 	var errs []listError
 	var lists []listedSession
 	asks := make([]map[string]any, len(names))
@@ -244,7 +189,7 @@ func listSessionPanes(client *listConn, host string, names []string, foreground 
 			asks[i]["foreground"] = true
 		}
 	}
-	client.callEach("list-windows", asks, func(i int, raw json.RawMessage, err error) {
+	client.CallEach("list-windows", asks, listCallTimeout, func(i int, raw json.RawMessage, err error) {
 		if err != nil {
 			errs = append(errs, listError{Host: host, Session: names[i], Error: explainVerbError("list-windows", err).Error()})
 			return
@@ -262,7 +207,7 @@ func listSessionPanes(client *listConn, host string, names []string, foreground 
 		asks[i] = map[string]any{"session": list.Session}
 	}
 	var out []listedPane
-	client.callEach("session-info", asks, func(i int, raw json.RawMessage, err error) {
+	client.CallEach("session-info", asks, listCallTimeout, func(i int, raw json.RawMessage, err error) {
 		wsNames, name := map[int]string{}, ""
 		if err == nil {
 			wsNames, name = listWorkspaceNames(raw)
@@ -274,7 +219,7 @@ func listSessionPanes(client *listConn, host string, names []string, foreground 
 		for i, p := range out {
 			asks[i] = map[string]any{"session": p.Session, "window": p.WindowID, "source": "recent", "lines": text}
 		}
-		client.callEach("capture-pane", asks, func(i int, raw json.RawMessage, err error) {
+		client.CallEach("capture-pane", asks, listCallTimeout, func(i int, raw json.RawMessage, err error) {
 			out[i].Text, out[i].TextError = listPaneText(raw, err, text)
 		})
 	}

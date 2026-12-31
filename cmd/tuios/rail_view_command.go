@@ -17,6 +17,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/app"
 	"github.com/Gaurav-Gosain/tuios/internal/childproc"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
+	"github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/input"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
@@ -311,7 +312,7 @@ func tuiosFocus(block string, pid int) (app.RailFocus, bool) {
 	if err != nil {
 		return app.RailFocus{}, false
 	}
-	conn := &listConn{c: c, dial: dialVerb}
+	conn := &daemonclient.Redialer{Client: c, Dial: dialVerb}
 	defer conn.Close()
 	clientSession := ""
 	if raw, err := conn.CallWithTimeout("list-clients", nil, listCallTimeout); err == nil && pid > 0 {

@@ -1,7 +1,6 @@
 package app
 
 import (
-	"context"
 	"encoding/json"
 	"net"
 	"testing"
@@ -35,8 +34,8 @@ func TestNavigatorCloseKeepsLinkedSessionIdentity(t *testing.T) {
 			}
 		}
 	}()
-	s, ok, _ := navLoadSession(context.Background(), daemonclient.New(client, nil), "build", "jobs")
-	if !ok {
+	s := loadOneSession(daemonclient.New(client, nil), "build", "jobs")
+	if s.Note != "" {
 		t.Fatal("The navigator did not read the linked session.")
 	}
 	m := openNavOS(t)

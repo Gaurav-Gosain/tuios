@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"maps"
 	"os"
@@ -17,6 +18,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
+	"github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 	"github.com/Gaurav-Gosain/tuios/internal/federation"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/listnav"
@@ -512,78 +514,23 @@ func (m *OS) navigatorLoad() tea.Cmd {
 			captures atomic.Int64
 			wg       sync.WaitGroup
 		)
+		publish := func(s navSession) {
+			if ctx.Err() != nil {
+				return
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			done[s.key()] = s
+		}
+		take := func() bool { return captures.Add(1) <= int64(maxCaptures) }
 		for _, machine := range order {
-			wg.Add(1)
-			go func(machine string, sessions []navSession) {
-				defer wg.Done()
-				dial := func() *session.VerbClient {
-					var c *session.VerbClient
-					var err error
-					if machine == federation.LocalHostName {
-						c, err = session.DialVerbClientAs(build)
-					} else {
-						c, _, err = session.DialVerbClientThroughHost(machine, build)
-					}
-					if err != nil {
-						return nil
-					}
-					return c
-				}
-				c := dial()
-				defer func() { _ = c.Close() }()
+			wg.Go(func() {
+				conn := navConn(ctx, machine, build)
+				defer conn.Close()
 				parser := newNavParser(ink)
 				defer parser.Close()
-				for _, job := range sessions {
-					if ctx.Err() != nil {
-						return
-					}
-					if c == nil {
-						mu.Lock()
-						done[job.key()] = navSession{Host: job.Host, Name: job.Name, Note: "Could not reach this machine"}
-						mu.Unlock()
-						continue
-					}
-					s, ok, inStep := navLoadSession(ctx, c, job.Host, job.Name)
-					if !inStep {
-						_ = c.Close()
-						c = dial()
-					}
-					if !ok {
-						mu.Lock()
-						done[job.key()] = navSession{Host: job.Host, Name: job.Name, Note: "Could not read this session"}
-						mu.Unlock()
-						continue
-					}
-					if c == nil {
-						mu.Lock()
-						done[job.key()] = s
-						mu.Unlock()
-						continue
-					}
-					for i := range s.Panes {
-						if ctx.Err() != nil {
-							break
-						}
-						if captures.Add(1) > int64(maxCaptures) {
-							s.Panes[i].TextSkipped = true
-							continue
-						}
-						text, styled, ok := navCapture(ctx, c, job.Name, s.Panes[i].ID, parser)
-						if !ok {
-							_ = c.Close()
-							c = dial()
-							if c == nil {
-								break
-							}
-						}
-						s.Panes[i].setText(text)
-						s.Panes[i].Styled = styled
-					}
-					mu.Lock()
-					done[job.key()] = s
-					mu.Unlock()
-				}
-			}(machine, byMachine[machine])
+				navLoadMachine(ctx, conn, byMachine[machine], parser, take, publish)
+			})
 		}
 		finished := make(chan struct{})
 		go func() { wg.Wait(); close(finished) }()
@@ -648,11 +595,99 @@ func navMaxCapturesInForce() int {
 	return navMaxCaptures
 }
 
-func navLoadSession(ctx context.Context, c *session.VerbClient, host, name string) (s navSession, ok, inStep bool) {
-	raw, err := c.CallWithTimeout("list-windows", map[string]any{"session": name}, navCallTimeoutFor(ctx))
-	if err != nil {
-		return navSession{}, false, navInStep(err)
+var errNavUnreachable = errors.New("the machine did not answer")
+
+func navConn(ctx context.Context, machine, build string) *daemonclient.Redialer {
+	lost := false
+	return &daemonclient.Redialer{Dial: func() (*session.VerbClient, error) {
+		var c *session.VerbClient
+		err := errNavUnreachable
+		if !lost && ctx.Err() == nil {
+			if machine == federation.LocalHostName {
+				c, err = session.DialVerbClientAs(build)
+			} else {
+				c, _, err = session.DialVerbClientThroughHost(machine, build)
+			}
+		}
+		if err != nil {
+			lost = true
+			return nil, errNavUnreachable
+		}
+		context.AfterFunc(ctx, func() { _ = c.Close() })
+		return c, nil
+	}}
+}
+
+func navLoadMachine(ctx context.Context, conn *daemonclient.Redialer, jobs []navSession, parser *navParser, take func() bool, publish func(navSession)) {
+	asks := make([]map[string]any, len(jobs))
+	for i, job := range jobs {
+		asks[i] = map[string]any{"session": job.Name}
 	}
+	var loaded []*navSession
+	conn.CallEach("list-windows", asks, navCallTimeoutFor(ctx), func(i int, raw json.RawMessage, err error) {
+		s := navSession{Host: jobs[i].Host, Name: jobs[i].Name}
+		switch {
+		case errors.Is(err, errNavUnreachable):
+			s.Note = "Could not reach this machine"
+		case err != nil || !s.readWindows(raw):
+			s.Note = "Could not read this session"
+		default:
+			loaded = append(loaded, &s)
+			return
+		}
+		publish(s)
+	})
+	asks = asks[:0]
+	for _, s := range loaded {
+		asks = append(asks, map[string]any{"session": s.Name})
+	}
+	conn.CallEach("session-info", asks, navCallTimeoutFor(ctx), func(i int, raw json.RawMessage, err error) {
+		if err == nil {
+			loaded[i].readInfo(raw)
+		}
+	})
+	type capture struct {
+		of   *navSession
+		pane *navPane
+		last bool
+	}
+	var captures []capture
+	asks = asks[:0]
+	for _, s := range loaded {
+		first := len(captures)
+		for i := range s.Panes {
+			if !take() {
+				s.Panes[i].TextSkipped = true
+				continue
+			}
+			captures = append(captures, capture{of: s, pane: &s.Panes[i]})
+			asks = append(asks, map[string]any{
+				"session": s.Name, "window": s.Panes[i].ID, "source": "recent", "lines": navTextLines, "styled": true,
+			})
+		}
+		if len(captures) == first {
+			publish(*s)
+			continue
+		}
+		captures[len(captures)-1].last = true
+	}
+	conn.CallEach("capture-pane", asks, navCallTimeoutFor(ctx), func(i int, raw json.RawMessage, err error) {
+		c := captures[i]
+		var res struct {
+			Content string `json:"content"`
+		}
+		if err == nil && jsonx.Unmarshal(raw, &res) == nil {
+			text, styled := parser.parse(res.Content, navTextLines)
+			c.pane.setText(text)
+			c.pane.Styled = styled
+		}
+		if c.last {
+			publish(*c.of)
+		}
+	})
+}
+
+func (s *navSession) readWindows(raw json.RawMessage) bool {
 	var list struct {
 		Focused string `json:"focused_window_id"`
 		Shell   string `json:"shell"`
@@ -674,9 +709,9 @@ func navLoadSession(ctx context.Context, c *session.VerbClient, host, name strin
 		} `json:"windows"`
 	}
 	if jsonx.Unmarshal(raw, &list) != nil {
-		return navSession{}, false, true
+		return false
 	}
-	s = navSession{Host: host, Name: name, WorkspaceNames: map[int]string{}, Shell: list.Shell}
+	s.WorkspaceNames, s.Shell = map[int]string{}, list.Shell
 	for _, w := range list.Windows {
 		if w.Scratch {
 			s.Scratch++
@@ -693,50 +728,26 @@ func navLoadSession(ctx context.Context, c *session.VerbClient, host, name strin
 		})
 	}
 	s.Count = len(s.Panes)
-	raw, err = c.CallWithTimeout("session-info", map[string]any{"session": name}, navCallTimeoutFor(ctx))
-	if err != nil {
-		return s, true, navInStep(err)
-	}
-	{
-		var info struct {
-			ID      string            `json:"session_id"`
-			Names   map[string]string `json:"workspace_names"`
-			Bound   int               `json:"num_workspaces"`
-			Current int               `json:"current_workspace"`
-		}
-		if jsonx.Unmarshal(raw, &info) == nil {
-			s.SessionID = info.ID
-			s.Bound, s.Shown = info.Bound, info.Current
-			for k, v := range info.Names {
-				if n, err := strconv.Atoi(k); err == nil {
-					s.WorkspaceNames[n] = v
-				}
-			}
-		}
-	}
-	return s, true, true
+	return true
 }
 
-func navInStep(err error) bool {
-	_, answered := errors.AsType[*session.VerbCallError](err)
-	return answered
-}
-
-func navCapture(ctx context.Context, c *session.VerbClient, sessionName, window string, parser *navParser) (plain, styled []string, inStep bool) {
-	raw, err := c.CallWithTimeout("capture-pane", map[string]any{
-		"session": sessionName, "window": window, "source": "recent", "lines": navTextLines, "styled": true,
-	}, navCallTimeoutFor(ctx))
-	if err != nil {
-		return nil, nil, navInStep(err)
+func (s *navSession) readInfo(raw json.RawMessage) {
+	var info struct {
+		ID      string            `json:"session_id"`
+		Names   map[string]string `json:"workspace_names"`
+		Bound   int               `json:"num_workspaces"`
+		Current int               `json:"current_workspace"`
 	}
-	var res struct {
-		Content string `json:"content"`
+	if jsonx.Unmarshal(raw, &info) != nil {
+		return
 	}
-	if jsonx.Unmarshal(raw, &res) != nil {
-		return nil, nil, true
+	s.SessionID = info.ID
+	s.Bound, s.Shown = info.Bound, info.Current
+	for k, v := range info.Names {
+		if n, err := strconv.Atoi(k); err == nil {
+			s.WorkspaceNames[n] = v
+		}
 	}
-	plain, styled = parser.parse(res.Content, navTextLines)
-	return plain, styled, true
 }
 
 // ApplyNavigatorLoaded merges a detail load into the tree. The cursor stays

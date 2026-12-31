@@ -12,6 +12,7 @@ import (
 	"text/tabwriter"
 	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/plural"
@@ -283,7 +284,7 @@ func newCheckpointRestoreCommand() *cobra.Command {
 }
 
 func checkpointOwners() (map[string]bool, error) {
-	conn := &listConn{dial: dialVerb}
+	conn := &daemonclient.Redialer{Dial: dialVerb}
 	defer conn.Close()
 	names, err := listSessionNames(conn)
 	if err != nil {

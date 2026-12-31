@@ -75,7 +75,7 @@ func (f *listFleet) dial() (*session.VerbClient, error) {
 }
 
 func (f *listFleet) list(names []string, text int) ([]listedPane, []listError) {
-	conn := &listConn{dial: f.dial}
+	conn := &daemonclient.Redialer{Dial: f.dial}
 	panes, errs := listSessionPanes(conn, "far", names, true, text)
 	conn.Close()
 	f.wg.Wait()
@@ -83,7 +83,7 @@ func (f *listFleet) list(names []string, text int) ([]listedPane, []listError) {
 }
 
 func (f *listFleet) listOneByOne(names []string, text int) ([]listedPane, []listError) {
-	conn := &listConn{dial: f.dial}
+	conn := &daemonclient.Redialer{Dial: f.dial}
 	var panes []listedPane
 	var errs []listError
 	for _, name := range names {
@@ -181,13 +181,13 @@ func TestListTogetherWaitsLittle(t *testing.T) {
 func TestListTogetherGoesOnAfterAnUpgrade(t *testing.T) {
 	old := &listFleet{refuse: map[string]string{"list-windows b <nil>": session.ErrVerbUpgradeTryAgain}, cut: "list-windows c <nil>"}
 	next := &listFleet{}
-	conn := &listConn{dial: old.dial}
+	conn := &daemonclient.Redialer{Dial: old.dial}
 	if _, err := conn.CallWithTimeout("list-windows", map[string]any{"session": "x"}, listCallTimeout); err != nil {
 		t.Fatal(err)
 	}
-	conn.dial = next.dial
+	conn.Dial = next.dial
 	got := map[int]error{}
-	conn.callEach("list-windows", []map[string]any{{"session": "a"}, {"session": "b"}, {"session": "c"}}, func(i int, _ json.RawMessage, err error) { got[i] = err })
+	conn.CallEach("list-windows", []map[string]any{{"session": "a"}, {"session": "b"}, {"session": "c"}}, listCallTimeout, func(i int, _ json.RawMessage, err error) { got[i] = err })
 	conn.Close()
 	if len(got) != 3 || errors.Join(got[0], got[1], got[2]) != nil || next.waits.Load() == 0 {
 		t.Fatalf("ASSERTION: the listing stopped at the upgrade: %v", got)

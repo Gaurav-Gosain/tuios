@@ -66,9 +66,9 @@ func TestNavLoadSessionReadsHarness(t *testing.T) {
 		}
 	}()
 
-	s, ok, _ := navLoadSession(context.Background(), daemonclient.New(client, nil), "", "work")
-	if !ok || len(s.Panes) != 2 {
-		t.Fatalf("navLoadSession ok=%v panes=%d, want ok and 2 panes", ok, len(s.Panes))
+	s := loadOneSession(daemonclient.New(client, nil), "", "work")
+	if s.Note != "" || len(s.Panes) != 2 {
+		t.Fatalf("the session has note %q and %d panes, want no note and 2 panes", s.Note, len(s.Panes))
 	}
 	if s.Panes[0].Harness != "gemini-cli" || s.Panes[1].Harness != "" {
 		t.Errorf("harnesses = %q, %q, want gemini-cli and none", s.Panes[0].Harness, s.Panes[1].Harness)
@@ -76,4 +76,10 @@ func TestNavLoadSessionReadsHarness(t *testing.T) {
 	if got := navPaneCommand(&s, &s.Panes[0]); got != "gemini" {
 		t.Errorf("agent pane command = %q, want gemini", got)
 	}
+}
+
+func loadOneSession(c *daemonclient.VerbClient, host, name string) (got navSession) {
+	conn := &daemonclient.Redialer{Client: c}
+	navLoadMachine(context.Background(), conn, []navSession{{Host: host, Name: name}}, nil, func() bool { return false }, func(s navSession) { got = s })
+	return got
 }
