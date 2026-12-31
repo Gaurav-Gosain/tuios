@@ -22,6 +22,7 @@ import (
 
 	"github.com/Gaurav-Gosain/mygo/v2"
 
+	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/internal/feedback"
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phone"
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/tailnet"
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
@@ -1294,12 +1295,20 @@ func (c *conn) machine() phone.Machine {
 		}
 		if link, ok := c.t.(*dial.SSHLink); ok && m.Status.State == dc.TransportDown {
 			fault = dial.FaultOf(link.Err())
-			if m.Advice = c.adviceOf(link.Err()); m.Advice != "" {
-				m.Status.Text = "Not connected"
-			}
+			m.Advice = c.adviceOf(link.Err())
 		}
-		if m.Advice == "" && m.Status.State == dc.TransportDown && m.Status.Text == string(federation.StatusNoDaemon) {
-			m.Status.Text, m.Advice = "Not connected", c.m.advice(dial.FaultNoDaemon)
+		if m.Status.State == dc.TransportDown {
+			if m.Advice == "" {
+				switch {
+				case m.Status.Text == string(federation.StatusNoDaemon):
+					m.Advice = c.m.advice(dial.FaultNoDaemon)
+				case feedback.Older("", m.Status.Text) || feedback.Older("", m.Status.Detail):
+					m.Advice = feedback.Update
+				default:
+					m.Advice = feedback.Connection
+				}
+			}
+			m.Status.Text = "Not connected"
 		}
 	}
 	if c.model != nil {
@@ -1344,10 +1353,10 @@ func (c *conn) failed(err error, _ string) {
 	c.mu.Lock()
 	text := "Not connected"
 	c.advice, c.fault = c.adviceOf(err), dial.FaultOf(err)
-	if dc.VerbErrCode(err) != "" {
+	if dc.VerbErrCode(err) != "" || feedback.Older("", err.Error()) {
 		c.advice = phone.Refused(c.m.Name, "list", err)
 	} else if c.advice == "" {
-		c.advice = "Check the address and the connection. Then try again."
+		c.advice = feedback.Connection
 	}
 	c.status = dc.TransportStatus{Name: c.m.Name, State: dc.TransportDown, Text: text}
 	c.mu.Unlock()

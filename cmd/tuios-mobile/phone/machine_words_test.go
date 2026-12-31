@@ -17,6 +17,8 @@ func TestMachineWords(t *testing.T) {
 		{"invalid_params", "bad request_id", ""},
 		{"other", "cannot decode RPC read_file", ""},
 		{"", "transport: EOF", ""},
+		{"", "unknown verb file-stat", "Update tuios"},
+		{"", "cannot read file (unknown_verb)", "Update tuios"},
 	} {
 		var err error = errors.New(tc.detail)
 		if tc.code != "" {

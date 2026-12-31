@@ -639,3 +639,18 @@ func TestLongFileReload(t *testing.T) {
 	r.walk("More for go.mod", "Read it again")
 	check("v12")
 }
+
+func TestFailedTransferWords(t *testing.T) {
+	for _, d := range []device{aPhone, landscapeTablet} {
+		r := open(t, d)
+		task := given("failed")
+		task.For, task.Group = files.ToFolder, ""
+		task.Error, task.Code = "Verb file-stat has no parameter hold", session.ErrVerbInvalidParams
+		r.f.Set([]files.Copy{task})
+		r.walk("More", "Transfers")
+		r.sees("Update tuios and try again.")
+		r.hides("file-stat")
+		r.hides("parameter")
+		r.shows("Try again")
+	}
+}

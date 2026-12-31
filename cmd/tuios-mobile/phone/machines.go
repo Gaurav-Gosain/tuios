@@ -8,6 +8,7 @@ import (
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
+	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/internal/feedback"
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 )
@@ -118,7 +119,7 @@ func (a *App) details(words func() string) {
 		})
 		ui.Show(open, func() {
 			row(s.Gap(4), s.Align(s.Start), s.Padding(4, 4, 4, 16), s.Radius(appui.PhoneSelRadius), s.Background(tone.Well)).Children(func() {
-				mono(words, fontCode, tone.Text2).Selectable().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.PaddingY(14))
+				txt("You can copy the connection details for support.", font.Line, tone.Text2).Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.PaddingY(14))
 				iconButton("copy", "Copy the details", func() { a.copy(ui.Untrack(words)) })
 			})
 		})
@@ -205,7 +206,7 @@ func whyAway(m Machine) string {
 	case m.Advice != "":
 		return m.Advice
 	}
-	return m.Status.Text
+	return feedback.Connection
 }
 
 func (a *App) retryButton(look look, away func() []Machine) ui.Element {

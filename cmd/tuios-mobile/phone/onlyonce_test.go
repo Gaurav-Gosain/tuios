@@ -52,19 +52,22 @@ func TestALostMachineTakesNoReason(t *testing.T) {
 	}
 }
 
-// TestDetailsOfALostMachine: the exact words of a lost link wait behind Details,
-// where one touch copies them.
+// TestDetailsOfALostMachine keeps the original reply available to copy without displaying it.
 func TestDetailsOfALostMachine(t *testing.T) {
-	const words = "dial tcp 192.168.1.20:22: i/o timeout"
+	const words = "Verb file-stat has no parameter hold"
 	var copied string
 	r := openWith(t, aPhone, phone.Hooks{Copy: func(text string) { copied = text }}, func(b *phonetest.Backend) {
 		b.Machines[1] = phonetest.Down(b.Machines[1])
 		b.Machines[1].Status.Detail = words
+		b.Machines[1].Status.Text = words
+		b.Machines[1].Advice = ""
 	})
 	r.machine(r.b.Machines[1].Name)
 	r.hides(words)
+	r.sees("Check the address")
 	r.tap("Details")
-	r.sees(words)
+	r.hides(words)
+	r.sees("copy the connection details")
 	r.tap("Copy the details")
 	if copied != words {
 		t.Errorf("the clipboard has %q", copied)

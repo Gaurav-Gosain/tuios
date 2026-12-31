@@ -19,6 +19,7 @@ import (
 
 	"github.com/Gaurav-Gosain/mygo/v2"
 
+	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/internal/feedback"
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phone"
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/upush"
 	"github.com/Gaurav-Gosain/tuios/internal/pushnotify"
@@ -396,6 +397,20 @@ func (p *pusher) message(token string, body []byte) {
 	p.n.fromPush(machine, pl)
 }
 
+func notificationProblem(r *pushReg) string {
+	start := "Notifications from " + r.Machine + " could not start. "
+	switch {
+	case feedback.Older("", r.Error):
+		return start + "Update tuios on " + r.Machine + " and try again."
+	case strings.HasPrefix(r.Error, "The push app "):
+		return start + "Open the push app and try again."
+	case strings.HasPrefix(r.Error, "this phone's push key"):
+		return start + "Unlock this device and try again."
+	default:
+		return start + "Check the connection and try again."
+	}
+}
+
 func (p *pusher) Status() string {
 	if !p.on() {
 		return ""
@@ -409,7 +424,7 @@ func (p *pusher) Status() string {
 	for _, r := range p.regs {
 		switch {
 		case r.Error != "":
-			errs = append(errs, r.Machine+": "+r.Error)
+			errs = append(errs, notificationProblem(r))
 		case r.Registered:
 			ok = append(ok, r.Machine)
 		}

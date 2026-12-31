@@ -125,3 +125,38 @@ func TestMachineDetailsStayOffThePage(t *testing.T) {
 		t.Fatalf("pairing: %q", err)
 	}
 }
+
+type failedLink struct {
+	dc.Transport
+	reason string
+}
+
+func (l failedLink) Status() dc.TransportStatus {
+	return dc.TransportStatus{State: dc.TransportDown, Text: l.reason, Detail: l.reason}
+}
+
+func TestLiveMachineWords(t *testing.T) {
+	for _, raw := range []string{"Verb file-stat has no parameter hold", "rpc: invalid_params"} {
+		c := &conn{b: &backend{}, m: saved{Name: "desk"}, t: failedLink{reason: raw}}
+		m := c.machine()
+		if strings.Contains(raw, "file-stat") && !strings.Contains(m.Advice, "Update tuios") {
+			t.Errorf("missing update advice: %q", m.Advice)
+		}
+		if strings.Contains(m.Status.Text+m.Advice, raw) || !strings.Contains(m.Advice, "try again") {
+			t.Errorf("live link: %q %q", m.Status.Text, m.Advice)
+		}
+	}
+}
+
+func TestSavedNotificationWords(t *testing.T) {
+	for _, raw := range []string{"Verb file-stat has no parameter hold", "rpc: invalid_params", "unknown verb list-push"} {
+		p := &pusher{on: func() bool { return true }, regs: map[string]*pushReg{"one": {Machine: "desk", Error: raw}, "two": {Machine: "studio", Registered: true}}}
+		words := p.Status()
+		if raw != "rpc: invalid_params" && !strings.Contains(words, "Update tuios") {
+			t.Errorf("missing update advice: %q", words)
+		}
+		if strings.Contains(words, raw) || !strings.Contains(words, "studio") || !strings.Contains(words, "desk") || !strings.Contains(words, "try again") {
+			t.Errorf("notifications: %q", words)
+		}
+	}
+}
