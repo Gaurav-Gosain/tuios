@@ -210,7 +210,7 @@ func (a *App) helpersRow(t *talk) {
 				line(words, fontResult, color).Style(s.FontWeight(600), tabular, s.NoShrink(true))
 			})
 		})
-	}).Style(s.PaddingX(8), s.Radius(12), s.Background(tone.Sel)).Description(func() string {
+	}).Style(s.PaddingX(8), s.Radius(cardRound), s.Background(tone.Fill)).Description(func() string {
 		c := now.Get()
 		if c.held > 0 {
 			return plural(c.held, "helper waits for your answer", "helpers wait for your answer")

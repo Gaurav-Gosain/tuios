@@ -311,7 +311,7 @@ func (a *App) warmFonts() {
 		icons []warmIcon
 	}
 	var all []warmItem
-	const sample = "etaoinshrdlcumwfgypbvkxjqzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 .,-:/?%~_+'()·"
+	samples := [...]string{"etaoinshrdlcumwfgypbvkxjqz", "0123456789 .,-:/?%~_+'()·", "ABCDEFGHIJKLMNOPQRSTUVWXYZ"}
 	build := func() []warmItem {
 		uiFace := func(f appui.Font, weight int, feat string) s.Attr {
 			if weight == 0 {
@@ -336,6 +336,8 @@ func (a *App) warmFonts() {
 			{draw: uiFace(font.Name, 0, base)},
 			{draw: uiFace(font.Name, 400, "")},
 			{draw: uiFace(font.Body, 0, base)},
+			{draw: uiFace(font.Body, 500, base)},
+			{draw: monoWarm(font.Command)},
 			{draw: uiFace(font.Button, 0, base)},
 			{draw: uiFace(font.Line, 0, base), extra: []s.Attr{uiFace(font.Line, 0, tab)}},
 			{draw: uiFace(font.Line, 500, base)},
@@ -367,14 +369,17 @@ func (a *App) warmFonts() {
 				all = build()
 			}
 			i := step.Peek()
-			if i >= len(all) {
+			if i >= len(all)*len(samples) {
 				c.Post(func() { step.Set(-1) })
 				return
 			}
-			it := all[i]
+			it, part := all[i%len(all)], i/len(all)
 			pt.Clip(ui.Rect{X: 0, Y: 0, W: 1, H: 1}, 0, func() {
-				ink := s.RGB(255, 255, 255)
+				ink := tone.Text
 				if len(it.icons) > 0 {
+					if part != 0 {
+						return
+					}
 					for _, icn := range it.icons {
 						if ic := icon(icn.name); ic != nil {
 							pt.Icon(ic, ui.Rect{X: 50, Y: 50, W: icn.size, H: icn.size}, ink)
@@ -382,11 +387,14 @@ func (a *App) warmFonts() {
 					}
 					return
 				}
-				l := pt.ShapeText(sample, it.draw, 0)
-				pt.Text(l, 50, 50, ink)
+				l := pt.ShapeText(samples[part], it.draw, 0)
+				pt.Text(l, 50, 0, ink)
+				if part != 1 {
+					return
+				}
 				for _, ex := range it.extra {
 					le := pt.ShapeText("0123456789smhdwy now·,-:/%Aa", ex, 0)
-					pt.Text(le, 50, 50, ink)
+					pt.Text(le, 50, 0, ink)
 				}
 			})
 			c.Post(func() {

@@ -91,7 +91,9 @@ func (a *App) coloredCode(language, text string) {
 	}()
 	size := ui.Untrack(textSize(font.Body))
 	pad := size * .85
-	withMark(column(s.Font(MonoFont), s.FontSize(size*font.Command.Size/font.Body.Size), s.LineHeight(1.5), s.TabSize(4), s.Overflow(s.ScrollX)), MarkWide).Children(func() {
+	el := withMark(column(s.Font(MonoFont), s.FontSize(size*font.Command.Size/font.Body.Size), s.LineHeight(1.5), s.TabSize(4), s.Overflow(s.ScrollX)), MarkWide)
+	transientScroll(el, true)
+	el.Children(func() {
 		column(s.Padding(size*.25, pad, pad, pad), s.NoShrink(true), s.Align(s.Start)).Children(func() { ui.Spans(spans).Style(s.NoWrap(true)).Selectable() })
 	})
 }

@@ -25,6 +25,8 @@ type talk struct {
 	seen                            dc.Expect
 	conv                            appui.Conversation
 	list                            *ui.ListElement[turn, string]
+	place                           *ui.ScrollState
+	lastSeen                        string
 	marks                           messageMarks
 	ignoreMomentum                  bool
 	queue                           talkQueue
@@ -197,6 +199,7 @@ func (a *App) readOn(t *talk, n talkNeed) {
 
 func (a *App) refuseTalk(t *talk, why *whyNot) {
 	t.conv.Clear()
+	t.place, t.lastSeen = nil, ""
 	t.takes++
 	t.rowRevision++
 	t.saved = false

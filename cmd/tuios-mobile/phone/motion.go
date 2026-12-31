@@ -266,3 +266,27 @@ func list[T, K comparable](rows *ui.Memo[[]T], key func(T) K, row func(k K, now 
 		})
 	})
 }
+
+func transientScroll(el ui.Element, horizontal bool) *ui.ScrollState {
+	sc := ui.NewScrollState()
+	el.TrackScroll(sc).Scrollbars(false)
+	position := sc.Y
+	if horizontal {
+		position = sc.X
+	}
+	visible := ui.NewAnimated(0, quick)
+	ui.Watch(position, func(now, prev float32) {
+		if now == prev {
+			return
+		}
+		visible.Jump(1)
+		ui.OnCleanup(ui.Current().After(350*time.Millisecond, func() { visible.Set(0) }))
+	})
+	ui.Watch(visible.Get, func(alpha, prev float32) {
+		if alpha == 0 || prev == 0 {
+			el.Scrollbars(alpha > 0)
+		}
+		el.ScrollbarStyle(ui.ScrollbarStyle{ThumbWidth: 2, TrackWidth: 6, Thumb: tone.Text3.Alpha(0.65 * alpha), Flush: true})
+	})
+	return sc
+}

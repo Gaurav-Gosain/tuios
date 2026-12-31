@@ -114,7 +114,7 @@ func (a *App) prose(text string) *markdown.ViewElement {
 					{Size: 1.295, Weight: 600, Top: 0.8, Bottom: 0.35}, small, small, small, small, small,
 				},
 				QuoteBar: tone.Line2, QuoteText: tone.Text2, Rule: tone.Line2,
-				CodeBlockBackground: tone.Well, CodeBlockRadius: 16,
+				CodeBlockBackground: tone.Well, CodeBlockRadius: cardRound,
 				TableCellPadding: [2]float32{0.43, 0.5}, TableBorder: tone.Line, TableHeader: tone.Fill, Checkbox: tone.Accent,
 			},
 			CodeBlock: a.codeBlock,
@@ -188,7 +188,7 @@ func (a *App) showCode(b *markdown.CodeBlockView, language string) {
 		lang = "Code"
 	}
 	code := func() string { return strings.TrimSuffix(ui.Untrack(b.Code), "\n") }
-	box := column(s.Radius(16), s.Background(tone.Well), s.Overflow(s.Clip))
+	box := column(s.Radius(cardRound), s.Background(tone.Well), s.Overflow(s.Clip))
 	face := func() {
 		row(s.MinHeight(48), s.PaddingLeft(16), s.Background(tone.Fill)).Children(func() {
 			txt(lang, font.Section, tone.Text2).Style(s.Grow(1), s.Basis(0)).Unselectable()

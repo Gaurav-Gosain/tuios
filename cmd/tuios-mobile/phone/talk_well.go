@@ -15,11 +15,13 @@ import (
 const wellLines = 12
 
 func panel(content func()) ui.Element {
-	return column(s.Margin(4, 0, 12, 0), s.Radius(16), s.Background(tone.Well), s.Overflow(s.Clip)).Children(content)
+	return column(s.Margin(4, 0, 12, 0), s.Radius(cardRound), s.Background(tone.Well), s.Overflow(s.Clip)).Children(content)
 }
 
 func wideText(content func()) {
-	withMark(ui.Column().Style(columnStyle, s.Overflow(s.ScrollX)), MarkWide).Children(func() {
+	el := withMark(ui.Column().Style(columnStyle, s.Overflow(s.ScrollX)), MarkWide)
+	transientScroll(el, true)
+	el.Children(func() {
 		ui.Column().Style(columnStyle, s.NoShrink(true), s.MinWidth(s.Percent(100)), s.Padding(12, 0, 16, 0)).Selectable().Children(content)
 	})
 }
@@ -98,18 +100,22 @@ func outputText(l string, failed bool) ui.Element {
 	return mono(l, fontCode, tone.Text2)
 }
 
+func stepBody(content func()) {
+	column(s.MarginBottom(8), s.Radius(0, 0, cardRound, cardRound), s.Background(tone.Well), s.Overflow(s.Clip)).Children(content)
+}
+
 func (a *App) stepWell(t *talk, key string, at *talkRow) {
 	st := &at.steps[len(at.steps)-1]
 	full := func() { a.openStep(t, key) }
 	act := stepAction(st)
 	switch {
 	case st.Kind == transcriptview.KindThinking:
-		panel(func() { thoughts(at.steps, tone.Text2) })
+		stepBody(func() { thoughts(at.steps, tone.Text2) })
 	case len(st.Questions) > 0:
-		panel(func() { askedWell(st) })
+		stepBody(func() { askedWell(st) })
 	case act == transcriptview.ActionEdit && st.Diff != nil:
 		_, added, removed := changedFiles(at.steps)
-		panel(func() {
+		stepBody(func() {
 			block(inWords("Change in "+path.Base(stepFile(st)), lineChange(&transcriptview.Diff{Added: added, Removed: removed})), func() {
 				left := 2 * wellLines
 				for i := range at.steps {
@@ -127,7 +133,7 @@ func (a *App) stepWell(t *talk, key string, at *talkRow) {
 			}, func() { wellButton("Review", full).Description(file) }).AccessHidden(true)
 		})
 	case act == transcriptview.ActionRead && len(at.steps) > 1:
-		panel(func() {
+		stepBody(func() {
 			column(s.PaddingY(4)).Children(func() {
 				for i := range at.steps {
 					a.fileRow(t, &at.steps[i])
@@ -137,7 +143,7 @@ func (a *App) stepWell(t *talk, key string, at *talkRow) {
 		})
 	case act == transcriptview.ActionSearch && st.Result != nil && strings.TrimSpace(st.Result.Text) != "":
 		found := places(st.Result.Text)
-		panel(func() {
+		stepBody(func() {
 			shown := 0
 			block("", func() { shown = foundLines(found, st.Target, wellLines) })
 			words := plural(len(found), "file", "files")
@@ -147,7 +153,7 @@ func (a *App) stepWell(t *talk, key string, at *talkRow) {
 			wellFoot(words, func() { wellButton("Show all", full) })
 		})
 	default:
-		panel(func() { a.outputWell(t, st, full) })
+		stepBody(func() { a.outputWell(t, st, full) })
 	}
 }
 

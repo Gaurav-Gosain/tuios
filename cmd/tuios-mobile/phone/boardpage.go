@@ -5,7 +5,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
 	"github.com/Gaurav-Gosain/mygo/v2/transfer"
@@ -471,7 +470,7 @@ func (a *App) wideBoard(view *ui.Memo[boardView]) {
 	}
 	deck := withMark(ui.Row().Style(s.Overflow(s.ScrollX), s.Grow(1), s.Basis(0), s.Align(s.Stretch), s.Gap(columnGap), s.Padding(8, margin, 16, margin),
 		s.When(tight, s.Gap(tightGap), s.PaddingX(tightGap))), MarkWide)
-	boardScroll(deck, true)
+	transientScroll(deck, true)
 	ui.Watch(tight, func(small, _ bool) {
 		side := float32(margin)
 		if small {
@@ -604,30 +603,6 @@ func (a *App) columnTab(view *ui.Memo[boardView], col appui.Column, large bool) 
 	})
 }
 
-func boardScroll(el ui.Element, horizontal bool) *ui.ScrollState {
-	sc := ui.NewScrollState()
-	el.TrackScroll(sc).Scrollbars(false)
-	position := sc.Y
-	if horizontal {
-		position = sc.X
-	}
-	visible := ui.NewAnimated(0, quick)
-	ui.Watch(position, func(now, prev float32) {
-		if now == prev {
-			return
-		}
-		visible.Jump(1)
-		ui.OnCleanup(ui.Current().After(350*time.Millisecond, func() { visible.Set(0) }))
-	})
-	ui.Watch(visible.Get, func(alpha, prev float32) {
-		if alpha == 0 || prev == 0 {
-			el.Scrollbars(alpha > 0)
-		}
-		el.ScrollbarStyle(ui.ScrollbarStyle{ThumbWidth: 2, TrackWidth: 6, Thumb: tone.Text3.Alpha(0.65 * alpha), Flush: true})
-	})
-	return sc
-}
-
 func (a *App) columnCards(view *ui.Memo[boardView], col appui.Column, side, end float32) {
 	list := ui.NewMemoFunc(func() []cardView {
 		l := view.Get()[col]
@@ -644,7 +619,7 @@ func (a *App) columnCards(view *ui.Memo[boardView], col appui.Column, side, end 
 	}
 	column(s.Grow(1), s.Basis(0), s.MinHeight(0), s.Position(s.Relative)).Children(func() {
 		scroll := ui.ScrollView().Style(s.Grow(1), s.Basis(0), columnStyle).ScrollbarInsets(s.Edges{Right: 1, Bottom: 12, Top: 2})
-		sc := boardScroll(scroll, false)
+		sc := transientScroll(scroll, false)
 		scroll.Children(func() {
 			column(s.Gap(12), s.Padding(2, side, end, side)).Children(func() {
 				ui.For(list, func(v cardView) string { return v.key }, a.taskCard)

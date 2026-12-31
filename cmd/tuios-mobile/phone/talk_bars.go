@@ -20,14 +20,14 @@ const (
 var barMove = ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.EaseOut}
 
 type talkBars struct {
-	small            *ui.Animated
+	small, reveal    *ui.Animated
 	head, foot       *ui.Signal[float32]
 	name, plan, rows *ui.Signal[float32]
 }
 
 func newTalkBars(t *talk) *talkBars {
 	n := func() *ui.Signal[float32] { return ui.NewSignal(float32(0)) }
-	b := &talkBars{small: ui.NewAnimated(0, barMove), head: n(), foot: n(), name: n(), plan: n(), rows: n()}
+	b := &talkBars{small: ui.NewAnimated(0, barMove), reveal: ui.NewAnimated(0, barMove), head: n(), foot: n(), name: n(), plan: n(), rows: n()}
 	t.bars = b
 	ui.Watch(t.reading.Get, func(on, _ bool) {
 		to := float32(0)
