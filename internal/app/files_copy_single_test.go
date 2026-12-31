@@ -93,3 +93,34 @@ func TestFilesOneFolderCounts(t *testing.T) {
 		})
 	}
 }
+
+func TestFilesFolderWithAnotherFile(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		row  session.TransferRow
+		want string
+	}{
+		{"clean", session.TransferRow{State: "done", Files: 2, FilesDone: 2, Verified: true}, "Copied 2 items to build. Checked."},
+		{"conflict", session.TransferRow{State: "done", Files: 1, ConflictsLeft: 1}, "Copied 1 item to build. Skipped 1 file that is already there. Check the destination."},
+		{"failed", session.TransferRow{State: "failed", Files: 2, FilesDone: 1, FailedFiles: 1, Error: "disk full"}, "Copied 1 of 2 items to build. The copy of docs to build stopped: disk full. Check the destination."},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := newNarrowOS(t, 80, 24)
+			j := m.filesNewJob("source", "/work", []string{"docs", "notes.md"}, "build", "/dst", false)
+			folder := tc.row
+			folder.ID, folder.Kind, folder.Name = "1", "dir", "docs"
+			file := session.TransferRow{ID: "2", Kind: "file", Name: "notes.md", Files: 1, FilesDone: 1, State: "done", Verified: true}
+			for _, r := range []session.TransferRow{folder, file} {
+				r.Dst.Host = "build"
+				m.HandleFilesJobCall(filesJobCallMsg{job: j.id, call: transferCallMsg{Verb: "transfer-start", Name: r.Name, Row: &r}})
+			}
+			if len(m.Notifications) != 1 {
+				t.Fatalf("want one notice, got %q", noticeTexts(m))
+			}
+			n := m.Notifications[0]
+			if !strings.Contains(n.Message, tc.want) || tc.name != "clean" && (n.Type != "warning" || strings.Contains(n.Message, "Checked.")) {
+				t.Errorf("got %s %q, want %q", n.Type, n.Message, tc.want)
+			}
+		})
+	}
+}

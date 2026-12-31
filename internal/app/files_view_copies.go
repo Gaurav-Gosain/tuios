@@ -129,8 +129,15 @@ func (m *OS) filesJobMaybeEnded(j *filesJob) tea.Cmd {
 	}
 	done, whole, skipped, checked := 0, 0, 0, true
 	partial := false
+	noun := "file"
+	folderConflict, folderFailed := false, false
 	var why string
 	for _, r := range rows {
+		if r.Kind == "dir" && !j.move {
+			noun = "item"
+			folderConflict = folderConflict || r.ConflictsSkipped > 0 || r.ConflictsLeft > 0
+			folderFailed = folderFailed || r.State == "failed"
+		}
 		switch r.State {
 		case "done":
 			whole++
@@ -151,6 +158,9 @@ func (m *OS) filesJobMaybeEnded(j *filesJob) tea.Cmd {
 		if why == "" {
 			why = text
 		}
+	}
+	if !partial && (folderFailed || folderConflict && why != "") {
+		why += " Check the destination."
 	}
 	verb := "Copied"
 	if j.move {
@@ -173,13 +183,17 @@ func (m *OS) filesJobMaybeEnded(j *filesJob) tea.Cmd {
 		}
 		m.ShowNotification(skippedAllText(what, skipped, place), "info", d)
 	case whole == len(j.names):
-		text := verb + " " + countOf(done, "file") + " to " + place + "."
+		text := verb + " " + countOf(done, noun) + " to " + place + "."
+		if folderConflict {
+			m.ShowNotification(text+some+" Check the destination.", "warning", d*2)
+			break
+		}
 		if checked {
 			text += " Checked."
 		}
 		m.ShowNotification(text+some, "success", d)
 	case done > 0:
-		m.ShowNotification(verb+" "+strconv.Itoa(done)+" of "+countOf(len(j.names), "file")+" to "+place+"."+some+" "+why, "warning", d*2)
+		m.ShowNotification(verb+" "+strconv.Itoa(done)+" of "+countOf(len(j.names), noun)+" to "+place+"."+some+" "+why, "warning", d*2)
 	case some != "":
 		m.ShowNotification(strings.TrimSpace(some+" "+why), "warning", d*2)
 	case why != "":
