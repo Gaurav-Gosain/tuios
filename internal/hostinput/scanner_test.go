@@ -208,7 +208,7 @@ func TestAPasteOfOnlyControlsSendsNothing(t *testing.T) {
 
 func TestKeysAreNotHeld(t *testing.T) {
 	s := NewScanner(testLimits())
-	for _, k := range []string{"a", "\x1b[A", "\x1bb", "\x1b\x1b", "\x1b[1;5C", "\x1b[<0;3;4M", "\x1b[27u", "["} {
+	for _, k := range []string{"a", "\x1b[A", "\x1b\x1b", "\x1b[1;5C", "\x1b[<0;3;4M", "\x1b[27u", "["} {
 		if got := string(s.Feed(t0, []byte(k), nil)); got != k {
 			t.Errorf("%q: got %q", k, got)
 		}

@@ -101,10 +101,19 @@ func (s *Scanner) Feed(now time.Time, data, out []byte) []byte {
 			s.lateTill = time.Time{}
 		}
 	}
-	if !s.inPaste && len(buf) == 2 && buf[0] == 0x1b && buf[1] >= '0' && buf[1] <= '9' {
-		out = append(out, "\x1b["...)
-		out = strconv.AppendInt(out, int64(buf[1]), 10)
-		return append(out, ";3u"...)
+	if !s.inPaste && len(buf) == 2 && buf[0] == 0x1b {
+		c := buf[1]
+		if c == '\t' || c == '\r' || c == 0x7f || c >= ' ' && c <= '~' && c != '\\' && sequence(buf) == 1 {
+			out = append(out, "\x1b["...)
+			if c >= 'A' && c <= 'Z' {
+				out = strconv.AppendInt(out, int64(c+'a'-'A'), 10)
+				out = append(out, ':')
+				out = strconv.AppendInt(out, int64(c), 10)
+				return append(out, ";4u"...)
+			}
+			out = strconv.AppendInt(out, int64(c), 10)
+			return append(out, ";3u"...)
+		}
 	}
 	for len(buf) > 0 {
 		if s.inPaste {
