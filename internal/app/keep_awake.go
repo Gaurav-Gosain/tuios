@@ -244,6 +244,9 @@ func awakeSince(t time.Time) string {
 func awakeLidLine(p session.KeepAwakePayload) string {
 	switch p.OS {
 	case "darwin":
+		if !p.Held {
+			return ""
+		}
 		switch p.Power {
 		case "ac":
 			return "On the power adapter, the Mac stays awake with the lid closed."
