@@ -307,14 +307,28 @@ func TestACopysRateIsWhatTheFarSideTook(t *testing.T) {
 		"src": map[string]any{"path": src},
 		"dst": map[string]any{"host": "build", "path": "~/data"},
 	}, &row)
+	begun := time.Now()
 	landed = append(landed, point{start, 0})
 	var shown, truth []float64
 	worst, worstShown, worstTrue := 0.0, 0.0, 0.0
+	early, ahead, aheadClaimed, aheadLanded := 0, 0.0, 0.0, 0.0
+	landedEarly := int64(0)
 	waitUntil(t, "the copy did not end", 3*time.Minute, func() (bool, string) {
+		asked := time.Since(begun)
 		row = transferNow(t, base, row.ID)
-		landed = append(landed, point{time.Now(), treeBytes(dst) + treeBytes(privateParts(remote))})
+		landed = append(landed, point{time.Now(), treeBytes(privateParts(remote)) + treeBytes(dst)})
 		if row.State == "done" || row.State == "failed" || row.State == "cancelled" {
 			return true, ""
+		}
+		if time.Since(start) < 5*time.Second {
+			landedEarly = landed[len(landed)-1].landed
+		}
+		if row.Rate > 0 && time.Since(start) < 5*time.Second {
+			early++
+			claimed, there := row.Rate*asked.Seconds(), float64(landed[len(landed)-1].landed)
+			if over := claimed - there; over > ahead {
+				ahead, aheadClaimed, aheadLanded = over, claimed, there
+			}
 		}
 		if row.Rate > 0 && time.Since(start) > time.Second {
 			got := landedSince(time.Now().Add(-5 * time.Second))
@@ -339,12 +353,19 @@ func TestACopysRateIsWhatTheFarSideTook(t *testing.T) {
 		"seconds": took.Seconds(), "average_mib_s": mib(float64(size) / took.Seconds()),
 		"peak_rate_mib_s": mib(peak), "rates_shown": len(shown),
 		"worst_shown_mib_s": mib(worstShown), "landed_then_mib_s": mib(worstTrue), "binary": tuiosBin,
+		"early_rates": early, "claimed_ahead_mib": mib(ahead),
 	}
 	raw, _ := json.Marshal(result)
 	t.Logf("copy rate: %s", raw)
 	saveTransferArtifact(t, "cp-rate-over-a-buffered-link", result)
 	if len(shown) == 0 {
 		t.Fatalf("ASSERTION: the transfer list showed no rate during a %v copy", took.Round(time.Millisecond))
+	}
+	if early == 0 && landedEarly > 4<<20 {
+		t.Fatalf("ASSERTION: the transfer list showed no rate in the first five seconds while build wrote %.1f MiB", mib(float64(landedEarly)))
+	}
+	if ahead > 1<<20 {
+		t.Fatalf("ASSERTION: the rate in the transfer list stands for %.1f MiB since the start while build had written %.1f MiB", mib(aheadClaimed), mib(aheadLanded))
 	}
 	if worst > 1<<20 {
 		t.Fatalf("ASSERTION: the transfer list showed %.1f MiB/s while build wrote %.1f MiB/s in the last five seconds", mib(worstShown), mib(worstTrue))

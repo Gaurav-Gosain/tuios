@@ -5499,7 +5499,9 @@ stand-in, stdio-proxy and mux.
   copy paused while they wait for a running slot stay so when the slots
   free. The positive half resumes the paused one to done and verified.
 - `TestACopyDoesNotWriteThroughALinkAtItsPart`: a link at the part file,
-  here and on build, is not written through. A part is named by its copy's
+  here and on build, is not written through. Parts are in the private folder
+  of tuios since 2026-12-31. A link there fails the copy, and a link at the
+  old name beside the destination is left alone while the copy lands. A part is named by its copy's
   id, so the links go in while the copies wait behind three slow ones.
 - `TestADropNamesEachFileSafely`: two dropped files of one name get two
   paths, and no path holds a control character or a backslash.
@@ -5661,7 +5663,10 @@ The tests are in `file_limits_test.go`, with the far daemon of
   folder, of a file onto `.bashrc`, of a file outside the write roots, and a
   move of a file outside them, must each answer `forbidden` before a job
   exists. `drop-files` of a private key is `forbidden` too. Nothing lands. The
-  positive half: a copy into the receive folder ends done and checked.
+  positive half: a copy into the receive folder ends done and checked. The
+  `narrow` half sets `files_roots` and holds all of this. The `wide` half sets
+  none: the private key and `.bashrc` stay `forbidden`, and a copy and a move
+  of an ordinary file in the home folder work.
 - `TestALinkJobKeepsItsPolicyAcrossARestart`: the hub starts a copy of 2 GiB
   on build into the receive folder, build's daemon is killed with SIGKILL,
   its `files_roots` is narrowed to `~/elsewhere`, and it starts again. The
@@ -5744,9 +5749,10 @@ at `~/.ssh/id_ed25519` in that home folder that holds `DUMMY-KEY-MARKER`. No
 test reads or writes a real file of the person who runs the suite. Each test
 saves its record under `TUIOS_E2E_FRAMES`.
 
-- `TestALinkCannotWriteThroughAHardLinkedPart`: a part file in the receive
-  folder is a hard link to the protected file. A write stream into it must be
-  `forbidden`. A rename over the link of a hard link onto a part name, of a
+- `TestALinkCannotWriteThroughAHardLinkedPart`: a part file in the private
+  folder of tuios is a hard link to the protected file. A write stream into it
+  must be `forbidden`. A hard link at the old name in the receive folder is
+  not used and keeps its bytes. A rename over the link of a hard link onto a part name, of a
   plain file onto a part name, and of a part off its name must each be
   `forbidden`. The protected file must still hold `ORIGINAL`. The positive
   half: a write into a new part works.
@@ -19390,7 +19396,9 @@ Repeat from `e2e/tui` with
 300 ms round trip and 16 MiB of buffer on the way up. Every 100 ms it reads
 the rate in the transfer list and the bytes on build's disk, part files
 included. The rate may not be more than 1.5 times, plus 1 MiB/s, what build
-wrote in the last five seconds.
+wrote in the last five seconds. In the first five seconds of the copy, the
+rate times the time since the start may not be more than 1 MiB over the bytes
+on build's disk.
 
 Run on 2026-11-14 on macOS. The branch passes three runs in a row, with the
 rate never over what landed.
@@ -19398,6 +19406,13 @@ rate never over what landed.
 | Control | The test fails with | Result |
 |---------|---------------------|--------|
 | `sample` records `done` (bytes handed to the link) instead of `acked` | "ASSERTION: the transfer list showed 7.5 MiB/s while build wrote 1.5 MiB/s in the last five seconds" | **caught** |
+
+224759111 changed the window of the rate. The test then passed with the control in 6 of 7 runs
+on Linux on 2026-12-31, so the check of the first five seconds was added:
+
+| Control | The test fails with | Result |
+|---------|---------------------|--------|
+| `sample` records `done` instead of `acked` | "ASSERTION: the rate in the transfer list stands for 18.2 MiB since the start while build had written 15.2 MiB" | **caught** in 4 of 4 runs, 2.8 to 3.1 MiB over. Without the control: 0 over |
 
 The same test with random bytes passes on both builds: without compression
 the link's credit window keeps the bytes sent close to the bytes written. So
@@ -22332,7 +22347,7 @@ TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestRexRailV
 ```
 ## TRP transfers
 
-`TestTRPResumesACutCopy` (`trp_transfer_test.go`) cuts `tuios cp` over TRP at 16 MiB of a 64 MiB file with the `trp_cut_at` knob, once up and once down. Each copy must print the byte it resumed at, inside the file, count one lost link, and end with the SHA-256 of the source. No kept-bytes file may stay beside the target. A second copy of the same file must send nothing. A kept-bytes file with wrong bytes for the hash must be removed, and the copy must start again at byte 0 and end with the right hash. A symbolic link at the kept-bytes name must not change the file it names, and the target must be a regular file with the right hash. The artifact is `trp-transfer.txt` under `TUIOS_E2E_FRAMES`: the output of each copy and the server log.
+`TestTRPResumesACutCopy` (`trp_transfer_test.go`) cuts `tuios cp` over TRP at 16 MiB of a 64 MiB file with the `trp_cut_at` knob, once up and once down. Each copy must print the byte it resumed at, inside the file, count one lost link, and end with the SHA-256 of the source. No kept-bytes file may stay beside the target. A second copy of the same file must send nothing. A kept-bytes file with wrong bytes for the hash must be removed, and the copy must start again at byte 0 and end with the right hash. A symbolic link at the kept-bytes name must not change the file it names, and the target must be a regular file with the right hash. A different file that has the name must keep its bytes, the copy must land as `up (2).bin`, the sender must print that name, and `--conflict replace` must be refused. The artifact is `trp-transfer.txt` under `TUIOS_E2E_FRAMES`: the output of each copy and the server log.
 
 Run on 2026-12-08 on macOS (go1.27.4), real backend, over main at 00898b0b0 with the changes not yet committed.
 
@@ -22916,7 +22931,7 @@ The fixed build passed 20 of 20 runs with the hold.
 
 ## TRP agent tokens over TRP
 
-`TestTRPAgentTokens` (`trp_agent_token_test.go`) runs a real TRP server and clients that hold no SSH key the server takes, only agent tokens. A read token of `work` reads it and is refused another session, `list-sessions` and typing. A token bound to the pane `build` types a command whose output only the shell computes, and is refused another pane. The read token subscribes for one `window-created` event: a window opens in the other session and then in its own, and the one event must be its own. The read token is refused an upload and a download with `tuios cp`; an admin token with `transfer` uploads, as a control. A held subscribe of a token ends within a second of its revoke, and a new call with the token is then refused. A token with a changed character, and one whose last character changes only padding bits, are refused. The server log must not hold a secret.
+`TestTRPAgentTokens` (`trp_agent_token_test.go`) runs a real TRP server and clients that hold no SSH key the server takes, only agent tokens. A read token of `work` reads it and is refused another session, `list-sessions` and typing. A token bound to the pane `build` types a command whose output only the shell computes, and is refused another pane. The read token subscribes for one `window-created` event: a window opens in the other session and then in its own, and the one event must be its own. The read token is refused an upload and a download with `tuios cp`; an admin token with `transfer` uploads, as a control. An upload outside the folders of the token and an upload onto a file that exists are refused. A token with the whole home folder is refused a private key, a shell start file and the tuios config, both ways. A held subscribe of a token ends within a second of its revoke, and a new call with the token is then refused. A token with a changed character, and one whose last character changes only padding bits, are refused. The server log must not hold a secret.
 
 Run on 2026-12-08 on macOS (go1.27.4), real backend, on this branch with the changes not yet committed.
 
@@ -23981,3 +23996,33 @@ to a command entry, to no entry and to an entry that tuios ignores. Run on
 | --- | --- | --- | --- |
 | A stranger learns which servers are connected | the relay before the change | "send to a node that is not homed: got kind 2 ... (not homed), want PeerGone ticket refused" | **caught** |
 | The relay knows no socket of systemd | the relay before the change | "a relay with a socket for another process ended with exit status 1", with another error text | **caught** |
+
+## A copy to any folder keeps its limits
+
+Copies between machines of one person reach any folder since 2026-12-31. The
+tests of the older rules now set a narrow `files_roots` for the old limit and
+have the wide case beside it. `TestEachCallerReplacesAnOrdinaryFileAndNoProtectedOne`
+(`file_copy_callers_test.go`) runs one set of copies as a person at a shell,
+as a program in a pane and as a call over a link. A replace must replace an
+ordinary file and leave no second copy. A private key, `authorized_keys`, a
+shell start file and the tuios config must be refused and keep their bytes, and
+the private key must not be read. The receive folder must be made when it is
+missing.
+
+Run on 2026-12-31 on Linux, real backend, on the commit "test(e2e): state the
+copy tests for the new folder rules":
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| A part with two names is written | `openPart` and `commitPart`: the `fileLinks` checks made false | `TestALinkCannotWriteThroughAHardLinkedPart`: "the protected file changed through a hard link" | **caught** |
+| Parts are beside the destination again | `preparePart` never picks the private folder | `TestALinkCannotWriteThroughAHardLinkedPart`: "a hard link beside the destination stopped a copy that does not use it"; `TestACopyDoesNotWriteThroughALinkAtItsPart`: "the copy ended failed" | **caught** |
+| The part follows links | `openPart`: `O_NOFOLLOW` and the `Lstat` and `os.SameFile` checks cut | `TestACopyDoesNotWriteThroughALinkAtItsPart`: "here, private folder, the copy wrote through the link at its part" | **caught** |
+| No deny list for a link | `linkWriteFS` and `protectedFile` deny nothing, `checkLinkRead` skips the deny list | `TestEachCallerReplacesAnOrdinaryFileAndNoProtectedOne`: every caller wrote and read the protected files; `TestALinkTransferStartKeepsToTheLinkPolicy`, both halves | **caught** |
+| `replace` from a pane becomes keep-both | the rewrite in `verbTransferStart` put back | `TestEachCallerReplacesAnOrdinaryFileAndNoProtectedOne`: "a program in a pane asked for a replace: ... the file holds \"the old build\""; `TestCopyOnATerminalAsksAndKeepsRunning`; `TestCopyShowsAFarNameWithEscapesAsText` | **caught** |
+| The receive folder is not made | `openCopyFolder` and `resolveTarget` do not make it | `TestALinkCopyRevokedBeforeItsVerifyStaysFailed`: "the copy never reached its verify"; `TestALinkTransferStartKeepsToTheLinkPolicy`; `TestEachCallerReplacesAnOrdinaryFileAndNoProtectedOne` | **caught** |
+| `files_roots` does not narrow a link | `homeFiles` ignores the setting | `TestCopyExitCodes`: "4 outside build's write roots exited 0, want 4"; `TestALinkTransferStartKeepsToTheLinkPolicy/narrow`: "a copy landed outside the write roots" | **caught** |
+| A blank folder is another folder | `receiveFolder` answers a wrong folder | `TestSendFromTheRailFilesList`: "a blank folder did not send the file to the receive folder of build"; `TestFarPathsOpenWhereThePaneRuns` | **caught** |
+| The sender is not told the new name | `ReceiveFile` in `internal/trplink/transfer.go` does not send `Renamed` | `TestTRPResumesACutCopy`: "the sender was not told the new name of the copy" | **caught** |
+| A TRP copy replaces a different file | `publishCopy` removes the target first | `TestTRPResumesACutCopy`: "the copy changed the different file that had its name" | **caught** |
+| A token has the whole home folder | the folders of the token replaced by `~` | `TestTRPAgentTokens`: "mover uploads outside its folders was not refused" | **caught** |
+| A token reaches protected files | `DeniedPath` answers false | `TestTRPAgentTokens`: "wide downloads a private key was not refused" | **caught** |
