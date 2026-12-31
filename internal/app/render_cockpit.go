@@ -406,8 +406,13 @@ func (m *OS) drawCockpit(c *ckCanvas, l ckLook, top int, now time.Time) {
 		if side {
 			kw = c.w - pw - 1
 		}
+		boardHits := len(ck.hits)
 		m.drawKanban(c, l, colTop, colBot, top, kw)
 		if m.kbPreviewShown() {
+			if !side {
+				ck.hits = ck.hits[:boardHits]
+				ck.kb.cols = ck.kb.cols[:0]
+			}
 			sheet := !side
 			if pv.zoom {
 				m.drawKanbanPreview(c, l, 1, c.w-1, colTop, colBot, top, false, now)
