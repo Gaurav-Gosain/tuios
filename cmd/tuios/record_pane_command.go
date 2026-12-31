@@ -3,7 +3,9 @@ package main
 import (
 	"fmt"
 	"maps"
+	"math"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -84,9 +86,9 @@ func parseRecordSize(s string) (int64, error) {
 			break
 		}
 	}
-	var n int64
-	if _, err := fmt.Sscan(num, &n); err != nil || n <= 0 {
-		return 0, errfmt.Errorf("--max-size %q is not a size. Give one such as 8MiB", s)
+	n, err := strconv.ParseInt(strings.TrimSpace(num), 10, 64)
+	if err != nil || n <= 0 || n > math.MaxInt64/mult {
+		return 0, errfmt.Errorf("invalid --max-size %q. Give a positive whole number and a unit, such as 8MiB", s)
 	}
 	return n * mult, nil
 }
