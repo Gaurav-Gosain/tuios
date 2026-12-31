@@ -84,6 +84,30 @@ func TestQueueActionOnce(t *testing.T) {
 	}
 }
 
+func TestTheCheckWarningEndsWhenTheAgentTakesTheReply(t *testing.T) {
+	for _, after := range []string{"", "waiting"} {
+		m, _ := replyOS(t)
+		m.addEcho("", "here", "w-2", "worker", "codex", "first", nil, 0)
+		e := m.Inbox.echoes.list[0]
+		e.id, e.state = "a", echoQueued
+		push := func(state string) {
+			var in []echoQueueEntry
+			if state != "" {
+				in = []echoQueueEntry{{ID: "a", By: "human", State: state, Preview: "first", Complete: true}}
+			}
+			m.applyEchoQueue(echoQueueMsg{gen: m.Inbox.echoes.gen, key: e.key, entries: in})
+		}
+		push("stalled")
+		if e.state != echoTyped || e.why == "" {
+			t.Fatalf("a stalled reply shows no warning: %+v", e)
+		}
+		push(after)
+		if e.why != "" || (e.state == echoQueued) != (after == "waiting") {
+			t.Fatalf("after %q the reply is in state %v and still says %q", after, e.state, e.why)
+		}
+	}
+}
+
 func TestQueuePreviewCannotSend(t *testing.T) {
 	m, _ := replyOS(t)
 	m.applyEchoQueue(echoQueueMsg{restore: true, entries: []echoQueueEntry{{ID: "one", By: "human", State: "waiting", Preview: "start..."}}})

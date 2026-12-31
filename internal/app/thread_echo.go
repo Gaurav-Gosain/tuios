@@ -46,7 +46,7 @@ type replyEcho struct {
 	send                       uint64
 	seen                       map[string]bool
 	typedAt                    time.Time
-	busy                       bool
+	busy, stalled              bool
 }
 
 type threadEchoes struct {
@@ -258,7 +258,7 @@ func (m *OS) applyEchoTick() tea.Cmd {
 			continue
 		}
 		kept = append(kept, e)
-		if (e.state == echoQueued || e.state == echoSending && e.id != "") && !asked[e.key] {
+		if (e.stalled || e.state == echoQueued || e.state == echoSending && e.id != "") && !asked[e.key] {
 			asked[e.key] = true
 			cmds = append(cmds, m.echoQueueCmd(e.host, e.session, e.window, e.who, false))
 		}
@@ -319,10 +319,16 @@ func (m *OS) applyEchoQueue(msg echoQueueMsg) tea.Cmd {
 			continue
 		}
 		known[e.id] = true
-		if e.busy || e.state == echoTyped {
+		q, ok := inQueue[e.id]
+		stalled := ok && (q.State == "stalled" || q.State == "asks")
+		if e.stalled && !stalled {
+			e.stalled, e.why, changed = false, "", true
+		} else if e.state == echoTyped {
 			continue
 		}
-		q, ok := inQueue[e.id]
+		if e.busy || e.state == echoTyped && !ok {
+			continue
+		}
 		next := e.state
 		switch {
 		case !ok && (e.state == echoQueued || e.state == echoSending):
@@ -330,8 +336,8 @@ func (m *OS) applyEchoQueue(msg echoQueueMsg) tea.Cmd {
 			e.typedAt = time.Now()
 		case ok && q.State == "delivering":
 			next = echoSending
-		case ok && (q.State == "stalled" || q.State == "asks"):
-			e.why = "Check the pane before you send this message again."
+		case stalled:
+			e.stalled, e.why = true, "Check the pane before you send this message again."
 			next = echoTyped
 			if e.typedAt.IsZero() {
 				e.typedAt = time.Now()
@@ -362,7 +368,7 @@ func (m *OS) applyEchoQueue(msg echoQueueMsg) tea.Cmd {
 			case "delivering":
 				e.state = echoSending
 			case "stalled", "asks":
-				e.why = "Check the pane before you send this message again."
+				e.stalled, e.why = true, "Check the pane before you send this message again."
 				e.state, e.typedAt = echoTyped, time.Now()
 			}
 			changed = true
@@ -420,7 +426,7 @@ func (m *OS) echoAction(action string) (tea.Cmd, bool) {
 		}
 		st := &m.Inbox.reply
 		st.sendSeq++
-		e.state, e.why, e.send, e.at = echoSending, "", st.sendSeq, time.Now()
+		e.state, e.why, e.stalled, e.send, e.at = echoSending, "", false, st.sendSeq, time.Now()
 		m.echoChanged(e.key)
 		text := e.text
 		if e.parts != nil {

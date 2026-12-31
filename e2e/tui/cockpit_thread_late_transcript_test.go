@@ -61,7 +61,9 @@ func TestCockpitThreadReadsATranscriptThatCameLate(t *testing.T) {
 
 	const prompt = "Add a memo cache to fib."
 	sendReply(t, term, prompt)
-	if err := term.WaitFor(func(s tuitest.Screen) bool { return strings.Contains(s.Text(), "Sent, waiting for") }, 3*uiTimeout); err != nil {
+	if err := term.WaitFor(func(s tuitest.Screen) bool {
+		return strings.Contains(s.Text(), "Sent, waiting for") || strings.Contains(s.Text(), "Check the pane before")
+	}, 3*uiTimeout); err != nil {
 		saveCockpitFrames(t, term, "late-1-missing")
 		t.Fatalf("ASSERTION: the reply does not show as sent: %v\n%s", err, term.Snapshot())
 	}
@@ -71,10 +73,10 @@ func TestCockpitThreadReadsATranscriptThatCameLate(t *testing.T) {
 	cli("set-agent-state", "idle", "-s", "api", "-w", "fresh", "--harness", "claude-code", "-m", "Memo cache added.")
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
 		txt := s.Text()
-		return strings.Contains(txt, "Memo cache added.") && !strings.Contains(txt, "Sent, waiting for")
+		return strings.Contains(txt, "Memo cache added.") && !strings.Contains(txt, "Sent, waiting for") && !strings.Contains(txt, "Check the pane before")
 	}, uiTimeout); err != nil {
 		saveCockpitFrames(t, term, "late-2-stale")
-		t.Fatalf("ASSERTION: after the agent took the reply and finished, the thread still says it waits: %v\n%s", err, term.Snapshot())
+		t.Fatalf("ASSERTION: after the agent took the reply and finished, the thread still says it waits or asks to check the pane: %v\n%s", err, term.Snapshot())
 	}
 	_ = term.WaitStable(uiTimeout)
 	saveCockpitFrames(t, term, "late-2-answered")
