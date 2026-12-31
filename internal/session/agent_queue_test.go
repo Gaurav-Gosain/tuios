@@ -580,3 +580,48 @@ func TestQueueWithholdsEnterWhenInterruptedDuringPaste(t *testing.T) {
 		})
 	})
 }
+
+func TestQueueKeepsAPromptFromAMovedSender(t *testing.T) {
+	d, _, work, c, sender, worker := queueFixture(t)
+	if _, err := work.AddDaemonWindow("spare", nil); err != nil {
+		t.Fatal(err)
+	}
+	review := makeSessionWithWindow(t, d, "review")
+	leads := makeSessionWithWindow(t, d, "leads")
+	setAgentState(t, c, "work", worker, "working", "", "")
+	target, ok := findWindowStatePtr(work.GetState(), worker)
+	if !ok {
+		t.Fatal("the worker is missing")
+	}
+	entry := &queueEntry{text: "check", by: sender, origin: queueOrigin{kind: "pane", window: sender, session: work.Name()}}
+	ticket, verr := d.queuePrompt(work, target, entry)
+	if verr != nil {
+		t.Fatal(verr)
+	}
+	if _, err := d.moveWindowToSession(work, leads, sender, 1, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.moveWindowToSession(work, review, worker, 1, false); err != nil {
+		t.Fatal(err)
+	}
+	check := func() {
+		t.Helper()
+		state, _ := d.queue.entryOf(worker, ticket.ID)
+		if state != queueWaiting {
+			t.Fatalf("the pending entry %s has state %q", ticket.ID, state)
+		}
+	}
+	check()
+	if err := d.manager.DeleteSession("work"); err != nil {
+		t.Fatal(err)
+	}
+	check()
+	makeSessionWithWindow(t, d, "work")
+	check()
+	if err := d.manager.DeleteSession("leads"); err != nil {
+		t.Fatal(err)
+	}
+	if d.queue.count(worker) != 0 {
+		t.Fatal("the prompt remains after its sender has gone")
+	}
+}

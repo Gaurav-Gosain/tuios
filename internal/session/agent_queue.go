@@ -594,13 +594,33 @@ func (q *agentQueues) dropWindow(window string) (touched []string, dropped []*qu
 	return touched, dropped, notices
 }
 
-func (d *Daemon) forgetQueuedSession(name string) {
+func (d *Daemon) forgetQueuedSession(name string, closing *Session) {
 	q := &d.queue
 	if q.total.Load() == 0 && q.stamped.Load() == 0 {
 		return
 	}
 	var touched []string
 	var dropped []*queueEntry
+	windows := make(map[string]bool)
+	if closing != nil {
+		windows = closing.liveWindowIDs()
+	} else {
+		for _, sess := range d.manager.AllSessions() {
+			for id := range sess.liveWindowIDs() {
+				windows[id] = true
+			}
+		}
+	}
+	dropSender := func(e *queueEntry) bool {
+		o := e.origin
+		if o.kind != "pane" {
+			return false
+		}
+		if closing != nil {
+			return windows[o.window]
+		}
+		return o.session == name && !windows[o.window]
+	}
 	q.mu.Lock()
 	for id, st := range q.typed {
 		if st.session == name {
@@ -613,7 +633,7 @@ func (d *Daemon) forgetQueuedSession(name string) {
 			q.removeLocked(id, pq, func(*queueEntry) bool { return true })
 			continue
 		}
-		if gone := q.removeLocked(id, pq, func(e *queueEntry) bool { return e.origin.kind == "pane" && e.origin.session == name }); len(gone) > 0 {
+		if gone := q.removeLocked(id, pq, dropSender); len(gone) > 0 {
 			touched = append(touched, id)
 			dropped = append(dropped, gone...)
 		}

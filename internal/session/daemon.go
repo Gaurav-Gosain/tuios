@@ -1032,7 +1032,7 @@ func (d *Daemon) onSessionCreated(s *Session) {
 	if !d.adopting.Load() {
 		if s.config == nil || s.config.restoreID == "" {
 			d.agents.archive.forget(name)
-			d.forgetQueuedSession(name)
+			d.forgetQueuedSession(name, nil)
 		}
 		d.events.publish(streamEvent{Type: EventSessionCreated, Session: name})
 	}
@@ -1307,7 +1307,7 @@ func (d *Daemon) onSessionDeleted(s *Session) {
 	d.agents.forget(s.ID, s.Name())
 	d.activity.forgetSession(s.ID)
 	d.attention.closeSession(s.Name())
-	d.forgetQueuedSession(s.Name())
+	d.forgetQueuedSession(s.Name(), s)
 	d.stash.forget(s.ID)
 	d.forgetLauncher(s)
 	d.forgetFanJudge(s.ID)
