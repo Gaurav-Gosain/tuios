@@ -4391,8 +4391,8 @@ What it refuses, with nothing typed:
   that `run` returns this error at once rather than at its timeout, and says
   the command was typed. bash needs 4.4 or newer for the bash recipe's C mark.
 - `not_at_prompt`: a command is running in the pane. The message names it, and
-  the hint is the `wait-for command-finished` call with the pane's
-  `command_seq`. Another `run` in the same pane that has not ended yet is
+  the hint gives `wait-for command-finished` with `command_id` when the shell
+  marks the start. Otherwise it gives `command_seq`. Another `run` in the same pane that has not ended yet is
   refused the same way, with the message "another run is typing or running",
   so two callers sharing a pane never type into one line: a pane runs one
   `run` at a time.
@@ -4403,7 +4403,7 @@ What it refuses, with nothing typed:
 Response:
 
 ```json
-{"result": {"type": "command_result", "session": "work", "window": "4f1c...", "cmdline": "go test ./...", "exit_code": 1, "duration_ms": 8123, "command_seq": 5, "output": "--- FAIL: TestX ...", "truncated": false}}
+{"result": {"type": "command_result", "session": "work", "window": "4f1c...", "cmdline": "go test ./...", "exit_code": 1, "duration_ms": 8123, "command_seq": 5, "command_id": "pty-id:5", "output": "--- FAIL: TestX ...", "truncated": false}}
 ```
 
 `exit_code` is omitted when the shell sent no status, which bash integrations
@@ -4413,9 +4413,11 @@ was cut or its start had already left the scrollback. `cmdline` is the command
 line as the shell showed it, cut to 512 bytes, with likely secrets masked the
 way an Inbox summary is.
 
-A timeout returns `timeout` with a hint naming `wait-for command-finished`
-with the `command_seq` from before the command, which matches as soon as it
-finishes, or at once if it already has.
+After a timeout, use the wait in the hint. A start mark gives an exact
+`command_id`. Without a start mark, the hint gives the earlier count
+`command_seq`. Check the pane before you run the command again.
+If a later command replaces the output, `run` returns `condition_failed`.
+If the shell omits the finish mark, `run` returns empty output with `truncated`.
 
 `run` grants nothing that `send-text` and `capture-pane` do not: a caller that
 can type into a pane and read it back can already do all of it. What it adds is
@@ -9749,7 +9751,7 @@ for `window-output`), `idle` (quiet-period milliseconds, for `window-idle`;
 default 500), `until` (agent state names, comma-separated, for `agent-state`),
 `thread` (any message id in a thread, to narrow `agent-message` to that
 thread), `any_session` (bool, for `agent-state` only: watch every session and
-take no `session` or `window`), `command_seq` (for `command-finished` with a
+take no `session` or `window`), `command_seq` or `command_id` (for `command-finished` with a
 `window`), `select` (a selector, for `agent-state` only:
 watch the agent panes it matches in every session, including panes that open
 during the wait; takes no `session`, `window` or `any_session`), `every` (bool,
@@ -9792,15 +9794,22 @@ Conditions:
   narrows either form to one thread. The result names the message (`message_id`,
   `kind`, `from`, `subject`) and never carries its body: read it with
   `read-agent-messages`.
-- `command-finished` resolves when a shell that marks its commands with OSC
-  133 finishes one. With `window` it watches that pane: the next command to
-  finish after the wait starts, or with `command_seq` N the first once the
-  pane has finished more than N, which matches at once when that already
-  happened. Read N from `list-windows` before starting the command and the
-  wait cannot miss it. It fails with `pty_not_found` if the pane's shell
-  exits. Without `window` any pane in the session matches, and `command_seq`
-  is `invalid_params`. The result carries `window`, `cmdline`, `exit_code`
-  (omitted when the shell sent none), `duration_ms` and `command_seq`.
+- `command-finished` waits for shell integration marks (OSC 133). Without
+  `window`, the next finish in the session matches. With `window`, give
+  at most one of these parameters.
+  - `command_seq` matches any count above the given count. If several
+    commands already finished, the daemon returns the latest one.
+  - `command_id` matches only the command with this ID. Copy it from
+    `list-windows` or `run`. The ID identifies a command the shell marked,
+    including one with an empty command line. `command_running` in
+    `list-windows` is true until the command ends. After a reconnect,
+    repeat the wait with the same ID. The next start expires the ID.
+    A different command or a replacement pane returns `condition_failed`.
+    The daemon does not reserve IDs for future commands.
+  - With neither parameter, the next finish in the pane matches.
+  A shell exit during the wait returns `pty_not_found`. The result includes
+  `window`, `cmdline`, `duration_ms`, `command_seq` and `command_id`.
+  The daemon omits `exit_code` when the shell sends no status.
 - `hold-released` resolves when no one holds the hold `name`: at once when it
   is free, else when its holder releases it, its ttl ends or its holder pane
   closes. The result carries `name` and `was_held`. A timeout names the holder

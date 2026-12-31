@@ -42,7 +42,8 @@ const (
 type shellTrack struct {
 	mu sync.Mutex
 	shellRecord
-	dropped *vt.SemanticMarker
+	dropped  *vt.SemanticMarker
+	implicit bool
 }
 
 type shellRecord struct {
@@ -91,6 +92,9 @@ type ShellFacts struct {
 	PromptReady bool
 	// Running is the command line running now, empty at a prompt.
 	Running string
+	// Executing is true between command marks, even for an empty command line.
+	Executing bool
+	implicit  bool
 	// CommandSeq is how many commands the pane has finished.
 	CommandSeq uint64
 	// LastCmdline, LastExit and LastDuration describe the most recent
@@ -118,6 +122,7 @@ func (t *shellTrack) facts() ShellFacts {
 		AtPrompt:      !t.PromptOnly && (t.Phase == shellPrompt || t.Phase == shellFinished),
 		PromptReady:   !t.PromptOnly && t.Phase == shellPrompt && t.PromptReady,
 		CommandSeq:    t.Seq,
+		implicit:      t.implicit,
 		LastCmdline:   t.LastCmdline,
 		LastDuration:  t.LastDuration,
 		LastAt:        t.LastAt,
@@ -125,6 +130,7 @@ func (t *shellTrack) facts() ShellFacts {
 		PromptOnly:    t.PromptOnly,
 	}
 	if t.Phase == shellRunning {
+		f.Executing = true
 		f.Running = t.Cmdline
 	}
 	if t.LastExit != nil {
@@ -149,7 +155,7 @@ func (t *shellTrack) note(m vt.SemanticMarker, now time.Time, mc markContext) []
 	case vt.MarkerPromptStart, vt.MarkerCommandStart:
 		t.PromptReady = true
 		if t.Phase == shellRunning {
-			out = append(out, t.finishLocked(nil, now))
+			out = append(out, t.finishLocked(nil, now, true))
 		}
 		newPrompt := t.Phase != shellPrompt
 		if m.Type == vt.MarkerPromptStart || t.Phase != shellPrompt {
@@ -177,7 +183,7 @@ func (t *shellTrack) note(m vt.SemanticMarker, now time.Time, mc markContext) []
 			if m.AbsLine == t.StartedLine {
 				return out
 			}
-			out = append(out, t.finishLocked(nil, now))
+			out = append(out, t.finishLocked(nil, now, true))
 		}
 		t.StartedPrompt = m.AbsLine + mc.origin
 		if t.Phase == shellPrompt {
@@ -201,7 +207,7 @@ func (t *shellTrack) note(m vt.SemanticMarker, now time.Time, mc markContext) []
 			c := m.ExitCode
 			code = &c
 		}
-		out = append(out, t.finishLocked(code, now))
+		out = append(out, t.finishLocked(code, now, false))
 		t.Phase = shellFinished
 	}
 	return out
@@ -268,7 +274,8 @@ func (t *shellTrack) stopExpecting() {
 	t.Expecting = false
 }
 
-func (t *shellTrack) finishLocked(code *int, now time.Time) SessionEvent {
+func (t *shellTrack) finishLocked(code *int, now time.Time, implicit bool) SessionEvent {
+	t.implicit = implicit
 	t.Seq++
 	t.LastCmdline = t.Cmdline
 	t.LastExit = code

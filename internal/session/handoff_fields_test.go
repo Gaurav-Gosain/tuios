@@ -118,7 +118,7 @@ var handoffFields = []struct {
 	}},
 	{shellTrack{}, "shellRecord", map[string]string{
 		"a lock":                       "mu",
-		"belongs to a run, which ends": "dropped",
+		"belongs to a run, which ends": "dropped implicit",
 	}},
 	{eventHub{}, "eventCounters ring ringStart", map[string]string{
 		"a lock": "mu",

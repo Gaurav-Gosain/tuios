@@ -116,7 +116,7 @@ func (p *PTY) runPromptSettling() bool {
 }
 
 func shellStarting(f ShellFacts) bool {
-	return !f.Seen || (!f.PromptReady && !f.PromptOnly && (f.AtPrompt || f.Running == "" && f.CommandSeq == 0))
+	return !f.Seen || (!f.PromptReady && !f.PromptOnly && (f.AtPrompt || !f.Executing && f.CommandSeq == 0))
 }
 
 func (d *Daemon) resolveWindowPTY(sess *Session, target string) (WindowState, *PTY, *verbError) {
@@ -155,6 +155,21 @@ func shellFactsData(f ShellFacts) map[string]any {
 	return out
 }
 
+func commandID(ptyID string, seq uint64) string {
+	if ptyID == "" || seq == 0 {
+		return ""
+	}
+	return ptyID + ":" + strconv.FormatUint(seq, 10)
+}
+
+func (f ShellFacts) commandID(ptyID string) string {
+	seq := f.CommandSeq
+	if f.Executing {
+		seq++
+	}
+	return commandID(ptyID, seq)
+}
+
 func addShellFacts(sess *Session, data map[string]any) {
 	windows, _ := data["windows"].([]map[string]any)
 	for _, w := range windows {
@@ -163,7 +178,12 @@ func addShellFacts(sess *Session, data map[string]any) {
 		if pty == nil {
 			continue
 		}
-		maps.Copy(w, shellFactsData(pty.ShellFacts()))
+		facts := pty.ShellFacts()
+		maps.Copy(w, shellFactsData(facts))
+		if cid := facts.commandID(id); cid != "" && !pty.IsExited() {
+			w["command_id"] = cid
+			w["command_running"] = facts.Executing
+		}
 	}
 }
 
@@ -209,13 +229,16 @@ func commandFinishedData(sessionName, window string, ev streamEvent) map[string]
 		"duration_ms": ev.DurationMS,
 		"command_seq": ev.CommandSeq,
 	}
+	if id := commandID(ev.PTYID, ev.CommandSeq); id != "" {
+		out["command_id"] = id
+	}
 	if ev.ExitCode != nil {
 		out["exit_code"] = *ev.ExitCode
 	}
 	return out
 }
 
-func (d *Daemon) prepareCommandFinished(cs *connState, sessionName, window string, commandSeq *uint64, deadline <-chan struct{}) (waitFunc, *verbError) {
+func (d *Daemon) prepareCommandFinished(cs *connState, sessionName, window string, commandSeq *uint64, id string, deadline <-chan struct{}) (waitFunc, *verbError) {
 	sess, verr := d.resolveVerbSession(cs, sessionName)
 	if verr != nil {
 		return nil, verr
@@ -238,11 +261,11 @@ func (d *Daemon) prepareCommandFinished(cs *connState, sessionName, window strin
 		filter.types[EventWindowClosed] = true
 	}
 	return func() (any, *verbError) {
-		return d.waitCommandFinishedFor(sess, target.ID, pty, filter, commandSeq, deadline)
+		return d.waitCommandFinishedFor(sess, target.ID, pty, filter, commandSeq, id, deadline)
 	}, nil
 }
 
-func (d *Daemon) waitCommandFinishedFor(sess *Session, window string, pty *PTY, filter eventFilter, commandSeq *uint64, deadline <-chan struct{}) (any, *verbError) {
+func (d *Daemon) waitCommandFinishedFor(sess *Session, window string, pty *PTY, filter eventFilter, commandSeq *uint64, id string, deadline <-chan struct{}) (any, *verbError) {
 	sub := d.events.subscribe(filter, defaultEventQueue)
 	defer d.events.unsubscribe(sub)
 
@@ -250,12 +273,17 @@ func (d *Daemon) waitCommandFinishedFor(sess *Session, window string, pty *PTY, 
 	if pty != nil {
 		facts := pty.ShellFacts()
 		baseline = facts.CommandSeq
+		if id != "" {
+			if id != facts.commandID(pty.ID) || sess.GetPTY(pty.ID) != pty || pty.IsExited() {
+				return nil, expiredCommandID()
+			}
+		}
 		if commandSeq != nil {
 			baseline = *commandSeq
-			if facts.CommandSeq > baseline {
-				ev := streamEvent{Cmdline: facts.LastCmdline, DurationMS: facts.LastDuration.Milliseconds(), CommandSeq: facts.CommandSeq, ExitCode: facts.LastExit}
-				return waitMatched(waitCommandFinished, commandFinishedData(sess.Name(), window, ev)), nil
-			}
+		}
+		if facts.CommandSeq > baseline || id != "" && !facts.Executing {
+			ev := streamEvent{PTYID: pty.ID, Cmdline: facts.LastCmdline, DurationMS: facts.LastDuration.Milliseconds(), CommandSeq: facts.CommandSeq, ExitCode: facts.LastExit}
+			return waitMatched(waitCommandFinished, commandFinishedData(sess.Name(), window, ev)), nil
 		}
 	}
 	for {
@@ -274,10 +302,25 @@ func (d *Daemon) waitCommandFinishedFor(sess *Session, window string, pty *PTY, 
 				if pty != nil && ev.CommandSeq <= baseline {
 					continue
 				}
+				if id != "" && (id != commandID(ev.PTYID, ev.CommandSeq) || sess.GetPTY(pty.ID) != pty || pty.IsExited()) {
+					return nil, expiredCommandID()
+				}
 				return waitMatched(waitCommandFinished, commandFinishedData(sess.Name(), ev.Window, ev)), nil
 			}
 		}
 	}
+}
+
+func expiredCommandID() *verbError {
+	return verbErrParam(ErrVerbConditionFailed, "The command ID expired or does not match this pane.", "command_id", "Check the current ID with tuios list-windows --json.")
+}
+
+func commandWaitHint(sess *Session, w WindowState, pty *PTY, f ShellFacts) string {
+	wait := "tuios wait-for command-finished " + paneArgs(sess, w.ID)
+	if f.Executing {
+		return wait + " --command-id " + f.commandID(pty.ID)
+	}
+	return wait + " --command-seq " + strconv.FormatUint(f.CommandSeq, 10)
 }
 
 func noShellIntegration(sess *Session, windowID, window string) *verbError {
@@ -371,7 +414,7 @@ func (d *Daemon) verbRun(cs *connState, params json.RawMessage) (any, *verbError
 		return nil, noShellIntegration(sess, w.ID, windowLabelFor(w))
 	}
 	if !pty.runClaim.CompareAndSwap(false, true) {
-		return nil, verbErrCmd(ErrVerbNotAtPrompt, "another run is typing or running in window "+echoName(windowLabelFor(w)), "tuios wait-for command-finished "+paneArgs(sess, w.ID)+" --command-seq "+strconv.FormatUint(facts.CommandSeq, 10), "Nothing was typed. Wait for that command to finish, then run again, or run in another pane.")
+		return nil, verbErrCmd(ErrVerbNotAtPrompt, "another run is typing or running in window "+echoName(windowLabelFor(w)), commandWaitHint(sess, w, pty, facts), "Nothing was typed. Wait for that command to finish, then run again, or run in another pane.")
 	}
 	defer pty.endRun()
 	if verr := d.recheckTyping(cs, "run", sess, w.ID); verr != nil {
@@ -386,7 +429,7 @@ func (d *Daemon) verbRun(cs *connState, params json.RawMessage) (any, *verbError
 		if facts.Running != "" {
 			msg += ": it is running " + strconv.Quote(facts.Running)
 		}
-		return nil, verbErrCmd(ErrVerbNotAtPrompt, msg, "tuios wait-for command-finished "+paneArgs(sess, w.ID)+" --command-seq "+strconv.FormatUint(facts.CommandSeq, 10), "Nothing was typed. Wait for the running command to finish, then run again, or run in another pane.")
+		return nil, verbErrCmd(ErrVerbNotAtPrompt, msg, commandWaitHint(sess, w, pty, facts), "Nothing was typed. Wait for the running command to finish, then run again, or run in another pane.")
 	}
 	if foregroundIsGroup && !shellAtPrompt(pty) {
 		return nil, verbErrDetail(ErrVerbNotAtPrompt, "a program other than the shell holds the terminal in window "+echoName(windowLabelFor(w)), "Nothing was typed. Wait for the program to end, then run again, or run in another pane.")
@@ -420,7 +463,6 @@ func (d *Daemon) verbRun(cs *connState, params json.RawMessage) (any, *verbError
 	}
 	LogBasic("run: typed a command in %s of %s", shortID(w.ID), sess.Name())
 
-	started := false
 	for {
 		select {
 		case <-ctx.Done():
@@ -428,10 +470,10 @@ func (d *Daemon) verbRun(cs *connState, params json.RawMessage) (any, *verbError
 				return nil, newVerbError(ErrVerbInternal, "daemon is shutting down")
 			}
 			detail := "The command was typed and is still running; nothing was stopped. Wait for it with the command shown, then read its output with capture-pane --source last-command-output."
-			if !started {
+			if !facts.Executing {
 				detail = "The command was typed and the shell has not reported it running. Look at the pane with capture-pane: the line may sit at the prompt, or the shell may have stopped sending OSC 133 marks."
 			}
-			return nil, verbErrCmd(ErrVerbTimeout, "timed out waiting for the command to finish", "tuios wait-for command-finished "+paneArgs(sess, w.ID)+" --command-seq "+strconv.FormatUint(baseline, 10), detail)
+			return nil, verbErrCmd(ErrVerbTimeout, "timed out waiting for the command to finish", commandWaitHint(sess, w, pty, facts), detail)
 		case <-gone:
 			return nil, newVerbError(ErrVerbInternal, "the caller went away. The command keeps running")
 		case ev := <-sub.ch:
@@ -439,9 +481,9 @@ func (d *Daemon) verbRun(cs *connState, params json.RawMessage) (any, *verbError
 			case EventWindowExit, EventWindowClosed:
 				return nil, newVerbError(ErrVerbPTYNotFound, "the pane's shell exited before the command finished")
 			case EventCommandStarted:
-				started = true
+				facts.Executing = true
 			case EventPrompt:
-				if !started && pty.ShellFacts().PromptOnly {
+				if !facts.Executing && pty.ShellFacts().PromptOnly {
 					return nil, promptMarksOnly(windowLabelFor(w), "The command was typed and the shell has likely run it, but its exit status and output are not known.")
 				}
 			case EventCommandFinished:
@@ -449,6 +491,13 @@ func (d *Daemon) verbRun(cs *connState, params json.RawMessage) (any, *verbError
 					continue
 				}
 				output, truncated, _ := pty.LastCommandOutput(false)
+				after := pty.ShellFacts()
+				if ev.CommandSeq != baseline+1 || after.CommandSeq != ev.CommandSeq {
+					return nil, verbErrDetail(ErrVerbConditionFailed, "A later command replaced the output.", "The command ran. Check the pane before you run it again.")
+				}
+				if after.implicit {
+					output, truncated = "", true
+				}
 				output = sliceCaptureLines(output, 0, 0, p.Lines)
 				res := commandFinishedData(sess.Name(), w.ID, ev)
 				res["type"] = "command_result"

@@ -147,3 +147,17 @@ func TestWaitRejectsAnEmptyPath(t *testing.T) {
 		}
 	}
 }
+
+func TestCommandIDAny(t *testing.T) {
+	cmd := newWaitForCommand()
+	if err := cmd.ParseFlags([]string{"-w", "build", "-s", "work", "--command-id", "pty-X:1"}); err != nil {
+		t.Fatal(err)
+	}
+	choices, err := waitChoices(cmd, []string{"command-finished", "window-exit"})
+	if err != nil || choices[0].params["command_id"] != "pty-X:1" || choices[1].params["command_id"] != nil {
+		t.Fatalf("choices=%v err=%v", choices, err)
+	}
+	if _, err := waitChoices(cmd, []string{"window-idle", "window-exit"}); err == nil {
+		t.Fatal("unused command ID")
+	}
+}

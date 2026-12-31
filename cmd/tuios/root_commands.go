@@ -788,6 +788,7 @@ func newWaitForCommand() *cobra.Command {
 	var waitForEvery bool
 	var waitForJSON bool
 	var waitForCommandSeq uint64
+	var waitForCommandID string
 	var waitForNew bool
 	waitForCmd := &cobra.Command{
 		Use:   "wait-for <condition> [arguments...]",
@@ -807,6 +808,9 @@ func newWaitForCommand() *cobra.Command {
 		},
 		ValidArgs: session.WaitConditionNames,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if cmd.Flags().Changed("command-id") && (waitForCommandID == "" || waitForWindow == "" || cmd.Flags().Changed("command-seq") || args[0] != "command-finished" && args[0] != "any") {
+				return errors.New("give --command-id with command-finished and --window. Omit --command-seq")
+			}
 			switch args[0] {
 			case "any":
 				return runWaitAny(cmd, args[1:], waitForTimeout, waitForJSON)
@@ -822,9 +826,10 @@ func newWaitForCommand() *cobra.Command {
 				commandSeq = &waitForCommandSeq
 			}
 			return runWaitFor(waitForSession, waitForWindow, args[0], waitForPattern,
-				waitForUntil, waitForIdle, waitForThread, waitForTimeout, waitForAnySession, waitForSelect, waitForEvery, waitForJSON, commandSeq, waitForNew)
+				waitForUntil, waitForIdle, waitForThread, waitForTimeout, waitForAnySession, waitForSelect, waitForEvery, waitForJSON, commandSeq, waitForCommandID, waitForNew)
 		},
 	}
+	waitForCmd.Flags().StringVar(&waitForCommandID, "command-id", "", "Wait for this command only. Use the ID from list-windows --json with command-finished and --window")
 	waitForCmd.Flags().Uint64Var(&waitForCommandSeq, "command-seq", 0, "For command-finished: match once the pane has finished more than this many commands")
 	waitForCmd.Flags().StringVar(&waitForSelect, "select", "", "For agent-state: watch the agent panes a selector matches, in every session. Takes no --session, --window or --any-session")
 	waitForCmd.Flags().BoolVar(&waitForEvery, "every", false, "With --select: wait until every matched pane is in one of the --until states, not only the first")

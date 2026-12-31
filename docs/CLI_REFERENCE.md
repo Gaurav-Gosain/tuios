@@ -2939,6 +2939,7 @@ It needs the same grant as `file`.
 - `--timeout <ms>`: Milliseconds to wait before giving up (default: 30000)
 - `--any-session`: For `agent-state`: watch every session on the daemon, including ones created during the wait. Takes no `--session` or `--window`, and the result names the session that matched
 - `--command-seq <N>`: For `command-finished` with `--window`: match once the pane has finished more than N commands. Read N from `list-windows --json` before starting the command
+- `--command-id <id>`: For `command-finished` with `--window`: match when this command ends. Read the ID from `list-windows --json`. The ID expires when the next command starts
 - `--select <selector>`: For `agent-state`: watch the agent panes a [selector](AGENT_STATE.md#selectors) matches, in every session, including panes that open during the wait. Takes no `--session`, `--window` or `--any-session`
 - `--every`: With `--select`: wait until at least one pane matches and every matched pane is in one of the `--until` states
 - `--json`: Output result as JSON
