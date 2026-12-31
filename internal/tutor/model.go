@@ -428,6 +428,7 @@ func (m *Model) onFinish(d map[string]any) tea.Cmd {
 			results = append(results, s)
 		}
 	}
+	m.saveErr = ""
 	if err := m.store.markFinished(m.track.ID, seconds); err != nil {
 		m.saveErr = "Progress not saved: " + err.Error()
 	}

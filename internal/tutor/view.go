@@ -414,6 +414,9 @@ func (m *Model) finishView() tea.View {
 		summary += ", " + itoa(skipped) + " skipped"
 	}
 	lines := []string{s.titleText(f.track.Title + ": done"), "", summary}
+	if m.saveErr != "" {
+		lines = append(lines, s.paint(s.warn, "The tutor did not save your progress. Check the track menu."))
+	}
 	if f.line != "" {
 		lines = append(lines, "", s.titleText("Tilly: ")+s.paint(s.text, f.line))
 	}
