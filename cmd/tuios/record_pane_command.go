@@ -101,7 +101,6 @@ func runRecordPaneStart(sessionName, window, out, title string, duration time.Du
 	if duration < 0 {
 		return errfmt.Errorf("--for must not be negative")
 	}
-	sessionName = paneSessionOr(sessionName)
 	t, err := dialTarget(sessionName, window)
 	if err != nil {
 		return err
@@ -183,7 +182,6 @@ func newRecordPaneMarkCommand() *cobra.Command {
 }
 
 func runRecordPaneVerb(verb, sessionName, window string, extra map[string]any, jsonOutput bool) error {
-	sessionName = paneSessionOr(sessionName)
 	t, err := dialTarget(sessionName, window)
 	if err != nil {
 		return err

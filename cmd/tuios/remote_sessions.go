@@ -97,8 +97,7 @@ func printSessionInfo(raw json.RawMessage) error {
 }
 
 func runRenameSession(target, name string) error {
-	target = paneSessionOr(target)
-	if target == "" {
+	if paneSessionOr(target) == "" {
 		return errors.New("name the session to rename: tuios rename-session <session> <new-name>")
 	}
 	return callAndReport("rename-session", map[string]any{

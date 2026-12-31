@@ -107,7 +107,6 @@ func runPipePane(sessionName, window, file, command, maxSize string, keep int, l
 	if err != nil {
 		return err
 	}
-	sessionName = paneSessionOr(sessionName)
 	t, err := dialTarget(sessionName, window)
 	if err != nil {
 		return err

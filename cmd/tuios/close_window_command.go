@@ -24,7 +24,6 @@ func newCloseWindowCommand() *cobra.Command {
 }
 
 func runCloseWindow(sessionName, window string, jsonOutput bool) error {
-	sessionName = paneSessionOr(sessionName)
 	t, err := dialTarget(sessionName, window)
 	if err != nil {
 		return err

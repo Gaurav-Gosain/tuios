@@ -287,7 +287,7 @@ func runXpanes(o xpanesOptions, items []string) error {
 		return errors.New("--interval must be 0 or more seconds")
 	}
 	interval := time.Duration(o.interval * float64(time.Second))
-	sessionName := paneSessionOr(o.session)
+	sessionName := o.session
 	host, _, _, err := resolveTarget(sessionName, "")
 	if err != nil {
 		return err
@@ -311,7 +311,7 @@ func runXpanes(o xpanesOptions, items []string) error {
 		scratchWS = paneWS
 	}
 	if scratchWS != 0 {
-		ws, name = scratchWS, t.session
+		ws, name = scratchWS, xpanesSessionName(t)
 	} else {
 		ws, name, current, err = xpanesWorkspace(t, o.workspace)
 		if err != nil {
@@ -405,6 +405,19 @@ func runXpanes(o xpanesOptions, items []string) error {
 	return nil
 }
 
+func xpanesSessionName(t *verbTarget) string {
+	name := t.session
+	if info, err := t.client.Call("session-info", t.params(nil)); err == nil {
+		var s struct {
+			Name string `json:"session_name"`
+		}
+		if jsonx.Unmarshal(info, &s) == nil && s.Name != "" {
+			name = s.Name
+		}
+	}
+	return name
+}
+
 func xpanesWorkspace(t *verbTarget, asked int) (int, string, int, error) {
 	raw, err := t.client.Call("list-workspaces", t.params(nil))
 	if err != nil {
@@ -422,15 +435,7 @@ func xpanesWorkspace(t *verbTarget, asked int) (int, string, int, error) {
 		return 0, "", 0, errfmt.Errorf("could not read the workspaces: %w", err)
 	}
 	current := list.CurrentWorkspace
-	name := t.session
-	if info, err := t.client.Call("session-info", t.params(nil)); err == nil {
-		var s struct {
-			Name string `json:"session_name"`
-		}
-		if jsonx.Unmarshal(info, &s) == nil && s.Name != "" {
-			name = s.Name
-		}
-	}
+	name := xpanesSessionName(t)
 	if asked != 0 {
 		for _, w := range list.Workspaces {
 			if w.Workspace != asked {

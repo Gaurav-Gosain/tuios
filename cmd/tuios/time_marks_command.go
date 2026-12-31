@@ -27,7 +27,6 @@ func newTimeMarksCommand() *cobra.Command {
 }
 
 func runTimeMarks(sessionName, window string, jsonOutput bool) error {
-	sessionName = paneSessionOr(sessionName)
 	t, err := dialTarget(sessionName, window)
 	if err != nil {
 		return err
