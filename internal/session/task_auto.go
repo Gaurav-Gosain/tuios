@@ -302,7 +302,7 @@ func (d *Daemon) claimForPane(tp *taskParam, window, name, harness, paneSession 
 		return taskEventSpec{EventTaskClaimed, TaskActionClaimed, window, ""}
 	})
 	if verr == nil && cross {
-		d.remoteHolds.note(window, remoteHold{session: tp.sess.Name(), id: tp.id}, true)
+		d.remoteHolds.note(window, remoteHold{localID: tp.sess.ID, id: tp.id}, true)
 	}
 	if verr != nil {
 		return TaskRow{}, verr

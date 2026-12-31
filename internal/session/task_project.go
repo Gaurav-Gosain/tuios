@@ -86,7 +86,7 @@ func remoteCaller(cs *connState, verb string, rc remoteClaim) (taskCaller, strin
 }
 
 type remoteHold struct {
-	host, session, id string
+	host, session, id, localID string
 }
 
 type remoteHoldSet struct {
@@ -145,7 +145,7 @@ func (d *Daemon) rebuildTaskHolds() {
 			peer, _, remote := splitRemoteHolder(tk.Holder)
 			if !remote {
 				if other := d.sessionOfWindow(tk.Holder); other != "" && other != sess.Name() {
-					d.remoteHolds.note(tk.Holder, remoteHold{session: sess.Name(), id: tk.ID}, true)
+					d.remoteHolds.note(tk.Holder, remoteHold{localID: sess.ID, id: tk.ID}, true)
 				}
 			}
 			board := dispatchBoardKey(sess.Name(), tk.Project)
@@ -175,7 +175,7 @@ func (d *Daemon) releaseRemoteHolds(window, reason string) {
 	list := d.remoteHolds.take(window)
 	for _, h := range list {
 		if h.host == "" {
-			if sess := d.manager.GetSession(h.session); sess != nil {
+			if sess := d.manager.GetSessionByID(h.localID); sess != nil {
 				d.releaseHeld(sess, window, reason)
 			}
 			continue
@@ -270,7 +270,7 @@ func (d *Daemon) renameHolderSessions(old, newName string) {
 
 func (d *Daemon) forgetCrossHold(sess *Session, window, id string) {
 	if window != "" {
-		d.remoteHolds.note(window, remoteHold{session: sess.Name(), id: id}, false)
+		d.remoteHolds.note(window, remoteHold{localID: sess.ID, id: id}, false)
 	}
 }
 
@@ -280,7 +280,7 @@ func (d *Daemon) cardSessions(sess *Session, window string) []*Session {
 	list := slices.Clone(d.remoteHolds.m[window])
 	d.remoteHolds.mu.Unlock()
 	for _, h := range list {
-		if other := d.manager.GetSession(h.session); h.host == "" && other != nil && !slices.Contains(out, other) {
+		if other := d.manager.GetSessionByID(h.localID); h.host == "" && other != nil && !slices.Contains(out, other) {
 			out = append(out, other)
 		}
 	}

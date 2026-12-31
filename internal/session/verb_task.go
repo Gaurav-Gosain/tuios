@@ -624,7 +624,7 @@ func (d *Daemon) verbClaimTask(cs *connState, params json.RawMessage) (any, *ver
 	LogBasic("Window %s claimed task %s in session %s", shortWindowID(window), row.ID, sess.Name())
 	d.afterTaskEvent(sess, TaskActionClaimed, window, "", row)
 	if cross != nil {
-		d.remoteHolds.note(window, remoteHold{session: sess.Name(), id: row.ID}, true)
+		d.remoteHolds.note(window, remoteHold{localID: sess.ID, id: row.ID}, true)
 		if d.sessionOfWindow(window) == "" {
 			d.remoteHolds.take(window)
 			d.releaseHeld(sess, window, taskReleasePaneClosed)

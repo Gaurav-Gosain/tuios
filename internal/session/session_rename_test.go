@@ -331,3 +331,21 @@ func TestFollowOwnPaneLeavesKillAndNewSession(t *testing.T) {
 		}
 	}
 }
+
+func TestClosingPaneReleasesCardAfterBoardRename(t *testing.T) {
+	d, sp := startTestDaemon(t)
+	_, pane, _ := twoWindowSession(t, d, "workers")
+	makeSessionWithWindow(t, d, "board")
+	added := mustWithin(t, sp, "add-task", map[string]any{"session": "board", "project": crossCardProject, "title": "build"})
+	claim := mustWithin(t, sp, "claim-task", map[string]any{"session": "board", "id": added["id"], "window": pane})
+	if holderWindow(claim) != pane {
+		t.Fatal("The worker did not claim the card")
+	}
+	mustWithin(t, sp, "rename-session", map[string]any{"session": "board", "name": "renamed"})
+	makeSessionWithWindow(t, d, "board")
+	mustWithin(t, sp, "close-window", map[string]any{"session": "workers", "window": pane})
+	row := mustWithin(t, sp, "get-task", map[string]any{"session": "renamed", "id": added["id"]})
+	if row["holder"] != nil {
+		t.Fatalf("The closed pane still holds the card. Got %v", row)
+	}
+}
