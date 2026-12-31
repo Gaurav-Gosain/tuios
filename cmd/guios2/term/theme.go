@@ -19,17 +19,17 @@ func themeOf(id string, dark bool) *terminal.Theme {
 	if !ok {
 		t, _, _ = roles.Tilly(dark)
 	}
+	p, night := theme.PalettesOf(theme.DefaultHue, theme.DefaultAccent)
+	if dark {
+		p = night
+	}
 	bg := color(t.Background)
 	if !ok {
-		lp, dp := theme.Palettes(theme.DefaultHue)
-		if dark {
-			bg = dp.Pane
-		} else {
-			bg = lp.Pane
-		}
+		bg = p.Pane
 	}
 	th := &terminal.Theme{Foreground: color(t.Foreground), Background: bg, Cursor: color(t.Cursor),
-		CursorText: color(t.CursorText), Selection: color(t.Selection), SelectionText: color(t.SelectionText)}
+		CursorText: color(t.CursorText), Selection: color(t.Selection), SelectionText: color(t.SelectionText),
+		Search: p.Text3, SearchText: p.Base, SearchSelected: p.Accent, SearchSelectedText: p.AccentInk}
 	for i, c := range t.Palette {
 		th.Palette[i] = color(c)
 	}
