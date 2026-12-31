@@ -398,6 +398,22 @@ jobs:
             fi
           done
 
+      - name: Test the peer pid of a local socket
+        # The daemon tells the person from a program in a pane by the pid
+        # Windows gives for a socket. Each test named below must print its PASS
+        # line, so a rename or a skip fails the step.
+        shell: bash
+        run: |
+          go test -count=1 -timeout 5m -v \
+            -run '^(TestSocketPeerPIDOnWindows|TestReturnedPeerPID)$' \
+            ./internal/session/ | tee "$RUNNER_TEMP/peer-pid-tests.log"
+          for name in TestSocketPeerPIDOnWindows TestReturnedPeerPID; do
+            if ! grep -q -- "^--- PASS: $name " "$RUNNER_TEMP/peer-pid-tests.log"; then
+              echo "::error::$name did not run and pass"
+              exit 1
+            fi
+          done
+
       - name: Test the opencode and password file checks
         # The rest of internal/transcriptview runs shell scripts, so only the
         # opencode checks and the table parsers run here: the socket owner,
