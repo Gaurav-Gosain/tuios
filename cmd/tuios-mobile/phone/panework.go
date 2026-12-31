@@ -2,6 +2,7 @@ package phone
 
 import (
 	"cmp"
+	"errors"
 	"maps"
 	"slices"
 
@@ -15,17 +16,11 @@ func (a *App) renamePane(r Route) {
 	if !a.may(r.Machine, "write") {
 		return
 	}
-	t := a.stageTarget(a.stageOf(r), r.Window)
-	a.askName("Rename the pane", "Rename", a.paneName(r), func(v string) {
-		if _, err := a.actOn(t, "set-window", map[string]any{"window": r.Window, "name": v}); err != nil {
-			a.fail(r.Machine, "The pane name did not change", err)
-			return
-		}
-		a.later(func() {
-			a.stageOf(r).titles[r.Window] = v
-			a.known.rev++
-		})
-	})
+	st := a.stageOf(r)
+	t := a.stageTarget(st, r.Window)
+	a.dialog.Set(&dialog{title: "Rename the pane", ok: "Rename", value: a.paneName(r), input: true, submit: func(v string) {
+		a.rename(st, t, "set-window", map[string]any{"name": v}, "The pane name did not change", func() { st.setTitle(st.real(r.Window), v) })
+	}})
 }
 
 func (a *App) renameSpace(st *stage, n int, was string) {
@@ -33,24 +28,19 @@ func (a *App) renameSpace(st *stage, n int, was string) {
 		return
 	}
 	t := a.stageTarget(st, "")
-	a.askName("Rename the workspace", "Rename", was, func(v string) {
-		if _, err := a.actOn(t, "set-workspace-name", map[string]any{"workspace": n, "name": v}); err != nil {
-			a.fail(t.Machine, "The workspace name did not change", err)
-			return
-		}
-		a.later(func() {
+	a.dialog.Set(&dialog{title: "Rename the workspace", ok: "Rename", value: was, input: true, submit: func(v string) {
+		a.rename(st, t, "set-workspace-name", map[string]any{"workspace": n, "name": v}, "The workspace name did not change", func() {
 			st.names = maps.Clone(st.names)
 			if st.names == nil {
 				st.names = map[int]string{}
 			}
 			st.names[n] = v
-			a.known.rev++
 		})
-	})
+	}})
 }
 
 func (a *App) newPane(r Route) {
-	a.addPane(r, "new-window", map[string]any{"session": r.Session, "focus": false}, "The pane did not open", func(t *Tree, id string) *Tree { return t.With(id) })
+	a.addPane(r, "new-window", map[string]any{}, "The pane did not open", nil)
 }
 
 func (a *App) newSpace(st *stage) {
@@ -58,48 +48,78 @@ func (a *App) newSpace(st *stage) {
 	for slices.ContainsFunc(st.ws, func(w dc.WindowRow) bool { return w.Workspace == n }) {
 		n++
 	}
-	a.addPane(st.at, "new-window", map[string]any{"session": st.at.Session, "focus": false, "workspace": n}, "The workspace did not open", func(t *Tree, id string) *Tree { return t.With(id) })
+	a.addPane(st.at, "new-window", map[string]any{"workspace": n}, "The workspace did not open", nil)
 }
 
 func (a *App) splitPane(r Route, side arrange.Side) {
-	a.addPane(r, "split-window", map[string]any{"session": r.Session, "window": r.Window, "focus": false, "side": string(side)}, "The pane did not split",
-		func(t *Tree, id string) *Tree { return t.Beside(id, r.Window, side) })
+	a.addPane(r, "split-window", map[string]any{"window": r.Window, "side": string(side)}, "The pane did not split", nil)
 }
 
-func (a *App) addPane(r Route, verb string, params map[string]any, fail string, put func(*Tree, string) *Tree) {
+func (a *App) addPane(r Route, verb string, params map[string]any, fail string, input []byte) {
 	if !a.may(r.Machine, "open") {
 		return
 	}
-	go func() {
-		out, ok := a.do(r.Machine, verb, params, fail)
-		if !ok {
-			return
+	st := a.stageOf(r)
+	st.serial++
+	local := "opening:" + itoa(st.serial)
+	space, _ := params["workspace"].(int)
+	if space == 0 {
+		space = st.space
+	}
+	if verb == "new-window" && space > 0 {
+		params["workspace"] = space
+	}
+	params["focus"] = false
+	title := "Shell"
+	if len(input) > 0 {
+		a.pane(st.route(local)).Send(input)
+	}
+	a.edit(st, stageEdit{apply: func() {
+		id := st.real(local)
+		tree, _ := st.treeOf(st.ws, st.real(r.Window), space)
+		if side, ok := params["side"].(string); ok {
+			tree = tree.Beside(id, st.real(r.Window), arrange.Side(side))
 		}
-		id, _ := out["window_id"].(string)
-		given, _ := out["name"].(string)
-		if defaultTitle(given, id) {
-			given = ""
+		st.tree, st.treeSpace, st.save = tree.With(id), space, nil
+		st.ws = append(slices.Clone(st.ws), dc.WindowRow{ID: id, DisplayName: title, Workspace: space})
+		st.setTitle(id, title)
+	}, start: func(finish func(bool)) {
+		params["session"] = st.at.Session
+		target := st.real(r.Window)
+		if verb == "split-window" {
+			params["window"] = target
 		}
-		a.later(func() {
-			st := a.stageOf(r)
-			st.rev++
-			a.known.rev++
-			if id == "" {
-				return
+		go func() {
+			var out map[string]any
+			err := errClosed
+			if verb != "split-window" || !provisional(target) {
+				out, err = a.B.Do(r.Machine, verb, params)
 			}
-			if !has(st.ws, id) {
-				space := st.space
-				if n, ok := params["workspace"].(int); ok {
-					space, st.tree = n, nil
+			id, _ := out["window_id"].(string)
+			given, _ := out["name"].(string)
+			if err == nil && (id == "" || provisional(id)) {
+				err = errors.New("The machine did not identify the pane. Check the layout.")
+			}
+			a.later(func() {
+				if err != nil {
+					a.keepOpening(st, local)
+					finish(false)
+					return
 				}
-				st.ws = append(slices.Clone(st.ws), dc.WindowRow{ID: id, DisplayName: cmp.Or(given, "Shell"), Workspace: space})
-				st.titles[id] = cmp.Or(st.titles[id], given, "Shell")
-				st.tree, st.save, st.treeSpace = put(st.tree, id), nil, space
+				if !defaultTitle(given, id) {
+					title = cmp.Or(given, "Shell")
+				}
+				a.bindPane(st, local, id)
+				finish(true)
+			})
+			if err != nil {
+				a.fail(r.Machine, fail, err)
+			} else {
+				a.B.Refresh()
 			}
-			st.enlarged = false
-			a.choose(st, id)
-		})
-	}()
+		}()
+	}})
+	a.change(func() { st.enlarged = false; a.choose(st, local) })
 }
 
 func (a *App) steps(st *stage) {
@@ -185,41 +205,58 @@ func (a *App) movePane(st *stage, f arrange.Field, p arrange.Pane, t arrange.Tar
 	}
 	r := st.route(p.ID)
 	name, machine := a.paneName(r), st.at.Machine
-	a.change(func() {
-		st.rev++
+	a.edit(st, stageEdit{apply: func() {
+		id := st.real(p.ID)
+		dest := t
+		dest.Pane = st.real(t.Pane)
 		switch t.Kind {
 		case arrange.Swap, arrange.Beside:
 			if st.treeSpace == f.Workspace && !f.Fitted {
-				st.tree, st.save = f.After(p, t), nil
+				field := f
+				field.Tree = st.tree
+				st.tree, st.save = field.After(arrange.Pane{ID: id}, dest), nil
 			}
-			a.choose(st, p.ID)
 		case arrange.ToWorkspace:
 			st.ws = slices.Clone(st.ws)
 			for i := range st.ws {
-				if st.ws[i].ID == p.ID {
+				if st.ws[i].ID == id {
 					st.ws[i].Workspace = t.Workspace
 				}
 			}
-			a.stay(st, p.ID)
+			st.tree, st.save = st.tree.Without(id), nil
 		case arrange.ToSession:
-			st.ws = slices.DeleteFunc(slices.Clone(st.ws), func(w dc.WindowRow) bool { return w.ID == p.ID })
+			st.remove(id)
+		}
+	}, start: func(finish func(bool)) {
+		dest := t
+		dest.Pane = st.real(t.Pane)
+		id := st.real(p.ID)
+		verb, params = dest.Request(st.at.Session, id)
+		go func() {
+			ok := false
+			if !provisional(id) && !provisional(dest.Pane) {
+				_, ok = a.do(machine, verb, params, "The pane did not move")
+			}
+			a.later(func() {
+				finish(ok)
+				if ok {
+					switch t.Kind {
+					case arrange.ToWorkspace:
+						a.say(name+" is in workspace "+itoa(t.Workspace)+" now.", nil)
+					case arrange.ToSession:
+						a.say(name+" is in "+t.Session+" now.", nil)
+					}
+				}
+			})
+		}()
+	}})
+	a.change(func() {
+		if t.Kind == arrange.Swap || t.Kind == arrange.Beside {
+			a.choose(st, p.ID)
+		} else {
 			a.stay(st, p.ID)
 		}
 	})
-	go func() {
-		if _, ok := a.do(machine, verb, params, "The pane did not move"); ok {
-			switch t.Kind {
-			case arrange.ToWorkspace:
-				a.Toast(name + " is in workspace " + itoa(t.Workspace) + " now.")
-			case arrange.ToSession:
-				a.Toast(name + " is in " + t.Session + " now.")
-			}
-		}
-		a.later(func() {
-			st.rev++
-			a.known.rev++
-		})
-	}()
 }
 
 func (a *App) stay(st *stage, left string) {

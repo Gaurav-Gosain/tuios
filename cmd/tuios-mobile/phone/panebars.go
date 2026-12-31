@@ -66,6 +66,9 @@ func (v *paneView) bars() ui.Element {
 		}
 	})
 	bars.Children(func() {
+		ui.Show(func() bool { return v.p.state.Get().opening }, func() {
+			txt("Opening the pane", font.Small, tone.Text3).Role(ui.RoleStatus).Style(s.Padding(6, 12))
+		})
 		ui.Show(func() bool {
 			err := v.p.state.Get().err
 			return err != "" && (err != Offline || v.a.tightTyping())

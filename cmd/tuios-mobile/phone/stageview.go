@@ -41,6 +41,9 @@ func (p *stagePart) bar(root bool) {
 	a, st := p.a, p.st
 	name := func() string {
 		a.on()
+		if st.label != "" {
+			return st.label
+		}
 		return st.at.Session
 	}
 	ids := ui.NewMemoFunc(func() []string {
@@ -641,14 +644,21 @@ func (p *stagePart) empty() {
 }
 
 func (p *stagePart) stage() {
-	ids := ui.NewMemoFunc(func() []string { return p.view.Get().panes() }, slices.Equal)
+	ids := ui.NewMemoFunc(func() []string {
+		slots := p.view.Get().panes()
+		for i, id := range slots {
+			slots[i] = p.st.slot(id)
+		}
+		slices.Sort(slots)
+		return slots
+	}, slices.Equal)
 	frames := ui.NewMemo(func() *map[string]arrange.Rect {
 		v := p.view.Get()
 		f := v.tree.Frames(v.box)
 		return &f
 	})
-	ui.For(ids, func(id string) string { return id }, func(id string) {
-		p.pane(id, func() arrange.Rect { return (*frames.Get())[id] })
+	ui.For(ids, func(slot string) string { return slot }, func(slot string) {
+		p.pane(slot, func() arrange.Rect { return (*frames.Get())[p.st.real(slot)] })
 	})
 	p.borders()
 	p.preview()
@@ -681,7 +691,7 @@ func (p *stagePart) underStrips() float32 {
 
 func (p *stagePart) pane(id string, at func() arrange.Rect) {
 	a, st := p.a, p.st
-	chosen := func() bool { return p.view.Get().pane == id }
+	chosen := func() bool { return p.view.Get().pane == st.real(id) }
 	bare := func() bool { return p.phone() || a.tightTyping() }
 	paneTop := func() float32 {
 		if a.tightTyping() {
@@ -689,7 +699,7 @@ func (p *stagePart) pane(id string, at func() arrange.Rect) {
 		}
 		return appui.PaneRadius
 	}
-	split := spot(at)
+	split := spot(p.glide(id, at))
 	full := s.Of(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Top(0), s.Bottom(0))
 	box := column(s.Dynamic(func() s.Attr {
 		if bare() {
@@ -708,20 +718,22 @@ func (p *stagePart) pane(id string, at func() arrange.Rect) {
 		}
 		return s.Radius(appui.PaneRadius)
 	}), s.Dynamic(func() s.Attr {
-		p.live.Get()
-		if st.pull != nil || p.slide.on.Get() {
-			return ui.Animate(nil)
-		}
-		return ui.Animate(placeMove)
-	}), s.Enter(s.Opacity(0), s.Scale(0.96)), s.Exit(s.Opacity(0), s.Scale(0.96)), s.Opacity(func() float32 {
 		p.drag.Get()
-		if d := st.drag; d != nil && d.Live && d.Pane.ID == id {
-			return 0.45
+		if d := st.drag; d != nil && d.Live && d.Pane.ID == st.real(id) {
+			return s.ZIndex(2)
+		}
+		return s.ZIndex(0)
+	}), s.Opacity(func() float32 {
+		p.drag.Get()
+		if d := st.drag; d != nil && d.Live && d.Pane.ID == st.real(id) {
+			return 0.68
 		}
 		return 1
 	})).Children(func() {
-		ui.Show(func() bool { return !bare() }, func() { p.title(id, at) })
-		a.paneView(st.route(id), chosen, func() bool { return p.phone() || !p.view.Get().many }).Style(s.Grow(1), s.Basis(0), s.MinHeight(0))
+		ui.Show(func() bool { return !bare() }, func() {
+			ui.DynamicOn(func() string { a.on(); return st.real(id) }, func(real string) { p.title(real, at) })
+		})
+		a.paneView(st.route(st.real(id)), chosen, func() bool { return p.phone() || !p.view.Get().many }).Style(s.Grow(1), s.Basis(0), s.MinHeight(0))
 		ui.Show(func() bool { return !chosen() && !bare() }, func() {
 			ui.Box().PassThrough(true).Style(full, s.Background(tone.Ground.Alpha(1-stepsBack)))
 		})
@@ -732,7 +744,12 @@ func (p *stagePart) pane(id string, at func() arrange.Rect) {
 			ui.Box().IgnoreInput(true).Style(full, s.Radius(appui.PaneRadius), s.BorderWidth(2), s.BorderColor(tone.Accent))
 		})
 	})
-	if v := a.viewIn(st.route(id)); v != nil {
+	if v := a.viewIn(st.route(st.real(id))); v != nil {
+		ui.Watch(at, func(to, was arrange.Rect) {
+			if was.W > 0 && (to.W != was.W || to.H != was.H) && !ui.Untrack(bare) && !p.slide.on.Peek() {
+				v.ps.gridSize, v.ps.gridScale = v.faces.size, a.term.scale.Peek()
+			}
+		})
 		v.ahead = func() (float32, float32) {
 			if ui.Untrack(bare) {
 				return 0, 0
@@ -831,7 +848,8 @@ func (p *stagePart) handle(el ui.Element, id string) ui.Element {
 					f.Zones[i].Rect = arrange.Rect{X: r.X - b.X, Y: r.Y - b.Y, W: r.W, H: r.H}
 				}
 			}
-			st.drag = arrange.Grab(a.moved(st, id), f, p.at(e))
+			st.grab = p.at(e)
+			st.drag = arrange.Grab(a.moved(st, id), f, st.grab)
 		case ui.PointerMove:
 			if st.drag == nil {
 				return
@@ -985,17 +1003,10 @@ func (p *stagePart) pull(g arrange.Grip, e ui.PointerEvent) {
 		moved := split.Ratio != st.pulledFrom
 		st.pull = nil
 		st.rev++
-		if save := st.save; save != nil && moved {
-			machine := st.at.Machine
-			go func() {
-				if err := save(); err != nil {
-					a.fail(machine, "The size did not change", err)
-				}
-				a.later(func() {
-					st.rev++
-					a.known.rev++
-				})
-			}()
+		if st.save != nil && moved {
+			ratio := split.Ratio
+			split.Ratio = st.pulledFrom
+			a.resize(st, split, ratio)
 		}
 	}
 	bump(p.live)

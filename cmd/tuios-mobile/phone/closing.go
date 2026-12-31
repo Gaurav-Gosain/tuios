@@ -40,30 +40,48 @@ func quietShell(w dc.WindowRow) bool {
 }
 
 func (a *App) closeSeen(r Route, t Target, saw paneWork) {
-	if w := a.workIn(r, dc.WindowRow{}); w.words != "" && !w.same(saw) {
+	st := a.stageOf(r)
+	var cached dc.WindowRow
+	for _, w := range st.ws {
+		if w.ID == r.Window {
+			cached = w
+		}
+	}
+	if w := a.workIn(r, cached); w.words != "" && !w.same(saw) {
 		a.askClose(r, t, w)
 		return
 	}
-	go func() {
-		ws, err := a.B.Windows(r.Machine, r.Session)
-		if err != nil {
-			a.fail(r.Machine, "The pane did not close", err)
-			return
-		}
-		var w dc.WindowRow
-		if i := slices.IndexFunc(ws, func(w dc.WindowRow) bool { return w.ID == r.Window }); i >= 0 {
-			w = ws[i]
-		}
-		a.later(func() {
-			if now := a.workIn(r, w); now.words != "" && !now.same(saw) {
-				a.askClose(r, t, now)
+	name, dir := a.paneName(r), cached.Cwd
+	key := r.Window
+	a.hideClosed()
+	a.edit(st, stageEdit{apply: func() { st.remove(st.real(key)) }, start: func(finish func(bool)) {
+		r.Window = st.real(key)
+		t.Window = r.Window
+		go func() {
+			if provisional(r.Window) {
+				a.later(func() { finish(false) })
 				return
 			}
-			name, dir := a.paneName(r), a.dirOf(r)
-			a.hidePane(r)
-			go a.shutPane(r, t, name, dir, saw, quietShell(w) && saw.words == "")
-		})
-	}()
+			ws, err := a.B.Windows(r.Machine, r.Session)
+			if err != nil {
+				a.later(func() { finish(false) })
+				a.fail(r.Machine, "The pane did not close", err)
+				return
+			}
+			var w dc.WindowRow
+			if i := slices.IndexFunc(ws, func(w dc.WindowRow) bool { return w.ID == r.Window }); i >= 0 {
+				w = ws[i]
+			}
+			a.later(func() {
+				if now := a.workIn(r, w); now.words != "" && !now.same(saw) {
+					finish(false)
+					a.askClose(r, t, now)
+					return
+				}
+				go a.shutPane(r, t, name, dir, saw, quietShell(w) && saw.words == "", finish)
+			})
+		}()
+	}})
 }
 
 func (a *App) workIn(r Route, w dc.WindowRow) paneWork {
@@ -100,48 +118,32 @@ func (a *App) askClose(r Route, t Target, work paneWork) {
 	})
 }
 
-func (a *App) dirOf(r Route) string {
-	ws := a.stageOf(r).ws
-	if i := slices.IndexFunc(ws, func(w dc.WindowRow) bool { return w.ID == r.Window }); i >= 0 {
-		return ws[i].Cwd
-	}
-	return ""
-}
-
-func (a *App) hidePane(r Route) {
-	st := a.stageOf(r)
-	if st.pane == "" {
-		st.pane = a.paneIn(st, a.panes(st))
-	}
-	a.known.gone[r.key()] = true
-	st.enlarged = false
-	a.hideClosed()
-	a.look()
-}
-
-func (a *App) shutPane(r Route, t Target, name, dir string, saw paneWork, shell bool) {
+func (a *App) shutPane(r Route, t Target, name, dir string, saw paneWork, shell bool, finish func(bool)) {
 	_, err := a.actOn(t, "close-window", saw.closing().On(map[string]any{"window": r.Window}))
 	if shell && dc.ExpectFailed(err) == dc.ExpectAtRest {
 		if ws, readErr := a.B.Windows(r.Machine, r.Session); readErr == nil && slices.ContainsFunc(ws, func(w dc.WindowRow) bool {
 			return w.ID == r.Window && quietShell(w)
 		}) {
-			a.shutPane(r, t, name, dir, saw, false)
+			a.shutPane(r, t, name, dir, saw, false, finish)
 			return
 		}
 	}
 	if dc.ExpectFailed(err) != "" {
+		a.later(func() { finish(false) })
 		a.closeChanged(r, t, name)
 		return
 	}
 	if dc.VerbErrCode(err) == "window_not_found" {
 		a.B.Refresh()
 	} else if err != nil {
-		a.later(func() { delete(a.known.gone, r.key()) })
+		a.later(func() { finish(false) })
 		a.fail(r.Machine, "The pane did not close", err)
 		return
 	}
 	a.later(func() {
-		a.known.rev++
+		a.known.gone[r.key()] = true
+		a.hideClosed()
+		finish(true)
 		a.sayWith("Closed "+name+".", "Open again", func() error {
 			a.later(func() { a.openAgain(r, dir) })
 			return undone("")
@@ -157,7 +159,7 @@ func (a *App) closeChanged(r Route, t Target, name string) {
 	}
 	a.B.Refresh()
 	a.later(func() {
-		delete(a.known.gone, r.key())
+
 		work := a.workIn(r, w)
 		if work.words == "" {
 			work.words = name + " changed just now"
@@ -171,7 +173,7 @@ func (a *App) openAgain(r Route, dir string) {
 	if dir != "" {
 		params["cwd"] = dir
 	}
-	a.addPane(r, "new-window", params, "The pane did not open", func(t *Tree, id string) *Tree { return t.With(id) })
+	a.addPane(r, "new-window", params, "The pane did not open", nil)
 }
 
 func (a *App) hideClosed() {

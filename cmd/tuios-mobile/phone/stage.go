@@ -241,6 +241,20 @@ func (a *App) stagePage(st *stage, root bool) {
 		ui.Show(loud, func() {
 			p.bar(root)
 		})
+		ui.Show(func() bool { a.on(); return len(st.saved) > 0 }, func() {
+			row(s.PaddingX(12), s.Gap(8)).Children(func() {
+				txt("The app kept your typing.", font.Small, tone.Text2).Style(s.Grow(1))
+				button("Discard", lookQuiet, func() { a.change(func() { st.saved = st.saved[1:] }) })
+				button("Open and send", lookPlain, func() {
+					if !a.may(st.at.Machine, "open") {
+						return
+					}
+					input := st.saved[0]
+					st.saved = st.saved[1:]
+					a.addPane(st.at, "new-window", map[string]any{}, "The pane did not open", input)
+				})
+			})
+		})
 		ui.Show(empty, p.empty, func() {
 			ui.Show(func() bool {
 				a.on()
@@ -313,7 +327,7 @@ func (a *App) stagePage(st *stage, root bool) {
 	})
 	ui.Watch(func() string { return strings.Join(view.Get().panes(), " ") }, func(string, string) { a.look() })
 	ui.Watch(func() string { return view.Get().pane }, func(now, was string) {
-		if was != "" && now != was && !has(a.panes(st), was) && !a.known.gone[st.route(was).key()] {
+		if len(st.pending) == 0 && was != "" && !provisional(was) && now != was && !has(a.panes(st), was) && !a.known.gone[st.route(was).key()] {
 			a.say("The pane "+st.titles[was]+" closed.", nil)
 		}
 		a.look()

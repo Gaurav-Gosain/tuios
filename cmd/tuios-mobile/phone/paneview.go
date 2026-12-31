@@ -27,6 +27,7 @@ type paneState struct {
 	turn                 float32
 	ends                 int
 	ticked               time.Time
+	gridSize, gridScale  float32
 	cellW, cellH         float32
 	cols, rows           int
 	shownFrom, shownTo   int
@@ -81,7 +82,7 @@ func (a *App) newPaneView(r Route, chosen, alone func() bool) *paneView {
 		v.p.hide(v)
 	})
 	v.over = v.bars()
-	v.layer = ui.Box().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.MinHeight(0), s.Overflow(s.Clip), s.Position(s.Relative), columnStyle, s.Background(v.ground), s.PaddingBottom(func() float32 { return a.lifted(r) }))
+	v.layer = ui.Box().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.MinHeight(0), s.Overflow(s.Clip), s.Position(s.Relative), columnStyle, s.Background(v.ground), s.PaddingBottom(func() float32 { return a.lifted(v.r) }))
 	v.layer.Children(func() {
 		v.box = ui.Box().Style(s.Grow(1), s.Basis(0), s.Overflow(s.Clip)).Focusable().FocusRing(false).KeepFocus().
 			Label(func() string { return v.name() }).Role(ui.RoleTextField).AccessSelected(chosen).Multiline(true).ReadOnly(true).AccessText(v.read).
@@ -93,7 +94,7 @@ func (a *App) newPaneView(r Route, chosen, alone func() bool) *paneView {
 		v.overlays()
 	}).ContextMenu(func(m *ui.Menu) {
 		menuLook(m)
-		a.pressMenu(r).menu(m)
+		a.pressMenu(v.r).menu(m)
 	})
 	v.follow()
 	return v
@@ -154,7 +155,7 @@ func (v *paneView) follow() {
 		a.remember(v.r)
 		switch t := a.term.typing; {
 		case t == v:
-		case handed() && !v.ps.look:
+		case (provisional(v.r.Window) || handed()) && !v.ps.look:
 			v.keys.Focus(ui.FocusOptions{PreventScroll: true})
 		case t != nil || !v.c.FocusTakesText():
 			v.focus()

@@ -238,6 +238,13 @@ func (v *paneView) paint(pt *ui.Painter, rect ui.Rect, f termview.Frame) {
 	} else if fill < 1 && fill >= closeFit && !(v.a.fits(v.r.key()) && v.a.inUse()) {
 		size *= fill
 	}
+	if ps.gridSize > 0 {
+		if f.Cols == ps.cols && f.Rows == ps.rows && v.a.term.scale.Peek() == ps.gridScale {
+			size = ps.gridSize
+		} else {
+			ps.gridSize = 0
+		}
+	}
 	v.faces.set(pt, size)
 	cellW, cellH := v.faces.cellW, v.faces.cellH
 	ps.cellW, ps.cellH, ps.cols, ps.rows = cellW, cellH, f.Cols, f.Rows

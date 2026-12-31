@@ -111,25 +111,33 @@ func (a *App) renameSession(t Target) {
 }
 
 func (a *App) askRename(t Target, value, note string) {
-	a.dialog.Set(&dialog{title: "Rename the " + a.sessionWord(), note: note, ok: "Rename", value: value, input: true, run: func(v string) {
+	a.dialog.Set(&dialog{title: "Rename the " + a.sessionWord(), note: note, ok: "Rename", value: value, input: true, submit: func(v string) {
 		if v == t.Session {
 			return
 		}
-		was, err := a.actOn(t, "rename-session", map[string]any{"name": v})
-		if err == nil {
-			a.later(func() { a.sessionRenamed(t.Machine, was.Session, v) })
-			return
-		}
-		a.later(func() {
-			now := t
-			now.Daemon = ""
-			now, gone := a.check(now)
-			if gone != nil || len(appui.MissingGrant(err).Missing) > 0 {
-				a.fail(t.Machine, "The name of the "+a.sessionWord()+" did not change", err)
-				return
-			}
-			a.askRename(now, v, "The name did not change: "+refusedWords(t.Machine, "write", err))
-		})
+		st := a.stageOf(Route{Machine: t.Machine, Session: t.Session})
+		a.edit(st, stageEdit{apply: func() { st.label = v }, start: func(finish func(bool)) {
+			go func() {
+				was, err := a.actOn(t, "rename-session", map[string]any{"name": v})
+				a.later(func() {
+					if err == nil {
+						a.sessionRenamed(t.Machine, was.Session, v)
+					}
+					finish(false)
+					if err == nil {
+						return
+					}
+					now := t
+					now.Daemon = ""
+					now, gone := a.check(now)
+					if gone != nil || len(appui.MissingGrant(err).Missing) > 0 {
+						a.fail(t.Machine, "The name of the "+a.sessionWord()+" did not change", err)
+						return
+					}
+					a.askRename(now, v, "The name did not change: "+refusedWords(t.Machine, "write", err))
+				})
+			}()
+		}})
 	}})
 }
 
