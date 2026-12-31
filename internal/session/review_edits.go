@@ -28,9 +28,11 @@ type reviewEditCache struct {
 }
 
 type reviewEditFile struct {
-	size  int64
-	from  int64
-	edits []reviewEdit
+	size    int64
+	from    int64
+	edits   []reviewEdit
+	settled int
+	next    string
 }
 
 func (d *Daemon) editsOf(sess *Session, pane string, from int64) ([]reviewEdit, bool) {
@@ -57,47 +59,106 @@ func (d *Daemon) editsOf(sess *Session, pane string, from int64) ([]reviewEdit, 
 		return f.edits, true
 	}
 	opts := transcriptview.Options{Limit: transcriptview.MaxLimit, Format: format, Session: tsess, Leaf: leaf}
-	var edits []reviewEdit
+	if !ok || f.from > from || !f.grow(path, opts) {
+		if f, err = readReviewEdits(path, opts, from); err != nil {
+			return nil, false
+		}
+	}
+	f.size = info.Size()
+	c.mu.Lock()
+	if c.files == nil {
+		c.files = map[string]reviewEditFile{}
+	}
+	c.files[path] = f
+	c.mu.Unlock()
+	return f.edits, true
+}
+
+func readReviewEdits(path string, opts transcriptview.Options, from int64) (reviewEditFile, error) {
+	var f reviewEditFile
+	var older []reviewEdit
 	oldest := int64(1<<63 - 1)
-	for range reviewEditPages {
+	for i := range reviewEditPages {
 		page, err := transcriptview.Read(path, opts)
 		if err != nil {
-			return nil, false
+			return f, err
 		}
 		for _, e := range page.Entries {
 			if e.At > 0 && e.At < oldest {
 				oldest = e.At
 			}
-			if e.Kind != transcriptview.KindToolCall {
-				continue
-			}
-			switch {
-			case e.Diff != nil:
-				ed := reviewEdit{at: e.At, path: e.Diff.File, lines: map[string]bool{}, all: e.Diff.Truncated}
-				for _, h := range e.Diff.Hunks {
-					for _, l := range h.Lines {
-						if l.Op == "+" {
-							ed.lines[l.Text] = true
-						}
-					}
-				}
-				edits = append(edits, ed)
-			case !slices.Contains(reviewReadOnlyTools, e.Tool):
-				edits = append(edits, reviewEdit{at: e.At, writes: true})
-			}
 		}
-		if page.Older == "" || oldest < from {
+		if i == 0 {
+			n, next := page.Settled()
+			f.edits = entryEdits(nil, page.Entries[:n])
+			f.settled = len(f.edits)
+			f.edits = entryEdits(f.edits, page.Entries[n:])
+			if opts.Format == transcriptview.FormatClaude || opts.Format == transcriptview.FormatCodex {
+				f.next = next
+			}
+		} else {
+			older = entryEdits(older, page.Entries)
+		}
+		if oldest < from {
+			f.from = oldest
+			break
+		}
+		if page.Older == "" {
 			break
 		}
 		opts.Before = page.Older
 	}
-	c.mu.Lock()
-	if c.files == nil {
-		c.files = map[string]reviewEditFile{}
+	f.settled += len(older)
+	f.edits = append(older, f.edits...)
+	return f, nil
+}
+
+func (f *reviewEditFile) grow(path string, opts transcriptview.Options) bool {
+	if f.next == "" {
+		return false
 	}
-	c.files[path] = reviewEditFile{size: info.Size(), from: oldest, edits: edits}
-	c.mu.Unlock()
-	return edits, true
+	edits, next := slices.Clone(f.edits[:f.settled]), f.next
+	for range reviewEditPages {
+		opts.After = next
+		page, err := transcriptview.Read(path, opts)
+		if err != nil || page.Reset {
+			return false
+		}
+		n, at := page.Settled()
+		if page.More && n == 0 {
+			n, at = len(page.Entries), page.Cursor
+		}
+		edits, next = entryEdits(edits, page.Entries[:n]), at
+		if !page.More {
+			f.settled, f.next = len(edits), next
+			f.edits = entryEdits(edits, page.Entries[n:])
+			return true
+		}
+	}
+	return false
+}
+
+func entryEdits(edits []reviewEdit, entries []transcriptview.Entry) []reviewEdit {
+	for _, e := range entries {
+		if e.Kind != transcriptview.KindToolCall {
+			continue
+		}
+		switch {
+		case e.Diff != nil:
+			ed := reviewEdit{at: e.At, path: e.Diff.File, lines: map[string]bool{}, all: e.Diff.Truncated}
+			for _, h := range e.Diff.Hunks {
+				for _, l := range h.Lines {
+					if l.Op == "+" {
+						ed.lines[l.Text] = true
+					}
+				}
+			}
+			edits = append(edits, ed)
+		case !slices.Contains(reviewReadOnlyTools, e.Tool):
+			edits = append(edits, reviewEdit{at: e.At, writes: true})
+		}
+	}
+	return edits
 }
 
 func (d *Daemon) reviewJudge(sess *Session, pane, root string, from, to int64) func(path, text string) review.Verdict {

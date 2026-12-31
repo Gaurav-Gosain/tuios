@@ -926,6 +926,20 @@ func foldResults(entries []Entry) {
 	}
 }
 
+// Settled is how many entries at the start of the page no longer wait for a
+// result, and the cursor that a read with After starts from to get the rest
+// again. It is for a format whose records do not change once they are written.
+func (p *Page) Settled() (int, string) {
+	for i := range p.Entries {
+		if e := &p.Entries[i]; e.Kind == KindToolCall && e.Status == StatusRunning {
+			if parts := strings.Split(p.Cursor, "."); len(parts) >= 3 {
+				return i, makeCursor(parts[1], e.rec)
+			}
+		}
+	}
+	return len(p.Entries), p.Cursor
+}
+
 func unfoldPast(entries []Entry) {
 	on := map[string]bool{}
 	for _, e := range entries {
