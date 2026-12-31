@@ -126,14 +126,14 @@ func makeFirstRunConfig() (firstRun, error) {
 	if err != nil {
 		return firstRun{}, err
 	}
-	cmd := exec.Command(tuiosBin, "keybinds", "list")
+	cmd := exec.Command(tuiosBin, "config", "edit")
 	cmd.Dir = base
-	cmd.Env = append(os.Environ(), "SHELL=/bin/sh")
+	cmd.Env = append(os.Environ(), "SHELL=/bin/sh", "EDITOR=true")
 	for _, key := range xdgKeys {
 		cmd.Env = append(cmd.Env, key+"="+xdgDir(base, key))
 	}
 	if out, err := cmd.CombinedOutput(); err != nil {
-		return firstRun{}, fmt.Errorf("tuios keybinds list: %w\n%s", err, out)
+		return firstRun{}, fmt.Errorf("tuios config edit: %w\n%s", err, out)
 	}
 	path := filepath.Join(xdgDir(base, "XDG_CONFIG_HOME"), "tuios", "config.toml")
 	data, err := os.ReadFile(path)
