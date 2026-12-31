@@ -4,10 +4,10 @@ import (
 	"cmp"
 	"net/url"
 	"path"
-	"regexp"
 	"strconv"
 	"strings"
 
+	"github.com/Gaurav-Gosain/tuios/internal/lazyre"
 	"github.com/Gaurav-Gosain/tuios/internal/plural"
 )
 
@@ -23,11 +23,11 @@ const (
 // ExactCommand returns the recorded command, including wrappers and line breaks.
 func (e *Entry) ExactCommand() string { return cmp.Or(e.Command, e.Target) }
 
-var tailPipe = regexp.MustCompile(`[ \t]+2>&1[ \t]*\|[ \t]*tail(?:[ \t]+(?:-n[ \t]*|-)?[0-9]+)?$`)
+var tailPipe = lazyre.New(`[ \t]+2>&1[ \t]*\|[ \t]*tail(?:[ \t]+(?:-n[ \t]*|-)?[0-9]+)?$`)
 
 func stepCommand(cmd string) string {
 	for range 2 {
-		if loc := tailPipe.FindStringIndex(cmd); loc != nil {
+		if loc := tailPipe().FindStringIndex(cmd); loc != nil {
 			cmd = cmd[:loc[0]]
 		}
 		cmd = CommandLabel(cmd)
