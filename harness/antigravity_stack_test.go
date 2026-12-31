@@ -18,6 +18,9 @@ func TestAntigravityStackedFooter(t *testing.T) {
 			if got, n, ok := r.Classify(fx.harness, stack); got != want || n != rule || ok != matched {
 				t.Errorf("with status line got %s (%d), want %s (%d)", got, n, want, rule)
 			}
+			if got := r.WaitsOn(fx.harness, stack); got != fx.waits {
+				t.Errorf("With a status line the agent waits on %q. Expected %q", got, fx.waits)
+			}
 			if fx.box != "" {
 				if draft, ok := r.BoxDraft(fx.harness, stack, nil); !ok || draft != (fx.box == "draft") {
 					t.Errorf("with status line got draft=%t known=%t, want %s", draft, ok, fx.box)

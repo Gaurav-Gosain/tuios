@@ -244,13 +244,13 @@ regex    = ['^─{3,}\n>[^\n]*\n─{3,}\n(?:[ ]+\S[^\n]*\n)+─{3,}\n\? for shor
 #     ● [03:27:09] sleep 175 running
 #     ↓ 5 more
 [[screen.waits_on]]
-region = "bottom_non_empty_lines(1)"
+region = "bottom_non_empty_lines(2)"
 regex  = '·\s+(\d+)\s+task\(s\)\s+·\s+/tasks\s*$'
 what   = "background task"
 
 [[screen.waits_on]]
 region = "bottom_non_empty_lines(12)"
-regex  = '(?:\A|\n)─{3,}\n>[^\n]*\n─{3,}\n((?:[ ]+\S[^\n]*\n)+)─{3,}(?:\n[^\n─]*)?\z'
+regex  = '(?:\A|\n)─{3,}\n>[^\n]*\n─{3,}\n((?:[ ]+\S[^\n]*\n)+)─{3,}(?:\n[^\n─]*){0,2}\z'
 rows   = '^\s+(?:● \[\d{2}:\d{2}:\d{2}\] .* running\s*$|[↑↓] (\d+) more\s*$)'
 what   = "background task"
 
