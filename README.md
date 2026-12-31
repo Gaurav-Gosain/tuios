@@ -95,6 +95,11 @@ brew install gaurav-gosain/tap/tuios-ghostty
 yay -S tuios-bin
 ```
 
+**FreeBSD:** the [`sysutils/tuios`](https://www.freshports.org/sysutils/tuios) port. The package installs `tuios`, `tuios-web` and the shell completions.
+```bash
+pkg install tuios
+```
+
 **Nix:**
 ```bash
 nix run github:Gaurav-Gosain/tuios/v0.14.0#tuios   # a release
