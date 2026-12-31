@@ -249,11 +249,11 @@ func menuSections(prefixType string, st MenuState) []menuSection {
 	}
 	modes.rows = append(modes.rows,
 		copyRow,
+		pair("Calm/privacy", part("toggle_calm", "Calm mode"), part("toggle_privacy", "Privacy mode")),
 		pair("Scrollback/editor/buffers", part("prefix_scrollback", "Scrollback browser"), part(ActionEditScrollback, "Scrollback in editor"), part("choose_buffer", "Paste buffers")),
 		sidebarRow,
 		row("prefix_explore", "Focus sidebar"),
 		row("prefix_file_search", "Files"),
-		pair("Calm/privacy", part("toggle_calm", "Calm mode"), part("toggle_privacy", "Privacy mode")),
 	)
 	return []menuSection{
 		{title: "Workspaces", rows: leaderWorkspaceRows},
