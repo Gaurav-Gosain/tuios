@@ -306,6 +306,12 @@ func (m *OS) KeybindCommitBinding() tea.Cmd {
 	if action == config.LeaderAction {
 		return m.keybindSetLeader(key)
 	}
+	if strings.HasPrefix(section, config.ModeSectionPrefix) {
+		if ok, problem := config.NewKeyNormalizer().ValidateSectionKey(section, key); !ok {
+			m.ShowNotification(problem, "warning", m.Settings.NotificationWarningDuration)
+			return nil
+		}
+	}
 	target := m.UserConfig.Keybindings.SectionFor(section)
 	if target == nil {
 		return nil
