@@ -64,3 +64,12 @@ func TestUserActionArgsProblems(t *testing.T) {
 		t.Error("an undeclared placeholder was taken")
 	}
 }
+
+func TestActionNumbersMustBeFinite(t *testing.T) {
+	a := UserAction{Args: []ActionArg{{Name: "amount", Type: ArgNumber}}}
+	for _, value := range []string{"NaN", "+Inf", "-Inf"} {
+		if _, err := a.ResolveArgs(map[string]string{"amount": value}, nil); err == nil {
+			t.Errorf("accepted %q", value)
+		}
+	}
+}

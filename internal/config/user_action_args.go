@@ -1,6 +1,7 @@
 package config
 
 import (
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -65,8 +66,8 @@ func (a UserAction) ArgNames() []string {
 func (a UserAction) CheckArg(name, value string) (string, error) {
 	switch a.ArgType(name) {
 	case ArgNumber:
-		if _, err := strconv.ParseFloat(value, 64); err != nil {
-			return "", errfmt.Errorf("the value of %s must be a number, not %q", name, value)
+		if n, err := strconv.ParseFloat(value, 64); err != nil || math.IsNaN(n) || math.IsInf(n, 0) {
+			return "", errfmt.Errorf("the value %q is invalid for %s. Enter a finite number", value, name)
 		}
 	case ArgBool:
 		b, err := strconv.ParseBool(value)
