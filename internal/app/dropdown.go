@@ -121,7 +121,11 @@ func drawDropdown(c *ckCanvas, l ckLook, d *dropdown, x, y, w, top0, bottom, top
 	}
 	x, y0, _ := overlay.Place(overlay.Rect{X0: x, Y0: y, X1: x + w, Y1: y + 1}, w, rows+2,
 		overlay.Rect{X0: 0, Y0: top0, X1: c.w, Y1: bottom}, overlay.Placement{Side: overlay.SideBelow})
-	d.list.Scroll = min(max(d.list.Cursor-rows/2, 0), len(d.items)-rows)
+	if d.hover < 0 {
+		d.list.Scroll = min(max(d.list.Cursor-rows/2, 0), len(d.items)-rows)
+	} else {
+		d.list.Fit(len(d.items), rows)
+	}
 	c.fill(x, y0, w, rows+2, pal.Card)
 	c.hline(x, y0, w, hzGlyph(), l.edge)
 	c.hline(x, y0+rows+1, w, hzGlyph(), l.edge)
