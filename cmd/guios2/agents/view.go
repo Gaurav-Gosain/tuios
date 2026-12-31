@@ -897,12 +897,6 @@ func (c *Controller) conversationArea(r Row) {
 		if len(blks) == 0 && !needsCard {
 			keys = append(keys, "__preview__")
 		}
-		if needsCard {
-			keys = append(keys, "__question__")
-		}
-		if c.StatusText.Get() != "" {
-			keys = append(keys, "__status__")
-		}
 		return convState{keys: keys, blks: blks, idx: idx}
 	}, func(_, _ convState) bool { return false })
 	keys := ui.NewMemoFunc(func() []string { return state.Get().keys }, slices.Equal)
@@ -920,41 +914,6 @@ func (c *Controller) conversationArea(r Row) {
 					ui.Text(r.Preview).Style(msgBody, s.TextColor(theme.Text2))
 				})
 			})
-		case "__question__":
-			win := ui.Current().Size()
-			ui.Box().Style(s.Width(s.Fill), s.Padding(16, 28, 16, 28), s.Dynamic(func() s.Attr {
-				if win.Get().Width > 0 && win.Get().Width < 1040 {
-					return s.Padding(10, 14, 10, 14)
-				}
-				return s.Attr{}
-			}), theme.MotionAnswerStyle()).Children(func() {
-				qKey := func() string {
-					cur, ok := c.SelectedRow()
-					if !ok || cur.Group != appui.GroupNeeds {
-						return ""
-					}
-					return cur.Key + "\x00" + QuestionID(cur) + "\x00" + strings.Join(QuestionOptions(cur), "\x00")
-				}
-				ui.DynamicOn(qKey, func(k string) {
-					if k == "" {
-						return
-					}
-					cur, ok := c.selectedRowPeek()
-					if !ok || cur.Group != appui.GroupNeeds {
-						return
-					}
-					c.questionCard(cur, QuestionOptions(cur))
-				})
-			})
-		case "__status__":
-			ui.Box().Style(s.Width(s.Fill), s.Padding(4, 28, 16, 28), theme.MotionAnswerStyle()).Children(func() {
-				ui.Text(c.StatusText.Get).Style(s.FontSize(12), s.TextColor(func() s.Color {
-					if c.StatusErr.Get() {
-						return theme.Err()
-					}
-					return theme.Ok()
-				}))
-			})
 		default:
 			blk := ui.NewMemoFunc(func() appui.Block { return state.Get().block(k) }, sameBlock)
 			ui.Box().Style(s.Width(s.Fill), s.Padding(10, 28, 10, 28)).Children(func() {
@@ -964,6 +923,45 @@ func (c *Controller) conversationArea(r Row) {
 			})
 		}
 	}).EstimatedRowHeight(76).FollowEnd().Style(threadWrap, s.Padding(12, 0, 8, 0)).Label("Conversation")
+	ui.Show(func() bool { return c.StatusText.Get() != "" }, func() {
+		ui.Box().Style(s.Width(s.Fill), s.Padding(4, 28, 16, 28), theme.MotionAnswerStyle()).Children(func() {
+			ui.Text(c.StatusText.Get).Style(s.FontSize(12), s.TextColor(func() s.Color {
+				if c.StatusErr.Get() {
+					return theme.Err()
+				}
+				return theme.Ok()
+			}))
+		})
+
+	})
+	ui.Show(func() bool { row, ok := c.SelectedRow(); return ok && row.Group == appui.GroupNeeds }, func() {
+		win := ui.Current().Size()
+		ui.ScrollView().Style(s.MaxHeight(s.Percent(70)), s.Width(s.Fill), s.Padding(16, 28, 16, 28), s.Dynamic(func() s.Attr {
+			if win.Get().Width > 0 && win.Get().Width < 1040 {
+				return s.Padding(10, 14, 10, 14)
+			}
+			return s.Attr{}
+		}), theme.MotionAnswerStyle()).Children(func() {
+			qKey := func() string {
+				cur, ok := c.SelectedRow()
+				if !ok || cur.Group != appui.GroupNeeds {
+					return ""
+				}
+				return cur.Key + "\x00" + QuestionID(cur) + "\x00" + strings.Join(QuestionOptions(cur), "\x00")
+			}
+			ui.DynamicOn(qKey, func(k string) {
+				if k == "" {
+					return
+				}
+				cur, ok := c.selectedRowPeek()
+				if !ok || cur.Group != appui.GroupNeeds {
+					return
+				}
+				c.questionCard(cur, QuestionOptions(cur))
+			})
+		})
+
+	})
 }
 
 func proseSpans(text, monoFont string) []ui.Span {
