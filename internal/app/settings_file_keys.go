@@ -357,6 +357,7 @@ func (m *OS) writeFileKey(path string, change func(cfg *config.UserConfig) error
 			m.configApplyTold = true
 			m.ShowNotification("The daemon uses this change after you apply config.toml. Choose Apply config.toml at the top of the tab.", "info", m.Settings.NotificationWarningDuration)
 		}
+		m.configApplyGen++
 	}
 	return true
 }
@@ -364,6 +365,7 @@ func (m *OS) writeFileKey(path string, change func(cfg *config.UserConfig) error
 // ConfigAppliedMsg carries the answer of the daemon to an apply of
 // config.toml that the person asked for on the settings page.
 type ConfigAppliedMsg struct {
+	Gen     uint64
 	Waiting bool
 	Err     error
 }
@@ -393,6 +395,7 @@ func (m *OS) applyConfigCmd() tea.Cmd {
 		return nil
 	}
 	call := m.inboxCaller()
+	gen := m.configApplyGen
 	saves := m.settingsSaves
 	return func() tea.Msg {
 		if saves != nil {
@@ -400,17 +403,20 @@ func (m *OS) applyConfigCmd() tea.Cmd {
 		}
 		raw, err := call("apply-config", nil, configApplyTimeout)
 		if err != nil {
-			return ConfigAppliedMsg{Err: err}
+			return ConfigAppliedMsg{Gen: gen, Err: err}
 		}
 		var out struct {
 			Waiting bool `json:"still_waiting"`
 		}
 		_ = jsonx.Unmarshal(raw, &out)
-		return ConfigAppliedMsg{Waiting: out.Waiting}
+		return ConfigAppliedMsg{Gen: gen, Waiting: out.Waiting}
 	}
 }
 
 func (m *OS) handleConfigApplied(msg ConfigAppliedMsg) {
+	if msg.Gen != m.configApplyGen {
+		return
+	}
 	if msg.Err != nil {
 		m.ShowNotification("The daemon did not apply config.toml: "+msg.Err.Error(), "error", m.Settings.NotificationErrorDuration)
 		return

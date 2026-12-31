@@ -1196,6 +1196,7 @@ type OS struct {
 	stackedOverlays  bool
 	wheelMoving      bool
 
+	configApplyGen     uint64
 	configApplyPending bool
 	configApplyTold    bool
 
