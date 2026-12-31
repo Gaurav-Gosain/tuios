@@ -38,7 +38,9 @@ type FileDrag struct {
 
 // Options tell a Tree what it shows and what it does with a file.
 type Options struct {
-	FS FS
+	FocusOnOpen  bool
+	CycleMachine func()
+	FS           FS
 	// Host names the machine these files live on ("" for this computer).
 	Host func() string
 	// Root is the folder the tree shows. Empty shows a note.
@@ -274,8 +276,8 @@ func (t *Tree) View() ui.Element {
 		}
 		return true
 	})
-	ui.Watch(func() [2]string { return [2]string{t.o.Root(), t.o.Stamp()} }, func(k, prev [2]string) {
-		if k[0] != prev[0] {
+	ui.Watch(func() [3]string { return [3]string{t.o.Root(), t.o.Host(), t.o.Stamp()} }, func(k, prev [3]string) {
+		if k[0] != prev[0] || k[1] != prev[1] {
 			t.dirs, t.open = map[string]*dirList{}, map[string]bool{}
 			t.sel.Set("")
 			t.edit.Set(nil)
@@ -386,6 +388,9 @@ func (t *Tree) listView() {
 	t.list = ui.List(t.items, item.key, t.row).RowHeight(rowH).Select(t.sel).OnActivate(t.activate).
 		SelectionColor(s.Transparent).SelectionTextColor(s.Palette.Text)
 	t.list.OnKey(t.key)
+	if t.o.FocusOnOpen {
+		t.list.Focus()
+	}
 	t.list.Label("Files and folders").RowLabel(func(it item) string { return it.Name }).
 		Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0), s.Padding(0, 12, 16, 8))
 }
@@ -594,6 +599,9 @@ func (t *Tree) key(k ui.KeyEvent) bool {
 		return false
 	}
 	switch {
+	case k.Key == ui.KeyM && !shift && t.o.CycleMachine != nil:
+		t.o.CycleMachine()
+		return true
 	case k.Key == ui.KeyJ && !shift:
 		t.move(1)
 		return true

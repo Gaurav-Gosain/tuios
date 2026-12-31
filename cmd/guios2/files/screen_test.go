@@ -274,3 +274,35 @@ func TestPreviewHeaderFrame(t *testing.T) {
 		t.Fatal("The preview does not show that the machine is offline.")
 	}
 }
+
+func TestKeyboardCopyPreview(t *testing.T) {
+	fs := &memFS{entries: map[string][]proto.FSEntry{"/project": {{Name: "a.go"}, {Name: "b.go"}}}, files: map[string][]byte{"/project/b.go": []byte("package b")}}
+	var copies [][3]string
+	sc := NewScreen(ScreenOptions{OnCopy: func(src, file, dst string) { copies = append(copies, [3]string{src, file, dst}) }})
+	other := &memFS{entries: map[string][]proto.FSEntry{"/project": {{Name: "result.go"}}}, files: map[string][]byte{"/project/result.go": []byte("package result")}}
+	sc.Machines.Set([]MachineSource{{Label: "Local", Root: "/project", FS: fs}, {Host: "lab", Label: "lab", Root: "/project", FS: other}})
+	tt := ui.NewTester(func() { theme.Apply(); sc.View() }, 1000, 720)
+	defer tt.Close()
+	waitScreen(t, tt, func() bool { return tt.HasText("b.go") })
+	if !tt.Focused("Files and folders") {
+		t.Fatal("the list did not take focus")
+	}
+	tt.Key(0, ui.KeyEnd)
+	tt.Key(0, ui.KeySpace)
+	waitScreen(t, tt, func() bool { return tt.HasText("Copy to lab") })
+	tt.Key(ui.Cmd|ui.Shift, ui.KeyEnter)
+	tt.Key(0, ui.KeyHome)
+	tt.Key(ui.Cmd|ui.Shift, ui.KeyEnter)
+	if len(copies) != 1 || copies[0] != [3]string{"", "/project/b.go", "lab"} {
+		t.Fatal(copies)
+	}
+	tt.Key(0, ui.KeyM)
+	waitScreen(t, tt, func() bool { return tt.HasText("result.go") && !tt.HasText("b.go") })
+	tt.Key(0, ui.KeyHome)
+	tt.Key(0, ui.KeySpace)
+	waitScreen(t, tt, func() bool { return tt.HasText("Copy to Local") })
+	tt.Key(ui.Cmd|ui.Shift, ui.KeyEnter)
+	if len(copies) != 2 || copies[1] != [3]string{"lab", "/project/result.go", ""} {
+		t.Fatal(copies)
+	}
+}

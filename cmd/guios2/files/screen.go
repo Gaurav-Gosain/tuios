@@ -158,8 +158,10 @@ func NewScreen(opts ScreenOptions) *Screen {
 	}
 	sc.fsProxy = &proxyFS{}
 	sc.tree = New(Options{
-		FS:   sc.fsProxy,
-		Host: func() string { return sc.Active.Get() },
+		FS:           sc.fsProxy,
+		FocusOnOpen:  true,
+		CycleMachine: sc.CycleMachine,
+		Host:         func() string { return sc.Active.Get() },
 		Root: func() string {
 			if m, ok := sc.activeMachine(); ok {
 				return m.Root
@@ -475,7 +477,13 @@ func (sc *Screen) TopBar(st *store.Store) {
 // View renders the two-column Iris Files screen.
 func (sc *Screen) View() {
 	sc.ctx = ui.Current()
-	wrap := ui.Row().Style(scWrap).Focusable().AutoFocus().Label("Files screen").OnKey(func(ev ui.KeyEvent) bool {
+	wrap := ui.Row().Style(scWrap).Focusable().Label("Files screen").OnKey(func(ev ui.KeyEvent) bool {
+		if ev.Mods == ui.Cmd|ui.Shift && ev.Key == ui.KeyEnter {
+			if pd, dst, ok := sc.copyTarget(); ok {
+				sc.handleDrop(FileDrag{Host: pd.host, Path: pd.path, Name: pd.name}, dst.Host)
+			}
+			return true
+		}
 		if ev.Mods != 0 {
 			return false
 		}
@@ -497,6 +505,7 @@ func (sc *Screen) View() {
 		}
 		return false
 	})
+	wrap.Focus()
 	wrap.Children(func() {
 		sc.leftColumn()
 		sc.rightColumn()
@@ -524,7 +533,7 @@ func (sc *Screen) leftColumn() {
 		}, func() { sc.tree.View() })
 		ui.Show(func() bool { return len(sc.Machines.Get()) > 1 }, func() {
 			ui.Row().Style(scDragHint, s.BorderColor(theme.Line), s.TextColor(theme.Text3)).Children(func() {
-				ui.Text("Drag a file onto a machine to copy it.").Style(s.FontSize(12), s.TextColor(theme.Text3))
+				ui.Text(sc.copyHint).Style(s.FontSize(12), s.TextColor(theme.Text3))
 			})
 		})
 	})
@@ -811,4 +820,42 @@ func formatBytes(n int) string {
 	default:
 		return fmt.Sprintf("%d B", n)
 	}
+}
+
+func uiCopyKey() string {
+	if ui.Cmd == ui.Super {
+		return "⇧⌘Return"
+	}
+	return "Ctrl+Shift+Enter"
+}
+
+func (sc *Screen) copyTarget() (previewData, MachineSource, bool) {
+	pd := sc.preview.Get()
+	ms := sc.Machines.Get()
+	if sc.opts.OnCopy == nil || len(ms) != 2 || sc.Editing.Get() || pd.path == "" || pd.host != sc.Active.Get() || pd.loading || pd.err != "" {
+		return pd, MachineSource{}, false
+	}
+	if sc.tree.sel.Get() == "" {
+		return pd, MachineSource{}, false
+	}
+	it, _, selected := sc.tree.current()
+	if !selected || it.Dir || it.path != pd.path {
+		return pd, MachineSource{}, false
+	}
+	for i, src := range ms {
+		if src.Host == pd.host && ms[1-i].Host != src.Host {
+			return pd, ms[1-i], true
+		}
+	}
+	return pd, MachineSource{}, false
+}
+
+func (sc *Screen) copyHint() string {
+	if _, dst, ok := sc.copyTarget(); ok {
+		return "Copy to " + dst.Label + " · " + uiCopyKey()
+	}
+	if len(sc.Machines.Get()) == 2 && sc.opts.OnCopy != nil && !sc.Editing.Get() {
+		return "M switches machines. Space previews a file."
+	}
+	return "Drag a file onto a machine to copy it."
 }
