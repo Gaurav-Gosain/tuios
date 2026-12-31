@@ -84,7 +84,7 @@ func newLookShareCommand() *cobra.Command {
 				if !errors.Is(err, errNoShareClient) {
 					return err
 				}
-				if res, err = shareLookHere(name, author); err != nil {
+				if res, err = shareLookHere(sessionName, name, author); err != nil {
 					return err
 				}
 			}
@@ -192,14 +192,14 @@ func routeLookShare(sessionName, name, author string) (lookShareResult, error) {
 	return res, err
 }
 
-func shareLookHere(name, author string) (lookShareResult, error) {
+func shareLookHere(sessionName, name, author string) (lookShareResult, error) {
 	comment, ex, err := buildLookComment(name, author)
 	if err != nil {
 		return lookShareResult{}, err
 	}
 	res := lookShareResult{TooLong: lookshare.TooLong(ex.Text)}
 	res.Copied = copyCommentHere(comment)
-	res.Path = shotHere()
+	res.Path = shotHere(sessionName)
 	if !viewerOverSSH() {
 		opener := ""
 		if cfg, err := loadLookConfig(); err == nil {
@@ -227,7 +227,11 @@ func copyCommentHere(text string) bool {
 	return copied
 }
 
-func shotHere() string {
+func lookShotParams(sessionName, path string) map[string]any {
+	return map[string]any{"format": "png", "out": path, "session": sessionName}
+}
+
+func shotHere(sessionName string) string {
 	if requireDaemon() != nil {
 		return ""
 	}
@@ -240,7 +244,7 @@ func shotHere() string {
 		return ""
 	}
 	defer func() { _ = client.Close() }()
-	raw, err := client.Call("screenshot", map[string]any{"format": "png", "out": path})
+	raw, err := client.Call("screenshot", lookShotParams(sessionName, path))
 	if err != nil {
 		return ""
 	}
