@@ -2,7 +2,6 @@ package phone
 
 import (
 	"slices"
-	"time"
 
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
@@ -90,7 +89,12 @@ func (p *stagePart) bar(root bool) {
 				})
 			})
 			row(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(12)).Children(func() {
-				a.opens(tap(func() string { return "Other terminals, " + name() }, nil), p.titlePage).Style(s.MinWidth(0), s.When(func() bool { return !p.phone() }, s.MinWidth(124)), s.NoShrink(false), s.Shrink(1), s.MinHeight(48), s.Direction(s.Vertical), s.Align(s.Stretch), s.Justify(s.Center), s.Radius(14), s.Padding(2, 8), s.When(dense, s.Padding(2, 0), s.Grow(1))).Children(func() {
+				a.opens(tap(func() string { return "Other terminals, " + name() }, nil), p.titlePage).Style(s.MinWidth(func() s.Length {
+					if p.phone() {
+						return s.Px(0)
+					}
+					return s.Px(40 + 112*a.scale())
+				}), s.NoShrink(false), s.Shrink(1), s.MinHeight(48), s.Direction(s.Vertical), s.Align(s.Stretch), s.Justify(s.Center), s.Radius(14), s.Padding(2, 8), s.When(dense, s.Padding(2, 0), s.Grow(1))).Children(func() {
 					row(s.Gap(5), s.MinWidth(0)).Children(func() {
 						normal, small := textSize(font.Header), textSize(font.Small)
 						line(name, font.Header, tone.Text).Style(s.SingleLine(true), s.MaxLines(1), s.Shrink(1), s.MinWidth(0), s.FontSize(func() float32 {
@@ -401,9 +405,10 @@ func (p *stagePart) words(t arrange.Target) string {
 	return t.Text(func(id string) string { return p.a.paneName(p.st.route(id)) })
 }
 
-func chip(label func() string, on func() bool, fn func(), at *ui.ScrollState) ui.Element {
+func (p *stagePart) chip(label func() string, on func() bool, fn func(), at *ui.ScrollState) ui.Element {
 	el := tap(label, fn).Role(ui.RoleTab).AccessSelected(on).KeepFocus().Style(tabFace(on), s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8), s.PaddingX(16))
-	revealTab(el, on, at, s.Center)
+	machine := p.a.machineIn(p.st.at.Machine)
+	revealTab(el, on, at, s.Center, func() bool { return machine().Up() })
 	return el
 }
 
@@ -428,39 +433,28 @@ func tabInk(on func() bool) func() s.Color {
 }
 
 func inSight(el ui.Element, on func() bool, at *ui.ScrollState) {
-	revealTab(el, on, at, 0)
+	revealTab(el, on, at, 0, nil)
 }
 
-func revealTab(el ui.Element, on func() bool, at *ui.ScrollState, align s.Alignment) {
-	c, turn, holds := ui.Current(), 0, false
-	show := func() { el.ScrollIntoView(ui.ScrollIntoViewOptions{NearestContainer: true, Align: align}) }
-	begin := func() {
-		turn++
-		n := turn
-		holds = true
-		afterFrame(show)
-		c.After(sightFor, func() { holds = holds && n != turn })
+func revealTab(el ui.Element, on func() bool, at *ui.ScrollState, align s.Alignment, connected func() bool) {
+	type place struct {
+		active, online       bool
+		width, limit, window float32
 	}
-	ui.Watch(on, func(now, _ bool) {
-		holds = false
-		if now {
-			begin()
+	win := ui.Current().Size()
+	ui.Watch(func() place {
+		if !on() {
+			return place{}
+		}
+		return place{true, connected == nil || connected(), el.Size().Get().Width, at.MaxX(), win.Get().Width}
+	}, func(now, _ place) {
+		if now.active {
+			el.ScrollIntoView(ui.ScrollIntoViewOptions{NearestContainer: true, Align: align})
 		}
 	})
-	ui.Watch(func() [2]float32 { return [2]float32{el.Size().Get().Width, at.MaxX()} }, func(_, _ [2]float32) {
-		if holds {
-			afterFrame(show)
-		}
-	})
-	if ui.Untrack(on) {
-		begin()
-	}
 }
 
-const (
-	sightFor = 1500 * time.Millisecond
-	tabFade  = 20
-)
+const tabFade = 20
 
 func tabRow(ground s.Color, tabs func(at *ui.ScrollState), attrs ...s.Attr) ui.Element {
 	at := ui.NewScrollState()
@@ -488,7 +482,7 @@ func (p *stagePart) workspaces() {
 				p.a.on()
 				return !on() && slices.ContainsFunc(p.st.ws, func(w dc.WindowRow) bool { return w.Workspace == n && p.a.paneRow(p.st.route(w.ID)).Item != nil })
 			}
-			p.tabs[n] = chip(func() string { return needsWords(name(), waits()) }, on, func() { p.showSpace(n) }, at).Style(s.When(compact, s.PaddingX(10))).Children(func() {
+			p.tabs[n] = p.chip(func() string { return needsWords(name(), waits()) }, on, func() { p.showSpace(n) }, at).Style(s.When(compact, s.PaddingX(10))).Children(func() {
 				ui.Show(waits, needDot)
 				normal, small := textSize(font.Name), textSize(font.Line)
 				line(name, font.Name, tone.Text).Style(s.TextColor(tabInk(on)), s.FontSize(func() float32 {
@@ -571,7 +565,7 @@ func (p *stagePart) paneChip(id string, compact bool, at *ui.ScrollState) {
 	hold := func(el ui.Element) {
 		a.onHoldNow(el, name, func() { row(s.Gap(8), s.Justify(s.Center), s.Padding(12, 14)).Children(face) }, func() []act { return p.paneActs(id) })
 	}
-	el := chip(label, on, func() { a.choosePane(st.route(id)) }, at)
+	el := p.chip(label, on, func() { a.choosePane(st.route(id)) }, at)
 	el.Style(ui.Animate(colorMove), s.PaddingX(12), s.Radius(12))
 	if compact {
 		el.Style(s.PaddingX(6), s.Gap(4))
