@@ -536,8 +536,8 @@ func (c *Client) watchDirect(conn transport.Conn) {
 			if silence == nil {
 				return
 			}
-		case <-silence:
-			if c.moveRelay(conn, relayWait) {
+		case _, ok := <-silence:
+			if !ok || c.moveRelay(conn, relayWait) {
 				return
 			}
 		}

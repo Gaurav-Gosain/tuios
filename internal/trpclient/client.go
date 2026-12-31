@@ -332,8 +332,12 @@ func (c *Client) connectOnce(ctx context.Context) error {
 
 func (c *Client) establish(ctx context.Context, conn transport.Conn) error {
 	c.mu.Lock()
-	token := c.token
+	token, closed := c.token, c.err
 	c.mu.Unlock()
+	if closed != nil {
+		_ = conn.CloseWithError(session.CodeOK, "")
+		return closed
+	}
 	caps := uint64(session.CapOutputAcks | session.CapImageDeflate)
 	if c.opts.StateSync {
 		caps |= session.CapStateSync
@@ -369,8 +373,13 @@ func (c *Client) establish(ctx context.Context, conn transport.Conn) error {
 		_ = conn.CloseWithError(session.CodeOK, "")
 		return ErrSessionLost
 	}
-	ctl := newControl(cs, c.interval)
 	c.mu.Lock()
+	if err := c.err; err != nil {
+		c.mu.Unlock()
+		_ = conn.CloseWithError(session.CodeOK, "")
+		return err
+	}
+	ctl := newControl(cs, c.interval)
 	old := c.conn
 	c.conn, c.ctl, c.token, c.sid, c.caps, c.node = conn, ctl, cs.ResumeToken, cs.ID, cs.Caps, cs.Node
 	if !cs.Node.IsZero() {

@@ -97,3 +97,40 @@ func TestRelayHandoffDoesNotDiscardAFreshKey(t *testing.T) {
 		t.Fatalf("during handoff got %+v and %d notices", pending, len(b.queue))
 	}
 }
+
+func TestWatchDirectStopsOnClosedSilence(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	c := &Client{ctx: ctx, opts: Options{Once: true}}
+	ln := &silentLink{quiet: make(chan struct{}), addr: &net.UDPAddr{}}
+	close(ln.quiet)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		c.watchDirect(ln)
+	}()
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("watchDirect kept retrying a closed silence channel")
+	}
+}
+
+type closingLink struct {
+	countConn
+	closed bool
+}
+
+func (l *closingLink) CloseWithError(uint64, string) error {
+	l.closed = true
+	return nil
+}
+
+func TestMoveDuringCloseRejectsNewConnection(t *testing.T) {
+	from, to := &countConn{}, &closingLink{}
+	c := &Client{conn: from, err: ErrClosed, opts: Options{Token: []byte("test")}}
+	err := c.move(t.Context(), from, to)
+	if !errors.Is(err, ErrClosed) || !to.closed || to.opened.Load() != 0 {
+		t.Fatalf("move during close: err=%v closed=%v opened=%d", err, to.closed, to.opened.Load())
+	}
+}
