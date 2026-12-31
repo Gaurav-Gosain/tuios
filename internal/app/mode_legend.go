@@ -68,10 +68,10 @@ func (m *OS) copyModeKeys(action string) []string {
 }
 
 func (m *OS) copyModeLegend(state terminal.CopyModeState) []overlay.Hint {
-	return copyModeLegend(state, m.copyModeExitKey(), m.copyModeKeys)
+	return copyModeLegend(state, m.copyModeExitKey(), m.copyModeKeys, m.GetRenderWidth() <= 80)
 }
 
-func copyModeLegend(state terminal.CopyModeState, exit string, keys func(string) []string) []overlay.Hint {
+func copyModeLegend(state terminal.CopyModeState, exit string, keys func(string) []string, compact bool) []overlay.Hint {
 	if keys == nil {
 		def := config.DefaultConfig().Keybindings.CopyMode
 		keys = func(action string) []string { return def[action] }
@@ -96,6 +96,9 @@ func copyModeLegend(state terminal.CopyModeState, exit string, keys func(string)
 	} else if exit != "" {
 		quitKeys = []string{exit}
 	}
+	if compact && len(quitKeys) > 1 {
+		quitKeys = quitKeys[:1]
+	}
 	quit := strings.Join(quitKeys, "/")
 	search := key(config.ActionCopyModeSearchForward)
 	next := key(config.ActionCopyModeSearchNext, config.ActionCopyModeSearchPrevious)
@@ -118,12 +121,12 @@ func copyModeLegend(state terminal.CopyModeState, exit string, keys func(string)
 	switch state {
 	case terminal.CopyModeNormal:
 		return set([]overlay.Hint{
-			{Key: "hjkl", Label: "move"},
+			{Key: "hjkl", Label: "move", Priority: overlay.HintOptional},
 			{Key: "w/b/e", Label: "word", Priority: overlay.HintOptional},
 			{Key: key(config.ActionCopyModeFindChar, config.ActionCopyModeTillChar), Label: "char", Priority: overlay.HintOptional},
 			{Key: search, Label: "search"},
 			{Key: next, Label: "next", Priority: overlay.HintOptional},
-			{Key: key(config.ActionCopyModeSelect), Label: "visual"},
+			{Key: key(config.ActionCopyModeSelect), Label: "select"},
 			{Key: key(config.ActionCopyModeSelectBlock), Label: "block", Priority: overlay.HintOptional},
 			{Key: yank, Label: "yank", Priority: overlay.HintEssential},
 			{Key: quit, Label: "quit", Priority: overlay.HintEssential},

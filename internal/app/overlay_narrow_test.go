@@ -354,3 +354,13 @@ func checkWhichKeyMenu(t *testing.T, m *OS, before []wkColumn, more int) {
 	}
 	t.Fatal("the prefix menu did not open")
 }
+
+func TestPrefixShowsBothSplitDirectionsAt80Columns(t *testing.T) {
+	m := newNarrowOS(t, 80, 24)
+	panel, _, _ := m.renderWhichKey()
+	for _, label := range []string{"Split below", "Split right"} {
+		if !strings.Contains(ansi.Strip(panel), label) {
+			t.Errorf("missing %q in %s", label, ansi.Strip(panel))
+		}
+	}
+}

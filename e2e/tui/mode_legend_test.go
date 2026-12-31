@@ -243,12 +243,12 @@ var copyLegendItems = []legendItem{
 	{key: "f/t", label: "char"},
 	{key: "/", label: "search"},
 	{key: "n/N", label: "next"},
-	{key: "v", label: "visual"},
+	{key: "v", label: "select"},
 	{key: "ctrl+v", label: "block"},
 	{key: "y", label: "yank"},
 	{key: "ctrl+g", label: "edit"},
 	{key: "s", label: "hints"},
-	{key: "q/enter/esc", short: []string{"q/⏎/esc"}, label: "quit"},
+	{key: "q/enter/esc", short: []string{"q/⏎/esc", "q"}, label: "quit"},
 	{key: "ctrl+c", short: []string{"^c"}, label: "quit"},
 }
 

@@ -600,12 +600,7 @@ func runSessionOn(host, sessionName string, createNew bool, hostDeadline time.Ti
 
 	if reason == app.ExitDetached {
 		fmt.Println(exitClient.DetachedReason())
-		where := ""
-		if exitHost != "" {
-			where = " on " + exitHost
-		}
-		fmt.Printf("Detached from session '%s'%s.\n", exitSession, where)
-		return nil
+		return reportSessionExit(exitSession, exitHost, reason, false)
 	}
 
 	if reason == app.ExitDaemonUpgraded {
@@ -651,7 +646,7 @@ func reportSessionExit(sessionName, host string, reason app.ExitReason, killed b
 		if killed {
 			fmt.Printf("Killed session '%s'%s.\n", sessionName, where)
 		} else {
-			fmt.Printf("Detached from session '%s'%s.\n", sessionName, where)
+			fmt.Printf("Detached from session '%s'%s.\nTo return, run %s\n", sessionName, where, agentAttachCommand(host, sessionName))
 		}
 		return nil
 	}

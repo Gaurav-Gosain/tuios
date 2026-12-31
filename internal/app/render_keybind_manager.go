@@ -68,7 +68,9 @@ func (m *OS) keybindOverlay() *listOverlay {
 			return describeLines(m.keybindDetail(list.Cursor), "", width, keybindDetailRows, m.overlayUI())
 		},
 	}
-	if m.KeybindTab == KeybindTabBindings {
+	if m.KeybindArmed() {
+		cfg.Hints = nil
+	} else if m.KeybindTab == KeybindTabBindings {
 		cfg.Hints = keybindHints[1:]
 		cfg.Search = true
 		cfg.QueryParts = m.keybinds.lists[KeybindTabBindings].Query.Parts
@@ -365,7 +367,7 @@ func (m *OS) keybindRecordBody(pal *chromekit.Palette, width, target int) []stri
 	case m.KeybindArmed():
 		add(overlay.PlainText(bg, " "))
 		add(overlay.BoldText(bg, chromekit.Readable(pal.Accent, bg), true,
-			"Press any key. tuios records it and does not run it."))
+			"tuios records the next key, including Esc."))
 		armed := "tuios records 1 key. The next key works as normal."
 		if bindAction != "" {
 			armed = "tuios then asks to bind it to " + bindAction + "."

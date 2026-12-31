@@ -111,3 +111,15 @@ func TestKeybindFilterHintOnlyOutsideBindings(t *testing.T) {
 		}
 	}
 }
+
+func TestRecorderShowsCommandsOnlyAfterCapture(t *testing.T) {
+	m := keybindOS(t)
+	m.KeybindArm()
+	if hints := m.keybindOverlay().Hints; len(hints) != 0 {
+		t.Errorf("recorder advertises commands while it captures every key: %v", hints)
+	}
+	m.KeybindCapture("esc")
+	if key, _ := m.KeybindCaptured(); key != "esc" || len(m.keybindOverlay().Hints) == 0 {
+		t.Errorf("expected the commands to return after recording Esc, got %q", key)
+	}
+}

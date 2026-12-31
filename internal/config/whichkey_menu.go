@@ -141,8 +141,8 @@ var leaderWindowRows = []menuRow{
 var leaderPaneRows = []menuRow{
 	{parts: []menuPart{{"terminal_focus_left", "Focus pane left"}, {"focus_up", "Focus pane up"}, {"focus_down", "Focus pane down"}, {"terminal_focus_right", "Focus pane right"}}, desc: "Focus pane"},
 	{parts: []menuPart{{"prefix_toggle_tiling", "Toggle tiling"}}, desc: "Toggle tiling"},
-	{parts: []menuPart{{"split_horizontal", "Split horizontal"}}, desc: "Split horizontal"},
-	{parts: []menuPart{{"split_vertical", "Split vertical"}}, desc: "Split vertical"},
+	{parts: []menuPart{{"split_horizontal", "Split below"}}, desc: "Split below"},
+	{parts: []menuPart{{"split_vertical", "Split right"}}, desc: "Split right"},
 	{parts: []menuPart{{"rotate_split", "Rotate split"}}, desc: "Rotate split"},
 	{parts: []menuPart{{"equalize_splits", "Equalize splits"}}, desc: "Equalize splits"},
 	{parts: []menuPart{{"hints", "Hints"}, {"display_panes", "Pane labels"}, {"pick_path", "Pick a path"}}, desc: "Hints, labels, paths"},

@@ -223,6 +223,6 @@ func handleSelectionSearch(_ tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 	cm.Search.Set(query)
 	executeSearch(cm, grid, o.Settings.SearchMaxMatches)
 	cm.State = terminal.CopyModeNormal
-	o.ShowNotification(fmt.Sprintf("/%s (%s matches)", query, terminal.SearchMatchCount(len(cm.SearchMatches), o.Settings.SearchMaxMatches)), "info", o.Settings.NotificationDuration)
+	o.ShowNotification(fmt.Sprintf("/%s (%s)", query, copySearchResult(len(cm.SearchMatches), o.Settings.SearchMaxMatches)), "info", o.Settings.NotificationDuration)
 	return o, nil
 }

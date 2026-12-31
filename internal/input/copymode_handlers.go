@@ -326,6 +326,17 @@ func handleNormalInput(msg tea.KeyPressMsg, cm *terminal.CopyMode, grid terminal
 	fx.InvalidateCache()
 }
 
+func copySearchResult(n, limit int) string {
+	switch {
+	case n == 0:
+		return "no matches"
+	case n == 1 && n < limit:
+		return "1 match"
+	default:
+		return terminal.SearchMatchCount(n, limit) + " matches"
+	}
+}
+
 func handleSearchInput(msg tea.KeyPressMsg, cm *terminal.CopyMode, grid terminal.CopyGrid, fx *copyModeEffects, s *config.Settings) {
 	key := msg.Key()
 	searchPrefix := searchPrompt(cm.SearchBackward)
@@ -333,8 +344,8 @@ func handleSearchInput(msg tea.KeyPressMsg, cm *terminal.CopyMode, grid terminal
 	case tea.KeyEnter, tea.KeyKpEnter:
 		cm.State = cm.SearchReturn
 		matchInfo := ""
-		if len(cm.SearchMatches) > 0 {
-			matchInfo = fmt.Sprintf(" (%s matches)", terminal.SearchMatchCount(len(cm.SearchMatches), s.SearchMaxMatches))
+		if cm.SearchQuery() != "" {
+			matchInfo = " (" + copySearchResult(len(cm.SearchMatches), s.SearchMaxMatches) + ")"
 		}
 		if u, ok := grid.(interface{ UnreadHistory() int }); ok {
 			if n := u.UnreadHistory(); n > 0 {

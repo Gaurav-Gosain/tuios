@@ -130,7 +130,7 @@
     {
       "id": "close",
       "title": "Close one",
-      "note": "No prompt, no fuss.",
+      "note": "Check the bright border. x closes that window without asking.",
       "keys": [
         "x"
       ],

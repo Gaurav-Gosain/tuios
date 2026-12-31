@@ -70,3 +70,12 @@ func TestCmdDocsMatchSourceJSON(t *testing.T) {
 		}
 	}
 }
+
+func TestRootHelpShowsTutorBeforeDebugging(t *testing.T) {
+	root := newRootCommand()
+	applyCmdDoc(root)
+	examples := bytes.Split([]byte(root.Example), []byte("\n\n"))
+	if len(examples) < 2 || !bytes.HasSuffix(examples[1], []byte("tuios tutor basics")) {
+		t.Fatalf("the second example should open the basic lessons: %s", root.Example)
+	}
+}

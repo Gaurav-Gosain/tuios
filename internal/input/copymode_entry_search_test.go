@@ -509,3 +509,18 @@ func TestSearchAgainAfterScreenChange(t *testing.T) {
 		t.Fatalf("search found %+v, want one match in column 2", got)
 	}
 }
+
+func TestCopySearchReportsTheResult(t *testing.T) {
+	for _, tc := range []struct{ query, want string }{
+		{"absent", "/absent (no matches)"},
+		{"row 02", "/row 02 (1 match)"},
+		{"row", "/row (3 matches)"},
+	} {
+		o, w := entryOS(t, numberedOutput(3))
+		o.EnterCopyModeFocused()
+		typeCopyKeys(o, w, "/", tc.query, "enter")
+		if msg := lastNotification(o); msg != tc.want {
+			t.Errorf("got %q, want %q", msg, tc.want)
+		}
+	}
+}
