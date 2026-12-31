@@ -429,10 +429,13 @@ func setScalar(v reflect.Value, path, value string) error {
 }
 
 func setItems(v reflect.Value, path string, items []string) error {
-	clean := make([]string, 0, len(items))
-	for _, it := range items {
-		if it = strings.TrimSpace(it); it != "" {
-			clean = append(clean, it)
+	clean := items
+	if v.Kind() != reflect.Slice || v.Type().Elem().Kind() != reflect.String {
+		clean = make([]string, 0, len(items))
+		for _, it := range items {
+			if it = strings.TrimSpace(it); it != "" {
+				clean = append(clean, it)
+			}
 		}
 	}
 	switch {
