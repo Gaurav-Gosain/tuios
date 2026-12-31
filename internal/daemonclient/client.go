@@ -352,6 +352,61 @@ func (c *VerbClient) CallTogether(verb string, params []map[string]any, timeout 
 	return out
 }
 
+// StateRead describes a read in a session snapshot.
+type StateRead struct {
+	Verb   string
+	Params any
+	Result json.RawMessage
+	Err    error
+}
+
+// ReadState sends independent reads together. The daemon answers each line in
+// order. A verb error still leaves the remaining replies to be consumed.
+func (c *VerbClient) ReadState(reads []*StateRead) error {
+	for _, r := range reads {
+		switch r.Verb {
+		case "list-sessions", "list-windows", "session-info", "layout-tree":
+		default:
+			return errfmt.Errorf("cannot read state with %q", r.Verb)
+		}
+		if c.host != "" && HostCallGuard != nil {
+			if err := HostCallGuard(r.Verb, r.Params); err != nil {
+				return err
+			}
+		}
+	}
+	c.callMu.Lock()
+	defer c.callMu.Unlock()
+	if c.broken != nil {
+		return errfmt.Errorf("%w (%v)", ErrVerbClientBroken, c.broken)
+	}
+	for len(reads) > 0 {
+		n := min(len(reads), 16)
+		first := c.nextID + 1
+		var lines []byte
+		for _, r := range reads[:n] {
+			line, err := c.encode(r.Verb, r.Params)
+			if err != nil {
+				return err
+			}
+			lines = append(lines, line...)
+		}
+		_ = c.conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
+		if _, err := c.conn.Write(lines); err != nil {
+			c.broken = err
+			return err
+		}
+		for i := range n {
+			reads[i].Result, reads[i].Err = c.receive(first+i, defaultCallTimeout)
+			if c.broken != nil {
+				return reads[i].Err
+			}
+		}
+		reads = reads[n:]
+	}
+	return nil
+}
+
 func (c *VerbClient) encode(verb string, params any) ([]byte, error) {
 	c.nextID++
 	var rawParams json.RawMessage

@@ -14,6 +14,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/gitstate"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
@@ -73,6 +74,7 @@ type stateKeeper struct {
 
 	kick       chan struct{}
 	afterState []func(error)
+	dirty      map[string]bool
 }
 
 func newStateKeeper(c *Client) *stateKeeper {
@@ -108,9 +110,94 @@ func (k *stateKeeper) nameOf(sid string) string {
 }
 
 func (k *stateKeeper) build() (*proto.State, error) {
+	return k.buildChanged(nil)
+}
+
+type sessionReads struct {
+	windows, info *daemonclient.StateRead
+	layouts       map[int]*daemonclient.StateRead
+}
+
+func (r sessionReads) tree(c *Client, name string, ws int) treeInfo {
+	if r.info == nil {
+		return c.st.readTree(name, ws)
+	}
+	read := func(verb string, params any) (json.RawMessage, error) {
+		if verb == "session-info" {
+			return r.info.Result, r.info.Err
+		}
+		if layout := r.layouts[ws]; layout != nil {
+			return layout.Result, layout.Err
+		}
+		return c.verb(verb, params)
+	}
+	return session.ReadArrangeTree(read, name, ws, currentGrid())
+}
+
+func (k *stateKeeper) readChanges(dirty map[string]bool) (json.RawMessage, map[string]sessionReads, error) {
+	reads := []*daemonclient.StateRead{{Verb: "list-sessions"}}
+	byName := map[string]sessionReads{}
+	add := func(verb string, params any) *daemonclient.StateRead {
+		r := &daemonclient.StateRead{Verb: verb, Params: params}
+		reads = append(reads, r)
+		return r
+	}
+	for name, details := range dirty {
+		if !details || name == "" {
+			continue
+		}
+		byName[name] = sessionReads{
+			windows: add("list-windows", map[string]any{"session": name, "rail": true}),
+			info:    add("session-info", map[string]any{"session": name}),
+			layouts: map[int]*daemonclient.StateRead{},
+		}
+	}
+	for _, ss := range k.state.Sessions {
+		name := k.sessionName[ss.ID]
+		rs, ok := byName[name]
+		if !ok || len(ss.Workspaces) < 2 {
+			continue
+		}
+		for _, w := range ss.Workspaces {
+			rs.layouts[w.N] = add("layout-tree", map[string]any{"session": name, "workspace": w.N})
+		}
+	}
+	for name, rs := range byName {
+		if len(rs.layouts) == 0 {
+			rs.layouts[0] = add("layout-tree", map[string]any{"session": name})
+		}
+	}
+	if err := k.c.vc.ReadState(reads); err != nil {
+		return nil, nil, err
+	}
+	for _, rs := range byName {
+		if r := rs.layouts[0]; r != nil {
+			var meta struct {
+				Workspace int `json:"workspace"`
+			}
+			if jsonx.Unmarshal(r.Result, &meta) == nil && meta.Workspace > 0 {
+				rs.layouts[meta.Workspace] = r
+			}
+		}
+	}
+	return reads[0].Result, byName, reads[0].Err
+}
+
+func (k *stateKeeper) buildChanged(dirty map[string]bool) (*proto.State, error) {
 	k.buildMu.Lock()
 	defer k.buildMu.Unlock()
-	raw, err := k.c.verb("list-sessions", nil)
+	var raw json.RawMessage
+	var err error
+	var changed map[string]sessionReads
+	cached := map[string]proto.Session{}
+	if k.state != nil && dirty != nil && !dirty[""] {
+		for _, s := range k.state.Sessions {
+			cached[s.ID] = s
+		}
+		raw, changed, err = k.readChanges(dirty)
+	} else {
+		raw, err = k.c.verb("list-sessions", nil)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -124,6 +211,7 @@ func (k *stateKeeper) build() (*proto.State, error) {
 	var reaps []reap
 	projects := map[string]bool{}
 	paneSession := map[string]string{}
+	reused := map[string]bool{}
 	names := map[string]string{}
 	home := ""
 	if k.c.host == "" {
@@ -144,7 +232,19 @@ func (k *stateKeeper) build() (*proto.State, error) {
 			}
 			st.Projects = append(st.Projects, proto.Project{ID: project, Name: name, Dir: home})
 		}
-		wraw, err := k.c.verb("list-windows", map[string]any{"session": s.Name, "rail": true})
+		rs, refresh := changed[s.Name]
+		if old, ok := cached[s.ID]; ok && !refresh && !dirty[k.sessionName[s.ID]] {
+			old.Name, old.Project, old.Accent = userName(s.Name), project, s.Accent
+			st.Sessions = append(st.Sessions, old)
+			reused[s.ID] = true
+			continue
+		}
+		var wraw json.RawMessage
+		if refresh {
+			wraw, err = rs.windows.Result, rs.windows.Err
+		} else {
+			wraw, err = k.c.verb("list-windows", map[string]any{"session": s.Name, "rail": true})
+		}
 		if err != nil {
 			continue
 		}
@@ -164,7 +264,7 @@ func (k *stateKeeper) build() (*proto.State, error) {
 			ks.Checkout = &proto.Checkout{Repo: w.Repo, RepoRoot: w.RepoRoot, Branch: w.Branch, Path: w.Path, Linked: !w.Main,
 				Locked: w.Locked, LockStale: w.LockStale}
 		}
-		ti := k.readTree(s.Name, ws)
+		ti := rs.tree(k.c, s.Name, ws)
 		gone, hide, end := exitedIn(wl.Windows, ws)
 		goneID := goneIDs(gone)
 		if len(gone) > 0 {
@@ -242,7 +342,7 @@ func (k *stateKeeper) build() (*proto.State, error) {
 		}
 		for n, cw := range counts {
 			if n != ws && len(cw.PaneIDs) > 1 {
-				cw.Layout = k.workspaceLayout(s.Name, n, cw.PaneIDs)
+				cw.Layout = workspaceLayout(rs.tree(k.c, s.Name, n), cw.PaneIDs)
 			}
 		}
 		ks.Workspaces = workspaceList(counts, ws, ti)
@@ -288,6 +388,11 @@ func (k *stateKeeper) build() (*proto.State, error) {
 		return a < b
 	})
 	k.mu.Lock()
+	for pane, id := range k.paneSession {
+		if reused[id] && paneSession[pane] == "" {
+			paneSession[pane] = id
+		}
+	}
 	k.paneSession, k.sessionName = paneSession, names
 	st.Viewed = k.viewed
 	k.state = st
@@ -520,9 +625,13 @@ func (k *stateKeeper) watch() {
 		if ev.Type == "notification" {
 			k.c.emit(proto.Message{Event: "notice", Notice: &proto.Notice{Session: k.sessionOf(ev.Session), Pane: ev.Window, Title: ev.Title, Body: firstOf(ev.Body, ev.Message)}})
 		}
-		select {
-		case k.kick <- struct{}{}:
+		switch ev.Type {
+		case "session-closed", "session-created", "session-labelled":
+			k.request(ev.Session, false, nil)
+		case "window-moved", "client-session-changed":
+			k.request("", true, nil)
 		default:
+			k.request(ev.Session, true, nil)
 		}
 	}
 }
@@ -535,11 +644,39 @@ func (c *Client) GoSynced(method string, params any, done func(error)) {
 			done(err)
 			return
 		}
-		c.st.mu.Lock()
-		c.st.afterState = append(c.st.afterState, done)
-		c.st.mu.Unlock()
-		c.kickState()
+		var name string
+		switch p := params.(type) {
+		case proto.IDParams:
+			_, name, _ = c.st.lookup(p.ID)
+		case proto.FocusParams:
+			name = c.st.nameOf(p.Session)
+		case proto.ArrangeParams:
+			name = c.st.nameOf(p.Session)
+		case proto.WorkspaceParams:
+			name = c.st.nameOf(p.Session)
+		case proto.NameWorkspaceParams:
+			name = c.st.nameOf(p.Session)
+		case proto.RenameParams:
+			name = p.Name
+		}
+		c.st.request(name, method != "rename", done)
 	})
+}
+
+func (k *stateKeeper) request(name string, details bool, done func(error)) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if k.dirty == nil {
+		k.dirty = map[string]bool{}
+	}
+	k.dirty[name] = details || k.dirty[name]
+	if done != nil {
+		k.afterState = append(k.afterState, done)
+	}
+	select {
+	case k.kick <- struct{}{}:
+	default:
+	}
 }
 
 func (k *stateKeeper) emitter() {
@@ -550,15 +687,17 @@ func (k *stateKeeper) emitter() {
 			return
 		}
 		time.Sleep(30 * time.Millisecond)
+		k.mu.Lock()
 		select {
 		case <-k.kick:
 		default:
 		}
-		k.mu.Lock()
+		dirty := k.dirty
+		k.dirty = nil
 		callbacks := k.afterState
 		k.afterState = nil
 		k.mu.Unlock()
-		st, err := k.build()
+		st, err := k.buildChanged(dirty)
 		if err == nil {
 			k.c.emit(proto.Message{Event: "state", State: st})
 		}
@@ -719,10 +858,7 @@ func userName(name string) string {
 // Refresh builds the state anew: for what changes with no event, as a
 // shell's folder after cd, when the person opens a view that shows it.
 func (c *Client) Refresh() {
-	select {
-	case c.st.kick <- struct{}{}:
-	default:
-	}
+	c.kickState()
 }
 
 type minimizedPane struct {

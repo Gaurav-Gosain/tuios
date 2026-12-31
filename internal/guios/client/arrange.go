@@ -97,7 +97,7 @@ func currentGrid() layout.Rect {
 func (c *Client) arrangeOp(p proto.ArrangeParams) (proto.ArrangeResult, error) {
 	arrangeMu.Lock()
 	defer arrangeMu.Unlock()
-	defer c.kickState()
+	defer c.st.request(c.st.nameOf(p.Session), true, nil)
 	c.st.mu.Lock()
 	ti, ok := c.st.trees[p.Session]
 	name := c.st.sessionName[p.Session]

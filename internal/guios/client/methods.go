@@ -260,10 +260,7 @@ func (c *Client) dispatch(method string, params any) (any, error) {
 			return nil, ErrNeedsTUI
 		}
 		if err == nil {
-			select {
-			case c.st.kick <- struct{}{}:
-			default:
-			}
+			c.kickState()
 		}
 		return true, err
 
@@ -463,10 +460,7 @@ func (c *Client) gitDispatch(method string, params any) (any, error) {
 }
 
 func (c *Client) kickState() {
-	select {
-	case c.st.kick <- struct{}{}:
-	default:
-	}
+	c.st.request("", true, nil)
 }
 
 func (c *Client) worktreeBase(p proto.CreateParams) (string, error) {
@@ -502,7 +496,7 @@ func (c *Client) CreateID(p proto.CreateParams) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	c.kickState()
+	c.st.request(name, true, nil)
 	if id == "" {
 		s, err := c.sessionNamed(name, id)
 		return s.ID, err
@@ -678,7 +672,7 @@ func (c *Client) zoom(sid, pane string) error {
 		c.st.zoom[sid] = pane
 	}
 	c.st.mu.Unlock()
-	c.kickState()
+	c.st.request(name, true, nil)
 	return nil
 }
 

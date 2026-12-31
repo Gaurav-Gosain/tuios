@@ -19,8 +19,7 @@ func (k *stateKeeper) readTree(name string, ws int) treeInfo {
 	return session.ReadArrangeTree(k.c.verb, name, ws, currentGrid())
 }
 
-func (k *stateKeeper) workspaceLayout(name string, ws int, paneIDs []string) *proto.Layout {
-	ti := k.readTree(name, ws)
+func workspaceLayout(ti treeInfo, paneIDs []string) *proto.Layout {
 	if ti.Tree == nil || ti.Tree.Root == nil {
 		return nil
 	}
