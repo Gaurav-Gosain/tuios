@@ -751,7 +751,11 @@ func (a *App) started(log *startLog, n appui.NewAgent, images [][]byte) {
 	if got.Note != "" {
 		words += ". " + got.Note
 	}
-	a.say(words, func() error { return a.undoStart(r, log, n, id) })
+	note := notice{text: words, act: "Undo"}
+	if got.Note == "" {
+		note.start = r.key()
+	}
+	a.showNotice(note, func() error { return a.undoStart(r, log, n, id) })
 	a.feel(FeelDone)
 	a.B.Refresh()
 }

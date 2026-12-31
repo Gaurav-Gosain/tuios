@@ -1538,28 +1538,55 @@ func (a *App) browsePage() {
 	})
 }
 
+func (a *App) startInTalk() bool {
+	n := a.note.Get()
+	if n.start == "" || a.scale() < hugeText || a.wide() || a.keyboardUp() {
+		return false
+	}
+	top, ok := a.top()
+	return ok && top.Kind == routeTalk && top.key() == n.start
+}
+
 func (a *App) firstLines(r Route) {
 	steps := ui.NewMemoFunc(func() []step { a.on(); return a.firstSteps(r) }, slices.Equal)
-	ui.Show(func() bool { return len(steps.Get()) > 0 }, func() {
-		column(s.Gap(14), s.PaddingY(12)).Children(func() {
-			ui.For(steps, func(x step) string { return x.words }, func(x step) {
-				row(s.Gap(12), s.Align(s.Start)).Children(func() {
-					ui.Box().Style(s.Size(s.Px(20)), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+	undo := func() bool { return a.startInTalk() && a.note.Get().start == r.key() }
+	ui.Show(func() bool { return len(steps.Get()) > 0 || undo() }, func() {
+		show := func() {
+			column(s.Gap(14), s.PaddingY(12)).Children(func() {
+				ui.For(steps, func(x step) string { return x.words }, func(x step) {
+					row(s.Gap(12), s.Align(s.Start)).Children(func() {
+						ui.Box().Style(s.Size(s.Px(20)), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+							if x.done {
+								Icon("check", 18, tone.Text2)
+								return
+							}
+							ui.Box().Style(s.Size(s.Px(8)), s.Radius(4), s.Background(tone.Work))
+						})
+						color := tone.Text
 						if x.done {
-							Icon("check", 18, tone.Text2)
-							return
+							color = tone.Text2
 						}
-						ui.Box().Style(s.Size(s.Px(8)), s.Radius(4), s.Background(tone.Work))
+						txt(x.words, font.Line, color).Style(s.Grow(1), s.Basis(0))
+						txt(x.took, font.Small, tone.Text3).Style(s.NoWrap(true))
 					})
-					color := tone.Text
-					if x.done {
-						color = tone.Text2
-					}
-					txt(x.words, font.Line, color).Style(s.Grow(1), s.Basis(0))
-					txt(x.took, font.Small, tone.Text3).Style(s.NoWrap(true))
 				})
 			})
-		})
+		}
+		ui.Show(func() bool { return a.scale() >= hugeText && !a.wide() }, func() {
+			open := ui.NewSignal(false)
+			row(s.Gap(12), s.MarginY(8)).Children(func() {
+				opensLine(fixed("Progress"), open, func() { line("Progress", font.Line, tone.Text) }).Style(s.Grow(1), s.Basis(0), s.MinWidth(0))
+				ui.Show(undo, func() {
+					ui.DynamicOn(a.note.Get, func(n notice) {
+						button("Undo", lookPlain, func() { a.runUndo(n.n) }).Style(s.Padding(6, 12)).Description(n.text)
+					})
+				})
+			})
+			a.sheet(open, "Progress", 0.86, func() {
+				txt(r.Title, font.Name, tone.Text)
+				show()
+			})
+		}, show)
 	})
 }
 

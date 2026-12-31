@@ -93,7 +93,7 @@ func (a *App) talkFoot(t *talk, askRoom func() float32) {
 	column(slides(func() (float32, float32) { return 0, bars.footGone() })).Children(func() { a.talkNotes(t) })
 	ui.Show(func() bool {
 		a.on()
-		return !slices.ContainsFunc(t.conv.Blocks(), func(b appui.Block) bool {
+		return a.startInTalk() && a.note.Get().start == r.key() || !slices.ContainsFunc(t.conv.Blocks(), func(b appui.Block) bool {
 			return b.Kind != appui.BlockPrompt && b.Kind != appui.BlockNote && b.Kind != appui.BlockImage
 		})
 	}, func() { a.inColumn(func() { a.firstLines(t.r) }) })

@@ -17,6 +17,7 @@ type notice struct {
 	text   string
 	act    string
 	answer bool
+	start  string
 }
 
 // Toast shows a short line at the bottom for a few seconds. It is safe on any
@@ -175,7 +176,7 @@ func (a *App) notices() {
 		}
 		return h
 	}
-	ui.Show(func() bool { return a.note.Get().text != "" }, func() {
+	ui.Show(func() bool { return a.note.Get().text != "" && !a.startInTalk() }, func() {
 		ui.Overlay(func() {
 			inset := func() float32 {
 				if phoneBar() {
