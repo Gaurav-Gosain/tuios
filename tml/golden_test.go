@@ -262,3 +262,20 @@ func TestReadmeCode(t *testing.T) {
 		t.Errorf("found %d Go blocks in the README", blocks)
 	}
 }
+
+func TestLooseTextStartsAfterIndentation(t *testing.T) {
+	src := []byte("<tml version=\"1\">\n  <col>\n    Loose text\n    <text>OK</text>\n  </col>\n</tml>")
+	_, problems, err := Check(src, nil)
+	if err == nil {
+		t.Fatal("expected a text error")
+	}
+	for _, p := range problems {
+		if p.Code == CodeTextNotAllowed {
+			if p.Line != 3 || p.Col != 5 {
+				t.Fatalf("position %d:%d", p.Line, p.Col)
+			}
+			return
+		}
+	}
+	t.Fatalf("missing text error: %v", problems)
+}

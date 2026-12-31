@@ -1,8 +1,8 @@
 [
   {
     "at": "/children/0/children/0",
-    "line": 3,
-    "col": 8,
+    "line": 4,
+    "col": 5,
     "code": "text_not_allowed",
     "message": "\u003ccol\u003e holds components, not text. Put the text in \u003ctext\u003e.",
     "severity": "error",

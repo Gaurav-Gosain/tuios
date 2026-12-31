@@ -179,15 +179,6 @@ func (p *xmlParser) skipSpace() {
 
 func isXMLSpace(c byte) bool { return c == ' ' || c == '\t' || c == '\n' || c == '\r' }
 
-func allXMLSpace(b []byte) bool {
-	for _, c := range b {
-		if !isXMLSpace(c) {
-			return false
-		}
-	}
-	return true
-}
-
 func (p *xmlParser) misc() error {
 	for {
 		p.skipSpace()
@@ -439,8 +430,14 @@ func (p *xmlParser) element(depth int) (*Node, error) {
 			chunk := p.src[p.pos : p.pos+end]
 			p.pos += end
 			if typ != "state" && (comp == nil || (comp.Content != ContentRaw && comp.Content != ContentInline)) &&
-				(len(kids) == 0 || kids[len(kids)-1].node != nil) && allXMLSpace(chunk) {
-				continue
+				(len(kids) == 0 || kids[len(kids)-1].node != nil) {
+				for len(chunk) > 0 && isXMLSpace(chunk[0]) {
+					chunk = chunk[1:]
+					toff++
+				}
+				if len(chunk) == 0 {
+					continue
+				}
 			}
 			if kids == nil && len(elemKids) > 0 {
 				kids = make([]rawChild, len(elemKids), len(elemKids)+1)
