@@ -197,7 +197,7 @@ func TestTRPAgentTokens(t *testing.T) {
 
 	next := filepath.Join(t.TempDir(), "payload.txt")
 	writeFarFile(t, next, "a newer payload\n", 0o600)
-	moverRefused("mover uploads over a file", mover, "This file exists", next, srv.uri("/Downloads/tuios/payload.txt"))
+	moverRefused("mover uploads over a file", mover, "his file exists", next, srv.uri("/Downloads/tuios/payload.txt"))
 	holds("mover uploads over a file", received, "agent token payload\n")
 	if names, _ := os.ReadDir(filepath.Dir(received)); len(names) != 1 {
 		t.Fatalf("ASSERTION: a refused upload left another file: %v", names)
