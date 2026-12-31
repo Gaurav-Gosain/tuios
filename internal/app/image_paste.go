@@ -349,7 +349,11 @@ func (m *OS) imagePasteRefusal(window string, err error) string {
 // PasteBinary handles a picture returned in place of clipboard text.
 func (m *OS) PasteBinary(content string) tea.Cmd {
 	w := m.GetFocusedWindow()
-	if w == nil || w.CopyModeVisible() || m.notThePersonsKey() || m.imagePasteReason() != "" {
+	if w == nil || w.CopyModeVisible() {
+		return nil
+	}
+	if m.notThePersonsKey() {
+		m.ShowNotification(m.noNonceText()+".", "error", m.Settings.NotificationDuration*2)
 		return nil
 	}
 	if imagekind.Sniff([]byte(content)) == "" {
