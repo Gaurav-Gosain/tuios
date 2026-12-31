@@ -278,6 +278,15 @@ func (g *tourGlide) at(now time.Time) cell.Rect {
 
 func (g *tourGlide) still(now time.Time) bool { return g.tw.Dur == 0 || g.tw.Done(now) }
 
+// Caret is the first cell of the title on the card. An app puts the cursor
+// there for a screen reader.
+func (t *Tour) Caret() (x, y int) {
+	if t.strip {
+		return t.card.to.X + 2, t.card.to.Y
+	}
+	return t.card.to.X + 3, t.card.to.Y + 1
+}
+
 // Draw dims screen, lights the target of the current step and draws the
 // card.
 func (t *Tour) Draw(f *ui.Frame, screen cell.Rect) {

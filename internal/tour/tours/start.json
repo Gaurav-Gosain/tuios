@@ -11,7 +11,8 @@
       "if": "no-panes",
       "target": "desk",
       "wait": "pane",
-      "text": "A pane runs your shell or any program. Press {new_window} to open one."
+      "text": "A pane runs your shell or any program. Press {new_window} to open one.",
+      "mouse": "A pane runs your shell or any program. Click {button:New} or press {new_window} to open one."
     },
     {
       "title": "This is a pane",
@@ -24,26 +25,30 @@
       "if": "floating",
       "target": "pane",
       "wait": "pane",
-      "text": "Press {new_window}. A second pane opens on top of this one."
+      "text": "Press {new_window}. A second pane opens on top of this one.",
+      "mouse": "Click {button:New} or press {new_window}. A second pane opens on top of this one."
     },
     {
       "title": "Split it",
       "if": "tiled",
       "target": "pane",
       "wait": "pane",
-      "text": "Press {split_vertical} to open a second pane beside this one."
+      "text": "Press {split_vertical} to open a second pane beside this one.",
+      "mouse": "Click {button:Split} or press {split_vertical} to open a second pane beside this one."
     },
     {
       "title": "Move between panes",
       "target": "pane",
       "wait": "focus",
-      "text": "Press {other_pane} to go to the other pane. The bright border goes with you."
+      "text": "Press {other_pane} to go to the other pane. The bright border goes with you.",
+      "mouse": "Click the other pane or press {other_pane} to go to it. The bright border goes with you."
     },
     {
       "title": "The dock",
       "target": "dock",
       "around": true,
-      "text": "The dock shows your mode, your workspaces and your messages. Click a part to use it."
+      "text": "The dock shows your mode, your workspaces and your messages. Click a part to use it.",
+      "mouse": "The dock shows your workspaces, your messages and the buttons. Click a part to use it."
     },
     {
       "title": "The menu",
@@ -51,12 +56,14 @@
       "wait": "menu",
       "hold_ms": 4000,
       "if": "menu",
-      "text": "Press {leader} and wait a moment. The menu shows the next key for each action."
+      "text": "Press {leader} and wait a moment. The menu shows the next key for each action.",
+      "mouse": "Click {button:Menu} or press {leader} to open a menu. Each line is an action."
     },
     {
       "title": "Find the rest",
       "target": "",
-      "text": "Press {command_palette} to find an action by name. Press {toggle_help} to see all the keys."
+      "text": "Press {command_palette} to find an action by name. Press {toggle_help} to see all the keys.",
+      "mouse": "Click {button:Menu} or press {command_palette} to find an action. Click {button:Help} to see the help."
     }
   ]
 }

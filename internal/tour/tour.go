@@ -44,6 +44,9 @@ type Tour struct {
 type Step struct {
 	Title string `json:"title"`
 	Text  string `json:"text"`
+	// Mouse is the text for a person with the Simple controls. {button:Name}
+	// in it becomes the label or the icon of that button on the dock.
+	Mouse string `json:"mouse"`
 	// Target names the part of the screen the step points at.
 	Target string `json:"target"`
 	// Around draws the border around the target, for a part with no border.

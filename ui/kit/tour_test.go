@@ -251,6 +251,24 @@ func TestTourInPlainLetters(t *testing.T) {
 	}
 }
 
+// TestTourCaret is on the first letter of the title.
+func TestTourCaret(t *testing.T) {
+	for _, strip := range []bool{false, true} {
+		f := overlayFrame(token.TrueColor)
+		f.Motion = motion.Off
+		tr := newTour()
+		tr.Go(1)
+		if strip {
+			tr.Steps[1].Target, tr.Steps[1].Panel = cell.Rect{X: 5, Y: 2, W: 90, H: 27}, true
+		}
+		drawTour(f, tr, t0.Add(time.Second))
+		x, y := tr.Caret()
+		if c := rune(f.Buf.At(x, y).Rune); c != 'T' || tr.strip != strip {
+			t.Errorf("strip %v: the caret is on %q:\n%s", tr.strip, c, screen(f))
+		}
+	}
+}
+
 // TestTourKeepsGround leaves the default background of a dimmed cell alone.
 func TestTourKeepsGround(t *testing.T) {
 	f := overlayFrame(token.TrueColor)

@@ -18,7 +18,8 @@
       "around": true,
       "wait": "trip",
       "if": "panes",
-      "text": "Press {other_workspace} to go to another workspace. Then press {this_workspace} to come back."
+      "text": "Press {other_workspace} to go to another workspace. Then press {this_workspace} to come back.",
+      "mouse": "Click `+` next to the numbers or press {other_workspace} to go to a new workspace. Then click {workspace} to come back."
     },
     {
       "title": "Take a pane with you",

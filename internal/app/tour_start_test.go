@@ -1,11 +1,21 @@
 package app
 
 import (
+	"strings"
 	"testing"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	kcell "tuios.dev/cell"
+
+	"github.com/Gaurav-Gosain/tuios/internal/config"
 )
+
+func (m *OS) tourLine(t *testing.T, title string) string {
+	t.Helper()
+	m.tourTo(t, title)
+	return strings.ReplaceAll(m.tour.view.Steps[m.tour.at].Text, "`", "")
+}
 
 func tourPress(m *OS, k tea.KeyPressMsg) bool {
 	_, taken := m.TourInput(k)
@@ -28,6 +38,63 @@ func TestTourWaitsForTheWelcomeQuestion(t *testing.T) {
 	m.syncTour()
 	if !m.tourShows() || !tourPress(m, tea.KeyPressMsg{Code: tea.KeyEnter}) {
 		t.Fatal("the tour did not come back after the answer")
+	}
+}
+
+// TestTourNamesTheKeysOfThePerson holds each step to a key that works for this
+// person: a key they moved, none for a key they took away, and the leader two
+// times in tmux, which keeps the first one for itself.
+func TestTourNamesTheKeysOfThePerson(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	for _, c := range []struct {
+		name, title, want string
+		set               func(m *OS, kb *config.KeybindingsConfig)
+	}{
+		{"default", "Split it", "Press Ctrl+b then | to open", nil},
+		{"moved", "Split it", "Press Ctrl+b then ; to open", func(_ *OS, kb *config.KeybindingsConfig) {
+			kb.PrefixMode["split_vertical"] = []string{";"}
+		}},
+		{"tmux", "Split it", "Press Ctrl+b then Ctrl+b then | to open", func(m *OS, _ *config.KeybindingsConfig) {
+			m.Client = ClientLocal
+			t.Setenv("TMUX", "/tmp/tmux,1,0")
+		}},
+		{"tmux menu", "The menu", "Press Ctrl+b then Ctrl+b and wait", func(m *OS, _ *config.KeybindingsConfig) {
+			m.Client = ClientLocal
+			t.Setenv("TMUX", "/tmp/tmux,1,0")
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Setenv("TMUX", "")
+			m := tourOS(t)
+			cfg := config.DefaultConfig()
+			if c.set != nil {
+				c.set(m, &cfg.Keybindings)
+			}
+			m.KeybindRegistry = config.NewKeybindRegistry(cfg)
+			m.Mode = TerminalMode
+			m.StartTour("start")
+			if got := m.tourLine(t, c.title); !strings.Contains(got, c.want) {
+				t.Errorf("the step says %q, want %q", got, c.want)
+			}
+		})
+	}
+}
+
+// TestTourWithoutAKey says so when the person has no key for a step, and the
+// step still waits for the real thing.
+func TestTourWithoutAKey(t *testing.T) {
+	m := tourOS(t)
+	cfg := config.DefaultConfig()
+	for _, table := range []map[string][]string{cfg.Keybindings.PrefixMode, cfg.Keybindings.WindowManagement, cfg.Keybindings.Layout} {
+		if _, ok := table["split_vertical"]; ok {
+			table["split_vertical"] = []string{}
+		}
+	}
+	m.KeybindRegistry = config.NewKeybindRegistry(cfg)
+	m.StartTour("start")
+	got := m.tourLine(t, "Split it")
+	if !strings.HasPrefix(got, "You have no key for this. Press Ctrl+p") || !m.tour.view.Waits() {
+		t.Errorf("the step says %q, waits %v", got, m.tour.view.Waits())
 	}
 }
 
@@ -61,5 +128,20 @@ func TestTourOfferWaitsForItsTurn(t *testing.T) {
 		if !m.JumpToNotification() || !m.tour.on || len(m.Notifications) != 0 {
 			t.Error("the offer did not start the tour, or it stays while the tour runs")
 		}
+	}
+}
+
+// TestTourKeepsOffTheMenu makes the card a strip at 80 by 24, where the menu
+// fills the screen. The card lay in the middle of the menu.
+func TestTourKeepsOffTheMenu(t *testing.T) {
+	m := tourOS(t)
+	m.Width, m.Height = 80, 24
+	m.StartTour("start")
+	m.tourTo(t, "The menu")
+	m.PrefixActive, m.LastPrefixTime = true, time.Now().Add(-time.Minute)
+	m.syncTour()
+	m.drawTour(newFrameCanvas(kcell.NewTable(), nil, 80, 24), time.Now().Add(time.Hour))
+	if c := m.tour.view.Rect(); c.W != 80 {
+		t.Errorf("the card is at %+v, want a strip along the edge", c)
 	}
 }

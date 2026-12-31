@@ -64,10 +64,10 @@ func TestToursAreShort(t *testing.T) {
 			if s.Title == "" || s.Text == "" {
 				t.Errorf("%s: a step has no title or no text", tr.ID)
 			}
-			if strings.ContainsAny(s.Title+s.Text, "—;!") || strings.Contains(s.Title+s.Text, "TUIOS") {
-				t.Errorf("%s: %q is not in the plain style", tr.ID, s.Text)
+			if all := s.Title + s.Text + s.Mouse; strings.ContainsAny(all, "—;!") || strings.Contains(all, "TUIOS") {
+				t.Errorf("%s: %q is not in the plain style", tr.ID, all)
 			}
-			for _, line := range strings.Split(s.Text, ". ") {
+			for _, line := range strings.Split(s.Text+". "+s.Mouse, ". ") {
 				if n := len(strings.Fields(line)); n > 20 {
 					t.Errorf("%s: a sentence of %d words: %q", tr.ID, n, line)
 				}

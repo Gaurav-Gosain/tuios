@@ -39,7 +39,16 @@ type tourState struct {
 	typed  bool
 	away   bool
 	hid    bool
+	look   tourLook
 	wake   time.Time
+}
+
+type tourLook struct {
+	config *config.UserConfig
+	leader string
+	button string
+	simple bool
+	inTmux bool
 }
 
 type tourMark struct {
@@ -65,7 +74,7 @@ func (m *OS) tourShown(page string) bool {
 	case "palette":
 		return m.ShowCommandPalette
 	case "menu":
-		return m.PrefixActive
+		return m.PrefixActive || m.tourMenu() != nil
 	case "help":
 		return m.ShowHelp
 	case "files":
@@ -92,6 +101,9 @@ func (m *OS) setTourPage(page string, open bool) (cmd tea.Cmd) {
 	case "menu":
 		if !open {
 			m.SetMenuState(MenuState{})
+			if m.tourMenu() != nil {
+				m.CloseContextMenu()
+			}
 		}
 	case "help":
 		m.ShowHelp = open
@@ -264,7 +276,9 @@ func (m *OS) tourText(text string) (string, bool) {
 func (m *OS) tourKeys(action string) []string {
 	switch action {
 	case "leader":
-		return []string{config.KeyLabel(m.Settings.LeaderKey)}
+		return m.tourLeader([]string{config.KeyLabel(m.Settings.LeaderKey)})
+	case "workspace":
+		return []string{strconv.Itoa(m.CurrentWorkspace)}
 	case "other_pane":
 		return m.tourKeys(m.tourOtherPane())
 	case "this_workspace":
@@ -274,13 +288,17 @@ func (m *OS) tourKeys(action string) []string {
 	case "move_workspace":
 		return m.tourKeys("workspace_prefix_move_" + strconv.Itoa(m.tourOtherWorkspace()))
 	}
+	if name, ok := strings.CutPrefix(action, "button:"); ok {
+		return m.tourButton(name)
+	}
 	reg := m.KeybindRegistry
 	if reg == nil {
 		reg = config.DefaultKeybindRegistry()
 	}
-	best, rank := "", 0
+	best, rank, scope := "", 0, ""
 	for _, b := range reg.Bindings() {
-		if b.Action != action || b.Unbound || b.Shadowed || b.Press == "" {
+		if b.Action != action || b.Unbound || b.Shadowed || b.Press == "" ||
+			strings.HasPrefix(b.Press, config.OpenMenuPrefix) || strings.HasPrefix(b.Press, config.EnterModePrefix) {
 			continue
 		}
 		at := 1
@@ -289,18 +307,82 @@ func (m *OS) tourKeys(action string) []string {
 			at = 3
 		case strings.HasPrefix(b.Scope, config.ScopePrefix):
 			at = 2
-		case !slices.Contains(tourScopes, b.Scope):
+		case !slices.Contains(tourScopes, b.Scope), b.Scope == config.ScopeWindowMode && m.Settings.NoWindowMode:
 			continue
 		}
 		if at > rank {
-			best, rank = b.Press, at
+			best, rank, scope = b.Press, at, b.Scope
 		}
 	}
 	keys := strings.Fields(best)
 	for i := range keys {
 		keys[i] = config.KeyLabel(keys[i])
 	}
+	if scope == config.ScopeWindowMode && m.Mode == TerminalMode && action != "prefix_exit_mode" {
+		leave := m.tourKeys("prefix_exit_mode")
+		if len(leave) == 0 {
+			return nil
+		}
+		return append(leave, keys...)
+	}
+	return m.tourLeader(keys)
+}
+
+func (m *OS) tourLeader(keys []string) []string {
+	if len(keys) > 0 && m.welcomeInTmux() && keys[0] == config.KeyLabel(m.Settings.LeaderKey) {
+		return append([]string{keys[0]}, keys...)
+	}
 	return keys
+}
+
+func (m *OS) tourButton(label string) []string {
+	for _, h := range m.dockCustomHits {
+		if i := h.Button - 1; i >= 0 && i < len(dockButtons) && dockButtons[i].label == label {
+			if h.X1-h.X0 < len(label) {
+				label = m.dockButtonIcon(i)
+			}
+			return []string{label}
+		}
+	}
+	return nil
+}
+
+func (m *OS) tourMenu() *ContextMenu {
+	if cm := m.ContextMenu; cm != nil && cm.Target == CtxTargetDock {
+		return cm
+	}
+	return nil
+}
+
+func (m *OS) tourWords() {
+	t := &m.tour
+	s := &t.steps[t.at]
+	text, ok := "", false
+	if m.Settings.Simple && s.Mouse != "" {
+		text, ok = m.tourText(s.Mouse)
+	}
+	if !ok {
+		text, ok = m.tourText(s.Text)
+	}
+	if !ok {
+		text = "You have no key for this."
+		if find, ok := m.tourText("Press {command_palette} to find it by name."); ok {
+			text += " " + find
+		}
+	}
+	t.view.Steps[t.at].Text = text
+	t.look = m.tourLook()
+}
+
+func (m *OS) tourLook() tourLook {
+	l := tourLook{leader: m.Settings.LeaderKey, simple: m.Settings.Simple, inTmux: m.welcomeInTmux()}
+	if m.KeybindRegistry != nil {
+		l.config = m.KeybindRegistry.GetConfig()
+	}
+	if l.simple {
+		l.button = strings.Join(m.tourButton("Split"), "")
+	}
+	return l
 }
 
 var tourScopes = []string{config.ScopeWindowMode, config.ScopeCopyMode, config.ScopeFiles, config.ScopeInbox, config.ScopeReview}
@@ -361,7 +443,7 @@ func (m *OS) tourDid(wait string) bool {
 		id := m.GetFocusedWindowID()
 		return id != "" && id != was.focus
 	case "menu":
-		return m.PrefixActive && !m.whichKeyRect.Empty()
+		return m.PrefixActive && !m.whichKeyRect.Empty() || m.tourMenu() != nil
 	case "trip":
 		return m.tourTrip(m.CurrentWorkspace != was.workspace && !m.InScratchView())
 	case "scratch":
@@ -409,14 +491,20 @@ func (m *OS) tourLeave() tea.Cmd {
 
 func (m *OS) tourTarget(name string) (_ kcell.Rect, panel bool) {
 	var r image.Rectangle
-	waits := m.tour.view.Steps[m.tour.at].Wait
+	free := m.tour.view.Steps[m.tour.at].Wait || m.tour.steps[m.tour.at].Page == ""
 	switch {
-	case waits && m.PrefixActive && !m.whichKeyRect.Empty():
+	case free && m.PrefixActive && !m.whichKeyRect.Empty():
 		r = m.whichKeyRect
-	case waits && m.InScratchView():
+		panel = r.Min.X < 52 && r.Min.Y < 8
+	case free && m.tourMenu() != nil:
+		for _, h := range m.hits.slots[hitMenu].hits {
+			r = r.Union(image.Rect(h.rect.X0, h.rect.Y0, h.rect.X1, h.rect.Y1))
+		}
+		r, panel = r.Inset(-1), true
+	case free && m.InScratchView():
 		box, _, _ := m.scratchRegion()
 		r, panel = image.Rect(box.X, box.Y, box.X+box.W, box.Y+box.H), true
-	case name == "panel", waits && m.tour.steps[m.tour.at].Page == "" && len(m.OverlayHits) > 0:
+	case name == "panel", free && m.tour.steps[m.tour.at].Page == "" && len(m.OverlayHits) > 0:
 		panel = true
 		if n := len(m.OverlayHits); n > 0 {
 			h := &m.OverlayHits[n-1]
@@ -498,9 +586,8 @@ func (m *OS) tourEnter() tea.Cmd {
 	t.at, t.moving, t.typed = t.view.At, true, false
 	cmd := batchCmds(left, m.tourPage(t.steps[t.at].Page))
 	t.mark = m.tourMark()
-	text, keys := m.tourText(t.steps[t.at].Text)
-	t.view.Steps[t.at].Text = text
-	t.view.Steps[t.at].Wait = t.steps[t.at].Wait != "" && keys
+	m.tourWords()
+	t.view.Steps[t.at].Wait = t.steps[t.at].Wait != ""
 	m.helpInvalidate()
 	return cmd
 }
@@ -633,6 +720,9 @@ func (m *OS) drawTour(c *frameCanvas, now time.Time) {
 		f.Motion = motion.Full
 	}
 	if t.view.IsOpen() && t.at >= 0 {
+		if t.look != m.tourLook() {
+			m.tourWords()
+		}
 		v := &t.view.Steps[t.at]
 		v.Target, v.Panel = m.tourTarget(t.steps[t.at].Target)
 	}
