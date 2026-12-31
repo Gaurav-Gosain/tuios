@@ -72,7 +72,8 @@ export TUIOS_E2E=1 TUIOS_E2E_BIN="$bin/tuios"
 
 echo "e2e: building tuios and the suite"
 cd "$root"
-GOFLAGS="$(scripts/goflags.sh)" "${run[@]}" go build -o "$bin/tuios" ./cmd/tuios
+"${run[@]}" go run ./scripts/deferoverlay
+GOFLAGS="$(scripts/goflags.sh)" "${run[@]}" go build -overlay=.dev/overlay/overlay.json -o "$bin/tuios" ./cmd/tuios
 cd "$root/e2e/tui"
 "${run[@]}" go test -c -o "$bin/e2e.test" . &
 tbuild=$!

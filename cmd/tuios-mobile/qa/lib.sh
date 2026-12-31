@@ -151,7 +151,8 @@ field() {
 
 # build: the tuios binary and devhost, into $dir/bin.
 build() {
-	(cd "$root" && GOFLAGS="$(scripts/goflags.sh)" nice -n 10 go build -o "$dir/bin/tuios" ./cmd/tuios) || fail "build tuios"
+	(cd "$root" && nice -n 10 go run ./scripts/deferoverlay &&
+		GOFLAGS="$(scripts/goflags.sh)" nice -n 10 go build -overlay=.dev/overlay/overlay.json -o "$dir/bin/tuios" ./cmd/tuios) || fail "build tuios"
 	(cd "$here" && GOWORK=off nice -n 10 go build -o "$dir/bin/devhost" ./devhost) || fail "build devhost"
 }
 

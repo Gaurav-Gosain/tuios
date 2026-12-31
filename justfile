@@ -86,7 +86,8 @@ build:
     fi
     ldflags="$ldflags -X main.version=$version"
     mkdir -p {{ quote(bin) }}
-    GOFLAGS="$(scripts/goflags.sh)" {{ NICE }} {{ TASKSET }} go build -trimpath -ldflags "$ldflags $(scripts/ldflags.sh)" -o {{ quote(bin / "tuios") }} ./cmd/tuios
+    {{ NICE }} {{ TASKSET }} go run ./scripts/deferoverlay
+    GOFLAGS="$(scripts/goflags.sh)" {{ NICE }} {{ TASKSET }} go build -overlay=.dev/overlay/overlay.json -trimpath -ldflags "$ldflags $(scripts/ldflags.sh)" -o {{ quote(bin / "tuios") }} ./cmd/tuios
     {{ NICE }} {{ TASKSET }} go build -trimpath -ldflags "$ldflags" -o {{ quote(bin / "tuios-web") }} ./cmd/tuios-web
     CGO_ENABLED=0 GOFLAGS="$(scripts/goflags.sh)" {{ NICE }} {{ TASKSET }} go build -trimpath -ldflags "$ldflags $(scripts/ldflags.sh)" -o {{ quote(bin / "tml-runner") }} ./cmd/tml-runner
     {{ quote(bin / "tuios") }} --version | head -1
@@ -288,7 +289,8 @@ e2e pattern="" *args:
     set -euo pipefail
     cd {{ quote(root) }}
     mkdir -p {{ quote(out / "e2e") }}
-    GOFLAGS="$(scripts/goflags.sh)" go build -o {{ quote(out / "e2e/tuios") }} ./cmd/tuios
+    {{ NICE }} {{ TASKSET }} go run ./scripts/deferoverlay
+    GOFLAGS="$(scripts/goflags.sh)" go build -overlay=.dev/overlay/overlay.json -o {{ quote(out / "e2e/tuios") }} ./cmd/tuios
     cd e2e/tui
     pattern=$1
     shift
@@ -339,7 +341,8 @@ e2e-flake test n="20":
     set -uo pipefail
     cd {{ quote(root) }}
     mkdir -p {{ quote(out / "e2e") }} {{ quote(out / "flake") }}
-    GOFLAGS="$(scripts/goflags.sh)" go build -o {{ quote(out / "e2e/tuios") }} ./cmd/tuios || exit 1
+    {{ NICE }} {{ TASKSET }} go run ./scripts/deferoverlay || exit 1
+    GOFLAGS="$(scripts/goflags.sh)" go build -overlay=.dev/overlay/overlay.json -o {{ quote(out / "e2e/tuios") }} ./cmd/tuios || exit 1
     cd e2e/tui
     TUIOS_E2E=1 TUIOS_E2E_BIN={{ quote(out / "e2e/tuios") }} \
         {{ NICE }} {{ TASKSET }} go test -c -o {{ quote(out / "e2e/e2e.test") }} . || exit 1

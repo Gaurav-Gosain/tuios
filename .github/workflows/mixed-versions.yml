@@ -45,7 +45,8 @@ jobs:
 
       - name: Build the CLI and the end-to-end test binary
         run: |
-          GOFLAGS="$(scripts/goflags.sh)" go build -o "$RUNNER_TEMP/tuios" ./cmd/tuios
+          go run ./scripts/deferoverlay
+          GOFLAGS="$(scripts/goflags.sh)" go build -overlay=.dev/overlay/overlay.json -o "$RUNNER_TEMP/tuios" ./cmd/tuios
           (cd e2e/tui && go test -c -o "$RUNNER_TEMP/tui.test" .)
           echo "TUIOS_E2E_BIN=$RUNNER_TEMP/tuios" >> "$GITHUB_ENV"
           echo "TUIOS_E2E_TEST=$RUNNER_TEMP/tui.test" >> "$GITHUB_ENV"

@@ -271,7 +271,8 @@ jobs:
           export GOGC=200
           (
             t=$SECONDS
-            GOFLAGS="$(scripts/goflags.sh)" go build -o "$out/tuios" ./cmd/tuios
+            go run ./scripts/deferoverlay
+            GOFLAGS="$(scripts/goflags.sh)" go build -overlay=.dev/overlay/overlay.json -o "$out/tuios" ./cmd/tuios
             echo "tuios took $((SECONDS - t)) s"
           ) &
           tuios_build=$!

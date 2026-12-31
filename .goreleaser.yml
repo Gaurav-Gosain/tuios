@@ -24,6 +24,7 @@ before:
     - ./scripts/plugin-assets.sh {{ .Version }}
     # Ensure dependencies are up to date
     - go mod tidy
+    - go run ./scripts/deferoverlay
     - ./scripts/tml-export-module.sh
     # Run tests before building
     # - go test ./...
@@ -72,6 +73,7 @@ builds:
       - -X main.date={{.Date}}
       - -X main.builtBy=goreleaser
     flags:
+      - -overlay=.dev/overlay/overlay.json
       - -trimpath
 
   # Termux on Android. A linux build stops there with SIGSYS: Go's linux
@@ -98,6 +100,7 @@ builds:
       - -X main.date={{.Date}}
       - -X main.builtBy=goreleaser
     flags:
+      - -overlay=.dev/overlay/overlay.json
       - -trimpath
 
   - id: tuios-web
@@ -168,6 +171,7 @@ builds:
       - -X main.date={{.Date}}
       - -X main.builtBy=goreleaser
     flags:
+      - -overlay=.dev/overlay/overlay.json
       - -trimpath
 
   - id: tuios-ghostty-linux-arm64
@@ -194,6 +198,7 @@ builds:
       - -X main.date={{.Date}}
       - -X main.builtBy=goreleaser
     flags:
+      - -overlay=.dev/overlay/overlay.json
       - -trimpath
 
   - id: tuios-ghostty-windows-amd64
@@ -220,6 +225,7 @@ builds:
       - -X main.date={{.Date}}
       - -X main.builtBy=goreleaser
     flags:
+      - -overlay=.dev/overlay/overlay.json
       - -trimpath
 
   # The ghostty builds link libghostty-vt (static, built by
@@ -251,6 +257,7 @@ builds:
       - -X main.date={{.Date}}
       - -X main.builtBy=goreleaser
     flags:
+      - -overlay=.dev/overlay/overlay.json
       - -trimpath
 
   # The command-line tools of the Go libraries in this repository. Each is a

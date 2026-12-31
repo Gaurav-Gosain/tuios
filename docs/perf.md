@@ -2650,11 +2650,16 @@ and a pattern that names no linked package.
 The Nix package does not read the list yet: setting `GOFLAGS` in `tuios.nix`
 broke its build in CI, so it is the larger binary too.
 
-`go install github.com/Gaurav-Gosain/tuios/cmd/tuios@vX` cannot read the list,
-so a binary installed that way is about 1.1 MB larger than the release, and
-the same speed on every hot path. The ceiling is about the release. A plain
-`go build ./cmd/tuios` in a checkout is the same larger binary; use
-`GOFLAGS="$(scripts/goflags.sh)"` or `just build` to build the one that ships.
+Release builds share the code for deferred calls to `Unlock`, `RUnlock`,
+`UnlockIO`, `RUnlockIO` and `Stop`.
+`go run ./scripts/deferoverlay` writes copies of the affected files to
+`.dev/overlay/`. Each copy saves the method in a local variable and defers
+the call on the original line. The compiler can then share one wrapper across
+many calls. The command skips loops, complex receivers and names that can conflict.
+Go reads the copies with `-overlay=.dev/overlay/overlay.json`.
+
+A plain `go build ./cmd/tuios` or `go install` skips the overlay and the list.
+Use `just build` for a local build with both. Use `just size` to check the release budget.
 
 What inlining off in one package saved, measured on 448e9bf1d before the list:
 

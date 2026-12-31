@@ -29,11 +29,12 @@ out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
 
 go version
+GOOS= GOARCH= go run ./scripts/deferoverlay
 fail=0
 for target in "${targets[@]}"; do
 	bin="$out/tuios-${target%/*}-${target#*/}"
 	CGO_ENABLED=0 GOOS="${target%/*}" GOARCH="${target#*/}" GOFLAGS="$(scripts/goflags.sh)" \
-		go build -trimpath -ldflags "-s -w $(GOOS="${target%/*}" GOARCH="${target#*/}" scripts/ldflags.sh)" -o "$bin" ./cmd/tuios
+		go build -overlay=.dev/overlay/overlay.json -trimpath -ldflags "-s -w $(GOOS="${target%/*}" GOARCH="${target#*/}" scripts/ldflags.sh)" -o "$bin" ./cmd/tuios
 	size=$(wc -c <"$bin" | tr -d ' ')
 	room=$((ceiling - size))
 	awk -v t="$target" -v s="$size" -v l="$ceiling" -v r="$room" \
