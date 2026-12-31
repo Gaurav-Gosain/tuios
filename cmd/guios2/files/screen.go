@@ -108,6 +108,7 @@ type Screen struct {
 	tree             *Tree
 	fsProxy          *proxyFS
 	loadSeq          int
+	previous         previewData
 }
 
 type proxyFS struct {
@@ -235,6 +236,7 @@ func (sc *Screen) SelectMachine(host string) {
 
 func (sc *Screen) selectMachineNow(host string) {
 	sc.loadSeq++
+	sc.previous = previewData{}
 	sc.clearEditorState()
 	sc.tree.note.Set("")
 	sc.Active.Set(host)
@@ -281,6 +283,12 @@ func (sc *Screen) openFileNow(filePath string) {
 	if !ok || filePath == "" {
 		return
 	}
+	if pd := sc.preview.Peek(); !pd.loading {
+		sc.previous = previewData{}
+		if pd.host == m.Host && pd.err == "" {
+			sc.previous = pd
+		}
+	}
 	sc.clearEditorState()
 	sc.tree.note.Set("")
 	sc.Selected.Set(filePath)
@@ -298,6 +306,14 @@ func (sc *Screen) openFileNow(filePath string) {
 		pd := decodePreview(m.Host, filePath, name, res.Data, err)
 		apply := func() {
 			if sc.loadSeq != seq {
+				return
+			}
+			previous := sc.previous
+			sc.previous = previewData{}
+			if err != nil && previous.path != "" && previous.host == m.Host {
+				sc.preview.Set(previous)
+				sc.Selected.Set(previous.path)
+				sc.reportFileResult("Could not read "+name+". "+err.Error(), true)
 				return
 			}
 			sc.preview.Set(pd)
@@ -603,7 +619,6 @@ func (sc *Screen) rightColumn() {
 			switch {
 			case pd.loading:
 				ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(10)).Children(func() {
-					ui.Spinner()
 					ui.Text("Loading "+pd.name+"…").Style(s.FontSize(13), s.TextColor(theme.Text3))
 				})
 			case pd.err != "":

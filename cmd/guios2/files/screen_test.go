@@ -306,3 +306,19 @@ func TestKeyboardCopyPreview(t *testing.T) {
 		t.Fatal(copies)
 	}
 }
+
+func TestRestorePreviewAfterRefusal(t *testing.T) {
+	post := make(chan func(), 2)
+	sc := NewScreen(ScreenOptions{Post: func(f func()) { post <- f }})
+	fs := &memFS{files: map[string][]byte{"/ok": []byte("saved")}}
+	sc.Machines.Set([]MachineSource{{FS: fs}})
+	sc.OpenFile("/ok")
+	(<-post)()
+	sc.OpenFile("/slow")
+	sc.OpenFile("/missing")
+	(<-post)()
+	(<-post)()
+	if sc.Selected.Peek() != "/ok" || sc.preview.Peek().text != "saved" || !sc.StatusErr.Peek() || sc.previous.path != "" {
+		t.Fatal("lost last preview")
+	}
+}
