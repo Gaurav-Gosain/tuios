@@ -200,7 +200,12 @@ func (m *OS) CockpitNewAgent() tea.Cmd {
 	s.field, s.list, s.notice, s.card, s.reading = spTask, false, "", nil, nil
 	ck.spawnGen++
 	s.gen = ck.spawnGen
-	s.folder = m.spawnFolder()
+	if folder := m.spawnFolder(); folder != s.folder {
+		s.folder, s.read = folder, false
+		s.repo, s.head, s.origin, s.dirty, s.branches = "", "", "", 0, nil
+		s.place, s.placeErr = nil, ""
+		s.base.Clear()
+	}
 	s.startWhenRead, s.placing = false, false
 	s.folderItems = m.spawnFolderItems(s.folder)
 	m.spawnWireTask(s)
