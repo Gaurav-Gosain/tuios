@@ -216,9 +216,12 @@ func (d *settingsDemo) open() *kit.Select {
 }
 
 func (d *settingsDemo) changed(a ui.Action) ui.Action {
-	if a.Kind == ui.Change {
+	if a.Kind == ui.Change || a.Kind == ui.Cut {
 		d.apply()
 		d.saved = d.now
+	}
+	if a.Kind == ui.Copy || a.Kind == ui.Cut || a.Kind == ui.Paste {
+		return a
 	}
 	if a.Used() {
 		return ui.Action{Kind: ui.Handled}
