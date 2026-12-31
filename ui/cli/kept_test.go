@@ -105,3 +105,20 @@ func TestThePageAndItsProgramHaveOneList(t *testing.T) {
 		r.shows(t, true, "From the page")
 	}
 }
+
+func TestSaveKeepsOtherWindowChanges(t *testing.T) {
+	at := filepath.Join(t.TempDir(), "state")
+	window := func() *keeper {
+		return &keeper{at: at, keys: []string{"a", "b"}, from: map[string]any{"a": "", "b": ""}, last: map[string]any{"a": "", "b": ""}}
+	}
+	one, two := window(), window()
+	if _, err := one.save(map[string]any{"a": "Ada", "b": ""}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := two.save(map[string]any{"a": "", "b": "Bo"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := window().start(); got["a"] != "Ada" || got["b"] != "Bo" {
+		t.Fatalf("saved values = %v", got)
+	}
+}
