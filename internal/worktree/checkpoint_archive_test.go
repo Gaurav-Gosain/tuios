@@ -390,6 +390,71 @@ func TestArchiveReadsNoRecentGroupAgain(t *testing.T) {
 	}
 }
 
+// TestMigrationWritesEachIndexOnce: the bulk move writes one commit for each
+// index. A save that arrives after the preview stops only the indexes that
+// are not written yet, and a second run moves the rest.
+func TestMigrationWritesEachIndexOnce(t *testing.T) {
+	repo := testutil.GitRepo(t)
+	const panes = 2 * archiveBatch
+	at := time.Now().Add(-time.Hour)
+	seed := func(tx *strings.Builder, pane string, n int) {
+		msg := checkpointMessage(n, repo, CheckpointMeta{Pane: pane, At: at}) + "\n"
+		fmt.Fprintf(tx, "commit %s%s/%d\ncommitter tuios <> %d +0000\ndata %d\n%s\n", CheckpointRefPrefix, pane, n, at.Unix(), len(msg), msg)
+	}
+	load := func(tx *strings.Builder) {
+		t.Helper()
+		if _, err := runStdin(t.Context(), repo, nil, tx.String(), "fast-import", "--quiet"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	commits := func() int {
+		return strings.Count(testutil.Git(t, repo, "cat-file", "--batch-all-objects", "--batch-check=%(objecttype)"), "commit")
+	}
+	var all, late strings.Builder
+	last := ""
+	for i := range panes {
+		pane := fmt.Sprint("p", i)
+		seed(&all, pane, 1)
+		seed(&all, pane, 2)
+		if archiveRef(pane) == archivePrefix+"f" {
+			last = pane
+		}
+	}
+	load(&all)
+	plan, err := PlanCheckpointMigration(t.Context(), repo, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seed(&late, last, 3)
+	load(&late)
+	before := commits()
+	first, err := plan.Apply(t.Context())
+	if err == nil || first == 0 || first >= 2*panes {
+		t.Fatalf("moved %d of %d beside a late save, %v", first, 2*panes, err)
+	}
+	if plan, err = PlanCheckpointMigration(t.Context(), repo, nil); err != nil {
+		t.Fatal(err)
+	}
+	if n, _ := plan.Counts(); n != 2*panes+1-first {
+		t.Fatalf("%d checkpoints are left after %d", n, first)
+	}
+	if n, err := plan.Apply(t.Context()); err != nil || n != 2*panes+1-first {
+		t.Fatalf("the second run moved %d, %v", n, err)
+	}
+	if n := commits() - before; n > 17 {
+		t.Fatalf("%d commits were written for 16 indexes", n)
+	}
+	list, err := ListCheckpoints(t.Context(), repo, "")
+	if err != nil || len(list) != 2*panes+1 {
+		t.Fatalf("%d checkpoints are listed, %v", len(list), err)
+	}
+	for _, cp := range list {
+		if cp.Ref != archiveRef(cp.Pane) {
+			t.Fatalf("%s is outside its index", cp.Ref)
+		}
+	}
+}
+
 func TestArchivePreviewConcurrentSave(t *testing.T) {
 	repo := testutil.GitRepo(t)
 	cp := saveForArchive(t, repo, "sleeping")

@@ -5,7 +5,6 @@ import (
 	"context"
 	"fmt"
 	"hash/fnv"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -33,6 +32,11 @@ type archivedCheckpoint struct {
 	ref, commit string
 	closed      int64
 	number      int
+}
+
+func (e archivedCheckpoint) index() string {
+	pane, _, _ := checkpointKey(e.ref)
+	return archiveRef(pane)
 }
 
 type checkpointIndex struct {
@@ -328,12 +332,13 @@ func (a checkpointArchive) move(ctx context.Context, dir string, move []archived
 			a[name] = idx
 		}
 		found := false
+		prefix := CheckpointRefPrefix + key + "/"
 		for _, old := range idx.entries {
 			if old.ref == e.ref && old.commit == e.commit {
 				found = true
 				break
 			}
-			if strings.HasPrefix(old.ref, CheckpointRefPrefix+key+"/") {
+			if strings.HasPrefix(old.ref, prefix) {
 				e.number = max(e.number, old.number+1)
 			}
 			if old.commit == e.commit {
@@ -398,11 +403,21 @@ func (p *CheckpointMigration) Counts() (int, int) {
 	return len(p.entries), len(p.next)
 }
 
-// Apply moves only the refs in the preview. A concurrent save or change
-// to an index stops the batch and leaves the original commits reachable.
+// Apply moves only the refs in the preview, and writes each of the 16 indexes
+// once. A concurrent save or change to an index stops that index and leaves
+// the original commits reachable. The indexes before it keep their part.
 func (p *CheckpointMigration) Apply(ctx context.Context) (int, error) {
+	sortx.SortStableFunc(p.entries, func(a, b archivedCheckpoint) int {
+		return strings.Compare(a.index(), b.index())
+	})
 	moved := 0
-	for batch := range slices.Chunk(p.entries, archiveBatch) {
+	for rest := p.entries; len(rest) > 0; {
+		end := 1
+		for end < len(rest) && rest[end].index() == rest[0].index() {
+			end++
+		}
+		batch := rest[:end]
+		rest = rest[end:]
 		a, err := readArchive(ctx, p.dir, "")
 		if err != nil {
 			return moved, err
