@@ -3,7 +3,6 @@ package state
 import (
 	"math"
 	"slices"
-	"sort"
 	"strings"
 
 	"tuios.dev/sketch/internal/diagrams/common"
@@ -557,7 +556,7 @@ func draw(db *StateDb, config types.Config, options types.RenderOptions, turned 
 			return a - b
 		}
 		seq := 0
-		sort.SliceStable(top, func(i, j int) bool { return byFlow(top[i], top[j]) < 0 })
+		slices.SortStableFunc(top, byFlow)
 		slices.Reverse(top)
 		pending := top
 		for len(pending) > 0 {
@@ -566,7 +565,7 @@ func draw(db *StateDb, config types.Config, options types.RenderOptions, turned 
 			cnodes[i].Seq = seq
 			seq++
 			inside := members[i]
-			sort.SliceStable(inside, func(i, j int) bool { return byFlow(inside[i], inside[j]) < 0 })
+			slices.SortStableFunc(inside, byFlow)
 			for k := len(inside) - 1; k >= 0; k-- {
 				pending = append(pending, inside[k])
 			}
@@ -638,13 +637,15 @@ func draw(db *StateDb, config types.Config, options types.RenderOptions, turned 
 		}
 		for _, x := range [...]bool{true, false} {
 			sorted := append([]int{}, regions...)
-			sort.SliceStable(sorted, func(i, j int) bool {
-				a, b := sorted[i], sorted[j]
+			slices.SortStableFunc(sorted, func(a, b int) int {
 				d := lo(a, x) - lo(b, x)
-				if d != 0 {
-					return d < 0
+				if d < 0 {
+					return -1
 				}
-				return a < b
+				if d > 0 {
+					return 1
+				}
+				return a - b
 			})
 			apart := true
 			for k := 1; k < len(sorted); k++ {

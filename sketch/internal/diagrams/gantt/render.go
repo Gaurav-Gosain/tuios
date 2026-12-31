@@ -3,7 +3,6 @@ package gantt
 import (
 	"math"
 	"slices"
-	"sort"
 	"strings"
 
 	"tuios.dev/sketch/internal/diagrams/common"
@@ -78,12 +77,15 @@ func packRows(tasks []*GanttTask, offset int, rowOf map[*GanttTask]int) int {
 			sorted = append(sorted, task)
 		}
 	}
-	sort.SliceStable(sorted, func(i, j int) bool {
-		a, b := sorted[i], sorted[j]
-		if a.startTime.T != b.startTime.T {
-			return a.startTime.T < b.startTime.T
+	slices.SortStableFunc(sorted, func(a, b *GanttTask) int {
+		d := a.startTime.T - b.startTime.T
+		if d == 0 {
+			return a.order - b.order
 		}
-		return a.order < b.order
+		if d < 0 {
+			return -1
+		}
+		return 1
 	})
 	var free []float64
 	for _, task := range sorted {
@@ -361,8 +363,15 @@ func renderGantt(model *GanttDb, config types.Config, options types.RenderOption
 	vertTop := plotBottom + tickHeight + 4
 	vertLine := js.Round(labelSize * 1.5)
 	sortedVerts := slices.Clone(verts)
-	sort.SliceStable(sortedVerts, func(i, j int) bool {
-		return sortedVerts[i].startTime.T < sortedVerts[j].startTime.T
+	slices.SortStableFunc(sortedVerts, func(a, b *GanttTask) int {
+		d := a.startTime.T - b.startTime.T
+		if d < 0 {
+			return -1
+		}
+		if d > 0 {
+			return 1
+		}
+		return 0
 	})
 	for _, task := range sortedVerts {
 		vx := p.x(task.startTime.T)

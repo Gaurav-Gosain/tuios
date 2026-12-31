@@ -2,6 +2,7 @@ package text
 
 import (
 	"math"
+	"slices"
 	"sort"
 
 	sketch "tuios.dev/sketch/internal/engine"
@@ -223,7 +224,7 @@ func drawGraph(l *sketch.Layout, opt Options, kind *graphKind) (*canvas, error) 
 			groups = append(groups, i)
 		}
 	}
-	sort.SliceStable(groups, func(i, j int) bool { return depth(groups[j]) < depth(groups[i]) })
+	slices.SortStableFunc(groups, func(a, b int) int { return depth(b) - depth(a) })
 	for _, g := range groups {
 		n := l.Nodes[g]
 		r := rect{col(n.X - n.W/2), row(n.Y - n.H/2), col(n.X+n.W/2) - 1, row(n.Y+n.H/2) - 1}

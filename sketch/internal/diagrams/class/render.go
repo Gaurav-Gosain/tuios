@@ -3,7 +3,6 @@ package class
 import (
 	"math"
 	"slices"
-	"sort"
 	"strings"
 	"unicode/utf8"
 
@@ -567,12 +566,15 @@ func draw(db *ClassDb, config types.Config, options types.RenderOptions, turned 
 		if across == 1 {
 			length = views[item].h
 		}
-		sort.SliceStable(list, func(i, j int) bool {
-			a, b := list[i], list[j]
-			if a.toward != b.toward {
-				return a.toward < b.toward
+		slices.SortStableFunc(list, func(a, b *End) int {
+			d := a.toward - b.toward
+			if d < 0 {
+				return -1
 			}
-			return a.order < b.order
+			if d > 0 {
+				return 1
+			}
+			return a.order - b.order
 		})
 		total := 0.0
 		for j := 0; j+1 < len(list); j++ {

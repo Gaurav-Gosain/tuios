@@ -5,7 +5,6 @@ package layout
 import (
 	"math"
 	"slices"
-	"sort"
 
 	"tuios.dev/sketch/internal/js"
 )
@@ -206,7 +205,7 @@ func sign(x float64) int {
 }
 
 func sortBy(s []int, cmp func(a, b int) float64) {
-	sort.SliceStable(s, func(i, j int) bool { return sign(cmp(s[i], s[j])) < 0 })
+	slices.SortStableFunc(s, func(a, b int) int { return sign(cmp(a, b)) })
 }
 
 func or(a, b float64) float64 { return js.Or(a, b) }

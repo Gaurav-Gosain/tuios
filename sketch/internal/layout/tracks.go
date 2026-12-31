@@ -3,7 +3,6 @@ package layout
 import (
 	"math"
 	"slices"
-	"sort"
 )
 
 func plainTracks(seq []int, from, to, LO, HI []float64, track []int) (int, bool) {
@@ -50,7 +49,7 @@ func plainTracksWork(seq []int, from, to, LO, HI []float64, track []int) (int, b
 	at := func(tr, x int32) (coverRun, bool) {
 		work++
 		r := runs[tr]
-		j := sort.Search(len(r), func(k int) bool { return r[k].b > x })
+		j, _ := slices.BinarySearchFunc(r, x, func(c coverRun, x int32) int { return int(c.b - x - 1) })
 		if j == len(r) || r[j].a > x {
 			return coverRun{}, false
 		}
@@ -111,7 +110,7 @@ func plainTracksWork(seq []int, from, to, LO, HI []float64, track []int) (int, b
 }
 
 func distinct(vs []float64) []float64 {
-	sort.Float64s(vs)
+	slices.Sort(vs)
 	return slices.Compact(vs)
 }
 
@@ -131,7 +130,7 @@ func cover(r, scratch []coverRun, l, s, f, t, cells, tr int32, free *freeRuns) (
 		}
 		return -1
 	}
-	i0 := sort.Search(len(r), func(k int) bool { return r[k].b > l })
+	i0, _ := slices.BinarySearchFunc(r, l, func(c coverRun, l int32) int { return int(c.b - l - 1) })
 	i1 := i0
 	for i1 < len(r) && r[i1].a < s {
 		i1++
