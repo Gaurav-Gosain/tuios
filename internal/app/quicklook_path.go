@@ -18,7 +18,7 @@ func (m *OS) OpenQuickLookPath(path string, line int, dir bool) tea.Cmd {
 	if m.quickLook.open {
 		m.CloseQuickLook()
 	}
-	t := quickLookTarget{path: path, name: filepath.Base(path), dir: dir}
+	t := quickLookTarget{path: path, name: filepath.Base(path), dir: dir, source: line > 0 && !dir}
 	if m.learnFiles() {
 		t.refuse = "Quick look is not in this demo."
 	}

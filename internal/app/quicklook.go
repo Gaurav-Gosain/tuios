@@ -52,6 +52,7 @@ type quickLookTarget struct {
 	name   string
 	dir    bool
 	up     bool
+	source bool
 	refuse string
 }
 
@@ -501,7 +502,7 @@ func (m *OS) quickLookFetch(t quickLookTarget) tea.Cmd {
 		if isPDF || quickLookClipExt(ext) {
 			want.Page = 1
 		}
-		want.Format = ext == ".json"
+		want.Format = ext == ".json" && !t.source
 		return func() tea.Msg {
 			ctx, cancel := context.WithTimeout(context.Background(), quickLookTimeout)
 			defer cancel()
@@ -580,7 +581,7 @@ func quickLookDecode(t quickLookTarget, raw json.RawMessage, err error, ascii bo
 	}
 	switch r.Kind {
 	case "text", "svg":
-		if isMarkdownName(t.name) {
+		if !t.source && isMarkdownName(t.name) {
 			res.kind = "markdown"
 			res.md, res.more = r.Text, r.Truncated
 			if len(res.md) > quickLookMarkdownMax {
@@ -599,7 +600,7 @@ func quickLookDecode(t quickLookTarget, raw json.RawMessage, err error, ascii bo
 		}
 		res.lines, res.spans, res.cutLong = quickLookLines(t.path, text, ascii)
 		res.more = r.Truncated
-		if comma, ok := quickLookIsCSV(t.name); ok {
+		if comma, ok := quickLookIsCSV(t.name); ok && !t.source {
 			if res.table = quickLookParseTable(text, comma, r.Truncated, ascii); res.table != nil {
 				res.kind = "table"
 				return res
@@ -678,7 +679,9 @@ func (m *OS) applyQuickLook(msg quickLookMsg) tea.Cmd {
 	}
 	if msg.res.target == ql.target {
 		ql.res = msg.res
-		if ql.view == "" && len(msg.res.previewers) > 0 {
+		if ql.target.source && quickLookText(msg.res) {
+			ql.quickLookSetView(quickLookViewMain)
+		} else if ql.view == "" && len(msg.res.previewers) > 0 {
 			ql.quickLookSetView(quickLookViewRun + msg.res.previewers[0])
 		}
 		if quickLookPaged(msg.res) || msg.res.kind == "pdf" {

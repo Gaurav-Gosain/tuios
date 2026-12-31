@@ -438,7 +438,7 @@ func (m *OS) OpenQuickLookPathOn(host, p string, line int, dir bool) tea.Cmd {
 	if m.quickLook.open {
 		m.CloseQuickLook()
 	}
-	t := quickLookTarget{host: host, path: p, name: path.Base(p), dir: dir}
+	t := quickLookTarget{host: host, path: p, name: path.Base(p), dir: dir, source: line > 0 && !dir}
 	ql := &m.quickLook
 	ql.open, ql.free = true, true
 	cmd := m.quickLookShow(t)

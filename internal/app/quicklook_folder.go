@@ -45,6 +45,7 @@ func (m *OS) QuickLookOnFolder() bool { return m.quickLook.quickLookOnFolder() }
 func (m *OS) quickLookWalk(t quickLookTarget, want string) tea.Cmd {
 	ql := &m.quickLook
 	m.quickLookStartWalk()
+	t.source, ql.wantLine = false, 0
 	cmd := m.quickLookShow(t)
 	ql.inside = true
 	ql.dirWant = want
