@@ -10,9 +10,9 @@ import (
 // Shared motion durations for guios2. All primary transitions stay under 180 ms
 // with calm ease-out curves, zero bounce, and full suppression under ReduceMotion.
 const (
-	MotionFast = 110 * time.Millisecond
-	MotionBase = 150 * time.Millisecond
-	MotionPage = 170 * time.Millisecond
+	MotionBase = 125 * time.Millisecond
+	MotionFast = MotionBase
+	MotionPage = MotionBase
 )
 
 // Motion attaches tr to an element and disables all animation when the desktop
@@ -41,11 +41,10 @@ func MotionPageStyle() s.Attr {
 		Motion(&ui.Transition{
 			Animation:    ui.Animation{Duration: MotionPage, Ease: ui.EaseOut},
 			ExitDuration: MotionFast,
-			Opacity:      true,
 			Pose:         true,
 		}),
-		s.Enter(s.Opacity(0), s.Y(10)),
-		s.Exit(s.Opacity(0), s.Y(6)),
+		s.Enter(s.Y(6)),
+		s.Exit(s.Y(4)),
 	)
 }
 
@@ -59,8 +58,8 @@ func MotionSheetStyle() s.Attr {
 			Opacity:      true,
 			Pose:         true,
 		}),
-		s.Enter(s.Opacity(0), s.Y(8), s.Scale(0.97)),
-		s.Exit(s.Opacity(0), s.Y(5), s.Scale(0.985)),
+		s.Enter(s.Opacity(0.85), s.Y(6)),
+		s.Exit(s.Opacity(0), s.Y(4)),
 	)
 }
 
@@ -111,9 +110,9 @@ func MotionToastStyle() s.Attr {
 // It slides without full-stage opacity compositing so software-rendered
 // workspace switches stay within a 16 ms frame budget.
 func MotionWorkspaceStyle(forward bool) s.Attr {
-	enterX := float32(22)
+	enterX := float32(10)
 	if !forward {
-		enterX = -22
+		enterX = -enterX
 	}
 	return s.Of(
 		Motion(&ui.Transition{
@@ -132,7 +131,7 @@ func MotionPaneStyle(dragging func() bool) s.Attr {
 }
 
 // MotionPaneSteadyStyle matches MotionPaneStyle for panes already present on a
-// workspace switch, omitting the split-enter opacity and scale layer.
+// workspace switch, omitting the split-enter opacity layer.
 func MotionPaneSteadyStyle(dragging func() bool) s.Attr {
 	return motionPaneStyle(dragging, false)
 }
@@ -158,7 +157,7 @@ func motionPaneStyle(dragging func() bool, enter bool) s.Attr {
 		}, ui.Animate(nil)),
 	}
 	if enter {
-		attrs = append(attrs, s.Enter(s.Opacity(0), s.Scale(0.96)), s.Exit(s.Opacity(0), s.Scale(0.96)))
+		attrs = append(attrs, s.Enter(s.Opacity(0.8)), s.Exit(s.Opacity(0)))
 	}
 	return s.Of(attrs...)
 }
