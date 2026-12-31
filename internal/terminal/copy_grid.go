@@ -91,8 +91,21 @@ func (p *paneText) RowPadded(y int) bool                       { return p.t.RowP
 func (p *paneText) SemanticMarkers() *vt.SemanticMarkerList    { return p.t.SemanticMarkers() }
 func (p *paneText) ScrollbackLen() int                         { return p.w.ScrollbackLen() }
 func (p *paneText) ScrollbackLine(index int) uv.Line           { return p.w.ScrollbackLine(index) }
-func (p *paneText) ScrollbackPadded(index int) bool            { return p.w.ScrollbackPadded(index) }
-func (p *paneText) ScrollbackGeneration() uint64               { return p.w.ScrollbackGeneration() }
+
+func (p *paneText) ScrollbackRows(from, end int, fn func(index int, line uv.Line) bool) {
+	remote := p.w.remoteLines().n
+	for from = max(from, 0); from < min(end, remote); from++ {
+		if !fn(from, p.w.ScrollbackLine(from)) {
+			return
+		}
+	}
+	if from < end {
+		p.t.ScrollbackRows(from-remote, end-remote, func(i int, line uv.Line) bool { return fn(i+remote, line) })
+	}
+}
+
+func (p *paneText) ScrollbackPadded(index int) bool { return p.w.ScrollbackPadded(index) }
+func (p *paneText) ScrollbackGeneration() uint64    { return p.w.ScrollbackGeneration() }
 
 func (p *paneText) ScrollbackSoftWrapped(index int) (wrapped, known bool) {
 	return p.w.ScrollbackSoftWrapped(index)

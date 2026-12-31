@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/Gaurav-Gosain/tuios/internal/lazyre"
 )
@@ -27,66 +28,30 @@ type PathBlock struct {
 // ExtractJSON finds valid JSON objects and arrays in the output text using bracket matching.
 func ExtractJSON(output string) []JSONBlock {
 	var blocks []JSONBlock
-	runes := []rune(output)
-
-	for i := 0; i < len(runes); i++ {
-		var open, close rune
-		switch runes[i] {
-		case '{':
-			open, close = '{', '}'
-		case '[':
-			open, close = '[', ']'
-		default:
+	if !utf8.ValidString(output) {
+		output = string([]rune(output))
+	}
+	for i := 0; i < len(output); i++ {
+		open := strings.IndexAny(output[i:], "{[")
+		if open < 0 {
+			break
+		}
+		i += open
+		if !mayOpenJSON(output[i:]) {
 			continue
 		}
-
-		depth := 0
-		inStr := false
-		escaped := false
-		end := -1
-		for j := i; j < len(runes); j++ {
-			ch := runes[j]
-			if escaped {
-				escaped = false
-				continue
-			}
-			if ch == '\\' && inStr {
-				escaped = true
-				continue
-			}
-			if ch == '"' {
-				inStr = !inStr
-				continue
-			}
-			if inStr {
-				continue
-			}
-			if ch == open {
-				depth++
-			} else if ch == close {
-				depth--
-				if depth == 0 {
-					end = j + 1
-					break
-				}
-			}
-		}
-		if end <= i {
+		var value json.RawMessage
+		if json.NewDecoder(strings.NewReader(output[i:])).Decode(&value) != nil {
 			continue
 		}
-
-		raw := string(runes[i:end])
-		if !json.Valid([]byte(raw)) {
-			continue
-		}
-
+		raw := string(value)
 		var pretty bytes.Buffer
-		if err := json.Indent(&pretty, []byte(raw), "", "  "); err != nil {
+		if err := json.Indent(&pretty, value, "", "  "); err != nil {
 			continue
 		}
 
 		name := "object"
-		if runes[i] == '[' {
+		if raw[0] == '[' {
 			name = "array"
 		}
 
@@ -96,10 +61,21 @@ func ExtractJSON(output string) []JSONBlock {
 			Raw:    raw,
 		})
 
-		i = end - 1
+		i += len(raw) - 1
 	}
 
 	return blocks
+}
+
+func mayOpenJSON(s string) bool {
+	next := strings.TrimLeft(s[1:], " \t\r\n")
+	if next == "" {
+		return false
+	}
+	if s[0] == '{' {
+		return next[0] == '"' || next[0] == '}'
+	}
+	return strings.IndexByte("[{\"-0123456789tfn]", next[0]) >= 0
 }
 
 var pathRegex = lazyre.New(
@@ -114,7 +90,7 @@ var lineColRegex = lazyre.New(`:(\d+)(?::(\d+))?$`)
 
 // ExtractPaths finds file paths and URLs in the output text.
 func ExtractPaths(output string) []PathBlock {
-	matches := pathRegex().FindAllString(output, -1)
+	matches := pathsIn(output)
 	if len(matches) == 0 {
 		return nil
 	}
@@ -155,6 +131,24 @@ func ExtractPaths(output string) []PathBlock {
 	}
 
 	return blocks
+}
+
+func pathsIn(output string) []string {
+	const ends = " \t\n\f\r\"'<>"
+	var matches []string
+	for {
+		slash := strings.IndexByte(output, '/')
+		if slash < 0 {
+			return matches
+		}
+		word := output[strings.LastIndexAny(output[:slash], ends)+1:]
+		if end := strings.IndexAny(word, ends); end >= 0 {
+			word, output = word[:end], word[end:]
+		} else {
+			output = ""
+		}
+		matches = append(matches, pathRegex().FindAllString(word, -1)...)
+	}
 }
 
 func parseInt(s string) int {

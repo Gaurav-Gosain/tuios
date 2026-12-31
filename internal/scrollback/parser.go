@@ -3,6 +3,7 @@
 package scrollback
 
 import (
+	"bytes"
 	"strings"
 	"unicode"
 
@@ -174,8 +175,7 @@ func parseWithMarkers(term Source, markers []vt.SemanticMarker) []CommandBlock {
 			}
 
 			if outEnd >= cMarker.AbsLine {
-				output = extractLinesText(term, cMarker.AbsLine, outEnd)
-				styledOutput = extractLinesStyledText(term, cMarker.AbsLine, outEnd)
+				output, styledOutput = extractLines(term, cMarker.AbsLine, outEnd)
 			}
 		}
 
@@ -186,8 +186,8 @@ func parseWithMarkers(term Source, markers []vt.SemanticMarker) []CommandBlock {
 
 		blocks = append(blocks, CommandBlock{
 			Command:      command,
-			Output:       strings.TrimRight(output, "\n "),
-			StyledOutput: strings.TrimRight(styledOutput, "\n "),
+			Output:       output,
+			StyledOutput: styledOutput,
 			ExitCode:     exitCode,
 			StartLine:    m.AbsLine,
 			EndLine:      endLineForBlock(dMarker, cMarker, bMarker, term),
@@ -256,7 +256,9 @@ func parseWithRegex(term Source) []CommandBlock {
 	}
 
 	allText := make([]string, totalLines)
-	for i := range totalLines {
+	sbLen := term.ScrollbackLen()
+	eachRow(term, 0, sbLen-1, func(i int, cells []uv.Cell) { allText[i] = lineToText(cells) })
+	for i := sbLen; i < totalLines; i++ {
 		allText[i] = extractAbsLineText(term, i)
 	}
 
@@ -309,9 +311,7 @@ func parseWithRegex(term Source) []CommandBlock {
 		output := ""
 		styledOutput := ""
 		if outputEnd >= outputStart {
-			output = strings.TrimRight(extractLinesText(term, outputStart, outputEnd), "\n ")
-			styledOutput = extractLinesStyledText(term, outputStart, outputEnd)
-			styledOutput = strings.TrimRight(styledOutput, "\n ")
+			output, styledOutput = extractLines(term, outputStart, outputEnd)
 		}
 
 		blocks = append(blocks, CommandBlock{
@@ -360,14 +360,6 @@ func extractAbsLineText(term Source, absLine int) string {
 	return strings.TrimRight(sb.String(), " ")
 }
 
-func extractLinesText(term Source, from, to int) string {
-	return extractLines(term, from, to, false)
-}
-
-func extractLinesStyledText(term Source, from, to int) string {
-	return extractLines(term, from, to, true)
-}
-
 type wrapSource interface {
 	RowSoftWrapped(y int) (wrapped, known bool)
 	ScrollbackSoftWrapped(index int) (wrapped, known bool)
@@ -409,10 +401,36 @@ func rowCells(term Source, absLine int) []uv.Cell {
 	return cells
 }
 
-func extractLines(term Source, from, to int, styled bool) string {
-	var sb strings.Builder
-	for i := from; i <= to; i++ {
-		cells := rowCells(term, i)
+type rowSource interface {
+	ScrollbackRows(from, end int, fn func(index int, line uv.Line) bool)
+}
+
+func eachRow(term Source, from, to int, fn func(i int, cells []uv.Cell)) {
+	sbLen := term.ScrollbackLen()
+	if rs, ok := term.(rowSource); ok && from < sbLen {
+		end := min(to+1, sbLen)
+		blanks := func(until int) {
+			for ; from < until; from++ {
+				fn(from, nil)
+			}
+		}
+		rs.ScrollbackRows(from, end, func(i int, line uv.Line) bool {
+			blanks(i)
+			fn(i, line)
+			from = i + 1
+			return true
+		})
+		blanks(end)
+	}
+	for ; from <= to; from++ {
+		fn(from, rowCells(term, from))
+	}
+}
+
+func extractLines(term Source, from, to int) (text, styled string) {
+	var plain, ansiText []byte
+	var pen cellPen
+	eachRow(term, from, to, func(i int, cells []uv.Cell) {
 		wraps, padded := false, false
 		if i < to {
 			wraps, padded = rowWraps(term, i)
@@ -420,21 +438,18 @@ func extractLines(term Source, from, to int, styled bool) string {
 		if wraps && padded && len(cells) > 0 {
 			cells = cells[:len(cells)-1]
 		}
-		if styled {
-			sb.WriteString(cellsToStyledText(cells, wraps))
-		} else {
-			sb.WriteString(cellsToText(cells, wraps))
-		}
+		plain = appendCellsText(plain, cells, wraps)
+		ansiText = pen.appendStyledText(ansiText, cells, wraps)
 		if i < to && !wraps {
-			sb.WriteByte('\n')
+			plain = append(plain, '\n')
+			ansiText = append(ansiText, '\n')
 		}
-	}
-	return sb.String()
+	})
+	return string(bytes.TrimRight(plain, "\n ")), string(bytes.TrimRight(ansiText, "\n "))
 }
 
-func cellsToText(cells []uv.Cell, whole bool) string {
-	var sb strings.Builder
-	covered := 0
+func appendCellsText(out []byte, cells []uv.Cell, whole bool) []byte {
+	start, covered := len(out), 0
 	for i := range cells {
 		cell := &cells[i]
 		if covered > 0 {
@@ -444,16 +459,16 @@ func cellsToText(cells []uv.Cell, whole bool) string {
 			}
 		}
 		if cell.Content == "" {
-			sb.WriteByte(' ')
+			out = append(out, ' ')
 			continue
 		}
-		sb.WriteString(vt.CellText(cell.Content))
+		out = append(out, vt.CellText(cell.Content)...)
 		covered = max(cell.Width-1, 0)
 	}
 	if whole {
-		return sb.String()
+		return out
 	}
-	return strings.TrimRightFunc(sb.String(), unicode.IsSpace)
+	return out[:start+len(bytes.TrimRightFunc(out[start:], unicode.IsSpace))]
 }
 
 func lineToText(line uv.Line) string {
@@ -471,32 +486,33 @@ func lineToText(line uv.Line) string {
 	return strings.TrimRightFunc(sb.String(), unicode.IsSpace)
 }
 
-func cellsToStyledText(cells []uv.Cell, whole bool) string {
-	if len(cells) == 0 {
+type cellPen struct {
+	style  uv.Style
+	prefix string
+}
+
+func (p *cellPen) of(cell *uv.Cell) string {
+	st := uv.Style{Fg: cell.Style.Fg, Bg: cell.Style.Bg, Attrs: cell.Style.Attrs}
+	if st == (uv.Style{}) {
 		return ""
 	}
+	if st != p.style {
+		p.style, p.prefix = st, buildCellANSI(cell)
+	}
+	return p.prefix
+}
 
-	lastContent := len(cells) - 1
-	if !whole {
-		lastContent = -1
-		for i := len(cells) - 1; i >= 0; i-- {
-			cell := cells[i]
-			c := string(cell.Content)
-			if c != "" && strings.TrimSpace(c) != "" {
-				lastContent = i
-				break
-			}
+func (p *cellPen) appendStyledText(out []byte, cells []uv.Cell, whole bool) []byte {
+	last := len(cells) - 1
+	for ; !whole && last >= 0; last-- {
+		if strings.TrimSpace(cells[last].Content) != "" {
+			break
 		}
 	}
-	if lastContent < 0 {
-		return ""
-	}
-
-	var sb strings.Builder
-	covered := 0
-	for i := 0; i <= lastContent; i++ {
+	covered, on := 0, ""
+	for i := 0; i <= last; i++ {
 		cell := &cells[i]
-		content := string(cell.Content)
+		content := cell.Content
 		if covered > 0 {
 			covered--
 			if content == "" {
@@ -507,21 +523,19 @@ func cellsToStyledText(cells []uv.Cell, whole bool) string {
 		if content == "" {
 			content = " "
 		}
-
-		hasStyle := cell.Style.Fg != nil || cell.Style.Bg != nil || cell.Style.Attrs != 0
-		if hasStyle {
-			prefix := buildCellANSI(cell)
-			if prefix != "" {
-				sb.WriteString(prefix)
-				sb.WriteString(content)
-				sb.WriteString("\x1b[0m")
-				continue
+		if prefix := p.of(cell); prefix != on {
+			if on != "" {
+				out = append(out, "\x1b[0m"...)
 			}
+			out = append(out, prefix...)
+			on = prefix
 		}
-		sb.WriteString(content)
+		out = append(out, content...)
 	}
-
-	return sb.String()
+	if on != "" {
+		out = append(out, "\x1b[0m"...)
+	}
+	return out
 }
 
 func buildCellANSI(cell *uv.Cell) string {

@@ -149,3 +149,46 @@ func BenchmarkSearchDaemonHistory(b *testing.B) {
 		w.RUnlockIO()
 	}
 }
+
+// TestPaneTextRowsAskForDaemonHistory: a walk over the rows of a pane's text
+// asks the daemon for the rows that only it holds, as reading them one by one
+// does, and gives the daemon's rows when they came.
+func TestPaneTextRowsAskForDaemonHistory(t *testing.T) {
+	const rows = 1500
+	w, src := windowWithDaemonHistory(t, rows)
+	walk := func(from, end int) (read int) {
+		w.RLockIO()
+		defer w.RUnlockIO()
+		next := max(from, 0)
+		w.paneTextOf().ScrollbackRows(from, end, func(i int, line uv.Line) bool {
+			if i != next {
+				t.Fatalf("row %d came after row %d", i, next-1)
+			}
+			next++
+			if line != nil {
+				read++
+				if want := src.ScrollbackLine(i); !reflect.DeepEqual(line, want) {
+					t.Fatalf("row %d is\n%v\nwant\n%v", i, line, want)
+				}
+			}
+			return true
+		})
+		if next != min(end, w.ScrollbackLen()) {
+			t.Fatalf("the walk ended before row %d", next)
+		}
+		return read
+	}
+	deadline := time.Now().Add(20 * time.Second)
+	for walk(-3, rows+5) < rows {
+		if time.Now().After(deadline) {
+			t.Fatal("the rows of the daemon never came")
+		}
+		select {
+		case <-w.PTYDataChan:
+		case <-time.After(5 * time.Millisecond):
+		}
+	}
+	if n := walk(rows-40, rows-2); n != 38 {
+		t.Fatalf("%d rows, want 38", n)
+	}
+}
