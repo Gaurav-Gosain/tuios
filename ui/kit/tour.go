@@ -312,9 +312,7 @@ func (t *Tour) Draw(f *ui.Frame, screen cell.Rect) {
 		t.ring(f, screen, lit, t.lit.still(f.Now))
 	}
 	if still && t.arrowReady {
-		st := f.Buf.Tab.StyleOf(f.Style(tourRing, 0))
-		st.Bg = f.Buf.Tab.StyleOf(f.Buf.At(t.arrowX, t.arrowY).Style).Bg
-		f.Set(t.arrowX, t.arrowY, t.arrow, f.Buf.Tab.Style(st))
+		f.Set(t.arrowX, t.arrowY, t.arrow, f.Style(tourRing, 0))
 	}
 	t.drawCard(f, card, s)
 	if faded {
@@ -425,21 +423,17 @@ func (t *Tour) ring(f *ui.Frame, screen, r cell.Rect, still bool) {
 	if f.Glyph == &ui.ASCIIGlyphs {
 		g = [6]rune{'+', '+', '+', '+', '-', '|'}
 	}
-	b, tab := f.Buf, f.Buf.Tab
-	base := tab.StyleOf(f.Style(tourRing, 0))
+	b, st := f.Buf, f.Style(tourRing, 0)
 	keep := still && !t.step().Around
 	x1, y1 := r.X+r.W-1, r.Y+r.H-1
 	set := func(x, y int, c rune, framed bool) {
 		if !inside(screen, x, y) {
 			return
 		}
-		was := b.At(x, y)
-		if framed && !tourLine(f, was) {
+		if framed && !tourLine(f, b.At(x, y)) {
 			return
 		}
-		st := base
-		st.Bg = tab.StyleOf(was.Style).Bg
-		f.Set(x, y, c, tab.Style(st))
+		f.Set(x, y, c, st)
 	}
 	for _, y := range [2]int{r.Y, y1} {
 		from, to := x1, r.X

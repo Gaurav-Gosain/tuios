@@ -251,6 +251,30 @@ func TestTourKeepsGround(t *testing.T) {
 	}
 }
 
+// TestTourRingStopsABand holds the border to the plain ground. The band of a
+// selected row under it showed on both sides of the line and cut it.
+func TestTourRingStopsABand(t *testing.T) {
+	f := overlayFrame(token.TrueColor)
+	f.Motion = motion.Off
+	f.Begin(t0)
+	band := f.Buf.Tab.Style(cell.Style{Bg: cell.RGB(60, 60, 90)})
+	for x := range f.Buf.W {
+		f.Buf.Set(x, 5, cell.Cell{Rune: ' ', Width: 1, Style: band})
+	}
+	tr := newTour()
+	tr.Go(1)
+	tr.Draw(f, f.Rect())
+	for _, x := range []int{0, 39} {
+		c := f.Buf.At(x, 5)
+		if bg := f.Buf.Tab.StyleOf(c.Style).Bg; c.Rune != '┃' || bg != cell.Default {
+			t.Errorf("column %d: %q on %v, want the border on the plain ground", x, rune(c.Rune), bg)
+		}
+	}
+	if bg := f.Buf.Tab.StyleOf(f.Buf.At(20, 5).Style).Bg; bg == cell.Default {
+		t.Error("the band inside the border is gone")
+	}
+}
+
 // TestTourWarmFrameDoesNotAllocate draws a tour at rest.
 func TestTourWarmFrameDoesNotAllocate(t *testing.T) {
 	f := overlayFrame(token.TrueColor)
