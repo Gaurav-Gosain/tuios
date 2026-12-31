@@ -226,7 +226,11 @@ func windowTitleText(window *terminal.Window, markState string, position int, ma
 			}
 			return ""
 		}
+		head := joinTitleParts(indicator, exit)
 		indicator = overlay.Truncate(joinTitleParts(indicator, summary), room)
+		if !strings.HasPrefix(indicator, head) {
+			indicator = head
+		}
 	}
 
 	host := window.Host
