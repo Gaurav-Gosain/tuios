@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
@@ -77,13 +78,13 @@ func (m *OS) handleCopyPipeDone(msg CopyPipeDoneMsg) tea.Cmd {
 	d := m.Settings.NotificationDuration
 	switch {
 	case msg.Err != nil:
-		m.ShowNotification(copyPipeFailure(msg.Label, msg.Err)+fmt.Sprintf(" Copied the selection (%d chars).", len(msg.Selection)), "error", 2*d)
+		m.ShowNotification(copyPipeFailure(msg.Label, msg.Err)+fmt.Sprintf(" Copied the selection (%d chars).", utf8.RuneCountInString(msg.Selection)), "error", 2*d)
 		return batchCmds(m.clipboardWriteCmd(msg.Selection), m.SaveToPasteBuffers(msg.Selection))
 	case msg.Output == "":
 		m.ShowNotification(msg.Label+" wrote no output. The clipboard is unchanged.", "info", d)
 		return nil
 	default:
-		m.ShowNotification(fmt.Sprintf("Copied %d chars from %s.", len(msg.Output), msg.Label), "success", d)
+		m.ShowNotification(fmt.Sprintf("Copied %d chars from %s.", utf8.RuneCountInString(msg.Output), msg.Label), "success", d)
 		return batchCmds(m.clipboardWriteCmd(msg.Output), m.SaveToPasteBuffers(msg.Selection))
 	}
 }

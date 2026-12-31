@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/Gaurav-Gosain/tuios/internal/pathroot"
 
@@ -423,7 +424,7 @@ func (m *OS) flashMultiCopy(panes []MultiCopyPane) {
 
 func (m *OS) writeMultiCopy(format string, panes []MultiCopyPane, skipped int, pipe *config.CopyPipeBinding) tea.Cmd {
 	text := vt.StripSixelMarkers(FormatMultiCopy(format, panes))
-	msg := fmt.Sprintf("Copied %s as %s (%d characters).", paneCount(len(panes)), format, len(text))
+	msg := fmt.Sprintf("Copied %s as %s (%d characters).", paneCount(len(panes)), format, utf8.RuneCountInString(text))
 	if skipped > 0 {
 		msg += fmt.Sprintf(" %s had no selection.", paneCount(skipped))
 	}
