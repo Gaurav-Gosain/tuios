@@ -69,6 +69,10 @@ func TestCockpitAntigravityAnswers(t *testing.T) {
 		t.Fatalf("write in: %v %s", err, out)
 	}
 	waitForCapture(t, base, nil, []string{"-s", "e2e-agent", "-w", "colors"}, "lazy dog")
+	waitUntil(t, "the last question can be answered", uiTimeout, func() (bool, string) {
+		out, _ := tuiosCLI(t, base, "peek-prompt", "--json", "-s", "e2e-agent", "-w", "colors")
+		return strings.Contains(out, "lazy dog") && strings.Contains(out, `"deny"`), out
+	})
 	out, err := tuiosCLI(t, base, "respond", "-s", "e2e-agent", "-w", "colors", "deny", "--timeout", "700")
 	if err == nil || !strings.Contains(out, "still on the screen") {
 		t.Fatalf("unchanged prompt: %v %s", err, out)
