@@ -417,7 +417,10 @@ func chartGrid(rows []any, xf, yf, vf string) ([][]float64, []string, []string) 
 	var rowL, colL []string
 	rowIdx := map[string]int{}
 	colIdx := map[string]int{}
-	type cell struct{ r, c int; v float64 }
+	type cell struct {
+		r, c int
+		v    float64
+	}
 	var cells []cell
 	for _, item := range rows {
 		m, ok := item.(map[string]any)

@@ -23,14 +23,14 @@ type Item struct {
 	RowKey     string
 	QuestionID string
 	Kind       EventKind
-	Host     string
-	Session  string
-	Window   string
-	Name     string
-	Summary  string
-	Duration time.Duration
-	Failed   bool
-	Options  []Option
+	Host       string
+	Session    string
+	Window     string
+	Name       string
+	Summary    string
+	Duration   time.Duration
+	Failed     bool
+	Options    []Option
 }
 
 // Options configures the tray Controller.
@@ -103,14 +103,14 @@ func itemFromEvent(ev Event) Item {
 		RowKey:     ev.RowKey,
 		QuestionID: ev.QuestionID,
 		Kind:       ev.Kind,
-		Host:     ev.Host,
-		Session:  ev.Session,
-		Window:   ev.Window,
-		Name:     name,
-		Summary:  ev.Body,
-		Duration: ev.Duration,
-		Failed:   ev.Failed,
-		Options:  opts,
+		Host:       ev.Host,
+		Session:    ev.Session,
+		Window:     ev.Window,
+		Name:       name,
+		Summary:    ev.Body,
+		Duration:   ev.Duration,
+		Failed:     ev.Failed,
+		Options:    opts,
 	}
 }
 
@@ -431,7 +431,7 @@ func (c *Controller) itemsList() {
 					ui.Text("Failed").Style(s.FontSize(12), s.FontWeight(s.Semibold), s.TextColor(theme.Err))
 				default:
 					ui.Icon(trIcCheck).Style(s.Width(14), s.Height(14), s.TextColor(theme.Ok))
-					ui.Text("Finished · " + formatDuration(item.Duration)).Style(s.FontSize(12), s.FontWeight(s.Semibold), s.TextColor(theme.Ok))
+					ui.Text("Finished · "+formatDuration(item.Duration)).Style(s.FontSize(12), s.FontWeight(s.Semibold), s.TextColor(theme.Ok))
 				}
 				ui.Box().Style(s.Grow(1))
 				if item.Host != "" {
@@ -444,7 +444,7 @@ func (c *Controller) itemsList() {
 			ui.Row().Style(s.Direction(s.Horizontal), s.Gap(6), s.Align(s.Center)).Children(func() {
 				ui.Text(item.Name).Style(s.FontSize(13.5), s.FontWeight(s.Semibold), s.TextColor(theme.Text))
 				if item.Session != "" {
-					ui.Text("· " + item.Session).Style(s.FontSize(12), s.TextColor(theme.Text3))
+					ui.Text("· "+item.Session).Style(s.FontSize(12), s.TextColor(theme.Text3))
 				}
 			})
 			if item.Summary != "" {

@@ -333,7 +333,7 @@ func (sc *Screen) editorBody(pd previewData) {
 						if top < -24 || top > 1200 {
 							continue
 						}
-						ui.Text(strconv.Itoa(i + 1)).Style(
+						ui.Text(strconv.Itoa(i+1)).Style(
 							s.Position(s.Absolute), s.Left(0), s.Right(8), s.Top(top),
 							s.Font(sc.opts.MonoFont), s.FontSize(12), s.TextAlign(s.End),
 							s.FontFeatures("tnum"), s.TextColor(theme.Text4),

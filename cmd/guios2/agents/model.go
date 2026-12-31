@@ -25,21 +25,21 @@ const AskSettle = 700 * time.Millisecond
 
 // Row is one agent in the Agents list across local and linked machines.
 type Row struct {
-	Key        string
-	Host       string
-	Machine    string
-	Session    string
-	Window     string
-	Workspace  int
-	Name       string
-	Harness    string
-	Group      appui.Group
-	State      string
-	StateAt    int64
-	Preview    string
-	Item       *dc.AttentionItem
-	Prompt     *dc.Prompt
-	Agent      dc.Agent
+	Key       string
+	Host      string
+	Machine   string
+	Session   string
+	Window    string
+	Workspace int
+	Name      string
+	Harness   string
+	Group     appui.Group
+	State     string
+	StateAt   int64
+	Preview   string
+	Item      *dc.AttentionItem
+	Prompt    *dc.Prompt
+	Agent     dc.Agent
 }
 
 type listItem struct {
@@ -67,36 +67,36 @@ type machineConn struct {
 // Controller manages the Agents view state across the local daemon and any
 // linked remote machines discovered via internal/federation.
 type Controller struct {
-	Open           *ui.Signal[bool]
-	Selected       *ui.Signal[string]
-	Query          *ui.Signal[string]
-	Filter         *ui.Signal[string]
-	GroupBy        *ui.Signal[string]
-	Marked         *ui.Signal[[]string]
-	SubagentsOpen  *ui.Signal[bool]
-	ActiveTab        *ui.Signal[string]
-	ViewMode         *ui.Signal[string]
-	ChangesCount     *ui.Signal[int]
-	Rows             *ui.Signal[[]Row]
-	NeedsCount       *ui.Signal[int]
-	Blocks           *ui.Signal[[]appui.Block]
-	SelectedOption   *ui.Signal[int]
+	Open               *ui.Signal[bool]
+	Selected           *ui.Signal[string]
+	Query              *ui.Signal[string]
+	Filter             *ui.Signal[string]
+	GroupBy            *ui.Signal[string]
+	Marked             *ui.Signal[[]string]
+	SubagentsOpen      *ui.Signal[bool]
+	ActiveTab          *ui.Signal[string]
+	ViewMode           *ui.Signal[string]
+	ChangesCount       *ui.Signal[int]
+	Rows               *ui.Signal[[]Row]
+	NeedsCount         *ui.Signal[int]
+	Blocks             *ui.Signal[[]appui.Block]
+	SelectedOption     *ui.Signal[int]
 	ReplyText          *ui.Signal[string]
 	ReplyFocusSeq      *ui.Signal[int]
 	MentionSuggestions *ui.Signal[[]string]
 	Attachments        *ui.Signal[[]string]
-	AttachOpen       *ui.Signal[bool]
-	AttachDraft      *ui.Signal[string]
-	Artifacts        *ui.Signal[[]Artifact]
-	ArtifactsLoading *ui.Signal[bool]
-	ArtifactsErr     *ui.Signal[string]
-	MailItems        *ui.Signal[[]HumanMail]
-	MailLoading      *ui.Signal[bool]
-	MailErr          *ui.Signal[string]
-	MailReply        *ui.Signal[string]
-	StatusText       *ui.Signal[string]
-	StatusErr        *ui.Signal[bool]
-	Sending          *ui.Signal[bool]
+	AttachOpen         *ui.Signal[bool]
+	AttachDraft        *ui.Signal[string]
+	Artifacts          *ui.Signal[[]Artifact]
+	ArtifactsLoading   *ui.Signal[bool]
+	ArtifactsErr       *ui.Signal[string]
+	MailItems          *ui.Signal[[]HumanMail]
+	MailLoading        *ui.Signal[bool]
+	MailErr            *ui.Signal[string]
+	MailReply          *ui.Signal[string]
+	StatusText         *ui.Signal[string]
+	StatusErr          *ui.Signal[bool]
+	Sending            *ui.Signal[bool]
 
 	LocalName     string
 	MonoFont      string
@@ -134,47 +134,47 @@ func New(localName string, post func(func())) *Controller {
 		post = func(fn func()) { fn() }
 	}
 	return &Controller{
-		Open:           ui.NewSignal(false),
-		Selected:       ui.NewSignal(""),
-		Query:          ui.NewSignal(""),
-		Filter:         ui.NewSignal("all"),
-		GroupBy:        ui.NewSignal("state"),
-		Marked:         ui.NewSignalFunc[[]string](nil, slices.Equal),
-		SubagentsOpen:  ui.NewSignal(false),
-		ActiveTab:        ui.NewSignal("conversation"),
-		ViewMode:         ui.NewSignal("list"),
-		ChangesCount:     ui.NewSignal(0),
-		Rows:             ui.NewSignalFunc[[]Row](nil, sameRows),
-		NeedsCount:       ui.NewSignal(0),
-		Blocks:           ui.NewSignalFunc[[]appui.Block](nil, sameBlocks),
-		SelectedOption:   ui.NewSignal(0),
+		Open:               ui.NewSignal(false),
+		Selected:           ui.NewSignal(""),
+		Query:              ui.NewSignal(""),
+		Filter:             ui.NewSignal("all"),
+		GroupBy:            ui.NewSignal("state"),
+		Marked:             ui.NewSignalFunc[[]string](nil, slices.Equal),
+		SubagentsOpen:      ui.NewSignal(false),
+		ActiveTab:          ui.NewSignal("conversation"),
+		ViewMode:           ui.NewSignal("list"),
+		ChangesCount:       ui.NewSignal(0),
+		Rows:               ui.NewSignalFunc[[]Row](nil, sameRows),
+		NeedsCount:         ui.NewSignal(0),
+		Blocks:             ui.NewSignalFunc[[]appui.Block](nil, sameBlocks),
+		SelectedOption:     ui.NewSignal(0),
 		ReplyText:          ui.NewSignal(""),
 		ReplyFocusSeq:      ui.NewSignal(0),
 		MentionSuggestions: ui.NewSignalFunc[[]string](nil, slices.Equal),
 		Attachments:        ui.NewSignalFunc[[]string](nil, func(a, b []string) bool { return slices.Equal(a, b) }),
-		AttachOpen:       ui.NewSignal(false),
-		AttachDraft:      ui.NewSignal(""),
-		Artifacts:        ui.NewSignalFunc[[]Artifact](nil, func(a, b []Artifact) bool { return false }),
-		ArtifactsLoading: ui.NewSignal(false),
-		ArtifactsErr:     ui.NewSignal(""),
-		MailItems:        ui.NewSignalFunc[[]HumanMail](nil, func(a, b []HumanMail) bool { return false }),
-		MailLoading:      ui.NewSignal(false),
-		MailErr:          ui.NewSignal(""),
-		MailReply:        ui.NewSignal(""),
-		StatusText:       ui.NewSignal(""),
-		StatusErr:        ui.NewSignal(false),
-		Sending:          ui.NewSignal(false),
-		LocalName:        localName,
-		MonoFont:         "JetBrainsMono Nerd Font Mono",
-		post:             post,
-		machines:         map[string]*machineConn{},
-		convs:            map[string]*appui.Conversation{},
-		prompts:          map[string]*dc.Prompt{},
-		answered:         map[string]bool{},
-		marks:            map[string]uint64{},
-		loading:          map[string]bool{},
-		snoozed:          map[string]time.Time{},
-		readDone:         map[string]bool{},
+		AttachOpen:         ui.NewSignal(false),
+		AttachDraft:        ui.NewSignal(""),
+		Artifacts:          ui.NewSignalFunc[[]Artifact](nil, func(a, b []Artifact) bool { return false }),
+		ArtifactsLoading:   ui.NewSignal(false),
+		ArtifactsErr:       ui.NewSignal(""),
+		MailItems:          ui.NewSignalFunc[[]HumanMail](nil, func(a, b []HumanMail) bool { return false }),
+		MailLoading:        ui.NewSignal(false),
+		MailErr:            ui.NewSignal(""),
+		MailReply:          ui.NewSignal(""),
+		StatusText:         ui.NewSignal(""),
+		StatusErr:          ui.NewSignal(false),
+		Sending:            ui.NewSignal(false),
+		LocalName:          localName,
+		MonoFont:           "JetBrainsMono Nerd Font Mono",
+		post:               post,
+		machines:           map[string]*machineConn{},
+		convs:              map[string]*appui.Conversation{},
+		prompts:            map[string]*dc.Prompt{},
+		answered:           map[string]bool{},
+		marks:              map[string]uint64{},
+		loading:            map[string]bool{},
+		snoozed:            map[string]time.Time{},
+		readDone:           map[string]bool{},
 	}
 }
 

@@ -129,7 +129,7 @@ func (v *View) attemptHeaderCard(res *result, r attempt, i int) {
 			}
 			return theme.Line()
 		}))
-	col.Label("Attempt "+letter(i)+", "+r.Branch).KeepFocus().OnClick(func() {
+	col.Label("Attempt " + letter(i) + ", " + r.Branch).KeepFocus().OnClick(func() {
 		if v.focus.Peek() != i {
 			v.armed.Set("")
 		}

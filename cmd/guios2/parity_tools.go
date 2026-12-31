@@ -9,9 +9,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/adrg/xdg"
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
+	"github.com/adrg/xdg"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/dialog"
@@ -593,12 +593,12 @@ func (a *app) renderToolSheet(which string) {
 				}
 				ui.Text(fmt.Sprintf("Sessions: %d · Visible panes: %d · Layout: %s", sessCount, paneCount, layoutMode)).
 					Style(s.FontSize(13), s.TextColor(theme.Text2))
-				ui.Text("Daemon connection: " + connState + ".").Style(s.FontSize(12.5), s.TextColor(theme.Text3))
+				ui.Text("Daemon connection: "+connState+".").Style(s.FontSize(12.5), s.TextColor(theme.Text3))
 			case "tapes":
 				ui.Text("Play a saved terminal tape in the active session.").Style(s.FontSize(13), s.TextColor(theme.Text2))
 				dir, tapes := listSavedTapes()
 				if len(tapes) == 0 {
-					ui.Text("No saved tapes in " + dir + ".").Style(s.FontSize(12.5), s.TextColor(theme.Text3))
+					ui.Text("No saved tapes in "+dir+".").Style(s.FontSize(12.5), s.TextColor(theme.Text3))
 				} else {
 					ui.Column().Style(s.Gap(4)).Children(func() {
 						for _, tp := range tapes {
@@ -650,7 +650,7 @@ func (a *app) renderTransfersBody() {
 					s.Background(theme.Well), s.BorderWidth(1), s.BorderColor(theme.Line)).Children(func() {
 					ui.Column().Style(s.Grow(1), s.Gap(2)).Children(func() {
 						ui.Text(tr.Name).Style(s.FontSize(13), s.FontWeight(s.Medium), s.TextColor(theme.Text))
-						ui.Text(tr.State + " · " + transfers.Place(tr.Dst.Host)).Style(s.FontSize(11.5), s.TextColor(theme.Text3))
+						ui.Text(tr.State+" · "+transfers.Place(tr.Dst.Host)).Style(s.FontSize(11.5), s.TextColor(theme.Text3))
 					})
 					if !transfers.Ended(tr.State) {
 						ui.ButtonBase().Style(toolBtn, theme.ButtonHover(), s.Height(26), s.Background(theme.Fill), s.TextColor(theme.Text)).

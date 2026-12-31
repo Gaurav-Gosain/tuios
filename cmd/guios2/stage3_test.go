@@ -115,18 +115,20 @@ func (p *stageWebPage) Load(u string) error {
 	}
 	return nil
 }
-func (p *stageWebPage) Back()                                     {}
-func (p *stageWebPage) Forward()                                  {}
-func (p *stageWebPage) Reload()                                   {}
-func (p *stageWebPage) Stop()                                     {}
-func (p *stageWebPage) Nav() (bool, bool, bool)                   { return false, false, false }
-func (p *stageWebPage) URL() string                               { return p.loadedURL }
-func (p *stageWebPage) Focus()                                    {}
-func (p *stageWebPage) Destroy()                                  {}
-func (p *stageWebPage) SetRules([]*mygo.ContentRules)             {}
-func (p *stageWebPage) Find(string, bool, bool) (mygo.FindResult, error) { return mygo.FindResult{}, nil }
-func (p *stageWebPage) StopFind()                                 {}
-func (p *stageWebPage) Listen(ev browser.Events)                  { p.ev = ev }
+func (p *stageWebPage) Back()                         {}
+func (p *stageWebPage) Forward()                      {}
+func (p *stageWebPage) Reload()                       {}
+func (p *stageWebPage) Stop()                         {}
+func (p *stageWebPage) Nav() (bool, bool, bool)       { return false, false, false }
+func (p *stageWebPage) URL() string                   { return p.loadedURL }
+func (p *stageWebPage) Focus()                        {}
+func (p *stageWebPage) Destroy()                      {}
+func (p *stageWebPage) SetRules([]*mygo.ContentRules) {}
+func (p *stageWebPage) Find(string, bool, bool) (mygo.FindResult, error) {
+	return mygo.FindResult{}, nil
+}
+func (p *stageWebPage) StopFind()                {}
+func (p *stageWebPage) Listen(ev browser.Events) { p.ev = ev }
 func (p *stageWebPage) Eval(_ context.Context, code string) (any, error) {
 	if !strings.Contains(code, "elementFromPoint") {
 		return nil, nil

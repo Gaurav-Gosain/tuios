@@ -58,43 +58,43 @@ type ViewerReport struct {
 
 // WindowRow is one window as list-windows gives it.
 type WindowRow struct {
-	ID          string           `json:"window_id"`
-	PTY         string           `json:"pty_id"`
-	Title       string           `json:"title"`
-	DisplayName string           `json:"display_name"`
-	Name        string           `json:"name"`
-	CustomName  string           `json:"custom_name"`
-	Cwd         string           `json:"cwd"`
-	Width       int              `json:"width"`
-	Height      int              `json:"height"`
-	PID         int              `json:"pid"`
-	Focused     bool             `json:"focused"`
-	Minimized   bool             `json:"minimized"`
-	MinimizedAt int64            `json:"minimized_at"`
-	Zoomed      bool             `json:"zoomed"`
-	Floating    bool             `json:"floating"`
-	Popup       bool             `json:"popup"`
-	PopupWidth  string           `json:"popup_width"`
-	PopupHeight string           `json:"popup_height"`
-	Scratch     bool             `json:"scratch"`
-	ScratchName string           `json:"scratch_name"`
-	Rail        string           `json:"rail"`
-	Stack       string           `json:"stack"`
-	StackIndex  int              `json:"stack_index"`
-	Workspace   int              `json:"workspace"`
-	X           int              `json:"x"`
-	Y           int              `json:"y"`
-	Agent       string           `json:"agent_state"`
-	AgentMsg    string           `json:"agent_message"`
-	AgentKind   string           `json:"agent_kind"`
-	AgentAt     int64            `json:"agent_state_at"`
-	AgentReason string           `json:"agent_reason"`
+	ID             string           `json:"window_id"`
+	PTY            string           `json:"pty_id"`
+	Title          string           `json:"title"`
+	DisplayName    string           `json:"display_name"`
+	Name           string           `json:"name"`
+	CustomName     string           `json:"custom_name"`
+	Cwd            string           `json:"cwd"`
+	Width          int              `json:"width"`
+	Height         int              `json:"height"`
+	PID            int              `json:"pid"`
+	Focused        bool             `json:"focused"`
+	Minimized      bool             `json:"minimized"`
+	MinimizedAt    int64            `json:"minimized_at"`
+	Zoomed         bool             `json:"zoomed"`
+	Floating       bool             `json:"floating"`
+	Popup          bool             `json:"popup"`
+	PopupWidth     string           `json:"popup_width"`
+	PopupHeight    string           `json:"popup_height"`
+	Scratch        bool             `json:"scratch"`
+	ScratchName    string           `json:"scratch_name"`
+	Rail           string           `json:"rail"`
+	Stack          string           `json:"stack"`
+	StackIndex     int              `json:"stack_index"`
+	Workspace      int              `json:"workspace"`
+	X              int              `json:"x"`
+	Y              int              `json:"y"`
+	Agent          string           `json:"agent_state"`
+	AgentMsg       string           `json:"agent_message"`
+	AgentKind      string           `json:"agent_kind"`
+	AgentAt        int64            `json:"agent_state_at"`
+	AgentReason    string           `json:"agent_reason"`
 	Harness        string           `json:"agent_harness"`
 	Foreground     string           `json:"foreground_cmd"`
 	RunningCmdline string           `json:"running_cmdline,omitempty"`
 	LastCmdline    string           `json:"last_cmdline,omitempty"`
 	Host           string           `json:"host"`
-	Program     []map[string]any `json:"program_status"`
+	Program        []map[string]any `json:"program_status"`
 	// Exited and its exit status say the window's process ended; KeepOpen
 	// says the window stays after that (new-window keep_open). A daemon
 	// from before these fields sends neither, and guios closes none of its

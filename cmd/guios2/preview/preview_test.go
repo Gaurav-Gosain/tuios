@@ -26,20 +26,31 @@ type fakeWebPage struct {
 	evalFn    func(code string) (any, error)
 }
 
-func (f *fakeWebPage) View() ui.NativeWebView                    { return f.view }
-func (f *fakeWebPage) Load(u string) error                       { f.loadedURL = u; if f.ev.Title != nil { f.ev.Title("Vite App") }; if f.ev.Loaded != nil { f.ev.Loaded() }; return nil }
-func (f *fakeWebPage) Back()                                     {}
-func (f *fakeWebPage) Forward()                                  {}
-func (f *fakeWebPage) Reload()                                   {}
-func (f *fakeWebPage) Stop()                                     {}
-func (f *fakeWebPage) Nav() (bool, bool, bool)                   { return false, false, false }
-func (f *fakeWebPage) URL() string                               { return f.loadedURL }
-func (f *fakeWebPage) Focus()                                    {}
-func (f *fakeWebPage) Destroy()                                  {}
-func (f *fakeWebPage) SetRules([]*mygo.ContentRules)             {}
-func (f *fakeWebPage) Find(string, bool, bool) (mygo.FindResult, error) { return mygo.FindResult{}, nil }
-func (f *fakeWebPage) StopFind()                                 {}
-func (f *fakeWebPage) Listen(ev browser.Events)                  { f.ev = ev }
+func (f *fakeWebPage) View() ui.NativeWebView { return f.view }
+func (f *fakeWebPage) Load(u string) error {
+	f.loadedURL = u
+	if f.ev.Title != nil {
+		f.ev.Title("Vite App")
+	}
+	if f.ev.Loaded != nil {
+		f.ev.Loaded()
+	}
+	return nil
+}
+func (f *fakeWebPage) Back()                         {}
+func (f *fakeWebPage) Forward()                      {}
+func (f *fakeWebPage) Reload()                       {}
+func (f *fakeWebPage) Stop()                         {}
+func (f *fakeWebPage) Nav() (bool, bool, bool)       { return false, false, false }
+func (f *fakeWebPage) URL() string                   { return f.loadedURL }
+func (f *fakeWebPage) Focus()                        {}
+func (f *fakeWebPage) Destroy()                      {}
+func (f *fakeWebPage) SetRules([]*mygo.ContentRules) {}
+func (f *fakeWebPage) Find(string, bool, bool) (mygo.FindResult, error) {
+	return mygo.FindResult{}, nil
+}
+func (f *fakeWebPage) StopFind()                {}
+func (f *fakeWebPage) Listen(ev browser.Events) { f.ev = ev }
 func (f *fakeWebPage) Eval(_ context.Context, code string) (any, error) {
 	if f.evalFn != nil {
 		return f.evalFn(code)

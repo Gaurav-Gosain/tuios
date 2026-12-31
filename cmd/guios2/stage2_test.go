@@ -609,13 +609,17 @@ func TestStage2RealDaemonEndToEndAndRenders(t *testing.T) {
 	}
 
 	sw := setwin.New(setwin.Deps{
-		Settings:          setSig,
-		Save:              func(settings.Settings) error { return nil },
-		Service:           func() string { return "Running" },
-		AtLogin:           func() bool { return false },
-		SetAtLogin:        func(bool) error { return nil },
-		Skills:            func() []setwin.Skill { return []setwin.Skill{{Agent: "claude-code", Name: "Claude Code", Dir: "~/.claude", State: "current"}} },
-		Machines:          func() []setwin.Machine { return []setwin.Machine{{Name: "juniper-lab", Addr: "juniper-lab", Status: "Connected"}} },
+		Settings:   setSig,
+		Save:       func(settings.Settings) error { return nil },
+		Service:    func() string { return "Running" },
+		AtLogin:    func() bool { return false },
+		SetAtLogin: func(bool) error { return nil },
+		Skills: func() []setwin.Skill {
+			return []setwin.Skill{{Agent: "claude-code", Name: "Claude Code", Dir: "~/.claude", State: "current"}}
+		},
+		Machines: func() []setwin.Machine {
+			return []setwin.Machine{{Name: "juniper-lab", Addr: "juniper-lab", Status: "Connected"}}
+		},
 		LoadConfig:        func() (*config.UserConfig, error) { return cfg, nil },
 		SaveConfig:        func(*config.UserConfig) error { return nil },
 		OS:                "darwin",
@@ -739,7 +743,7 @@ func TestStage2FirstFrameMetrics(t *testing.T) {
 			Settings: sig, Save: func(settings.Settings) error { return nil },
 			Service: func() string { return "Running" }, AtLogin: func() bool { return false },
 			SetAtLogin: func(bool) error { return nil }, Skills: func() []setwin.Skill { return nil },
-			Machines: func() []setwin.Machine { return nil },
+			Machines:   func() []setwin.Machine { return nil },
 			LoadConfig: func() (*config.UserConfig, error) { return config.DefaultConfig(), nil },
 		})
 		return func() { theme.Apply(); sw.View() }
