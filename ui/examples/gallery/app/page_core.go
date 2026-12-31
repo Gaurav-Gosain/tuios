@@ -234,11 +234,6 @@ func (d *partsDemo) Draw(f *ui.Frame, r cell.Rect) {
 	}
 }
 
-func pct(v float64) string {
-	n := int(v*100 + 0.5)
-	return string([]byte{byte('0' + n/10), byte('0' + n%10), '%'})
-}
-
 type agent struct {
 	name, status, age string
 	tone              ui.Tone
