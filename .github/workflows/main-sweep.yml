@@ -1,0 +1,85 @@
+name: Main sweep
+
+on:
+  schedule:
+    - cron: "7,37 * * * *"
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: main-sweep
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.plan.outputs.run }}
+      good: ${{ steps.plan.outputs.good }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: scripts
+          persist-credentials: false
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/main-sweep.sh
+
+  ci:
+    needs: plan
+    if: needs.plan.outputs.run == 'true'
+    permissions:
+      contents: read
+      actions: write
+      pull-requests: write
+    uses: ./.github/workflows/ci.yml
+
+  terminal:
+    needs: plan
+    if: needs.plan.outputs.run == 'true'
+    uses: ./.github/workflows/e2e-tui.yml
+    with:
+      sweep: true
+
+  bisect:
+    needs: [plan, ci, terminal]
+    if: ${{ !cancelled() && needs.plan.outputs.good != '' && (needs.ci.result == 'failure' || needs.terminal.result == 'failure') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/setup-go
+        with:
+          go-version-file: go.mod
+          cache-id: unit
+      - name: Find a failing test
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/sweep-failure.py
+      - uses: actions/download-artifact@v8
+        if: env.TEST_BACKEND == 'ghostty'
+        with:
+          name: libghostty-vt
+          path: ${{ runner.temp }}
+      - name: Use the same Ghostty library as the failed job
+        if: env.TEST_BACKEND == 'ghostty'
+        run: |
+          dir="$RUNNER_TEMP/native"
+          mkdir -p "$dir"
+          tar -xf "$RUNNER_TEMP/native.tar" -C "$dir"
+          sed -i "s|^prefix=.*|prefix=$dir|" "$dir"/pkgconfig/*.pc
+          echo "PKG_CONFIG_PATH=$dir/pkgconfig" >> "$GITHUB_ENV"
+      - name: Locate the first failure
+        if: env.TEST_NAME != ''
+        env:
+          GOOD: ${{ needs.plan.outputs.good }}
+        run: |
+          cp scripts/sweep-bisect.sh "$RUNNER_TEMP/probe"
+          "$RUNNER_TEMP/probe"

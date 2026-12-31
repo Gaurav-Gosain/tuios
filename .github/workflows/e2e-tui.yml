@@ -8,6 +8,11 @@ name: End-to-end TUI regressions
 # run, and every push after that runs them. The other workflows still run on a
 # draft. A skipped shard shows as "skipping", never as "pass".
 on:
+  workflow_call:
+    inputs:
+      sweep:
+        type: boolean
+        default: false
   push:
     # A push to a land/* branch runs the whole suite, as the full-suite label
     # does on a pull request. The push to main after it finds that run.
@@ -43,7 +48,7 @@ concurrency:
   # its own and is never cancelled or replaced while it waits. So does a run
   # for a label other than full-suite, so it cancels nothing. A land/* branch's
   # group is its ref too.
-  group: ${{ github.workflow }}-${{ (github.event_name == 'pull_request' && !(github.event.action == 'labeled' && github.event.label.name != 'full-suite') || github.event_name == 'push' && startsWith(github.ref, 'refs/heads/land/')) && github.ref || github.run_id }}
+  group: e2e-${{ github.workflow }}-${{ (github.event_name == 'pull_request' && !(github.event.action == 'labeled' && github.event.label.name != 'full-suite') || github.event_name == 'push' && startsWith(github.ref, 'refs/heads/land/')) && github.ref || github.run_id }}
   cancel-in-progress: true
 
 # The shard count, the lanes in each shard, and the time each lane may take.
@@ -160,7 +165,7 @@ jobs:
         id: frames
         run: |
           set -euo pipefail
-          full=true
+          full=${{ !inputs.sweep }}
           case $GITHUB_EVENT_NAME in
           pull_request | push) full=false ;;
           esac
