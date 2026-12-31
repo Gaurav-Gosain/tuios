@@ -127,7 +127,7 @@ func inspectWatch(ctx context.Context, out, errOut io.Writer, src inspect.Source
 		}
 		seen++
 		if asJSON {
-			if err := inspectJSON(out, map[string]any{"hash": hash, "changes": changes}); err != nil {
+			if err := json.NewEncoder(out).Encode(map[string]any{"hash": hash, "changes": changes}); err != nil {
 				return err
 			}
 			continue
