@@ -88,7 +88,7 @@ func (m *OS) notifSourceName(t *NotifTarget) string {
 	if t.Thread != 0 {
 		return "Agent mail"
 	}
-	if t.AgentInstall != "" {
+	if t.AgentInstall != "" || t.Tour != "" {
 		return ""
 	}
 	if w := m.windowByID(t.WindowID); w != nil {
@@ -184,6 +184,9 @@ func (m *OS) messageViewHints() []overlay.Hint {
 		label := "go to source"
 		if e.Target.AgentInstall != "" {
 			label = "install"
+		}
+		if isTourOffer(e.Target) {
+			label = "start the tour"
 		}
 		hints = append(hints, overlay.Hint{Key: "enter", Label: label})
 	}

@@ -1700,6 +1700,9 @@ type NotifTarget struct {
 	// PortAsk names the notice for a port that a program in a pane opened:
 	// its choices are in portAskChoices. See port_offer.go.
 	PortAsk uint64
+	// Tour names the tour that a notice offers: activating the message
+	// starts it. See offerTour.
+	Tour string
 	// ClipboardVersion counts the changes to that ask's text. It is part of
 	// the target, so a message drawn with one text is not the same message as
 	// one holding another. See clickVisibleNotification.

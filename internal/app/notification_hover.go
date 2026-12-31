@@ -159,6 +159,8 @@ func (m *OS) renderDockNotifTooltip() *lipgloss.Layer {
 		hint = "Click to open the link through a forward. Press esc for not now."
 	} else if isPortAsk(msg.Target) {
 		hint = "Click a choice. Press esc for not now."
+	} else if isTourOffer(msg.Target) {
+		hint = "Click to start the tour."
 	}
 	hint = overlay.Truncate(hint, textW)
 	rows = append(rows, dim.Render(pad+hint+strings.Repeat(" ", max(textW-lipgloss.Width(hint), 0))+pad))

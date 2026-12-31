@@ -81,6 +81,10 @@ func (m *OS) jumpToNotifTarget(t NotifTarget) {
 		m.queueSidebarCmd(m.answerPortAsk(t.PortAsk, 0))
 		return
 	}
+	if t.Tour != "" {
+		m.queueSidebarCmd(m.StartTour(t.Tour))
+		return
+	}
 	if t.Thread != 0 {
 		if m.OpenAgentMailThread(t.Thread) != nil {
 			m.QueueClientEvent(ClientEvent{Type: "agent-mail-mark", Mail: session.AgentMailPayload{ReadIDs: []uint64{t.Thread}}})
@@ -187,7 +191,7 @@ func (m *OS) clickVisibleNotification() {
 	t := visible.Target
 	open := m.notifHit.Cut || t == nil || t.inboxNoticeWithoutPane()
 	if open && !isAccessNotice(t) && !isClipboardAsk(t) && !isRestartNotice(t) &&
-		!isInstallNotice(t) && !isFarOpenAsk(t) && !isLinkForwardAsk(t) && !isPortAsk(t) {
+		!isInstallNotice(t) && !isFarOpenAsk(t) && !isLinkForwardAsk(t) && !isPortAsk(t) && !isTourOffer(t) {
 		m.notifHoverEnd()
 		m.openMessageView(m.notificationEntry(visible))
 		return

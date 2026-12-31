@@ -171,6 +171,7 @@ func (m *OS) startTour(id string) (tea.Cmd, error) {
 		return nil, errors.New(tourNeeds[def.Needs])
 	}
 	m.endTour()
+	m.dropTourOffer()
 	t := tourState{on: true, def: def, view: view, at: -1, moving: true}
 	for _, s := range def.Steps {
 		if !m.tourIf(s.If) {
@@ -804,16 +805,35 @@ func (m *OS) queueTourOffer(cfg *config.UserConfig, local bool, news *tour.Tour)
 }
 
 func (m *OS) offerTour() {
-	if m.welcomeAsk || m.GetFocusedWindow() == nil || m.AnyModalKeyOwner() || m.tour.on {
+	if m.welcomeAsk || m.GetFocusedWindow() == nil || m.AnyModalKeyOwner() || m.tour.on || len(m.Notifications) > 0 {
 		return
 	}
-	lead := map[string]string{"start": "New to tuios? ", "new": "See what is new in one minute. "}[m.tourOffer]
+	id := m.tourOffer
 	m.tourOffer = ""
-	how, ok := m.tourText("Press {command_palette} and type tour.")
-	if !ok {
-		how = "Type tuios tour in a pane."
+	if notifLevelRank(m.Settings.NotificationLevel) > notifSeverityRank("info") {
+		return
 	}
-	m.showAmbientNotification(lead+strings.ReplaceAll(how, "`", ""), "info", 3*m.Settings.NotificationDuration)
+	lead, ask := "New to tuios? ", "Press {command_palette} and type tour."
+	if id == "new" {
+		lead = "See what is new in one minute. "
+	}
+	if m.GetRenderWidth() < 100 {
+		lead, ask = "New? ", "Press {command_palette}, type tour."
+		if id == "new" {
+			lead = "Updated. "
+		}
+	}
+	how, ok := m.tourText(ask)
+	if !ok || m.Settings.Simple {
+		how = "Click for a tour."
+	}
+	m.showNotification(lead+strings.ReplaceAll(how, "`", ""), "info", "", 3*m.Settings.NotificationDuration, &NotifTarget{Tour: id}, 0, true)
+}
+
+func isTourOffer(t *NotifTarget) bool { return t != nil && t.Tour != "" }
+
+func (m *OS) dropTourOffer() {
+	m.Notifications = slices.DeleteFunc(m.Notifications, func(n Notification) bool { return isTourOffer(n.Target) })
 }
 
 func (m *OS) tourUpkeep() {
