@@ -298,6 +298,18 @@ func (m *OS) inspectEndPick(err error) {
 	m.MarkAllDirty()
 }
 
+func (m *OS) inspectAt(t *inspect.Tree, x, y int) (*inspect.Node, bool) {
+	n, ok := t.At(x, y)
+	if !ok || !strings.HasPrefix(n.ID, "pane:") {
+		return n, ok
+	}
+	lx, ly, _ := m.PointerToLayout(x, y)
+	if i := m.WindowAt(lx, ly); i >= 0 {
+		n, _, ok = t.Find("pane:" + m.Windows[i].ID)
+	}
+	return n, ok
+}
+
 func (m *OS) inspectPickInput(msg tea.Msg) bool {
 	if len(m.inspect.pickers) == 0 {
 		if _, up := msg.(tea.MouseReleaseMsg); up && m.inspect.swallowUp {
@@ -309,7 +321,7 @@ func (m *OS) inspectPickInput(msg tea.Msg) bool {
 	switch mm := msg.(type) {
 	case tea.MouseMotionMsg:
 		t := m.inspectTree()
-		if n, ok := t.At(mm.X, mm.Y); ok {
+		if n, ok := m.inspectAt(&t, mm.X, mm.Y); ok {
 			r := a11y.Rect{X: n.Rect.X, Y: n.Rect.Y, W: n.Rect.W, H: n.Rect.H}
 			if o := m.inspect.outline; o == nil || o.rect != r {
 				m.inspect.outline = &inspectOutline{rect: r, label: n.Label(), until: time.Now().Add(inspectPickMax), pick: true}
@@ -323,7 +335,7 @@ func (m *OS) inspectPickInput(msg tea.Msg) bool {
 			return true
 		}
 		t := m.inspectTree()
-		n, ok := t.At(mm.X, mm.Y)
+		n, ok := m.inspectAt(&t, mm.X, mm.Y)
 		data := inspectData(&t)
 		data["x"], data["y"] = mm.X, mm.Y
 		if ok {
