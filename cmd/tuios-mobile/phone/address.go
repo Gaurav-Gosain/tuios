@@ -30,7 +30,11 @@ func (a *App) addPage() {
 		return st.busy
 	}
 	empty := func() bool { return strings.TrimSpace(st.addr.Get()) == "" }
-	tight := tightOver()
+	size, safe := ui.Current().Size(), ui.Current().SafeArea()
+	tight := func() bool {
+		in := safe.Get()
+		return a.keyboardUp() && size.Get().Height-in.Top-in.Bottom < 380*a.scale()
+	}
 	problem := func() {
 		a.problem(func() string {
 			a.on()
@@ -44,7 +48,7 @@ func (a *App) addPage() {
 					return "Connecting"
 				}
 				return "Connect"
-			}, lookMain, a.startAdd).Disabled(func() bool { return busy() || empty() })
+			}, lookMain, a.startAdd).Style(s.When(tight, s.PaddingY(4))).Disabled(func() bool { return busy() || empty() })
 			ui.Show(busy, func() {
 				button("Cancel", lookQuiet, func() {
 					a.change(func() {
@@ -57,13 +61,37 @@ func (a *App) addPage() {
 		})
 	}
 	over := func() bool { return a.pinned() && !tight() }
-	a.sub(fixed("Type an address"), func() {
-		column(s.Width(s.Fill), s.MaxWidth(readWidth), s.AlignSelf(s.Center), s.PaddingTop(a.stepTop(8)), s.Gap(20)).Children(func() {
-			exact(form("Address", "192.168.1.20", "Enter a host name or IP address. Add :PORT if SSH uses a different port than 22.", st.addr)).
-				Keyboard(ui.KeyboardURL).ReturnKey(ui.ReturnGo).OnSubmit(a.startAdd)
-			exact(form("User", "me", "Your user name on the machine. Leave this blank for tuios:// addresses.", st.user)).
-				ReturnKey(ui.ReturnGo).OnSubmit(a.startAdd)
-			ui.Show(func() bool { return !over() }, problem)
+	field := func(name, hint, help string, value *ui.Signal[string]) *ui.TextInputElement {
+		var in *ui.TextInputElement
+		column(s.Gap(8)).Children(func() {
+			ui.Show(func() bool { return !tight() }, func() { txt(name, font.Section, tone.Text2).AccessHidden(true) })
+			in = exact(pill(name, hint, value))
+			in.Placeholder(func() string {
+				if tight() {
+					return name
+				}
+				return hint
+			})
+			in.Style(s.When(tight, s.Height(54), s.PaddingY(2)))
+			ui.Show(func() bool { return !tight() }, func() { txt(help, font.Small, tone.Text2) })
+		})
+		return in.ReturnKey(ui.ReturnGo).OnSubmit(a.startAdd)
+	}
+	heading := textSize(font.Header)
+	a.sub(func() string {
+		a.on()
+		if tight() {
+			if st.err != "" {
+				return st.err
+			}
+			return "Machine"
+		}
+		return "Type an address"
+	}, func() {
+		column(s.Width(s.Fill), s.MaxWidth(readWidth), s.AlignSelf(s.Center), s.PaddingTop(a.stepTop(8)), s.Gap(20), s.When(tight, s.Gap(8), s.PaddingTop(0))).Children(func() {
+			field("Address", "192.168.1.20", "Enter a host name or IP address. Add :PORT if SSH uses a different port than 22.", st.addr).Keyboard(ui.KeyboardURL)
+			field("User", "me", "Your user name on the machine. Leave this blank for tuios:// addresses.", st.user)
+			ui.Show(func() bool { return !over() && !tight() }, problem)
 			ui.Show(func() bool { return !a.pinned() }, connect)
 			column().Children(func() {
 				section("Let this device in", "")
@@ -80,7 +108,12 @@ func (a *App) addPage() {
 				txt("For a machine that runs tuios server --listen, type tuios://HOST:PORT?pin=PIN. Run tuios server pin on the machine to see the pin.", font.Small, tone.Text2).Style(s.Padding(16, 4, 0, 4))
 			})
 		})
-	})
+	}, s.FontSize(func() float32 {
+		if tight() {
+			return min(heading(), 26)
+		}
+		return heading()
+	}))
 	a.mainAtEdge(func() {
 		column(s.Gap(12)).Children(func() {
 			ui.Show(over, problem)

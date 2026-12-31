@@ -578,12 +578,12 @@ func (a *App) mainWith(h mainHead, content func()) {
 	})
 }
 
-func (a *App) sub(title func() string, content func()) {
+func (a *App) sub(title func() string, content func(), heading ...s.Attr) {
 	row(s.Gap(4), s.MinHeight(56), s.NoShrink(true), s.Padding(4, margin, 4, 8)).Children(func() {
 		tap("Back", func() { a.back() }).Style(s.Size(s.Px(48)), s.Radius(24), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 			Icon("chevron-left", 22, tone.Text)
 		})
-		line(title, font.Header, tone.Text).Role(ui.RoleHeading).Style(s.Grow(1), s.Basis(0))
+		line(title, font.Header, tone.Text).Role(ui.RoleHeading).Style(s.Grow(1), s.Basis(0)).Style(heading...)
 	})
 	a.scroll(false, content)
 }
