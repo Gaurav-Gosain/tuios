@@ -658,6 +658,7 @@ func paletteCommands(reg *config.KeybindRegistry) []CommandPaletteItem {
 		},
 		{
 			Name:     "Add a machine",
+			Also:     "Add a host ssh remote",
 			Bind:     "add_machine",
 			Category: "Session",
 		},
@@ -693,15 +694,15 @@ func paletteCommands(reg *config.KeybindRegistry) []CommandPaletteItem {
 			Category: "Session",
 		},
 		{
-			Name:     "Disconnect a machine",
-			Also:     "Detach a host",
-			Bind:     "host_disconnect",
+			Name:     "Connect a machine",
+			Also:     "host ssh remote reattach",
+			Bind:     "host_connect",
 			Category: "Session",
 		},
 		{
-			Name:     "Connect a machine",
-			Also:     "Reattach a host",
-			Bind:     "host_connect",
+			Name:     "Disconnect a machine",
+			Also:     "Detach a host ssh remote",
+			Bind:     "host_disconnect",
 			Category: "Session",
 		},
 		{
