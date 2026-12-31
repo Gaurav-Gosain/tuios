@@ -309,6 +309,14 @@ func (m *OS) renderAgentMailThread() (string, overlay.Geometry, []overlayRowHit)
 	if st.view.thread != st.Thread || st.view.width != width {
 		st.sel = agentMailSel{}
 	}
+	if st.sel.on || st.sel.down {
+		for i, id := range st.view.ids {
+			if i >= len(msgs) || msgs[i].ID != id {
+				st.sel = agentMailSel{}
+				break
+			}
+		}
+	}
 	view := agentMailView{thread: st.Thread, width: width}
 	var lines []string
 	add := func(s string, r agentMailRow) {
