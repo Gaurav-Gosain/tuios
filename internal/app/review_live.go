@@ -22,6 +22,8 @@ const reviewLiveCostShare = 4
 
 const reviewLiveHold = 300 * time.Millisecond
 
+const reviewAuthorsAgain = 2 * time.Second
+
 const (
 	reviewLiveMax  = 256
 	reviewLiveDirs = 2048
@@ -40,6 +42,7 @@ type reviewLiveState struct {
 	on, off              bool
 	key                  string
 	reading, again, held bool
+	asking               bool
 	started, lastEnd     time.Time
 	lastTook             time.Duration
 }
@@ -223,11 +226,23 @@ func (m *OS) applyReviewLiveChanged(msg ReviewLiveChangedMsg) tea.Cmd {
 	if msg.Gen != r.gen || !r.open {
 		return nil
 	}
+	if msg.Held {
+		r.live.asking = false
+	}
 	var listen tea.Cmd
 	if !msg.Held {
 		listen = m.reviewLiveListen(msg.Gen)
 	}
 	return batchCmds(listen, m.reviewLiveRead())
+}
+
+func (m *OS) reviewAuthorsLater() tea.Cmd {
+	if d := m.review.diff; d == nil || !d.AuthorsPending || m.review.live.asking {
+		return nil
+	}
+	m.review.live.asking = true
+	gen := m.review.gen
+	return tea.Tick(reviewAuthorsAgain, func(time.Time) tea.Msg { return ReviewLiveChangedMsg{Gen: gen, Held: true} })
 }
 
 func (m *OS) reviewLiveRead() tea.Cmd {

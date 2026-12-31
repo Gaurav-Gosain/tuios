@@ -8109,3 +8109,52 @@ and simple cursor moves in one piece. Every other byte takes the old path.
 `TestPaneViewFilterRunsMatchTheSteps` compares the output and the state of both
 paths over 20,000 random streams that are cut at random places.
 `BenchmarkPaneViewFilter` measures the filter.
+
+## 2026-12 a review reads each checkpoint once
+
+tuios saves a checkpoint commit at the end of each agent turn that changed a
+file. A review names who wrote each hunk from the checkpoints of its work tree.
+It asked git for all checkpoints of the repository, on each refresh. git stops
+after 10 seconds, and the review then showed no authors.
+
+The daemon now remembers for each checkpoint commit which work tree it is of
+(`worktree.CheckpointIndex`). git still lists the numbered refs and the archive
+on each call, so a save, a removal or a `tuios checkpoint migrate` between two
+calls counts at once. The removal of a worktree uses the same index.
+
+A repository with 18,836 checkpoints, three alternating pairs, 4 calls each.
+CPU is that of the daemon and git.
+
+| | Before | After |
+|---|---|---|
+| `review --origins`, CPU | 875, 730, 1,020 ms | 238, 200, 258 ms |
+| The same after an edit, CPU | 1,053, 983, 983 ms | 220, 240, 528 ms |
+| `review --origins`, time | 1,117, 714, 1,560 ms | 249, 183, 261 ms |
+| After an edit, all checkpoints migrated, CPU | 1,155, 1,103, 1,115 ms | 183, 245, 198 ms |
+| `review` without authors, migrated, CPU (the floor) | 50, 45, 48 ms | 40, 38, 38 ms |
+
+`tuios checkpoint migrate` alone does not make a review faster: the archive
+holds the same commits, and the old code read all of them.
+
+The first review after the daemon starts still reads every checkpoint. When the
+files are not in the page cache, that takes seconds. The diff no longer waits
+for it: after one second `review-diff` answers with the diff and
+`authors_pending`, the daemon reads on, and the review, the file view and
+`tuios review --origins` ask again.
+
+| Page cache dropped for the repository, new daemon, four pairs | Before | After |
+|---|---|---|
+| The first diff shows after | 3.91, 4.05, 3.57, 2.63 s | 1.11, 1.10, 1.11, 1.08 s |
+| The authors show after | 3.91, 4.05, 3.57, 2.64 s | 6.39, 3.77, 6.76, 3.62 s |
+
+In one earlier run on a busy disk the old code took 10.7 s and showed no
+authors.
+
+The cost is 6,832 bytes on darwin/amd64 and none on linux/amd64. An index that
+read the ref files itself used about half the CPU. It was larger, and it had to
+tell from the time of a folder if the folder changed.
+
+`TestCheckpointIndexAgreesWithGit` compares the index with a full read by git
+after each of 120 random saves, packs, removals, archive moves and migrations.
+`TestReviewDiffSaysThatAuthorsArePending` holds git in the first read.
+`BenchmarkTurnsOfAWorktree` measures both ways.

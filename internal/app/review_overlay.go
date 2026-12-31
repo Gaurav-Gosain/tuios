@@ -38,19 +38,20 @@ type reviewQuery struct {
 }
 
 type reviewDiffResult struct {
-	Session     string             `json:"session"`
-	Window      string             `json:"window"`
-	RepoRoot    string             `json:"repo_root"`
-	Worktree    string             `json:"worktree"`
-	Base        string             `json:"base"`
-	BaseSHA     string             `json:"base_sha"`
-	Uncommitted bool               `json:"uncommitted"`
-	Files       []review.File      `json:"files"`
-	Totals      review.Totals      `json:"totals"`
-	Truncated   bool               `json:"truncated"`
-	Notes       []review.Note      `json:"notes"`
-	Against     string             `json:"against"`
-	Authors     []reviewAuthorInfo `json:"authors"`
+	Session        string             `json:"session"`
+	Window         string             `json:"window"`
+	RepoRoot       string             `json:"repo_root"`
+	Worktree       string             `json:"worktree"`
+	Base           string             `json:"base"`
+	BaseSHA        string             `json:"base_sha"`
+	Uncommitted    bool               `json:"uncommitted"`
+	Files          []review.File      `json:"files"`
+	Totals         review.Totals      `json:"totals"`
+	Truncated      bool               `json:"truncated"`
+	Notes          []review.Note      `json:"notes"`
+	Against        string             `json:"against"`
+	Authors        []reviewAuthorInfo `json:"authors"`
+	AuthorsPending bool               `json:"authors_pending"`
 }
 
 type reviewLastCommand struct {

@@ -958,7 +958,7 @@
   {
     "n": "review-diff",
     "p": "session;window;base;against;uncommitted:bool=false;paths:[]string;context:int=3;index{unstaged|staged};highlight:bool=false;origins:bool=false;dir;paged:bool=false;page:object",
-    "r": "session;window;repo_root;worktree;base;base_sha;index;classes:[]string;uncommitted:bool;tree_sha;against;against_tree;files:[]object;totals:object;truncated:bool;notes:[]object;authors:[]object;page:object;untrusted:bool",
+    "r": "session;window;repo_root;worktree;base;base_sha;index;classes:[]string;uncommitted:bool;tree_sha;against;against_tree;files:[]object;totals:object;truncated:bool;notes:[]object;authors:[]object;authors_pending:bool;page:object;untrusted:bool",
     "d": "highlight"
   },
   {

@@ -13,6 +13,8 @@ import (
 
 const checkpointTimeout = 30 * time.Second
 
+const checkpointWarmTimeout = 5 * time.Minute
+
 const tempRemoveWait = time.Second
 
 // RemoveTempFolders ends the git work in the temporary folders of this
@@ -31,8 +33,11 @@ type checkpointer struct {
 	config    atomic.Pointer[config.CheckpointsConfig]
 	roots     map[string]map[string]bool
 
-	mu  sync.Mutex
-	due map[string]*checkpointDue
+	mu      sync.Mutex
+	due     map[string]*checkpointDue
+	warming map[string]bool
+
+	index worktree.CheckpointIndex
 }
 
 type checkpointDue struct {
@@ -210,13 +215,35 @@ func (d *Daemon) dropCheckpointsOf(repoRoot, root string) {
 	defer cancel()
 	d.checkpoints.gitMu.Lock()
 	defer d.checkpoints.gitMu.Unlock()
-	n, err := worktree.DeleteCheckpointsOf(ctx, repoRoot, root)
+	n, err := d.checkpoints.index.DeleteOf(ctx, repoRoot, root)
 	switch {
 	case err != nil:
 		LogBasic("The checkpoints of %s were not removed: %v", root, err)
 	case n > 0:
 		LogBasic("Removed %d checkpoints of %s", n, root)
 	}
+}
+
+func (d *Daemon) warmCheckpoints(root string) {
+	c := &d.checkpoints
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.warming[root] {
+		return
+	}
+	if c.warming == nil {
+		c.warming = map[string]bool{}
+	}
+	c.warming[root] = d.goTracked(func() {
+		ctx, cancel := context.WithTimeout(d.ctx, checkpointWarmTimeout)
+		defer cancel()
+		if err := c.index.Warm(ctx, root); err != nil && d.ctx.Err() == nil {
+			LogBasic("The checkpoints of %s were not read to the end: %v", root, err)
+		}
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		delete(c.warming, root)
+	})
 }
 
 func (d *Daemon) checkpointRetention() worktree.CheckpointRetention {

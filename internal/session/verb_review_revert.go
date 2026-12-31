@@ -204,7 +204,7 @@ func (d *Daemon) verbReviewRevert(cs *connState, params json.RawMessage) (any, *
 }
 
 func (d *Daemon) reviewHunkWriter(ctx context.Context, repo reviewRepo, diff *review.Diff, h *review.Hunk) string {
-	authors, err := d.reviewOrigins(ctx, repo, diff)
+	authors, err := d.reviewOrigins(ctx, repo, diff, false)
 	if err != nil {
 		return ""
 	}

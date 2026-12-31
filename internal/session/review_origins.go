@@ -2,6 +2,9 @@ package session
 
 import (
 	"context"
+	"errors"
+	"os"
+	"path/filepath"
 	"runtime/debug"
 	"slices"
 	"sort"
@@ -14,7 +17,10 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/worktree"
 )
 
-const reviewOriginSteps = 64
+const (
+	reviewOriginSteps = 64
+	reviewOriginsSoon = time.Second
+)
 
 type reviewOrigin = review.Author
 
@@ -140,24 +146,40 @@ func (c *reviewOriginCache) read(dir string, eng *review.Engine) review.OriginDi
 	}
 }
 
-func (d *Daemon) reviewOrigins(ctx context.Context, repo reviewRepo, diff *review.Diff) ([]reviewOrigin, error) {
+func sameRoot(path, root string) bool {
+	if clean := filepath.Clean(path); filepath.Base(clean) != filepath.Base(root) {
+		if st, err := os.Lstat(clean); err != nil || st.Mode()&os.ModeSymlink == 0 {
+			return false
+		}
+	}
+	return canonRoot(path) == root
+}
+
+var errAuthorsPending = errors.New("the checkpoints are still being read")
+
+func (d *Daemon) reviewTurns(ctx context.Context, root string, soon bool) ([]worktree.Checkpoint, error) {
+	read, cancel := ctx, context.CancelFunc(func() {})
+	if soon {
+		read, cancel = context.WithTimeout(ctx, reviewOriginsSoon)
+	}
+	defer cancel()
+	turns, err := d.checkpoints.index.Turns(read, root, func(path string) bool { return sameRoot(path, root) }, reviewOriginSteps)
+	if err != nil && read.Err() != nil {
+		d.warmCheckpoints(root)
+		return nil, errAuthorsPending
+	}
+	return turns, err
+}
+
+func (d *Daemon) reviewOrigins(ctx context.Context, repo reviewRepo, diff *review.Diff, soon bool) ([]reviewOrigin, error) {
 	authors := []reviewOrigin{{Kind: "person"}}
 	panes := d.reviewPanes(repo.root)
 	d.awaitCheckpoints(ctx, panes)
-	all, err := worktree.ListCheckpoints(ctx, repo.root, "")
+	turns, err := d.reviewTurns(ctx, repo.root, soon)
 	if err != nil {
 		return nil, err
 	}
-	var turns []worktree.Checkpoint
-	for _, cp := range all {
-		if cp.Kind == worktree.CheckpointTurn && canonRoot(cp.Worktree) == repo.root {
-			turns = append(turns, cp)
-		}
-	}
 	sort.SliceStable(turns, func(i, j int) bool { return turns[i].At < turns[j].At })
-	if len(turns) > reviewOriginSteps {
-		turns = turns[len(turns)-reviewOriginSteps:]
-	}
 	type mark struct {
 		tree  string
 		at    int64

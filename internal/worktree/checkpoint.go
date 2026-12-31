@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 
 	"github.com/Gaurav-Gosain/tuios/internal/plural"
 )
@@ -160,11 +161,13 @@ func ListCheckpoints(ctx context.Context, dir, pane string) ([]Checkpoint, error
 			list = append(list, cp)
 		}
 	}
-	list, err = includeArchived(ctx, dir, pane, list)
+	list, err = includeArchived(ctx, dir, pane, list, func(refs map[string]string) ([]Checkpoint, error) {
+		return readCheckpointCommits(ctx, dir, refs, true)
+	})
 	if err != nil {
 		return nil, err
 	}
-	slices.SortFunc(list, compareCheckpoints)
+	sortx.SortFunc(list, compareCheckpoints)
 	return list, nil
 }
 
@@ -363,23 +366,6 @@ func DeleteCheckpoints(ctx context.Context, dir string, cps []Checkpoint) error 
 		fmt.Fprintf(&b, "delete %s %s\n", cp.Ref, cp.Commit)
 	}
 	return deleteArchived(ctx, dir, cps, &b)
-}
-
-// DeleteCheckpointsOf removes every checkpoint taken from the work tree at
-// root, for any pane: what a removed worktree leaves behind. dir is any
-// checkout of the repository that is still there.
-func DeleteCheckpointsOf(ctx context.Context, dir, root string) (int, error) {
-	list, err := ListCheckpoints(ctx, dir, "")
-	if err != nil {
-		return 0, err
-	}
-	var drop []Checkpoint
-	for _, cp := range list {
-		if cp.Worktree == root {
-			drop = append(drop, cp)
-		}
-	}
-	return len(drop), DeleteCheckpoints(ctx, dir, drop)
 }
 
 // FindCheckpoint returns checkpoint n of the pane.

@@ -5176,6 +5176,7 @@ Read what the agent in a pane changed: the diff of its worktree against the base
 | `truncated` | bool | The diff passed a cap (400 files, 2 MiB, 5000 lines in a file) and the files past it carry counts only. |
 | `notes` | []object | The pane's review notes, found again in this diff, as review-note lists them. |
 | `authors` | []object | With origins: who made the lines. The first is the person between turns. Each other is an agent turn, or the person while that turn ran: kind, agent, pane, session, turn, working and at. A line's origin is its place in this list, from 1. |
+| `authors_pending` | bool | With origins: the daemon still reads who made the lines, so this answer has no authors. Ask again after a few seconds. Absent when the authors are there. |
 | `page` | object | With page: path, hunk, header, from, and lines, the lines read. A hunk that no longer has this header is an error, so read the diff again. |
 | `untrusted` | bool | Always true: the text is the repository's, not the daemon's. |
 

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 const (
@@ -145,7 +146,7 @@ func compareCheckpoints(a, b Checkpoint) int {
 	return cmp.Compare(a.N, b.N)
 }
 
-func includeArchived(ctx context.Context, dir, pane string, list []Checkpoint) ([]Checkpoint, error) {
+func includeArchived(ctx context.Context, dir, pane string, list []Checkpoint, read func(map[string]string) ([]Checkpoint, error)) ([]Checkpoint, error) {
 	a, err := readArchive(ctx, dir, pane)
 	if err != nil {
 		return nil, err
@@ -167,7 +168,7 @@ func includeArchived(ctx context.Context, dir, pane string, list []Checkpoint) (
 			last[key] = max(last[key], e.number)
 		}
 	}
-	slices.SortFunc(list, compareCheckpoints)
+	sortx.SortFunc(list, compareCheckpoints)
 	for i := range list {
 		cp := &list[i]
 		if refs[cp.Commit] == cp.Ref {
@@ -178,7 +179,7 @@ func includeArchived(ctx context.Context, dir, pane string, list []Checkpoint) (
 		cp.N = max(cp.N, last[cp.Pane]+1)
 		last[cp.Pane] = cp.N
 	}
-	archived, err := readCheckpointCommits(ctx, dir, refs)
+	archived, err := read(refs)
 	if err != nil {
 		return nil, err
 	}
@@ -189,7 +190,7 @@ func includeArchived(ctx context.Context, dir, pane string, list []Checkpoint) (
 	return append(list, archived...), nil
 }
 
-func readCheckpointCommits(ctx context.Context, dir string, refs map[string]string) ([]Checkpoint, error) {
+func readCheckpointCommits(ctx context.Context, dir string, refs map[string]string, strict bool) ([]Checkpoint, error) {
 	if len(refs) == 0 {
 		return nil, nil
 	}
@@ -217,13 +218,13 @@ func readCheckpointCommits(ctx context.Context, dir string, refs map[string]stri
 		}
 		title, _, _ := strings.Cut(f[3], "\n")
 		title, _, _ = strings.Cut(title, ": ")
-		if title != "tuios checkpoint "+strconv.Itoa(cp.N) || !strings.Contains(f[3], "\nPane: "+cp.Pane+"\n") {
+		if strict && (title != "tuios checkpoint "+strconv.Itoa(cp.N) || !strings.Contains(f[3], "\nPane: "+cp.Pane+"\n")) {
 			return nil, errfmt.Errorf("cannot recognize %s as a checkpoint. Check the ref before you retry", cp.Ref)
 		}
 		list = append(list, cp)
 		delete(refs, cp.Commit)
 	}
-	if len(refs) > 0 {
+	if strict && len(refs) > 0 {
 		return nil, errfmt.Errorf("some checkpoints are missing. Check the repository with git fsck")
 	}
 	return list, nil
@@ -251,7 +252,7 @@ func (a checkpointArchive) prune(now time.Time, policy CheckpointRetention, live
 	if !due {
 		return 0
 	}
-	slices.SortFunc(eligible, func(x, y archivedCheckpoint) int {
+	sortx.SortFunc(eligible, func(x, y archivedCheckpoint) int {
 		if x.closed != y.closed {
 			return cmp.Compare(x.closed, y.closed)
 		}
@@ -274,7 +275,7 @@ func (a checkpointArchive) prune(now time.Time, policy CheckpointRetention, live
 	}
 	for _, idx := range a {
 		n := len(idx.entries)
-		idx.entries = slices.DeleteFunc(idx.entries, func(e archivedCheckpoint) bool { return drop[e.commit] })
+		idx.entries = sortx.DeleteFunc(idx.entries, func(e archivedCheckpoint) bool { return drop[e.commit] })
 		idx.dirty = n != len(idx.entries)
 	}
 	return len(drop)
@@ -433,11 +434,11 @@ func archiveCandidates(ctx context.Context, dir, pane string, live map[string]bo
 		if len(refs) != len(pending) {
 			return errfmt.Errorf("two refs point to the same checkpoint. Check the refs under %s", prefix)
 		}
-		list, err := readCheckpointCommits(ctx, dir, refs)
+		list, err := readCheckpointCommits(ctx, dir, refs, true)
 		if err != nil {
 			return err
 		}
-		slices.SortFunc(list, compareCheckpoints)
+		sortx.SortFunc(list, compareCheckpoints)
 		for len(list) > 0 {
 			key := list[0].Pane
 			end := 0
@@ -497,7 +498,7 @@ func deleteArchived(ctx context.Context, dir string, cps []Checkpoint, tx *strin
 	}
 	for _, idx := range a {
 		n := len(idx.entries)
-		idx.entries = slices.DeleteFunc(idx.entries, func(e archivedCheckpoint) bool { return drop[e.commit] })
+		idx.entries = sortx.DeleteFunc(idx.entries, func(e archivedCheckpoint) bool { return drop[e.commit] })
 		idx.dirty = n != len(idx.entries)
 	}
 	return a.publish(ctx, dir, tx)

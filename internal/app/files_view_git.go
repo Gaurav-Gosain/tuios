@@ -207,10 +207,19 @@ func (m *OS) applyFilesGit(msg filesGitMsg) tea.Cmd {
 	} else {
 		r.diff = msg.diff
 		r.marks, r.dirs = filesGitMarks(msg.diff)
+		if msg.diff.AuthorsPending && next == nil {
+			next = m.filesGitAskAgain(msg.root)
+		}
 	}
 	g.draw++
 	m.explorer.gen++
 	return batchCmds(next, m.filesGitWatch())
+}
+
+func (m *OS) filesGitAskAgain(root string) tea.Cmd {
+	gen := m.filesGit.gen
+	m.filesGit.repos[root].reading = true
+	return tea.Tick(reviewAuthorsAgain, func(time.Time) tea.Msg { return filesGitGoMsg{gen: gen, root: root} })
 }
 
 func filesGitMarks(d *reviewDiffResult) (map[string]filesGitMark, map[string]bool) {

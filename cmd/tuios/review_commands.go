@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -135,6 +136,12 @@ func runReview(w io.Writer, sessionName, window string, o reviewOptions, jsonOut
 		params["origins"] = true
 	}
 	raw, err := t.client.Call("review-diff", params)
+	for range reviewAuthorsAsks {
+		if err != nil || !authorsPending(raw) {
+			break
+		}
+		raw, err = t.client.Call("review-diff", params)
+	}
 	if err != nil {
 		return reportVerbError(t.explain("review-diff", err), jsonOutput)
 	}
@@ -146,6 +153,15 @@ func runReview(w io.Writer, sessionName, window string, o reviewOptions, jsonOut
 		return errfmt.Errorf("failed to parse response: %w", err)
 	}
 	return printReview(w, res, t.on(), o.stat)
+}
+
+const reviewAuthorsAsks = 60
+
+func authorsPending(raw json.RawMessage) bool {
+	var res struct {
+		Pending bool `json:"authors_pending"`
+	}
+	return jsonx.Unmarshal(raw, &res) == nil && res.Pending
 }
 
 func reviewHeading(res reviewDiffResult, on string) string {

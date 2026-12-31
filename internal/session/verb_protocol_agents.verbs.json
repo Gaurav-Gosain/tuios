@@ -1019,6 +1019,10 @@
         "description": "With origins: who made the lines. The first is the person between turns. Each other is an agent turn, or the person while that turn ran: kind, agent, pane, session, turn, working and at. A line's origin is its place in this list, from 1."
       },
       {
+        "name": "authors_pending",
+        "description": "With origins: the daemon still reads who made the lines, so this answer has no authors. Ask again after a few seconds. Absent when the authors are there."
+      },
+      {
         "name": "page",
         "description": "With page: path, hunk, header, from, and lines, the lines read. A hunk that no longer has this header is an error, so read the diff again."
       },

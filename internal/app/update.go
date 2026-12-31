@@ -2631,7 +2631,7 @@ func (m *OS) dispatchMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 			done = m.reviewLiveDone()
 		}
 		if msg.Err == nil && msg.Gen == m.review.gen && m.review.open {
-			return m, batchCmds(m.reviewIndexCmd(), m.reviewLiveSync(), done)
+			return m, batchCmds(m.reviewIndexCmd(), m.reviewLiveSync(), done, m.reviewAuthorsLater())
 		}
 		return m, done
 

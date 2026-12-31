@@ -283,8 +283,12 @@ func (d *Daemon) verbReviewDiff(cs *connState, params json.RawMessage) (any, *ve
 		out["classes"] = diffview.ClassNames
 	}
 	if p.Origins && againstName == "" && p.Index == "" {
-		if authors, err := d.reviewOrigins(ctx, repo, diff); err == nil {
+		authors, err := d.reviewOrigins(ctx, repo, diff, true)
+		switch {
+		case err == nil:
 			out["authors"] = authors
+		case errors.Is(err, errAuthorsPending):
+			out["authors_pending"] = true
 		}
 	}
 	if againstName != "" {
