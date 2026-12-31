@@ -275,7 +275,7 @@ func TestFarPathsOpenWhereThePaneRuns(t *testing.T) {
 	})
 
 	farPathMenu(t, term, "notes.md", "Copy to this machine...")
-	waitText(t, term, "the copy question", "Type the folder.")
+	waitText(t, term, "the copy question", "Send notes.md", "receive folder")
 	if err := term.SendKeys(tuitest.Enter); err != nil {
 		t.Fatal(err)
 	}
@@ -348,7 +348,7 @@ func TestFarPathSwitchesTurnEachUseOff(t *testing.T) {
 			c, rr := mustFind(t, term, "Copy to this machine...")
 			mouseClick(t, term, c+1, rr, tuitest.MouseLeft, 0)
 			stayTrue(t, "ASSERTION: the copy question opened with the switch off", time.Second, func() (bool, string) {
-				return !strings.Contains(term.Screen().Text(), "Type the folder."), term.Snapshot()
+				return !strings.Contains(term.Screen().Text(), "receive folder"), term.Snapshot()
 			})
 		}},
 	}
