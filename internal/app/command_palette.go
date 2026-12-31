@@ -245,7 +245,7 @@ func paletteCommands(reg *config.KeybindRegistry) []CommandPaletteItem {
 		},
 		{
 			Name:     "Split horizontal",
-			Also:     "Split pane horizontal",
+			Also:     "Split pane horizontally",
 			Bind:     "split_horizontal",
 			Category: "Layout",
 		},
@@ -256,7 +256,7 @@ func paletteCommands(reg *config.KeybindRegistry) []CommandPaletteItem {
 		},
 		{
 			Name:     "Split vertical",
-			Also:     "Split pane vertical",
+			Also:     "Split pane vertically",
 			Bind:     "split_vertical",
 			Category: "Layout",
 		},
@@ -610,6 +610,7 @@ func paletteCommands(reg *config.KeybindRegistry) []CommandPaletteItem {
 		},
 		{
 			Name:     "Keybind manager",
+			Also:     "shortcuts",
 			Bind:     "prefix_keybinds",
 			Category: PaletteCategoryKeybind,
 		},

@@ -164,3 +164,16 @@ func TestPaletteBuildsActionRowsOnDemand(t *testing.T) {
 		}
 	}
 }
+
+func TestPaletteActionWords(t *testing.T) {
+	for query, want := range map[string]string{
+		"split horizontally": "split_horizontal",
+		"split vertically":   "split_vertical",
+		"shortcut":           "prefix_keybinds",
+	} {
+		hits := FilterCommandPalette(GetCommandPaletteItems(), query)
+		if len(hits) == 0 || hits[0].Bind != want {
+			t.Errorf("%q should find %s first, got %s", query, want, paletteNames(hits))
+		}
+	}
+}
