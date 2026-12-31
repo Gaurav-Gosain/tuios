@@ -83,7 +83,7 @@ func (m *OS) beginDaemonReconnect() tea.Cmd {
 		height:      m.Height,
 	}
 	m.unsent.hold(m.DaemonClient, !m.droppedByUpgrade())
-	m.LogWarn("The daemon connection was lost. Waiting for a new daemon.")
+	m.LogWarn("The daemon connection was lost. tuios tries to connect again.")
 	m.MarkAllDirty()
 	return tea.Batch(m.daemonReconnectWait(), m.holdInputForUpgrade())
 }
@@ -174,9 +174,12 @@ func (m *OS) handleDaemonReconnectResult(msg daemonReconnectResultMsg) tea.Cmd {
 
 func (m *OS) resumeOnNewDaemon(client *session.TUIClient, state *session.SessionState, follow *followTarget) tea.Cmd {
 	upgraded := m.droppedByUpgrade()
+	restarted := false
 	kept, copying := m.WindowState(), m.copyModes()
 	m.daemonReconnect = nil
 	if old := m.DaemonClient; old != nil {
+		bye := old.Goodbye()
+		restarted = bye != nil && bye.Reason == session.GoodbyeRestart
 		m.UnwireDaemonClient(old)
 		_ = old.Close()
 	}
@@ -205,12 +208,18 @@ func (m *OS) resumeOnNewDaemon(client *session.TUIClient, state *session.Session
 	if m.followTried != "" && follow != nil {
 		return tea.Batch(take, m.CockpitSideFetch())
 	}
-	text := "The daemon restarted. tuios reattached."
+	text := "The connection is back. tuios reattached."
+	if restarted {
+		text = "The daemon restarted. tuios reattached."
+	}
 	if upgraded {
 		text = "The daemon was upgraded. tuios reattached."
 	}
 	if c, d := client.BuildMismatch(); c != "" {
-		on := "restarted on " + d
+		on := "runs " + d
+		if restarted {
+			on = "restarted on " + d
+		}
 		if upgraded {
 			on = "was upgraded to " + d
 		}
