@@ -1,9 +1,7 @@
 package session
 
 import (
-	"cmp"
-
-	"github.com/Gaurav-Gosain/tuios/internal/sortx"
+	"sort"
 )
 
 func (d *Daemon) listClients() []ClientInfo {
@@ -20,7 +18,7 @@ func (d *Daemon) listClients() []ClientInfo {
 	for i := range clients {
 		clients[i].Session = d.sessionNameByID(sessionIDs[i])
 	}
-	sortx.SortFunc(clients, func(a, b ClientInfo) int { return cmp.Compare(a.ClientID, b.ClientID) })
+	sort.Slice(clients, func(i, j int) bool { return clients[i].ClientID < clients[j].ClientID })
 	return clients
 }
 

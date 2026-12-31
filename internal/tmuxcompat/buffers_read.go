@@ -5,11 +5,11 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
-	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 func (s *Shim) bufferOrError(p Parsed) (string, error) {
@@ -85,11 +85,12 @@ func (s *Shim) listBuffers(p Parsed) (string, []string, error) {
 	if err != nil {
 		return OutcomeError, nil, err
 	}
-	sortx.SortFunc(list, func(a, b buffer) int {
+	sort.Slice(list, func(i, j int) bool {
+		a, b := list[i], list[j]
 		if c := b.at.Compare(a.at); c != 0 {
-			return c
+			return c < 0
 		}
-		return strings.Compare(b.name, a.name)
+		return b.name < a.name
 	})
 	format := cmpOr(valueOr(p, 'F'), `#{buffer_name}: #{buffer_size} bytes: "#{buffer_sample}"`)
 	filter := valueOr(p, 'f')

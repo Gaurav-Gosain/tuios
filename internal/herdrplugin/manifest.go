@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"runtime"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -17,8 +18,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/previewspec"
 	"github.com/Gaurav-Gosain/tuios/internal/winpath"
-
-	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 const noPlatformsWarning = "manifest does not declare platforms; platform support unknown"
@@ -467,7 +466,7 @@ func parseRaw(raw *rawManifest) (*Plugin, *Error) {
 	if id := duplicate(p.Actions, func(a Action) string { return a.ID }); id != "" {
 		return nil, errf("duplicate_plugin_action_id", "duplicate action id '%s'", id)
 	}
-	sortx.SortStableFunc(p.Actions, func(a, b Action) int { return strings.Compare(a.ID, b.ID) })
+	sort.SliceStable(p.Actions, func(i, j int) bool { return p.Actions[i].ID < p.Actions[j].ID })
 	for _, e := range raw.Events {
 		ev, perr := event(e)
 		if perr != nil {
@@ -475,11 +474,12 @@ func parseRaw(raw *rawManifest) (*Plugin, *Error) {
 		}
 		p.Events = append(p.Events, ev)
 	}
-	sortx.SortStableFunc(p.Events, func(a, b EventHook) int {
+	sort.SliceStable(p.Events, func(i, j int) bool {
+		a, b := p.Events[i], p.Events[j]
 		if c := strings.Compare(a.On, b.On); c != 0 {
-			return c
+			return c < 0
 		}
-		return slices.Compare(trimmedArgs(a.Command), trimmedArgs(b.Command))
+		return slices.Compare(trimmedArgs(a.Command), trimmedArgs(b.Command)) < 0
 	})
 	for _, r := range raw.Panes {
 		pane, perr := paneOf(r)
@@ -491,7 +491,7 @@ func parseRaw(raw *rawManifest) (*Plugin, *Error) {
 	if id := duplicate(p.Panes, func(x Pane) string { return x.ID }); id != "" {
 		return nil, errf("duplicate_plugin_pane_id", "duplicate pane id '%s'", id)
 	}
-	sortx.SortStableFunc(p.Panes, func(a, b Pane) int { return strings.Compare(a.ID, b.ID) })
+	sort.SliceStable(p.Panes, func(i, j int) bool { return p.Panes[i].ID < p.Panes[j].ID })
 	for _, r := range raw.LinkHandlers {
 		h, perr := linkHandler(r)
 		if perr != nil {

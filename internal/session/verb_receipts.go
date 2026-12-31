@@ -5,11 +5,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"sort"
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/federation"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
-	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 const (
@@ -127,7 +127,7 @@ func (d *Daemon) verbAgentMessageReceipts(cs *connState, params json.RawMessage)
 				})
 			}
 		}
-		sortx.SortStableFunc(res.Receipts, func(a, b mailReceipt) int { return cmp.Compare(a.SentAt, b.SentAt) })
+		sort.SliceStable(res.Receipts, func(i, j int) bool { return res.Receipts[i].SentAt < res.Receipts[j].SentAt })
 		if len(res.Receipts) > limit {
 			res.Receipts = res.Receipts[len(res.Receipts)-limit:]
 		}
@@ -154,7 +154,7 @@ func (b *agentBus) receipts(match func(*AgentMessage) bool, live map[string]bool
 			rows = append(rows, r)
 		}
 	}
-	sortx.SortStableFunc(rows, func(a, b mailReceipt) int { return cmp.Compare(a.SentAt, b.SentAt) })
+	sort.SliceStable(rows, func(i, j int) bool { return rows[i].SentAt < rows[j].SentAt })
 	if len(rows) > limit {
 		rows = rows[len(rows)-limit:]
 	}

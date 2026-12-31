@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"os"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -12,7 +13,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/agentproto"
 	"github.com/Gaurav-Gosain/tuios/internal/invisible"
 	"github.com/Gaurav-Gosain/tuios/internal/lazyre"
-	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/Gaurav-Gosain/tuios/internal/transcriptview"
 )
 
@@ -222,7 +222,7 @@ func (s *sentPrompts) typedFor(window, legacyID string) []sentPrompt {
 			out = append(out, *p)
 		}
 	}
-	sortx.SortStableFunc(out, func(a, b sentPrompt) int { return int(max(min(a.At-b.At, 1), -1)) })
+	sort.SliceStable(out, func(i, j int) bool { return out[i].At < out[j].At })
 	return out
 }
 

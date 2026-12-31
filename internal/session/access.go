@@ -6,6 +6,7 @@ import (
 	"maps"
 	"path/filepath"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -913,8 +914,9 @@ func (d *Daemon) accessEntries() []AccessEntry {
 			}
 		}
 	}
-	sortx.SortStableFunc(out, func(a, b AccessEntry) int {
-		return cmp.Or(cmp.Compare(accessStateRank(a.State), accessStateRank(b.State)), cmp.Compare(b.Since, a.Since))
+	sort.SliceStable(out, func(i, j int) bool {
+		a, b := out[i], out[j]
+		return cmp.Or(cmp.Compare(accessStateRank(a.State), accessStateRank(b.State)), cmp.Compare(b.Since, a.Since)) < 0
 	})
 	return out
 }

@@ -2,9 +2,8 @@ package session
 
 import (
 	"cmp"
+	"sort"
 	"strings"
-
-	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 const (
@@ -95,8 +94,9 @@ func (d *Daemon) resumeCandidates(only, lead string) []offeredAgent {
 		row := *w
 		out = append(out, offeredAgent{sess: sess, window: &row})
 	}
-	sortx.SortStableFunc(out, func(a, b offeredAgent) int {
-		return cmp.Or(strings.Compare(a.sess.Name(), b.sess.Name()), strings.Compare(a.name(), b.name()))
+	sort.SliceStable(out, func(i, j int) bool {
+		a, b := out[i], out[j]
+		return cmp.Or(strings.Compare(a.sess.Name(), b.sess.Name()), strings.Compare(a.name(), b.name())) < 0
 	})
 	return out
 }

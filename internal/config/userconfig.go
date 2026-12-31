@@ -3092,8 +3092,9 @@ func fillMissingKeybinds(cfg, defaultCfg *UserConfig) {
 	fillMapDefaultsYielding(cfg.Keybindings.LayoutPrefix, defaultCfg.Keybindings.LayoutPrefix)
 	fillMapDefaultsYielding(cfg.Keybindings.TuiosPrefix, defaultCfg.Keybindings.TuiosPrefix)
 	presetYield = append(presetYield, fillPrefix("terminal_mode", cfg.Keybindings.TerminalMode, defaultCfg.Keybindings.TerminalMode)...)
-	sortx.SortFunc(presetYield, func(a, b YieldedDefault) int {
-		return cmp.Compare(a.Section+"\x00"+a.Action+"\x00"+a.Key, b.Section+"\x00"+b.Action+"\x00"+b.Key)
+	sort.Slice(presetYield, func(i, j int) bool {
+		a, b := presetYield[i], presetYield[j]
+		return a.Section+"\x00"+a.Action+"\x00"+a.Key < b.Section+"\x00"+b.Action+"\x00"+b.Key
 	})
 	for _, y := range presetYield {
 		found := false
@@ -3137,8 +3138,9 @@ func fillMissingKeybinds(cfg, defaultCfg *UserConfig) {
 	for i := range guiYield {
 		guiYield[i].Section = SectionGUI
 	}
-	sortx.SortFunc(guiYield, func(a, b YieldedDefault) int {
-		return cmp.Compare(a.Action+"\x00"+a.Key, b.Action+"\x00"+b.Key)
+	sort.Slice(guiYield, func(i, j int) bool {
+		a, b := guiYield[i], guiYield[j]
+		return a.Action+"\x00"+a.Key < b.Action+"\x00"+b.Key
 	})
 	cfg.YieldedDefaults = append(cfg.YieldedDefaults, guiYield...)
 
@@ -3279,8 +3281,9 @@ func yieldTakenDefaults(section string, target, defaults map[string][]string) []
 			}
 		}
 	}
-	sortx.SortFunc(out, func(a, b YieldedDefault) int {
-		return cmp.Compare(a.Action+"\x00"+a.Key, b.Action+"\x00"+b.Key)
+	sort.Slice(out, func(i, j int) bool {
+		a, b := out[i], out[j]
+		return a.Action+"\x00"+a.Key < b.Action+"\x00"+b.Key
 	})
 	return out
 }

@@ -9,11 +9,11 @@ import (
 	"net/netip"
 	"regexp"
 	"slices"
+	"sort"
 	"strings"
 	"sync"
 
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
-	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 // The built-in pattern names. They are what a config file writes in
@@ -168,7 +168,7 @@ func (m *Matcher) Find(line string) []Match {
 	}
 	taken = settle(taken, collect(m.custom, line))
 	taken = settle(taken, collect(m.builtin, line))
-	sortx.SortFunc(taken, func(a, b candidate) int { return a.start - b.start })
+	sort.Slice(taken, func(i, j int) bool { return taken[i].start < taken[j].start })
 	out := make([]Match, 0, len(taken))
 	for _, c := range taken {
 		out = append(out, Match{Start: c.start, End: c.end, Kind: c.kind, Target: c.target})
@@ -219,14 +219,15 @@ func collect(patterns []pattern, line string) []candidate {
 }
 
 func settle(taken, cands []candidate) []candidate {
-	sortx.SortStableFunc(cands, func(a, b candidate) int {
+	sort.SliceStable(cands, func(i, j int) bool {
+		a, b := cands[i], cands[j]
 		if la, lb := a.claimEnd-a.claimStart, b.claimEnd-b.claimStart; la != lb {
-			return lb - la
+			return lb < la
 		}
 		if a.rank != b.rank {
-			return a.rank - b.rank
+			return a.rank < b.rank
 		}
-		return a.claimStart - b.claimStart
+		return a.claimStart < b.claimStart
 	})
 	for _, c := range cands {
 		clash := false

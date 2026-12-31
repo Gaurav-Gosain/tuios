@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -15,7 +16,6 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/atomicfile"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
-	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/Gaurav-Gosain/tuios/internal/trpinfo"
 )
 
@@ -359,7 +359,7 @@ func writeNodes(nodes map[transport.NodeID]KnownNode) error {
 	for n := range nodes {
 		ids = append(ids, n)
 	}
-	sortx.SortFunc(ids, func(a, b transport.NodeID) int { return strings.Compare(a.String(), b.String()) })
+	sort.Slice(ids, func(i, j int) bool { return ids[i].String() < ids[j].String() })
 	for _, n := range ids {
 		k := nodes[n]
 		b.WriteString(n.String())

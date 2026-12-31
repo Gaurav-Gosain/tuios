@@ -5,13 +5,13 @@ import (
 	"errors"
 	"os"
 	"slices"
+	"sort"
 	"strings"
 	"time"
 	"unicode"
 
 	"github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
-	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 func (d *Daemon) windowOf(window string) (*WindowState, bool) {
@@ -42,7 +42,7 @@ func (d *Daemon) offeredAgents(r *accessRecord) []daemonclient.AccessPrompt {
 		}
 		out = append(out, a)
 	}
-	sortx.SortFunc(out, func(a, b daemonclient.AccessPrompt) int { return cmp.Compare(a.Window, b.Window) })
+	sort.Slice(out, func(i, j int) bool { return out[i].Window < out[j].Window })
 	return out
 }
 

@@ -6,12 +6,11 @@ import (
 	"encoding/json"
 	"net/netip"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
-
-	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 const portsCacheTTL = time.Second
@@ -128,14 +127,15 @@ func (d *Daemon) scanPortsLocked() []portRow {
 			})
 		}
 	}
-	sortx.SortFunc(rows, func(a, b portRow) int {
+	sort.Slice(rows, func(i, j int) bool {
+		a, b := rows[i], rows[j]
 		return cmp.Or(
 			cmp.Compare(a.Session, b.Session),
 			cmp.Compare(a.Window, b.Window),
 			cmp.Compare(a.Port, b.Port),
 			cmp.Compare(a.Addr, b.Addr),
 			cmp.Compare(a.PID, b.PID),
-		)
+		) < 0
 	})
 	rows = slices.CompactFunc(rows, func(a, b portRow) bool { return a == b })
 	c.at, c.rows = time.Now(), rows

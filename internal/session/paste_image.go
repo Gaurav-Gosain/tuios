@@ -13,6 +13,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -199,14 +200,15 @@ func (s *pasteStore) capLocked(dir, keep string, held map[string]bool) {
 		files = append(files, file{filepath.Join(dir, e.Name()), pasteNameKey(e.Name()), info.ModTime(), info.Size()})
 		total += info.Size()
 	}
-	sortx.SortFunc(files, func(a, b file) int {
+	sort.Slice(files, func(i, j int) bool {
+		a, b := files[i], files[j]
 		if c := a.mod.Compare(b.mod); c != 0 {
-			return c
+			return c < 0
 		}
 		if c := strings.Compare(a.key, b.key); c != 0 {
-			return c
+			return c < 0
 		}
-		return strings.Compare(a.path, b.path)
+		return a.path < b.path
 	})
 	count := len(files)
 	for i := 0; i < len(files) && (count > maxFiles || total > maxBytes); i++ {

@@ -4,10 +4,9 @@ import (
 	"cmp"
 	"fmt"
 	"slices"
+	"sort"
 	"strings"
 	"unicode/utf8"
-
-	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 // QuoteMax is how many characters of a quoted line the message carries.
@@ -70,17 +69,18 @@ func AuthorName(by string) string {
 // SortNotes orders notes the way they are listed and sent: by path, then
 // line, then when they were written, then id.
 func SortNotes(notes []Note) {
-	sortx.SortStableFunc(notes, func(a, b Note) int {
+	sort.SliceStable(notes, func(i, j int) bool {
+		a, b := notes[i], notes[j]
 		if c := cmp.Compare(a.Path, b.Path); c != 0 {
-			return c
+			return c < 0
 		}
 		if c := cmp.Compare(a.Line, b.Line); c != 0 {
-			return c
+			return c < 0
 		}
 		if c := cmp.Compare(a.At, b.At); c != 0 {
-			return c
+			return c < 0
 		}
-		return cmp.Compare(a.ID, b.ID)
+		return a.ID < b.ID
 	})
 }
 

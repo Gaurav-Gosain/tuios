@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -14,7 +15,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 
 	"github.com/Gaurav-Gosain/tuios/internal/plural"
-	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 // CheckpointRefPrefix is where every checkpoint ref is kept.
@@ -158,11 +158,12 @@ func ListCheckpoints(ctx context.Context, dir, pane string) ([]Checkpoint, error
 			list = append(list, cp)
 		}
 	}
-	sortx.SortFunc(list, func(a, b Checkpoint) int {
+	sort.Slice(list, func(i, j int) bool {
+		a, b := list[i], list[j]
 		if a.Pane != b.Pane {
-			return strings.Compare(a.Pane, b.Pane)
+			return a.Pane < b.Pane
 		}
-		return a.N - b.N
+		return a.N < b.N
 	})
 	return list, nil
 }

@@ -9,6 +9,7 @@ import (
 	"image/color"
 	"path/filepath"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -18,7 +19,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/plural"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
-	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/Gaurav-Gosain/tuios/internal/units"
 )
 
@@ -137,7 +137,7 @@ const quickLookArchiveDepth = 64
 
 func quickLookArchiveRows(entries []session.PreviewArchiveEntry, ascii bool) (rows []quickLookArchiveRow, unpacked int64) {
 	seen := map[string]bool{}
-	sortx.SortStableFunc(entries, func(a, b session.PreviewArchiveEntry) int { return strings.Compare(a.Name, b.Name) })
+	sort.SliceStable(entries, func(i, j int) bool { return entries[i].Name < entries[j].Name })
 	for _, e := range entries {
 		parts := strings.Split(strings.Trim(e.Name, "/"), "/")
 		for i := range min(len(parts)-1, quickLookArchiveDepth) {

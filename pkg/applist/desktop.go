@@ -9,11 +9,10 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"sort"
 	"strings"
 	"sync"
 	"time"
-
-	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 // DesktopEntry is one activatable entry read from a .desktop file: the
@@ -359,11 +358,12 @@ func walkDesktopFiles(dirs []string, fn func(path, id string)) {
 }
 
 func sortDesktopEntries(entries []DesktopEntry) {
-	sortx.SortFunc(entries, func(a, b DesktopEntry) int {
+	sort.Slice(entries, func(i, j int) bool {
+		a, b := entries[i], entries[j]
 		if c := cmp.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)); c != 0 {
-			return c
+			return c < 0
 		}
-		return cmp.Compare(a.ID, b.ID)
+		return a.ID < b.ID
 	})
 }
 

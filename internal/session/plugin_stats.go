@@ -2,10 +2,10 @@ package session
 
 import (
 	"encoding/json"
+	"sort"
 
 	"github.com/Gaurav-Gosain/tuios/internal/herdrplugin"
 	"github.com/Gaurav-Gosain/tuios/internal/procinfo"
-	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 type pluginStat struct {
@@ -40,12 +40,7 @@ func (d *Daemon) herdrPluginStats(cs *connState, _ json.RawMessage) (any, *herdr
 			out = append(out, st)
 		}
 	}
-	sortx.SortFunc(out, func(a, b pluginStat) int {
-		if a.PluginID < b.PluginID {
-			return -1
-		}
-		return 1
-	})
+	sort.Slice(out, func(i, j int) bool { return out[i].PluginID < out[j].PluginID })
 	if out == nil {
 		out = []pluginStat{}
 	}

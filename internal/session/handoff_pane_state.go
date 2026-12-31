@@ -1,12 +1,11 @@
 package session
 
 import (
-	"cmp"
 	"slices"
+	"sort"
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/ring"
-	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"tuios.dev/progstatus"
 	"tuios.dev/vt"
 	"tuios.dev/vt/snapshot"
@@ -49,7 +48,7 @@ type handoffPlace struct {
 func (p *PTY) handoffCapture() (*TerminalState, handoffLive) {
 	state := p.handoffScreen()
 	live := handoffLive{Title: p.Title(), IconName: p.IconName(), Place: p.place.handoffState(), ProgStatus: p.progStatus.Records(), Resume: p.resume.handoffState(), Line: p.line.handoffState(), Offered: p.offered.Load(), Pictures: p.kittyReplay.handoffState()}
-	sortx.SortFunc(live.ProgStatus, func(a, b progstatus.Record) int { return cmp.Compare(a.Seq, b.Seq) })
+	sort.Slice(live.ProgStatus, func(i, j int) bool { return live.ProgStatus[i].Seq < live.ProgStatus[j].Seq })
 
 	dropped, origin := 0, 0
 	if state != nil {

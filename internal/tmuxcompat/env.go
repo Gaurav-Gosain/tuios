@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"sort"
 	"strings"
 
 	"github.com/Gaurav-Gosain/tuios/internal/atomicfile"
@@ -94,7 +95,7 @@ func (s *Shim) fullEnv(scope string) ([]envVar, error) {
 		}
 	}
 	out = append(out, set...)
-	sortx.SortFunc(out, func(a, b envVar) int { return strings.Compare(a.Name, b.Name) })
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out, nil
 }
 

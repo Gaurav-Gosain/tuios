@@ -5,12 +5,12 @@ import (
 	"context"
 	"encoding/json"
 	"net/netip"
+	"sort"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
-	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 const (
@@ -385,7 +385,7 @@ func (w *portWatch) applyHits(p *portPane, hits []listenHit, sig uint64, sigOK, 
 	p.known = now
 	pub := w.publish
 	w.mu.Unlock()
-	sortx.SortFunc(out, func(a, b PortSeenPayload) int { return a.Port - b.Port })
+	sort.Slice(out, func(i, j int) bool { return out[i].Port < out[j].Port })
 	if pub != nil {
 		for _, ev := range out {
 			pub(ev)
@@ -581,6 +581,6 @@ func (d *Daemon) verbPanePorts(_ *connState, params json.RawMessage) (any, *verb
 			rows = append(rows, row{Port: port, Addr: o.addr, Comm: o.comm})
 		}
 	}
-	sortx.SortFunc(rows, func(a, b row) int { return a.Port - b.Port })
+	sort.Slice(rows, func(i, j int) bool { return rows[i].Port < rows[j].Port })
 	return map[string]any{"pane": p.Pane, "ports": rows}, nil
 }

@@ -3,13 +3,13 @@ package session
 import (
 	"context"
 	"slices"
+	"sort"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/pushnotify"
-	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 const notifyQueue = 32
@@ -230,7 +230,7 @@ func (n *pushNotifier) recheck() {
 	for _, it := range n.held {
 		held = append(held, it)
 	}
-	sortx.SortFunc(held, func(a, b pushnotify.Item) int { return compareIDs(a.ID, b.ID) })
+	sort.Slice(held, func(i, j int) bool { return compareIDs(held[i].ID, held[j].ID) < 0 })
 	for _, it := range held {
 		n.considerLocked(it)
 	}

@@ -3,11 +3,11 @@ package transcriptview
 import (
 	"cmp"
 	"slices"
+	"sort"
 	"strings"
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/plural"
-	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 // Matches holds explicit search counts. A missing count differs from zero.
@@ -169,7 +169,7 @@ func answers(values jobj) []Exchange {
 			break
 		}
 	}
-	sortx.SortFunc(out, func(a, b Exchange) int { return strings.Compare(a.ID, b.ID) })
+	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
 	return out
 }
 

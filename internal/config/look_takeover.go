@@ -10,12 +10,12 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
-	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 // LookSavedName is the file in config.d that holds the values a take-over
@@ -432,15 +432,7 @@ func (p *LookPlan) configWrites() ([]fileWrite, *lookSaved) {
 		saved = p.TakeOver.saved
 	}
 	main := absPath(p.Main)
-	sortx.SortStableFunc(out, func(a, b fileWrite) int {
-		switch {
-		case a.abs == main && b.abs != main:
-			return 1
-		case b.abs == main && a.abs != main:
-			return -1
-		}
-		return 0
-	})
+	sort.SliceStable(out, func(i, j int) bool { return out[i].abs != main && out[j].abs == main })
 	return out, saved
 }
 

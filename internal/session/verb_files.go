@@ -14,6 +14,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -24,7 +25,6 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/pathroot"
-	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 // Error codes of the file verbs.
@@ -413,19 +413,13 @@ func (d *Daemon) verbFileList(cs *connState, params json.RawMessage) (any, *verb
 		}
 		entries = append(entries, describe(full, fi))
 	}
-	sortx.SortFunc(entries, func(a, b FileInfo) int {
+	sort.Slice(entries, func(i, j int) bool {
+		a, b := entries[i], entries[j]
 		da, db := a.isDirLike(), b.isDirLike()
-		switch {
-		case da != db && da:
-			return -1
-		case da != db:
-			return 1
-		case a.Name == b.Name:
-			return 0
-		case naturalLess(a.Name, b.Name):
-			return -1
+		if da != db {
+			return da
 		}
-		return 1
+		return a.Name != b.Name && naturalLess(a.Name, b.Name)
 	})
 	total := len(entries)
 	start := min(max(p.Offset, 0), total)

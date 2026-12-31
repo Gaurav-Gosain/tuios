@@ -2,6 +2,7 @@ package app
 
 import (
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -51,14 +52,12 @@ func groupEnded(rows []ckRow) []ckRow {
 			out = append(out, r)
 			continue
 		}
-		sortx.SortFunc(members, func(a, b ckRow) int {
+		sort.Slice(members, func(i, j int) bool {
+			a, b := members[i], members[j]
 			if risky := len(a.item.RiskyFlags) > 0; risky != (len(b.item.RiskyFlags) > 0) {
-				if risky {
-					return -1
-				}
-				return 1
+				return risky
 			}
-			return strings.Compare(inboxWho(a.item), inboxWho(b.item))
+			return inboxWho(a.item) < inboxWho(b.item)
 		})
 		batch := make([]session.AttentionItem, len(members))
 		for i, member := range members {

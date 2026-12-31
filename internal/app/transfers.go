@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"sort"
 	"strings"
 	"time"
 
@@ -368,11 +369,12 @@ func (m *OS) applyTransfersSnapshot(msg transfersSnapshotMsg) {
 }
 
 func sortTransferRows(rows []session.TransferRow) {
-	sortx.SortStableFunc(rows, func(a, b session.TransferRow) int {
+	sort.SliceStable(rows, func(i, j int) bool {
+		a, b := rows[i], rows[j]
 		if c := cmp.Compare(b.Created, a.Created); c != 0 {
-			return c
+			return c < 0
 		}
-		return cmp.Compare(a.ID, b.ID)
+		return a.ID < b.ID
 	})
 }
 

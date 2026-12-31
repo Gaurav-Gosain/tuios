@@ -3,11 +3,10 @@ package config
 import (
 	_ "embed"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
-
-	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 //go:generate go run gen_tables.go
@@ -218,7 +217,7 @@ func MobileCommands() []MobileCommand {
 			spec = append(spec, s)
 		}
 	}
-	sortx.SortFunc(spec, func(a, b ActionSpec) int { return int(a.Mobile.Order) - int(b.Mobile.Order) })
+	sort.Slice(spec, func(i, j int) bool { return spec[i].Mobile.Order < spec[j].Mobile.Order })
 	out := make([]MobileCommand, len(spec))
 	for i, s := range spec {
 		out[i] = MobileCommand{Label: s.Mobile.Label, Action: s.Name}

@@ -3,12 +3,12 @@ package session
 import (
 	"maps"
 	"slices"
+	"sort"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/atomicfile"
-	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 type fileSaver struct {
@@ -299,7 +299,7 @@ func (d *Daemon) saveTaken(sess *Session) (saves []takenSave) {
 			go save()
 		}
 	}
-	sortx.SortFunc(saves, func(a, b takenSave) int { return strings.Compare(a.name, b.name) })
+	sort.Slice(saves, func(i, j int) bool { return saves[i].name < saves[j].name })
 	return saves
 }
 

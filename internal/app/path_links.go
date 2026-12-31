@@ -4,6 +4,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -14,7 +15,6 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/hints"
-	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 )
 
@@ -135,7 +135,7 @@ func (m *OS) trimPathCache() {
 	for p, st := range c.known {
 		all = append(all, aged{p, st.at})
 	}
-	sortx.SortFunc(all, func(a, b aged) int { return a.at.Compare(b.at) })
+	sort.Slice(all, func(i, j int) bool { return all[i].at.Before(all[j].at) })
 	for _, a := range all[:len(all)/2] {
 		delete(c.known, a.p)
 	}

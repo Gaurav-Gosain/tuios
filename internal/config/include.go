@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"sort"
 	"strings"
 
 	"github.com/Gaurav-Gosain/tuios/internal/pathroot"
@@ -483,7 +484,7 @@ func (lc *LayeredConfig) Origins() []KeyOrigin {
 		}
 		out = append(out, ko)
 	}
-	sortx.SortFunc(out, func(a, b KeyOrigin) int { return strings.Compare(a.Key, b.Key) })
+	sort.Slice(out, func(i, j int) bool { return out[i].Key < out[j].Key })
 	return out
 }
 

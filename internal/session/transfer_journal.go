@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -385,7 +386,7 @@ func (p *partDirs) saveLocked() {
 		for d, ms := range p.dirs {
 			all = append(all, at{d, ms})
 		}
-		sortx.SortFunc(all, func(a, b at) int { return int(a.ms - b.ms) })
+		sort.Slice(all, func(i, j int) bool { return all[i].ms < all[j].ms })
 		for _, a := range all[:len(all)-transferPartDirsMax] {
 			delete(p.dirs, a.dir)
 		}

@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
@@ -228,7 +229,7 @@ func changedFiles(ctx context.Context, root string, words []string, limit int, d
 		}
 		out = append(out, f)
 	}
-	sortx.SortFunc(out, func(a, b FoundFile) int { return strings.Compare(a.Rel, b.Rel) })
+	sort.Slice(out, func(i, j int) bool { return out[i].Rel < out[j].Rel })
 	return out[:min(len(out), limit)], len(out) > limit, nil
 }
 

@@ -17,7 +17,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
-	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/Gaurav-Gosain/tuios/internal/units"
 	"github.com/Gaurav-Gosain/tuios/pkg/fuzzy"
 )
@@ -257,8 +256,9 @@ func (m *OS) boardStageItems(list []sidebarAgentEntry) [][]ckRow {
 		}
 		picks = append(picks, boardPick{g: g, rank: rank, at: c.StageAt, card: i, agent: idx})
 	}
-	sortx.SortFunc(picks, func(a, b boardPick) int {
-		return cmp.Or(cmp.Compare(a.g, b.g), cmp.Compare(a.rank, b.rank), cmp.Compare(a.at, b.at), cmp.Compare(a.card, b.card))
+	sort.Slice(picks, func(i, j int) bool {
+		a, b := picks[i], picks[j]
+		return cmp.Or(cmp.Compare(a.g, b.g), cmp.Compare(a.rank, b.rank), cmp.Compare(a.at, b.at), cmp.Compare(a.card, b.card)) < 0
 	})
 	keys := m.ckCardKeys()
 	stages := make([][]ckRow, len(session.TaskStages))

@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -1308,14 +1309,15 @@ func (a *attentionStore) listWithWarnings(q attentionQuery) ([]AttentionItem, ma
 // SortAttention puts items in Inbox order: by kind in AttentionKindNames
 // order, then oldest first, then by id so the order is total.
 func SortAttention(items []AttentionItem) {
-	sortx.SortFunc(items, func(x, y AttentionItem) int {
+	sort.Slice(items, func(i, j int) bool {
+		x, y := items[i], items[j]
 		if c := cmp.Compare(AttentionKindRank(x.Kind), AttentionKindRank(y.Kind)); c != 0 {
-			return c
+			return c < 0
 		}
 		if c := cmp.Compare(x.Since, y.Since); c != 0 {
-			return c
+			return c < 0
 		}
-		return cmp.Compare(x.Seq, y.Seq)
+		return x.Seq < y.Seq
 	})
 }
 

@@ -2,11 +2,11 @@ package app
 
 import (
 	"slices"
+	"sort"
 	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 	"github.com/Gaurav-Gosain/tuios/internal/testknob"
 	"github.com/Gaurav-Gosain/tuios/pkg/applist"
@@ -86,8 +86,9 @@ func (m *OS) applyPathApps(entries []applist.Entry) {
 }
 
 func stableSortByBoost(items []LauncherItem, hist *applist.Frecency) {
-	sortx.SortStableFunc(items, func(a, b LauncherItem) int {
-		return hist.Boost(b.Entry.Name) - hist.Boost(a.Entry.Name)
+	sort.SliceStable(items, func(i, j int) bool {
+		a, b := items[i], items[j]
+		return hist.Boost(b.Entry.Name) < hist.Boost(a.Entry.Name)
 	})
 }
 

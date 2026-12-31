@@ -3,10 +3,10 @@ package session
 import (
 	"cmp"
 	"slices"
+	"sort"
 	"strings"
 	"time"
 
-	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/Gaurav-Gosain/tuios/internal/units"
 )
 
@@ -84,7 +84,9 @@ func memoryPaneSummary(rows []usageRow, labels map[string]string) string {
 
 func memoryUsers(rows []usageRow, labels map[string]string) string {
 	top := slices.Clone(rows)
-	sortx.SortFunc(top, func(a, b usageRow) int { return cmp.Or(cmp.Compare(b.RSS, a.RSS), cmp.Compare(a.Window, b.Window)) })
+	sort.Slice(top, func(i, j int) bool {
+		return cmp.Or(cmp.Compare(top[j].RSS, top[i].RSS), cmp.Compare(top[i].Window, top[j].Window)) < 0
+	})
 	var panes []string
 	for _, r := range top {
 		if r.RSS < memoryMuch || len(panes) == 3 {

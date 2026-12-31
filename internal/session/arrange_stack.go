@@ -2,10 +2,10 @@ package session
 
 import (
 	"errors"
+	"sort"
 
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/layout"
-	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 func (e *engine) stackOp(p ArrangeParams) error {
@@ -71,7 +71,7 @@ func StackMembers(rows []WindowRow, key string) []WindowRow {
 			v = append(v, w)
 		}
 	}
-	sortx.SortStableFunc(v, func(a, b WindowRow) int { return a.StackIndex - b.StackIndex })
+	sort.SliceStable(v, func(i, j int) bool { return v[i].StackIndex < v[j].StackIndex })
 	return v
 }
 

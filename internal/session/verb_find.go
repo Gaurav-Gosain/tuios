@@ -1,16 +1,15 @@
 package session
 
 import (
-	"cmp"
 	"encoding/json"
 	"regexp"
 	"slices"
+	"sort"
 	"strings"
 	"time"
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	uv "github.com/charmbracelet/ultraviolet"
 	"tuios.dev/vt"
 )
@@ -76,8 +75,9 @@ func (d *Daemon) localPanes(cs *connState, names []string) ([]searchPane, *verbE
 	for _, p := range panes {
 		last[p.pty] = p.pty.LastOutput()
 	}
-	sortx.SortStableFunc(panes, func(a, b searchPane) int {
-		return cmp.Compare(last[b.pty], last[a.pty])
+	sort.SliceStable(panes, func(i, j int) bool {
+		a, b := panes[i], panes[j]
+		return last[b.pty] < last[a.pty]
 	})
 	return panes, nil
 }
@@ -458,11 +458,12 @@ func (d *Daemon) verbCommandHistory(cs *connState, params json.RawMessage) (any,
 			})
 		}
 	}
-	sortx.SortStableFunc(rows, func(a, b row) int {
+	sort.SliceStable(rows, func(i, j int) bool {
+		a, b := rows[i], rows[j]
 		if c := b.finished.Compare(a.finished); c != 0 {
-			return c
+			return c < 0
 		}
-		return cmp.Compare(b.seq, a.seq)
+		return b.seq < a.seq
 	})
 	commands := make([]map[string]any, 0, min(len(rows), limit))
 	for _, r := range rows[:min(len(rows), limit)] {

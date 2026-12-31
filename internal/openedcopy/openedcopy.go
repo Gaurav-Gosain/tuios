@@ -28,6 +28,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"sort"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -35,7 +36,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/atomicfile"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
-	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/adrg/xdg"
 )
 
@@ -365,7 +365,7 @@ func trimCopies(root string, maxBytes int64, keep string) (int, int64, error) {
 			all = append(all, c)
 		}
 	}
-	sortx.SortFunc(all, func(a, b held) int { return a.at.Compare(b.at) })
+	sort.Slice(all, func(i, j int) bool { return all[i].at.Before(all[j].at) })
 	removed := 0
 	var bytes int64
 	for _, c := range all {

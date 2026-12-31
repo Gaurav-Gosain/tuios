@@ -7,6 +7,7 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
+	"sort"
 	"strings"
 	"sync"
 	"syscall"
@@ -719,7 +720,7 @@ func rexStatusWire(recs []rexclient.StatusRecord) []ProgramStatusRecord {
 		return nil
 	}
 	recs = slices.Clone(recs)
-	sortx.SortStableFunc(recs, func(a, b rexclient.StatusRecord) int { return a.UpdatedAt.Compare(b.UpdatedAt) })
+	sort.SliceStable(recs, func(i, j int) bool { return recs[i].UpdatedAt.Before(recs[j].UpdatedAt) })
 	out := make([]ProgramStatusRecord, 0, len(recs))
 	for _, r := range recs {
 		w := ProgramStatusRecord{ID: r.ID, State: r.State, Kind: r.Kind, Progress: -1, App: r.Effective,
@@ -830,14 +831,12 @@ func (d *Daemon) rexServers(all bool) []RexServerRow {
 		}
 		out = append(out, row)
 	}
-	sortx.SortFunc(out, func(a, b RexServerRow) int {
+	sort.Slice(out, func(i, j int) bool {
+		a, b := out[i], out[j]
 		if (a.Source == "local") != (b.Source == "local") {
-			if a.Source == "local" {
-				return -1
-			}
-			return 1
+			return a.Source == "local"
 		}
-		return strings.Compare(a.Name, b.Name)
+		return a.Name < b.Name
 	})
 	return out
 }

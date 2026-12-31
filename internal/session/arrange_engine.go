@@ -1,17 +1,16 @@
 package session
 
 import (
-	"cmp"
 	"errors"
 	"math"
 	"os"
 	"slices"
+	"sort"
 	"strconv"
 	"sync"
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/daemonclient"
-	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 
 	"github.com/adrg/xdg"
 
@@ -341,7 +340,7 @@ func (ti *ArrangeTree) Arrange(wins []WindowRow, focus string) *ArrangeView {
 		}
 	}
 	z := ti.LS.Z
-	sortx.SortStableFunc(floats, func(x, y WindowRow) int { return z[x.ID] - z[y.ID] })
+	sort.SliceStable(floats, func(i, j int) bool { return z[floats[i].ID] < z[floats[j].ID] })
 	for i, w := range floats {
 		r := layout.Rect{X: w.X, Y: w.Y, W: w.Width, H: w.Height}
 		if slices.Contains(ti.LS.Unplaced, w.ID) || r.W < 2 || r.H < 2 {
@@ -432,7 +431,7 @@ func (e *engine) set(k string, v any) {
 		ls.Scroll.ViewportX = &x
 	case "order":
 		order := v.([]string)
-		sortx.SortStableFunc(e.wins, func(a, b WindowRow) int { return slices.Index(order, a.ID) - slices.Index(order, b.ID) })
+		sort.SliceStable(e.wins, func(i, j int) bool { return slices.Index(order, e.wins[i].ID) < slices.Index(order, e.wins[j].ID) })
 	case "windows":
 		for _, r := range v.([]WindowRect) {
 			for i := range e.wins {
@@ -856,7 +855,7 @@ func (e *engine) minimize(p ArrangeParams) error {
 			}
 		}
 	}
-	sortx.SortStableFunc(rows, func(a, b WindowRow) int { return cmp.Compare(a.MinimizedAt, b.MinimizedAt) })
+	sort.SliceStable(rows, func(i, j int) bool { return rows[i].MinimizedAt < rows[j].MinimizedAt })
 	mins := make([]string, len(rows))
 	for i, w := range rows {
 		mins[i] = w.ID

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"sort"
 	"strings"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
@@ -11,7 +12,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/explore"
 	"github.com/Gaurav-Gosain/tuios/internal/fang"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
-	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 )
@@ -262,11 +262,12 @@ func loadConfigOptions(sessionName string) ([]configOption, error) {
 		co.Value, co.Source = readConfigValue(client.Call, sessionName, o.Path)
 		out = append(out, co)
 	}
-	sortx.SortStableFunc(out, func(a, b configOption) int {
+	sort.SliceStable(out, func(i, j int) bool {
+		a, b := out[i], out[j]
 		if c := strings.Compare(a.Section, b.Section); c != 0 {
-			return c
+			return c < 0
 		}
-		return strings.Compare(a.Path, b.Path)
+		return a.Path < b.Path
 	})
 	return out, nil
 }

@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -21,7 +22,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/federation"
 	"github.com/Gaurav-Gosain/tuios/internal/plural"
 	"github.com/Gaurav-Gosain/tuios/internal/sockpath"
-	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 const syncApprovalWait = 5 * time.Minute
@@ -118,7 +118,7 @@ func (d *ApprovalDesk) decide() {
 	reqs := slices.Clone(d.pending)
 	d.mu.Unlock()
 
-	sortx.SortFunc(reqs, func(a, b approvalRequest) int { return strings.Compare(a.host, b.host) })
+	sort.Slice(reqs, func(i, j int) bool { return reqs[i].host < reqs[j].host })
 	width := 0
 	for _, r := range reqs {
 		width = max(width, len(r.host))

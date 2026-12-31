@@ -1,11 +1,11 @@
 package app
 
 import (
-	"cmp"
 	"image/color"
 	"path/filepath"
 	"runtime"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -15,7 +15,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/integration"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
-	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 const agentsTabName = "Agents"
@@ -359,7 +358,7 @@ func agentsInOrder(all []integration.Status) []integration.Status {
 		}
 		return 1
 	}
-	sortx.SortStableFunc(out, func(a, b integration.Status) int { return cmp.Compare(here(a), here(b)) })
+	sort.SliceStable(out, func(i, j int) bool { return here(out[i]) < here(out[j]) })
 	return out
 }
 

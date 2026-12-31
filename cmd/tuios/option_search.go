@@ -4,12 +4,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"sort"
 	"strings"
 
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/plural"
-	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/Gaurav-Gosain/tuios/pkg/fuzzy"
 )
 
@@ -51,11 +51,12 @@ func rankOptions(options []optionRow, query string) []optionHit {
 			break
 		}
 	}
-	sortx.SortStableFunc(hits, func(a, b optionHit) int {
+	sort.SliceStable(hits, func(i, j int) bool {
+		a, b := hits[i], hits[j]
 		if a.field != b.field {
-			return a.field - b.field
+			return a.field < b.field
 		}
-		return b.score - a.score
+		return b.score < a.score
 	})
 	return hits
 }

@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"slices"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -13,7 +14,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/plural"
-	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 func runListOptions(sessionName, section, prefix, search string, jsonOutput bool) error {
@@ -50,11 +50,12 @@ func printOptionList(w io.Writer, options []optionRow, sections []string, total 
 	}
 
 	options = slices.Clone(options)
-	sortx.SortFunc(options, func(a, b optionRow) int {
+	sort.Slice(options, func(i, j int) bool {
+		a, b := options[i], options[j]
 		if c := strings.Compare(a.Section, b.Section); c != 0 {
-			return c
+			return c < 0
 		}
-		return strings.Compare(a.Path, b.Path)
+		return a.Path < b.Path
 	})
 
 	width := 0

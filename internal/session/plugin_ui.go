@@ -4,11 +4,11 @@ import (
 	"cmp"
 	"encoding/json"
 	"slices"
+	"sort"
 	"strings"
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/herdrplugin"
-	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"tuios.dev/tml"
 )
 
@@ -222,8 +222,9 @@ func (h *pluginHost) cellList() []PluginCell {
 			out = append(out, c)
 		}
 	}
-	sortx.SortFunc(out, func(a, b PluginCell) int {
-		return cmp.Or(cmp.Compare(a.Plugin, b.Plugin), cmp.Compare(a.ID, b.ID))
+	sort.Slice(out, func(i, j int) bool {
+		a, b := out[i], out[j]
+		return cmp.Or(cmp.Compare(a.Plugin, b.Plugin), cmp.Compare(a.ID, b.ID)) < 0
 	})
 	return out
 }

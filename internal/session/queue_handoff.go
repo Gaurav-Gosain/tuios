@@ -1,14 +1,13 @@
 package session
 
 import (
-	"cmp"
 	"errors"
 	"maps"
+	"sort"
 	"strings"
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/agentproto"
-	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 const queueTypingWait = 5 * time.Second
@@ -263,8 +262,8 @@ func (q *agentQueues) handoffState() handoffQueue {
 	for window, st := range stamps {
 		out.Typed = append(out.Typed, handoffQueueTyped{Window: window, Session: st.session, At: st.at})
 	}
-	sortx.SortFunc(out.Panes, func(a, b handoffQueuePane) int { return cmp.Compare(a.Window, b.Window) })
-	sortx.SortFunc(out.Typed, func(a, b handoffQueueTyped) int { return cmp.Compare(a.Window, b.Window) })
+	sort.Slice(out.Panes, func(i, j int) bool { return out.Panes[i].Window < out.Panes[j].Window })
+	sort.Slice(out.Typed, func(i, j int) bool { return out.Typed[i].Window < out.Typed[j].Window })
 	return out
 }
 

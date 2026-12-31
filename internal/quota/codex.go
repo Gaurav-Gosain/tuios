@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -15,7 +16,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/agentproto"
 	"github.com/Gaurav-Gosain/tuios/internal/childproc"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
-	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 type liveWindow struct {
@@ -73,7 +73,7 @@ func (best codexLimits) rows() []Reading {
 	for _, r := range best {
 		rows = append(rows, r)
 	}
-	sortx.SortFunc(rows, func(a, b Reading) int { return strings.Compare(a.Model, b.Model) })
+	sort.Slice(rows, func(i, j int) bool { return rows[i].Model < rows[j].Model })
 	return rows
 }
 
@@ -217,7 +217,7 @@ func codexLogs(ctx context.Context, root string, cached []Reading) codexLimits {
 		}
 		return nil
 	})
-	sortx.SortFunc(logs, func(a, b rollout) int { return b.modified.Compare(a.modified) })
+	sort.Slice(logs, func(i, j int) bool { return logs[j].modified.Before(logs[i].modified) })
 	best := codexLimits{}
 	for _, r := range cached {
 		if !r.At.After(time.Now()) {

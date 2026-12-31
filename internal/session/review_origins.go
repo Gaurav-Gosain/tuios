@@ -4,12 +4,12 @@ import (
 	"context"
 	"runtime/debug"
 	"slices"
+	"sort"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/review"
-	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/Gaurav-Gosain/tuios/internal/testknob"
 	"github.com/Gaurav-Gosain/tuios/internal/worktree"
 )
@@ -154,15 +154,7 @@ func (d *Daemon) reviewOrigins(ctx context.Context, repo reviewRepo, diff *revie
 			turns = append(turns, cp)
 		}
 	}
-	sortx.SortStableFunc(turns, func(a, b worktree.Checkpoint) int {
-		switch {
-		case a.At < b.At:
-			return -1
-		case a.At > b.At:
-			return 1
-		}
-		return 0
-	})
+	sort.SliceStable(turns, func(i, j int) bool { return turns[i].At < turns[j].At })
 	if len(turns) > reviewOriginSteps {
 		turns = turns[len(turns)-reviewOriginSteps:]
 	}
@@ -179,15 +171,7 @@ func (d *Daemon) reviewOrigins(ctx context.Context, repo reviewRepo, diff *revie
 	for _, s := range d.turnMarks.startsOf(repo.root) {
 		marks = append(marks, mark{tree: s.tree, at: s.at, start: &s})
 	}
-	sortx.SortStableFunc(marks, func(a, b mark) int {
-		switch {
-		case a.at < b.at:
-			return -1
-		case a.at > b.at:
-			return 1
-		}
-		return 0
-	})
+	sort.SliceStable(marks, func(i, j int) bool { return marks[i].at < marks[j].at })
 
 	type turnKey struct {
 		pane string

@@ -7,9 +7,8 @@ package envvars
 
 import (
 	"slices"
+	"sort"
 	"strings"
-
-	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 // Kind says what a variable is for. The first six are for people and appear in
@@ -222,7 +221,7 @@ var All = []Var{
 	{"TUIOS_XPANES_ITEM", Hook, "The item an xpanes command runs for.", "cmd/tuios/xpanes_command.go sets it"},
 }
 
-func init() { sortx.SortFunc(All, func(a, b Var) int { return strings.Compare(a.Name, b.Name) }) }
+func init() { sort.Slice(All, func(i, j int) bool { return All[i].Name < All[j].Name }) }
 
 // ByName returns the variable called name.
 func ByName(name string) (Var, bool) {

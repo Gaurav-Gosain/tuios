@@ -3,11 +3,10 @@ package session
 import (
 	"reflect"
 	"slices"
-	"strings"
+	"sort"
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
-	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 // HeldUnder is what holds the grants of a pane or a task card down, apart from
@@ -314,7 +313,7 @@ func (d *Daemon) settleOnce() (cuts []rightsCut, stale bool) {
 		d.cuts.note(sess)
 	}
 	d.saveClosedLocked()
-	sortx.SortFunc(cuts, func(a, b rightsCut) int { return strings.Compare(a.session+a.window, b.session+b.window) })
+	sort.Slice(cuts, func(i, j int) bool { return cuts[i].session+cuts[i].window < cuts[j].session+cuts[j].window })
 	return cuts, stale
 }
 

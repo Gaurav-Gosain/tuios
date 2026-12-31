@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -16,7 +17,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/pushnotify"
-	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 var pushDefaultKinds = []string{AttentionApproval, AttentionPlan, AttentionAsk, AttentionQuestion}
@@ -283,7 +283,7 @@ func (w *webPusher) list() []pushDevice {
 	for _, d := range w.devices {
 		out = append(out, *d)
 	}
-	sortx.SortFunc(out, func(a, b pushDevice) int { return strings.Compare(a.Device, b.Device) })
+	sort.Slice(out, func(i, j int) bool { return out[i].Device < out[j].Device })
 	return out
 }
 
