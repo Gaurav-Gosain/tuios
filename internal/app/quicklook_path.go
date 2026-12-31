@@ -51,6 +51,10 @@ func (m *OS) QuickLookOpenEditor() tea.Cmd {
 	if r := ql.res; quickLookText(r) && r.firstLine > 0 {
 		line = r.firstLine + ql.scroll
 	}
-	m.CloseQuickLook()
+	if ql.files {
+		m.CloseFilesView()
+	} else {
+		m.CloseQuickLook()
+	}
 	return m.openEditorOn(t.host, t.path, line)
 }
