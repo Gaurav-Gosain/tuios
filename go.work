@@ -44,8 +44,6 @@ replace tuios.dev/swatch v0.1.2-0.20261231151855-2404a8fc3ab0 => ./swatch
 
 replace tuios.dev/shot v0.2.2-0.20261231151855-2404a8fc3ab0 => ./shot
 
-replace tuios.dev/ui/chart v0.0.0-20261231152736-228c4e0a3d6d => ./ui/chart
-
 replace tuios.dev/loom v0.2.3-0.20261231152800-90076c961485 => ./loom
 
 replace tuios.dev/ui/cli v0.0.0-20261231152846-ec4ebb2b4372 => ./ui/cli
@@ -63,3 +61,5 @@ replace tuios.dev/vt v0.3.4-0.20261231181537-5634d5b05726 => ./vt
 replace tuios.dev/tml v0.1.2-0.20261231053052-a73cb7edb7db => ./tml
 
 replace tuios.dev/ui v0.0.0-20261231181902-391a1a00bbff => ./ui
+
+replace tuios.dev/ui/chart v0.0.0-20261231181936-7ac27ae19aa9 => ./ui/chart
