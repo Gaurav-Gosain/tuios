@@ -9,7 +9,6 @@ require (
 	charm.land/lipgloss/v2 v2.1.1
 	charm.land/ssh v0.4.3
 	charm.land/tone v0.2.0
-	charm.land/wish/v2 v2.0.5
 	github.com/Gaurav-Gosain/mygo v0.11.1-tuios.5
 	github.com/Gaurav-Gosain/mygo/v2 v2.0.0-beta.11-tuios.8
 	github.com/Gaurav-Gosain/sip v0.10.4
@@ -68,9 +67,7 @@ require (
 )
 
 require (
-	charm.land/log/v2 v2.0.1 // indirect
 	github.com/aymanbagabas/go-osc52/v2 v2.0.1 // indirect
-	github.com/charmbracelet/keygen v0.5.4 // indirect
 	github.com/charmbracelet/lipgloss v1.1.0 // indirect
 	github.com/charmbracelet/log v1.0.0 // indirect
 	github.com/charmbracelet/x/cellbuf v0.0.15 // indirect

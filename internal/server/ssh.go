@@ -16,9 +16,6 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/ssh"
-	"charm.land/wish/v2"
-	"charm.land/wish/v2/bubbletea"
-	"charm.land/wish/v2/logging"
 	"github.com/charmbracelet/colorprofile"
 
 	"github.com/Gaurav-Gosain/tuios/internal/app"
@@ -120,19 +117,22 @@ func StartSSHServer(ctx context.Context, cfg *SSHServerConfig) error {
 		limitDuration(limits.HandshakeTimeout), limitDuration(limits.IdleTimeout),
 		limitCount(limits.MaxHandshakes), limitCount(limits.MaxSessions))
 
-	opts := []ssh.Option{
-		wish.WithAddress(net.JoinHostPort(cfg.Host, cfg.Port)),
-		wish.WithHostKeyPath(hostKeyPath),
-		wish.WithMiddleware(
+	if err := ensureHostKey(hostKeyPath); err != nil {
+		return errfmt.Errorf("failed to create SSH server: %w", err)
+	}
+	server := &ssh.Server{
+		Addr: net.JoinHostPort(cfg.Host, cfg.Port),
+		Handler: chain(
 			tuiosSessionMiddleware(),
 			sessionLimitMiddleware(limits.MaxSessions),
-			logging.Middleware(),
+			loggingMiddleware(),
 			recoverMiddleware(),
 		),
 	}
+	opts := []ssh.Option{ssh.HostKeyFile(hostKeyPath)}
 
 	if authPlan.Authenticated() {
-		opts = append(opts, wish.WithPublicKeyAuth(publicKeyHandler(authPlan.Keys.Path)))
+		opts = append(opts, ssh.PublicKeyAuth(publicKeyHandler(authPlan.Keys.Path)))
 		log.Printf("SSH authentication is on. %s from %s", plural.Count(len(authPlan.Keys.Keys), "key"), authPlan.Keys.Path)
 	} else {
 		log.Print(authPlan.Warning)
@@ -140,9 +140,10 @@ func StartSSHServer(ctx context.Context, cfg *SSHServerConfig) error {
 
 	opts = append(opts, limitOptions(limits)...)
 
-	server, err := wish.NewServer(opts...)
-	if err != nil {
-		return errfmt.Errorf("failed to create SSH server: %w", err)
+	for _, opt := range opts {
+		if err := server.SetOption(opt); err != nil {
+			return errfmt.Errorf("failed to create SSH server: %w", err)
+		}
 	}
 
 	go func() {
@@ -164,7 +165,37 @@ func StartSSHServer(ctx context.Context, cfg *SSHServerConfig) error {
 	return server.Shutdown(shutdownCtx)
 }
 
-func recoverMiddleware() wish.Middleware {
+type middleware func(next ssh.Handler) ssh.Handler
+
+func chain(mw ...middleware) ssh.Handler {
+	h := func(ssh.Session) {}
+	for _, m := range mw {
+		h = m(h)
+	}
+	return h
+}
+
+func loggingMiddleware() middleware {
+	return func(next ssh.Handler) ssh.Handler {
+		return func(sess ssh.Session) {
+			start := time.Now()
+			pty, _, _ := sess.Pty()
+			log.Printf("%s connect %s %v %v %s %v %v %v", sess.User(), sess.RemoteAddr(),
+				sess.PublicKey() != nil, sess.Command(), pty.Term, pty.Window.Width, pty.Window.Height,
+				sess.Context().ClientVersion())
+			next(sess)
+			log.Printf("%s disconnect %s", sess.RemoteAddr(), time.Since(start))
+		}
+	}
+}
+
+func fatalln(sess ssh.Session, msg string) {
+	_, _ = io.WriteString(sess.Stderr(), msg+"\n\r")
+	_ = sess.Exit(1)
+	_ = sess.Close()
+}
+
+func recoverMiddleware() middleware {
 	return func(next ssh.Handler) ssh.Handler {
 		return func(sess ssh.Session) {
 			defer func() {
@@ -188,12 +219,12 @@ func (s *serialWriter) Write(p []byte) (int, error) {
 	return s.w.Write(p)
 }
 
-func tuiosSessionMiddleware() wish.Middleware {
+func tuiosSessionMiddleware() middleware {
 	return func(next ssh.Handler) ssh.Handler {
 		return func(sess ssh.Session) {
 			pty, windowChanges, active := sess.Pty()
 			if !active {
-				wish.Fatalln(sess, "No terminal. Run ssh with -t to request one.")
+				fatalln(sess, "No terminal. Run ssh with -t to request one.")
 				return
 			}
 
@@ -201,7 +232,7 @@ func tuiosSessionMiddleware() wish.Middleware {
 			frames := app.NewFrameHookWriter(out)
 			model, err := buildSessionModel(sess, out)
 			if err != nil {
-				wish.Fatalln(sess, err.Error())
+				fatalln(sess, err.Error())
 				return
 			}
 
@@ -214,12 +245,18 @@ func tuiosSessionMiddleware() wish.Middleware {
 				return int(v >> 32), int(uint32(v))
 			})
 			ownScreen := model.Settings.CellFramesFor(true)
+			env := append(sess.Environ(), "TERM="+pty.Term)
+			profile := colorprofile.Env(env)
 			if ownScreen {
-				env := append(sess.Environ(), "TERM="+pty.Term)
-				model.UseScreen(frames, env, colorprofile.Env(env), termio.Output{Raw: false})
+				model.UseScreen(frames, env, profile, termio.Output{Raw: false})
 			}
-			opts := append(bubbletea.MakeOptions(sess), app.ProgramOptions(current, app.WithOwnScreen(ownScreen))...)
-			opts = append(opts, tea.WithOutput(frames))
+			opts := append([]tea.ProgramOption{
+				tea.WithInput(sess),
+				tea.WithOutput(frames),
+				tea.WithColorProfile(profile),
+				tea.WithEnvironment(env),
+				tea.WithWindowSize(pty.Window.Width, pty.Window.Height),
+			}, app.ProgramOptions(current, app.WithOwnScreen(ownScreen))...)
 			in, err := hostinput.NewPipe(sess, hostinput.DefaultLimits)
 			if err == nil {
 				model.UseHostInput(in)

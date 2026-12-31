@@ -135,10 +135,7 @@ crypto/internal/fips140/mlkem
 crypto/internal/fips140/sha3
 encoding/asn1
 vendor/golang.org/x/crypto/cryptobyte
-# The ssh server's log, once per connection event; a MIME type lookup and a
-# GIF decode, once per file preview.
-charm.land/log/v2
-github.com/go-logfmt/logfmt
+# A MIME type lookup and a GIF decode, once per file preview.
 log/slog
 mime
 image/gif
@@ -165,8 +162,6 @@ tuios.dev/shot/mosaic
 github.com/quic-go/quic-go/internal/handshake
 github.com/quic-go/quic-go/qlog
 github.com/quic-go/quic-go/qlogwriter
-github.com/charmbracelet/keygen
-charm.land/wish/v2/...
 github.com/Gaurav-Gosain/tuios/internal/server
 
 # Cold CLI, bridge, inspector, preview, diff, highlight, chart and utility

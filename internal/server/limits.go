@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"charm.land/ssh"
-	"charm.land/wish/v2"
 	gossh "golang.org/x/crypto/ssh"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
@@ -24,7 +23,10 @@ func limitOptions(l config.SSHLimits) []ssh.Option {
 		},
 	}
 	if l.IdleTimeout > 0 {
-		opts = append(opts, wish.WithIdleTimeout(l.IdleTimeout))
+		opts = append(opts, func(s *ssh.Server) error {
+			s.IdleTimeout = l.IdleTimeout
+			return nil
+		})
 	}
 	if l.MaxHandshakes > 0 {
 		gate := newHandshakeGate(l.MaxHandshakes)
@@ -84,7 +86,7 @@ func (c *slotConn) Close() error {
 	return c.Conn.Close()
 }
 
-func sessionLimitMiddleware(maxSessions int) wish.Middleware {
+func sessionLimitMiddleware(maxSessions int) middleware {
 	var open atomic.Int64
 	refused := refusalLog{what: "sessions, because too many are open"}
 	limit := int64(maxSessions)
@@ -97,7 +99,7 @@ func sessionLimitMiddleware(maxSessions int) wish.Middleware {
 			if open.Add(1) > limit {
 				open.Add(-1)
 				refused.note(limit)
-				wish.Fatalln(sess, sessionLimitMessage(maxSessions))
+				fatalln(sess, sessionLimitMessage(maxSessions))
 				return
 			}
 			defer open.Add(-1)
