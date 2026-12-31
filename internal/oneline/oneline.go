@@ -24,14 +24,16 @@ var (
 func secretPatterns() []secretPattern {
 	secretPatternsOnce.Do(func() {
 		secretPatternsVal = []secretPattern{
-			{regexp.MustCompile(`(?i)\b([A-Z0-9_]*(?:TOKEN|SECRET|PASSWORD|PASSWD|API_?KEY|ACCESS_?KEY|PRIVATE_?KEY|CREDENTIALS?|AUTH)[A-Z0-9_]*)=\S+`), "$1=***"},
-			{regexp.MustCompile(`(?i)(--?(?:token|password|passwd|secret|api-?key|auth)[= ])\S+`), "$1***"},
+			{regexp.MustCompile(`(?i)\b([A-Z0-9_]*(?:TOKEN|SECRET|PASSWORD|PASSWD|API_?KEY|ACCESS_?KEY|PRIVATE_?KEY|CREDENTIALS?|AUTH)[A-Z0-9_]*)=` + secretValue), "$1=***"},
+			{regexp.MustCompile(`(?i)(--?(?:token|password|passwd|secret|api-?key|auth)[= ])` + secretValue), "$1***"},
 			{regexp.MustCompile(`(?i)\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]{8,}`), "$1 ***"},
 			{regexp.MustCompile(`://[^/\s:@]+:[^/\s@]+@`), "://***@"},
 		}
 	})
 	return secretPatternsVal
 }
+
+const secretValue = `(?:"[^"$\x60;&|\n]*(?:"|$)\S*|'[^'$\x60;&|\n]*(?:'|$)\S*|\S+)`
 
 type secretPattern struct {
 	re   *regexp.Regexp
@@ -63,8 +65,9 @@ func Redact(s string) string {
 // The cut falls at a space when there is one in the last third, so no word
 // is left half shown.
 //
-// Only the start of a long s is read. A secret pattern joins two words at
-// most, and what it matches does not change the word before a space.
+// Only the start of a long s is read. What a secret pattern matches does not
+// change the word before it, and a quoted secret that the read cuts is hidden
+// to the end of what was read.
 func Clip(s string) string {
 	for n := clipRead; n < len(s); n *= 4 {
 		end := strings.IndexAny(s[n:], " \t\n\f\r")
