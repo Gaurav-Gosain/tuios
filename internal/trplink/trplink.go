@@ -225,6 +225,7 @@ func (o *Outbox) after(seq uint64) ([]msg.Attach, <-chan struct{}, error) {
 // back together.
 type Inbox struct {
 	mu       sync.Mutex
+	delivery chan struct{}
 	received uint64
 	part     []byte
 }
@@ -287,6 +288,12 @@ func Run(ctx context.Context, st transport.Stream, out *Outbox, in *Inbox, deliv
 		acked.Store(f.Ack)
 		return nil
 	}
+	in.mu.Lock()
+	if in.delivery == nil {
+		in.delivery = make(chan struct{}, 1)
+	}
+	gate := in.delivery
+	in.mu.Unlock()
 	got := make(chan struct{}, 1)
 	r := frame.NewReader(st)
 	errc := make(chan error, 3)
@@ -309,20 +316,26 @@ func Run(ctx context.Context, st transport.Stream, out *Outbox, in *Inbox, deliv
 			if f.Seq == 0 {
 				continue
 			}
+			select {
+			case gate <- struct{}{}:
+			case <-ctx.Done():
+				readc <- ctx.Err()
+				return
+			}
 			m, whole, err := in.take(f)
+			if err == nil {
+				select {
+				case got <- struct{}{}:
+				default:
+				}
+				if whole {
+					err = deliver(m)
+				}
+			}
+			<-gate
 			if err != nil {
 				readc <- err
 				return
-			}
-			select {
-			case got <- struct{}{}:
-			default:
-			}
-			if whole {
-				if err := deliver(m); err != nil {
-					readc <- err
-					return
-				}
 			}
 		}
 	}()
