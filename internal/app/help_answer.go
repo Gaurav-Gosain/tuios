@@ -192,3 +192,10 @@ func (m *OS) OpenHelpSearch() tea.Cmd {
 	m.paletteList.Query.Set(HelpToken)
 	return cmd
 }
+
+func helpEmpty(query string) string {
+	if len(query) < helpQueryMin {
+		return "Type at least three characters to search the help."
+	}
+	return "No help topics match. Try another word."
+}

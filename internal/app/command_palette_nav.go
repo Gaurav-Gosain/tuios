@@ -209,6 +209,8 @@ func (m *OS) ActivateCommandPalette() tea.Cmd {
 	if m.paletteList.Cursor < 0 || m.paletteList.Cursor >= len(filtered) {
 		if m.fileSearch {
 			m.ShowNotification("No file matches "+m.paletteList.Query.String(), "info", m.Settings.NotificationDuration)
+		} else if q, only := helpQuery(m.paletteList.Query.String()); only {
+			m.ShowNotification(helpEmpty(q), "info", m.Settings.NotificationDuration)
 		} else {
 			m.ShowNotification("Nothing to run: no command matches "+m.paletteList.Query.String(), "info", m.Settings.NotificationDuration)
 		}

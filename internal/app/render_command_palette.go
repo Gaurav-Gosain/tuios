@@ -192,6 +192,9 @@ func (m *OS) renderCommandPalette() (string, overlay.Geometry, []overlayRowHit) 
 		count = fmt.Sprintf("%d of %d %s", len(filtered), total, kind)
 	}
 	title := "Command Palette"
+	if _, only := helpQuery(m.paletteList.Query.String()); only && !m.fileSearch && m.prompt.req == nil {
+		title = "Search the help"
+	}
 	if m.fileSearch {
 		title = "Search files"
 		if m.fileSearchTruncated {
@@ -278,6 +281,9 @@ func (m *OS) paletteEmpty() string {
 	}
 	if keybinds, rest := splitPaletteKeybinds(m.paletteList.Query.String()); keybinds {
 		return keybindPaletteHint(rest)
+	}
+	if q, only := helpQuery(m.paletteList.Query.String()); only {
+		return helpEmpty(q)
 	}
 	return "No matching commands"
 }
