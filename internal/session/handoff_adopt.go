@@ -555,6 +555,11 @@ func (s *Session) adoptState(st *SessionState, rec handoffSession) {
 		}
 	}
 	s.crew.adopt(rec.Crew, rec.CrewBegan, rec.CrewMarks)
+	for id := range s.crew.starts() {
+		if !hasWindow(st.Windows, id) {
+			s.crew.takePane(id)
+		}
+	}
 	s.completionSeen = maps.Clone(rec.CompletionSeen)
 	s.returnTo = maps.Clone(rec.ReturnTo)
 	s.workspaceTrail = slices.Clone(rec.WorkspaceTrail)

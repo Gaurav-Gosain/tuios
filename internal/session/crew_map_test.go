@@ -3,6 +3,7 @@ package session
 import (
 	"io"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -415,5 +416,71 @@ func TestCrewFixBriefTitle(t *testing.T) {
 	trail.add("prompt", "lead", "worker", "Read /home/"+strings.Repeat("dir/", 32)+"trace-the-spiral.md")
 	if got := trail.snapshot()[0].Title; got != "Trace the spiral" {
 		t.Errorf("truncated before the filename %q", got)
+	}
+}
+
+func TestCrewStateFollowsAMovedPane(t *testing.T) {
+	d, sp := startTestDaemon(t)
+	work, worker, _ := twoWindowSession(t, d, "work")
+	review := makeSessionWithWindow(t, d, "review")
+	c := dialVerb(t, sp)
+	setAgentState(t, c, "work", worker, "working", "", "")
+	setAgentState(t, c, "work", worker, "idle", "", "")
+	began, marks := work.crew.starts()[worker], work.crew.states()[worker]
+	if began == 0 || len(marks) != 2 {
+		t.Fatalf("expected a start and two states, got %d and %v", began, marks)
+	}
+	if _, err := d.moveWindowToSession(work, review, worker, 1, false); err != nil {
+		t.Fatal(err)
+	}
+	row := d.crewSnapshot(nil, review)
+	if len(row.Agents) != 1 || row.Agents[0].Window != worker || row.Agents[0].Started != began ||
+		!slices.Equal(row.Agents[0].States, marks) {
+		t.Fatalf("the move changed the agent history: %+v", row.Agents)
+	}
+	if work.crew.starts()[worker] != 0 || len(work.crew.states()[worker]) != 0 {
+		t.Fatal("the old session keeps the live state of the agent")
+	}
+	setAgentState(t, c, "review", worker, "working", "", "")
+	var rec, previous handoffSession
+	roundTripJSON(t, review.handoffRecord(), &rec)
+	roundTripJSON(t, work.handoffRecord(), &previous)
+	after := rec.CrewMarks[worker]
+	if rec.CrewBegan[worker] != began || len(after) != 3 || !slices.Equal(after[:2], marks) || after[2].State != "working" {
+		t.Fatalf("the upgrade record lost the earlier states: %v", after)
+	}
+	next := makeSessionWithWindow(t, d, "copy-review")
+	next.adoptState(rec.State, rec)
+	if next.crew.starts()[worker] != began || !slices.Equal(next.crew.states()[worker], after) {
+		t.Fatal("the new daemon lost the agent history")
+	}
+	old := makeSessionWithWindow(t, d, "copy-work")
+	old.adoptState(previous.State, previous)
+	if old.crew.starts()[worker] != 0 || len(old.crew.states()[worker]) != 0 {
+		t.Fatal("the new daemon restored the agent history in the old session")
+	}
+}
+
+func TestCrewShowsTheCurrentSessionOfAParent(t *testing.T) {
+	d, sp := startTestDaemon(t)
+	work, parent, child := twoWindowSession(t, d, "work")
+	review := makeSessionWithWindow(t, d, "review")
+	ref := PaneRef{Session: work.Name(), Window: parent}
+	work.setAgentParent(child, &agentParent{ref: ref, link: AgentLink{Root: ref, Depth: 1}})
+	setAgentState(t, dialVerb(t, sp), "work", child, "working", "", "")
+	watch := crewWatch{single: work, last: d.crewSnapshot(nil, work)}
+	if _, err := d.moveWindowToSession(work, review, parent, 1, false); err != nil {
+		t.Fatal(err)
+	}
+	now := d.crewSnapshot(nil, work)
+	want := PaneRef{Session: review.Name(), Window: parent}
+	for _, view := range []CrewMap{now, watch.changes(now)} {
+		if len(view.Agents) != 1 {
+			t.Fatalf("%s has %d agents, want the child", view.Type, len(view.Agents))
+		}
+		got := view.Agents[0]
+		if got.Window != child || got.Parent == nil || *got.Parent != want || got.Root == nil || *got.Root != want {
+			t.Fatalf("%s has parent %v and root %v, want %v", view.Type, got.Parent, got.Root, want)
+		}
 	}
 }

@@ -50,6 +50,8 @@ type paneTransfer struct {
 	harness   harnessProc
 	subagents *paneSubagents
 	turn      *agentTurn
+	crewBegan int64
+	crewMarks []CrewMark
 	seen      *uint64
 	askShow   *askShow
 	hold      *agentHold
@@ -132,6 +134,7 @@ func (s *Session) releaseWindow(windowID, to string) (*paneTransfer, error) {
 		t.win = s.removeWindowLocked(state, idx)
 		id := t.win.ID
 		recordWindowMove(state, WindowMove{Window: id, Other: to, Away: true})
+		t.crewBegan, t.crewMarks = s.crew.takePane(id)
 		if c, ok := s.agentClaims[id]; ok {
 			t.claim = &c
 			delete(s.agentClaims, id)
@@ -244,6 +247,7 @@ func (s *Session) adoptWindow(t *paneTransfer, workspace int, focus bool) (Windo
 			win.Unplaced = true
 		}
 		state.Windows = append(state.Windows, win)
+		s.crew.putPane(id, t.crewBegan, t.crewMarks)
 		if t.from != "" {
 			recordWindowMove(state, WindowMove{Window: id, Other: t.from})
 		}
