@@ -1,7 +1,6 @@
 package tuie2e
 
 import (
-	"runtime"
 	"strings"
 	"testing"
 
@@ -21,24 +20,14 @@ import (
 //	ESC LF        Option+Enter from a terminal that sends LF for Enter
 //	CR            Option+Enter where Option is not Alt, the default in all of
 //	              them: a plain enter, which queues
-//
-// The ways it can go wrong, each an assertion: a form sends nothing, or queues
-// where it should send now; plain CR sends now, so enter could not queue; the
-// hint names alt+enter on a Mac, where the default terminal cannot send it.
 func TestCockpitSendNowKeys(t *testing.T) {
-	base, _ := echoThreadBase(t, "")
+	base, _ := turnThreadBase(t, "")
 	term := startEchoClient(t, base)
 	if err := term.SendKeys("r"); err != nil {
 		t.Fatal(err)
 	}
 	_ = term.WaitStable(uiTimeout)
-	text := term.Screen().Text()
-	switch {
-	case runtime.GOOS == "darwin" && (strings.Contains(text, "alt+⏎ send now") || !hintIn(text, "⏎ send now")):
-		t.Fatalf("ASSERTION: on a Mac the hint does not name ⌥⏎ or ⌃⏎ for send now\n%s", term.Snapshot())
-	case runtime.GOOS != "darwin" && !strings.Contains(text, "alt+⏎ send now"):
-		t.Fatalf("ASSERTION: the hint does not name alt+⏎ for send now\n%s", term.Snapshot())
-	}
+	waitText(t, term, "Send now shortcut", sendNowHint())
 	if err := term.SendKeys(tuitest.Esc); err != nil {
 		t.Fatal(err)
 	}
@@ -46,6 +35,7 @@ func TestCockpitSendNowKeys(t *testing.T) {
 	saveCockpitFrames(t, term, "send-now-hint")
 
 	forms := []struct{ name, seq string }{
+		{"plain-ctrl-s", "\x13"}, {"kitty-ctrl-s", "\x1b[115;5u"},
 		{"esc-cr", "\x1b\r"},
 		{"kitty-alt", "\x1b[13;3u"},
 		{"kitty-ctrl", "\x1b[13;5u"},
@@ -73,7 +63,7 @@ func TestCockpitSendNowKeys(t *testing.T) {
 
 	sendWith(t, term, "queued-cr", "\r")
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
-		return strings.Contains(s.Text(), "queued-cr") && strings.Contains(s.Text(), "Queued, typed when it rests")
+		return strings.Contains(s.Text(), "queued-cr") && strings.Contains(s.Text(), "Waits until the agent stops work")
 	}, uiTimeout); err != nil {
 		t.Fatalf("ASSERTION: a plain CR did not queue the reply: %v\n%s", err, term.Snapshot())
 	}
@@ -91,9 +81,4 @@ func sendWith(t *testing.T, term *tuitest.Terminal, text, seq string) {
 	}
 }
 
-func sendNowHint() string {
-	if runtime.GOOS == "darwin" {
-		return "⏎ send now"
-	}
-	return "alt+⏎ send now"
-}
+func sendNowHint() string { return "ctrl+s Send now" }

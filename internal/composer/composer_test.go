@@ -362,3 +362,20 @@ func TestOneRowSingleLineScrollsSideways(t *testing.T) {
 		t.Fatalf("a three-row single-line editor drew %d lines, want the path wrapped on 3", len(out))
 	}
 }
+
+func TestSendNowKey(t *testing.T) {
+	for _, enabled := range []bool{true, false} {
+		m := New(Options{SendNow: enabled})
+		typeText(m, "reply")
+		want := EventNone
+		if enabled {
+			want = EventSendNow
+		}
+		if got := m.Update(key("ctrl+s"), false); got != want {
+			t.Fatalf("SendNow=%v: ctrl+s gave %v", enabled, got)
+		}
+		if got := m.Update(key("enter"), false); got != EventSend {
+			t.Fatalf("enter gave %v", got)
+		}
+	}
+}

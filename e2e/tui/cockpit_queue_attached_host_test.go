@@ -42,7 +42,7 @@ func TestCockpitQueueWhileAttachedThroughAHost(t *testing.T) {
 
 	sendReply(t, term, "Check the far build.")
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
-		return containsAll(s.Text(), "Check the far build.", "Queued, typed when it rests")
+		return containsAll(s.Text(), "Check the far build.", "Waits until the agent stops work")
 	}, uiTimeout); err != nil {
 		saveCockpitFrames(t, term, "attached-queue-refused")
 		t.Fatalf("ASSERTION: the reply to the agent on alpha does not show as queued: %v\n%s", err, term.Snapshot())
@@ -52,7 +52,7 @@ func TestCockpitQueueWhileAttachedThroughAHost(t *testing.T) {
 		t.Fatalf("ASSERTION: the reply is not in alpha's queue:\n%s\n%s", ls, term.Snapshot())
 	}
 	_ = term.WaitStable(uiTimeout)
-	if !strings.Contains(term.Screen().Text(), "Queued, typed when it rests") {
+	if !strings.Contains(term.Screen().Text(), "Waits until the agent stops work") {
 		saveCockpitFrames(t, term, "attached-queue-echo-dropped")
 		t.Fatalf("ASSERTION: the queued echo went away while the reply waits on alpha:\n%s", term.Snapshot())
 	}
@@ -79,7 +79,7 @@ func TestCockpitQueueWhileAttachedThroughAHost(t *testing.T) {
 		t.Fatalf("ASSERTION: the typed reply stayed in alpha's queue: %v\n%s", err, ls)
 	}
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
-		return !strings.Contains(s.Text(), "Queued, typed when it rests")
+		return !strings.Contains(s.Text(), "Waits until the agent stops work")
 	}, uiTimeout); err != nil {
 		saveCockpitFrames(t, term, "attached-queue-echo-stuck")
 		t.Fatalf("ASSERTION: the echo still says queued after alpha typed the reply: %v\n%s", err, term.Snapshot())

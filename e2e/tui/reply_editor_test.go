@@ -28,7 +28,7 @@ func TestCockpitReplyEditorStdout(t *testing.T) {
 			t.Fatalf("create session %s: %v\n%s", s, err, out)
 		}
 	}
-	runStandInAgent(t, func(args ...string) (string, error) { return tuiosCLI(t, base, args...) }, "docs", "0")
+	runTurnAgent(t, func(args ...string) (string, error) { return tuiosCLI(t, base, args...) }, "docs", "0")
 	for _, args := range [][]string{
 		{"set-window", "-s", "docs", "-w", "0", "--name", "docs-cli"},
 		{"set-agent-state", "idle", "-s", "docs", "-w", "docs-cli", "--harness", "claude-code"},
@@ -91,7 +91,7 @@ func replySendNowOrQueue(t *testing.T, term *tuitest.Terminal, base string) {
 		return out
 	}
 	waitText(t, term, "the reply box after the editor", "Type your reply.", "Send")
-	if strings.Contains(term.Screen().Text(), "send now") {
+	if strings.Contains(term.Screen().Text(), sendNowHint()) {
 		t.Errorf("ASSERTION: the box offers send now to an agent at rest, where enter sends at once\n%s", term.Snapshot())
 	}
 	_ = term.WaitStable(uiTimeout)

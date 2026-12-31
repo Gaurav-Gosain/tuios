@@ -953,6 +953,11 @@
     "r": 1
   },
   {
+    "n": "inbox_queue",
+    "d": "Select the next waiting message. Press s to send now, e to edit or x to remove.",
+    "r": 1
+  },
+  {
     "n": "inbox_child",
     "d": "Agents view: select the next agent a card in the thread started or sent mail to. Enter opens its thread",
     "r": 1

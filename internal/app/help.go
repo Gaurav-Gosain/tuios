@@ -261,7 +261,7 @@ func generateAgentBindings(registry *config.KeybindRegistry, s *config.Settings)
 		config.ActionInboxKeepDraft, config.ActionInboxSettle, config.ActionInboxUndo, config.ActionInboxShowSnoozed, config.ActionInboxMark, config.ActionInboxMarkAll,
 		config.ActionInboxViewPane, config.ActionInboxOpen, config.ActionInboxBack,
 		config.ActionInboxTabPrev, config.ActionInboxTabNext, config.ActionInboxRefresh, config.ActionInboxExpand, config.ActionInboxCodeWrap, config.ActionInboxCodeLeft, config.ActionInboxCodeRight, config.ActionInboxCodeCopy, config.ActionInboxBlockSource, config.ActionInboxBlockPicture, config.ActionInboxFold, config.ActionInboxPin,
-		config.ActionInboxPromptPrev, config.ActionInboxPromptNext, config.ActionInboxChild, config.ActionInboxJumpBack,
+		config.ActionInboxPromptPrev, config.ActionInboxPromptNext, config.ActionInboxQueue, config.ActionInboxChild, config.ActionInboxJumpBack,
 		config.ActionInboxDetailDown, config.ActionInboxDetailUp,
 		config.ActionInboxRegionNext, config.ActionInboxRegionPrev, config.ActionInboxEscape, config.ActionInboxNextNeeds,
 		config.ActionInboxListNarrower, config.ActionInboxListWider, config.ActionInboxSide, config.ActionInboxZoom,

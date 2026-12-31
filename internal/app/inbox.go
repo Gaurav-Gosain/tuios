@@ -1352,6 +1352,7 @@ func (m *OS) inboxLandOn(id string) {
 
 // CloseInbox hides the Inbox, and the peek with it.
 func (m *OS) CloseInbox() {
+	m.Inbox.echoes.selected = 0
 	m.cockpitArtifactRelease()
 	m.ShowInbox = false
 	m.Inbox.ck.closing = nil

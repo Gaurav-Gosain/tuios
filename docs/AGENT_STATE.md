@@ -5471,13 +5471,24 @@ the reply editor under the Inbox list:
 
 The editor keeps line breaks and grows to 8 rows, then scrolls. `ctrl+j`,
 `shift+enter`, or `\` then `enter` adds a new line. While the agent works,
-`enter` queues the reply and `alt+enter` sends it now; so does `ctrl+enter`,
-where the terminal speaks the kitty keyboard protocol. On a Mac, Option+Enter
-reaches tuios as alt+enter only from a terminal that uses Option as Alt
-(`macos-option-as-alt` in Ghostty, `macos_option_as_alt` in kitty, Esc+ in
-iTerm2, Use Option as Meta in Terminal.app); otherwise it is a plain enter,
-and `ctrl+enter` is the key to use. The hint names the key this terminal can
-send: `⌃↩` or `⌥↩` on a Mac, `alt+↩` elsewhere. The arrows,
+press `enter` to queue the reply or `ctrl+s` to send it now.
+You can also use `ctrl+enter` or `alt+enter` if your terminal sends those keys.
+On a Mac, Option+Enter can send a plain Enter. Use `ctrl+s` to send now.
+
+The thread shows each waiting message. Click **Send now**, **Edit** or **Remove**.
+Press `Q` to select a message. Press `Q` again to select the next one.
+Press `s` to send now, `e` to edit or `x` to remove.
+Press `esc` to leave the selection.
+When you edit a reply, `enter` saves it in place and `esc` keeps the original.
+The original can still reach the agent while you edit it.
+
+**Send now** takes one line of plain text.
+Answer any question first. Clear any draft in the pane first.
+If the agent cannot take a message during its turn, the message stays in the queue.
+If delivery is uncertain, check the pane before you send again.
+For an image, a paste block or an incomplete preview, only **Remove** is available.
+
+The arrows,
 `alt+left`/`alt+right` (or `ctrl+left`/`ctrl+right`) by word, `home`/`end`
 (or `ctrl+a`/`ctrl+e`), `ctrl+w` and `alt+backspace` to delete a word,
 `ctrl+u` and `ctrl+k` to delete to the line start or end, `ctrl+z` to undo

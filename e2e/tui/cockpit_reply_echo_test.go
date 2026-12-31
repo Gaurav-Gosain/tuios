@@ -40,7 +40,7 @@ func TestCockpitReplyEchoes(t *testing.T) {
 
 	sendReply(t, term, "Use the grid gap instead.")
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
-		return containsAll(s.Text(), "Use the grid gap instead.", "Queued, typed when it rests", "cancel")
+		return containsAll(s.Text(), "Use the grid gap instead.", "Waits until the agent stops work", "Remove")
 	}, uiTimeout); err != nil {
 		saveCockpitFrames(t, term, "echo-1-missing")
 		t.Fatalf("ASSERTION: the queued reply does not show in the thread as queued: %v\n%s", err, term.Snapshot())
@@ -56,7 +56,7 @@ func TestCockpitReplyEchoes(t *testing.T) {
 	}
 	saveCockpitFrames(t, term, "echo-2-refused")
 
-	row, col := findText(t, term, "cancel")
+	row, col := findText(t, term, "Remove")
 	mouseClick(t, term, col, row, tuitest.MouseLeft, 0)
 	if err := term.WaitFor(func(s tuitest.Screen) bool { return !strings.Contains(s.Text(), "Use the grid gap instead.") }, uiTimeout); err != nil {
 		t.Fatalf("ASSERTION: cancel did not take the queued reply away: %v\n%s", err, term.Snapshot())
@@ -70,7 +70,7 @@ func TestCockpitReplyEchoes(t *testing.T) {
 	mouseClick(t, term, col, row, tuitest.MouseLeft, 0)
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
 		txt := s.Text()
-		return containsAll(txt, "And check the padding.", "Queued, typed when it rests") && !strings.Contains(txt, "Not sent:")
+		return containsAll(txt, "And check the padding.", "Waits until the agent stops work") && !strings.Contains(txt, "Not sent:")
 	}, uiTimeout); err != nil {
 		t.Fatalf("ASSERTION: retry did not queue the refused reply: %v\n%s", err, term.Snapshot())
 	}
@@ -82,7 +82,7 @@ func TestCockpitReplyEchoes(t *testing.T) {
 	_ = term.Close()
 	term = startEchoClient(t, base)
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
-		return containsAll(s.Text(), "And check the padding.", "Queued, typed when it rests")
+		return containsAll(s.Text(), "And check the padding.", "Waits until the agent stops work")
 	}, uiTimeout); err != nil {
 		saveCockpitFrames(t, term, "echo-5-missing")
 		t.Fatalf("ASSERTION: a new client does not show the queued reply: %v\n%s", err, term.Snapshot())
@@ -93,18 +93,21 @@ func TestCockpitReplyEchoes(t *testing.T) {
 		t.Fatalf("set-agent-state idle: %v\n%s", err, out)
 	}
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
-		return strings.Contains(s.Text(), "Sent, waiting for") && !strings.Contains(s.Text(), "Queued, typed when it rests")
+		return (strings.Contains(s.Text(), "Sent, waiting for") || strings.Contains(s.Text(), "Check the pane before you send this message again.")) && !strings.Contains(s.Text(), "Waits until the agent stops work")
 	}, 3*uiTimeout); err != nil {
 		saveCockpitFrames(t, term, "echo-6-missing")
 		out, _ := tuiosCLI(t, base, "queue", "ls", "-s", "api")
 		t.Fatalf("ASSERTION: the typed reply does not show as sent: %v\nqueue: %s\n%s", err, out, term.Snapshot())
+	}
+	if pane, _ := tuiosCLI(t, base, "capture-pane", "-s", "api", "-w", "header-fix"); !strings.Contains(pane, "sent: And check the padding.") {
+		t.Fatal(pane)
 	}
 	saveCockpitFrames(t, term, "echo-6-typed")
 	appendTranscript(t, path, map[string]any{"type": "user", "timestamp": time.Now().UTC().Format("2006-01-02T15:04:05.000Z"),
 		"message": map[string]any{"role": "user", "content": "And check the padding."}, "uuid": "u-echo", "isSidechain": false})
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
 		txt := s.Text()
-		return strings.Count(txt, "And check the padding.") == 1 && !strings.Contains(txt, "Sent, waiting for")
+		return strings.Count(txt, "And check the padding.") == 1 && !strings.Contains(txt, "Sent, waiting for") && !strings.Contains(txt, "Check the pane before you send this message again.")
 	}, uiTimeout); err != nil {
 		saveCockpitFrames(t, term, "echo-7-twice")
 		t.Fatalf("ASSERTION: once the transcript has the reply, it does not show once, as the transcript's: %v\n%s", err, term.Snapshot())
@@ -114,6 +117,16 @@ func TestCockpitReplyEchoes(t *testing.T) {
 }
 
 func echoThreadBase(t *testing.T, extra string) (string, string) {
+	t.Helper()
+	return startReplyThread(t, extra, runStandInAgent)
+}
+
+func turnThreadBase(t *testing.T, extra string) (string, string) {
+	t.Helper()
+	return startReplyThread(t, extra, runTurnAgent)
+}
+
+func startReplyThread(t *testing.T, extra string, start func(*testing.T, func(...string) (string, error), string, string)) (string, string) {
 	t.Helper()
 	base := t.TempDir()
 	killDaemon(t, base)
@@ -139,7 +152,7 @@ func echoThreadBase(t *testing.T, extra string) (string, string) {
 	if out, err := tuiosCLI(t, base, "set-window", "-s", "api", "-w", "0", "--name", "header-fix"); err != nil {
 		t.Fatalf("name the pane: %v\n%s", err, out)
 	}
-	runStandInAgent(t, func(args ...string) (string, error) { return tuiosCLI(t, base, args...) }, "api", "header-fix")
+	start(t, func(args ...string) (string, error) { return tuiosCLI(t, base, args...) }, "api", "header-fix")
 	hook := exec.Command(tuiosBin, "agent-hook", "claude-code", "--session", "api", "--window", "header-fix")
 	hook.Dir = workDirIn(t, base)
 	hook.Env = append(os.Environ(), "SHELL=/bin/sh")

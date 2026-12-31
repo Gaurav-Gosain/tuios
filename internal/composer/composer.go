@@ -54,7 +54,7 @@ type Options struct {
 	// MaxRows is 1: then the row scrolls sideways to keep the cursor in view,
 	// and home, end, up and down go to the ends of the line.
 	SingleLine bool
-	// SendNow makes alt+enter and ctrl+enter ask for the message sent now
+	// SendNow makes ctrl+s, alt+enter and ctrl+enter ask for the message sent now
 	// (EventSendNow)
 	// rather than add a new line. The reply to an agent uses it: enter
 	// queues while the agent works, alt+enter types it at once.
@@ -94,7 +94,7 @@ const (
 	// for the host to keep in the history.
 	EventCleared
 	// EventSendNow: the person wants the message sent now, without a wait
-	// (alt+enter or ctrl+enter, with Options.SendNow). The host calls Submit.
+	// (ctrl+s, alt+enter or ctrl+enter, with Options.SendNow). The host calls Submit.
 	EventSendNow
 	// EventCopy: the person copied the selection. Copied holds the text, for
 	// the host to put where its copies go.
@@ -497,6 +497,10 @@ func (m *Model) Update(msg tea.KeyPressMsg, remote bool) Event {
 			return EventNone
 		}
 		return EventSend
+	case "ctrl+s":
+		if m.opt.SendNow {
+			return EventSendNow
+		}
 	case "alt+enter", "ctrl+alt+j", "alt+ctrl+j", "ctrl+enter":
 		if m.opt.SendNow {
 			return EventSendNow

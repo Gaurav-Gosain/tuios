@@ -11,7 +11,7 @@ import (
 
 // TestActsOnWhatThePersonSaw: a reply goes with the agent that the person saw.
 // When another agent is in the pane, the draft comes back and the notice says
-// why. A daemon that does not know expect still takes the reply.
+// why. A daemon without expect cannot send a correction.
 func TestActsOnWhatThePersonSaw(t *testing.T) {
 	for name, c := range map[string]struct {
 		refuse error
@@ -22,7 +22,7 @@ func TestActsOnWhatThePersonSaw(t *testing.T) {
 		"another agent":  {&session.VerbCallError{Code: session.ErrVerbConditionFailed, Message: "another agent is in the pane now", Hint: &session.VerbHint{Param: "expect.harness"}}, 1, "The agent in the pane of worker changed."},
 		"a shell":        {&session.VerbCallError{Code: session.ErrVerbConditionFailed, Message: "the pane shows a shell prompt", Hint: &session.VerbHint{Param: "expect.harness"}}, 1, "The pane of worker shows a shell prompt."},
 		"a question":     {&session.VerbCallError{Code: session.ErrVerbConditionFailed, Message: "the agent asks a question now", Hint: &session.VerbHint{Param: "expect.no_question"}}, 1, "worker asks a question now."},
-		"an old machine": {&session.VerbCallError{Code: session.ErrVerbInvalidParams, Message: "verb send-text has no parameter expect"}, 2, ""},
+		"an old machine": {&session.VerbCallError{Code: session.ErrVerbInvalidParams, Message: "verb steer-agent has no parameter expect"}, 1, "Update tuios."},
 	} {
 		t.Run(name, func(t *testing.T) {
 			m, _ := replyOS(t)

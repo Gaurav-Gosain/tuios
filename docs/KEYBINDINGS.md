@@ -2836,6 +2836,7 @@ Inside it:
 | `g` `G` | Go to the first or last agent. When the thread is scrolled up, `G` first shows its newest lines and follows it again |
 | `enter` | Go to the agent's pane and close the view. On mail, open the thread |
 | `a` `A` `X` `R` | On a held approval: allow once, always allow, reject, reject and say why. `1` `2` `3` still work |
+| `Q` | Select the next waiting message in the thread. Press `s` to send now, `e` to edit or `x` to remove. Press `esc` to leave the selection. |
 | `r`, `i` | Write a reply to the agent, or to the mail. On a held approval, `r` names the keys that answer it |
 | `tab` `shift+tab` | Give the keys to the next or the previous region: the list, the focus, the reply, the side column. A region the screen does not show is skipped. See below |
 | `N` | Go to the next agent that needs you, and from the top again after the last |
@@ -3080,7 +3081,7 @@ These keys are in three sections of their own, rebindable like any other:
 `inbox_allow`, `inbox_allow_always`, `inbox_reject`, `inbox_open`, `inbox_back`,
 `inbox_help`, `inbox_mark`, `inbox_mark_all`, `inbox_tab_prev`,
 `inbox_tab_next`, `inbox_expand`, `inbox_code_wrap`, `inbox_code_left`, `inbox_code_right`, `inbox_code_copy`, `inbox_block_source`, `inbox_block_picture`, `inbox_fold`, `inbox_pin`, `inbox_prompt_prev`,
-`inbox_prompt_next`, `inbox_child`, `inbox_jump_back`, `inbox_compare`, `inbox_artifact`, `inbox_board`, `inbox_map`,
+`inbox_prompt_next`, `inbox_queue`, `inbox_child`, `inbox_jump_back`, `inbox_compare`, `inbox_artifact`, `inbox_board`, `inbox_map`,
 `inbox_board_layout`, `inbox_dispatch_mode`, `inbox_dispatch_pause`, `inbox_view_list`, `inbox_take`, `inbox_ship`, `inbox_stage_prev`, `inbox_stage_next`,
 `inbox_region_next`, `inbox_region_prev`, `inbox_escape`, `inbox_next_needs`),
 `[keybindings.inbox_peek]` (the prompt: `peek_approve`, `peek_approve_always`,
@@ -3209,7 +3210,14 @@ on an agent row and keep renaming and opening the menu on every other row.
 row. It works on the agent row and on the subagent heading, and only when
 `appearance.sidebar.subagent_collapse` is `expanded` or `collapsed`.
 
-The reply editor takes every key: `enter` queues the reply, `ctrl+j`,
+While the agent works, press `enter` to queue a reply or `ctrl+s` to send it now.
+The shortcut works in plain terminals and with the Kitty keyboard protocol.
+You can also use `alt+enter` or `ctrl+enter` if the terminal sends those keys.
+Click **Send now**, **Edit** or **Remove** below a waiting message.
+When you edit a message, press `enter` to save it in place.
+Press `esc` to keep the original message.
+
+In the reply editor, `ctrl+j`,
 `shift+enter` or `\` then `enter` adds a new line, and `esc` closes it and
 keeps the draft. A paste keeps its line breaks, and a long one shows as one
 block. `ctrl+v` attaches the clipboard's image when it holds one and no text. `@`

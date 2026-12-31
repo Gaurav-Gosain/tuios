@@ -2583,8 +2583,8 @@ func (m *OS) dispatchMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 	case echoQueueMsg:
 		return m, m.applyEchoQueue(msg)
 
-	case echoCancelledMsg:
-		m.applyEchoCancelled(msg)
+	case echoActionMsg:
+		m.applyEchoAction(msg)
 		return m, nil
 
 	case replyHistoryMsg:
