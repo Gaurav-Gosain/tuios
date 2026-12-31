@@ -1,7 +1,9 @@
 package app
 
 import (
+	"encoding/json"
 	"errors"
+	"fmt"
 	"image/color"
 	"strconv"
 	"strings"
@@ -12,6 +14,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
+	"github.com/Gaurav-Gosain/tuios/internal/review"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 )
 
@@ -22,6 +25,7 @@ type ckShip struct {
 	confirm string
 	lines   []string
 	busy    bool
+	preview *review.CommitPreview
 }
 
 type ckShipMsg struct {
@@ -31,6 +35,7 @@ type ckShipMsg struct {
 	confirm     string
 	lines       []string
 	url         string
+	preview     *review.CommitPreview
 }
 
 func ckWorkPane(c session.TaskRow) (sess, win string, ok bool) {
@@ -111,7 +116,7 @@ func (m *OS) CockpitShip() tea.Cmd {
 }
 
 // CockpitShipKey takes the key while Ready to merge is open: c, p or o
-// starts one, enter sends what a push or a pull request said it sends, and
+// starts one, enter confirms the preview, and
 // any other key closes it.
 func (m *OS) CockpitShipKey(key string) tea.Cmd {
 	sh := m.Inbox.ck.ship
@@ -127,6 +132,9 @@ func (m *OS) CockpitShipKey(key string) tea.Cmd {
 		return nil
 	}
 	switch {
+	case sh.preview != nil && len(sh.preview.Files) == 0:
+		m.Inbox.ck.ship = nil
+		return nil
 	case sh.verb != "" && key == "enter":
 		return m.shipCall(sh.verb, sh.label, sh.confirm)
 	case sh.verb == "" && key == "c":
@@ -150,7 +158,24 @@ func (m *OS) shipCall(verb, label, confirm string) tea.Cmd {
 	params := map[string]any{"session": sess, "window": win}
 	switch verb {
 	case "ship-commit":
-		params["message"] = sh.card.Title
+		sh.busy, sh.label = true, label
+		dial, call, linked := m.attachedDialer(), m.Inbox.call, m.AttachedHost != ""
+		return func() tea.Msg {
+			if call == nil {
+				client, err := dial()
+				if err != nil {
+					return ckShipMsg{sh: sh, verb: verb, label: label, err: err}
+				}
+				defer client.Close()
+				call = func(v string, p map[string]any, d time.Duration) (json.RawMessage, error) {
+					return client.CallWithTimeout(v, p, d)
+				}
+			}
+			if linked {
+				call = asksForAccess(call)
+			}
+			return cockpitCommit(call, sh, sess, win)
+		}
 	case "ship-pr":
 		params["title"] = sh.card.Title
 	}
@@ -174,6 +199,33 @@ func (m *OS) shipCall(verb, label, confirm string) tea.Cmd {
 	}
 }
 
+func cockpitCommit(call inboxVerbCall, sh *ckShip, sess, win string) ckShipMsg {
+	msg := ckShipMsg{sh: sh, verb: "ship-commit", label: "Commit"}
+	raw, err := call("ship-status", map[string]any{"session": sess, "window": win, "preview": true}, time.Minute)
+	var status review.CommitStatus
+	if err == nil {
+		err = jsonx.Unmarshal(raw, &status)
+	}
+	if err == nil {
+		err = status.Check(sh.preview)
+	}
+	if err != nil {
+		msg.err = err
+		return msg
+	}
+	p := status.Preview
+	if sh.preview == nil {
+		msg.preview = p
+		msg.lines = []string{p.Summary()}
+		for _, f := range p.Files {
+			msg.lines = append(msg.lines, fmt.Sprintf("%s (+%d -%d)", f.Path, f.Added, f.Removed))
+		}
+		return msg
+	}
+	_, msg.err = call(msg.verb, map[string]any{"session": sess, "window": win, "message": sh.card.Title, "staged": p.Staged, "expected_tree": p.Tree}, 3*time.Minute)
+	return msg
+}
+
 func (m *OS) applyShip(msg ckShipMsg) {
 	sh := msg.sh
 	open := sh != nil && m.Inbox.ck.ship == sh
@@ -188,6 +240,11 @@ func (m *OS) applyShip(msg ckShipMsg) {
 			m.Inbox.ck.ship = nil
 		}
 		m.ShowNotification(what+" did not go: "+printableTitle(inboxActErr(msg.err, m.AttachedHost)), "error", m.Settings.NotificationDuration*2)
+	case msg.preview != nil:
+		if open {
+			sh.busy = false
+			sh.verb, sh.label, sh.lines, sh.preview = msg.verb, msg.label, msg.lines, msg.preview
+		}
 	case msg.confirm != "" && open:
 		sh.busy = false
 		sh.verb, sh.label, sh.confirm, sh.lines = msg.verb, msg.label, msg.confirm, msg.lines
@@ -208,6 +265,8 @@ func (m *OS) applyShip(msg ckShipMsg) {
 func (m *OS) cockpitShipHints() []overlay.Hint {
 	sh := m.Inbox.ck.ship
 	switch {
+	case sh.preview != nil && len(sh.preview.Files) == 0:
+		return []overlay.Hint{{Key: "esc", Label: "close"}}
 	case sh.verb != "" && !sh.busy:
 		what := strings.ToLower(sh.label) + " what the card shows"
 		if len(sh.lines) > 0 {
