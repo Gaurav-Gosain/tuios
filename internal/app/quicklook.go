@@ -441,7 +441,7 @@ func (m *OS) quickLookShow(t quickLookTarget) tea.Cmd {
 	ql.scroll = 0
 	ql.cursorTo(0, 0)
 	ql.jump = quickLookNoMove
-	if !ql.walked {
+	if !ql.walked && !ql.free {
 		ql.inside = false
 	}
 	ql.prompt, ql.query, ql.status = quickLookNoPrompt, "", ""
