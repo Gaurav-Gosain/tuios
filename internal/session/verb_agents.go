@@ -711,9 +711,7 @@ func (d *Daemon) verbReleaseAgentMessage(cs *connState, params json.RawMessage) 
 	d.broadcastToSession(sess.ID, MsgAgentMail, &AgentMailPayload{Message: stored}, "")
 	d.events.publish(streamEvent{Type: EventAgentMessage, Session: sess.Name(), Window: stored.To})
 	d.broadcastToSession(sess.ID, MsgAgentMail, &AgentMailPayload{ReadIDs: []uint64{held.ID}, ReadAt: held.ReadAt}, "")
-	if _, unread := d.agents.firstUnread(sess.ID, AgentInboxHuman, held.ThreadID); !unread {
-		d.attention.noteMailRead(sess.Name(), held.ThreadID)
-	}
+	d.refreshHumanMail(sess, map[uint64]bool{held.ThreadID: true})
 	return map[string]any{
 		"type":       "agent_message_released",
 		"session":    sess.Name(),
@@ -851,11 +849,7 @@ func (d *Daemon) verbReadAgentMessages(cs *connState, params json.RawMessage) (a
 				threads[m.ThreadID] = true
 			}
 		}
-		for thread := range threads {
-			if _, unread := d.agents.firstUnread(sess.ID, AgentInboxHuman, thread); !unread {
-				d.attention.noteMailRead(sess.Name(), thread)
-			}
-		}
+		d.refreshHumanMail(sess, threads)
 	}
 
 	return map[string]any{

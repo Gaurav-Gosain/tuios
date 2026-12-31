@@ -669,3 +669,63 @@ func TestMailOnRecipientClose(t *testing.T) {
 		})
 	}
 }
+
+func TestPartialReadUpdatesHumanThread(t *testing.T) {
+	for _, sleeping := range []bool{false, true} {
+		t.Run(fmt.Sprintf("snoozed=%t", sleeping), func(t *testing.T) {
+			d, sp := startTestDaemon(t)
+			_, pane, _ := twoWindowSession(t, d, "work")
+			c := dialVerb(t, sp)
+			first := result(t, sendJSON(t, c, 1, map[string]any{"session": "work", "from": pane, "to": AgentInboxHuman, "text": "First"}))
+			result(t, sendJSON(t, c, 2, map[string]any{"session": "work", "from": pane, "to": AgentInboxHuman, "text": "Second", "reply_to": first["message_id"]}))
+			params := map[string]any{"session": "work", "to": AgentInboxHuman, "peek": true}
+			peek := result(t, callVerb(t, c, "read-agent-messages", params))
+			if peek["marked_seen"] != float64(2) {
+				t.Fatalf("Expected two seen messages. Got %v", peek)
+			}
+			id := openItems(t, d.attention)[0].ID
+			if sleeping {
+				if err := snooze(t, d.attention, id, SnoozeUntilChange); err != nil {
+					t.Fatal(err)
+				}
+			}
+			params["peek"], params["unread"], params["limit"] = false, true, 1
+			read := result(t, callVerb(t, c, "read-agent-messages", params))
+			if read["marked_read"] != float64(1) {
+				t.Fatalf("Expected one read message. Got %v", read)
+			}
+			it, ok := d.attentionItemAnywhere(id)
+			if !ok || it.Count != 1 || it.Seen != 1 || it.Summary != "First" || (it.SnoozedUntil != 0) != sleeping {
+				t.Fatalf("Expected only the first message. Got %v", it)
+			}
+			result(t, callVerb(t, c, "read-agent-messages", params))
+			if _, ok := d.attentionItemAnywhere(id); ok {
+				t.Fatal("The Inbox still lists a fully read thread")
+			}
+		})
+	}
+}
+
+func TestReleaseAdvancesToOtherHeldMail(t *testing.T) {
+	d, sp := startTestDaemon(t)
+	_, pane, _ := twoWindowSession(t, d, "work")
+	d.SetLinkPolicies(holdAll())
+	link := dialLink(t, sp)
+	p := map[string]any{"session": "work", "to": pane, "from": "planner", "from_host": "laptop", "text": "First"}
+	first := result(t, sendJSON(t, link, 1, p))
+	p["reply_to"], p["text"] = first["message_id"], "Second"
+	second := result(t, sendJSON(t, link, 2, p))
+	c := dialVerb(t, sp)
+	tui := attachTUI(t, sp, "work")
+	params := map[string]any{"session": "work", "id": second["message_id"], "human_nonce": tui.HumanNonce()}
+	result(t, callVerb(t, c, "release-agent-message", params))
+	items := openItems(t, d.attention)
+	if len(items) != 1 || float64(items[0].HeldID) != first["message_id"] || items[0].Count != 1 || items[0].Summary != "First" {
+		t.Fatalf("Expected the first message on hold. Got %v", items)
+	}
+	params["id"] = items[0].HeldID
+	result(t, callVerb(t, c, "release-agent-message", params))
+	if items := openItems(t, d.attention); len(items) != 0 {
+		t.Fatalf("The Inbox still lists released mail. Got %v", items)
+	}
+}

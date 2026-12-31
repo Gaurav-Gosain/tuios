@@ -1133,6 +1133,14 @@ func (a *attentionStore) noteMail(msg AgentMessage) {
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	cur := a.openOrSnoozedLocked(attentionKey(AttentionMail, msg.Session, "", msg.ThreadID))
+	if cur == nil && !msg.Held && msg.From != "" && a.openMailFromLocked(msg.From) >= attentionMailPerSender {
+		return
+	}
+	a.upsertLocked(mailThreadItem(msg, cur))
+}
+
+func mailThreadItem(msg AgentMessage, cur *AttentionItem) AttentionItem {
 	name := msg.FromLabel
 	if msg.Origin == AgentOriginLink {
 		host := msg.OriginHost
@@ -1162,8 +1170,7 @@ func (a *attentionStore) noteMail(msg AgentMessage) {
 			it.HeldFor = "the session"
 		}
 	}
-	if id, ok := a.byKey[attentionKey(AttentionMail, msg.Session, "", msg.ThreadID)]; ok {
-		cur := a.items[id]
+	if cur != nil {
 		it.Count = cur.Count + 1
 		it.Seen = cur.Seen
 		if it.Window == "" {
@@ -1172,10 +1179,51 @@ func (a *attentionStore) noteMail(msg AgentMessage) {
 		if it.HeldID == 0 {
 			it.HeldID, it.HeldFor = cur.HeldID, cur.HeldFor
 		}
-	} else if !msg.Held && it.Window != "" && a.openMailFromLocked(it.Window) >= attentionMailPerSender {
+	}
+	if msg.SeenAt != 0 {
+		it.Seen++
+	}
+	return it
+}
+
+func (d *Daemon) refreshHumanMail(sess *Session, threads map[uint64]bool) {
+	a := d.attention
+	if a == nil || len(threads) == 0 {
 		return
 	}
-	a.upsertLocked(it)
+	name := sess.Name()
+	remaining := make(map[uint64]*AttentionItem, len(threads))
+	for _, msg := range d.agents.unreadFor(sess.ID, AgentInboxHuman) {
+		if !threads[msg.ThreadID] || msg.From == AgentInboxHuman {
+			continue
+		}
+		msg.Session = name
+		next := mailThreadItem(msg, remaining[msg.ThreadID])
+		remaining[msg.ThreadID] = &next
+	}
+	for thread := range threads {
+		if next := remaining[thread]; next != nil {
+			a.refreshMailItem(*next)
+		} else {
+			a.noteMailRead(name, thread)
+		}
+	}
+}
+
+func (a *attentionStore) refreshMailItem(next AttentionItem) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	cur := a.openOrSnoozedLocked(attentionItemKey(&next))
+	if cur == nil {
+		return
+	}
+	if cur.SnoozedUntil != 0 {
+		next.ID, next.Seq, next.Since, next.SnoozedUntil = cur.ID, cur.Seq, cur.Since, cur.SnoozedUntil
+		*cur = next
+		a.changedLocked()
+		return
+	}
+	a.upsertLocked(next)
 }
 
 func (a *attentionStore) noteMailSeen(sessionName string, thread uint64, seen int) {
