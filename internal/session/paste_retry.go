@@ -31,6 +31,8 @@ const (
 type PasteRefusedHandler func(ptyID, message string)
 
 type pasteRecord struct {
+	id      uint64
+	timer   *time.Timer
 	ptyID   string
 	data    []byte
 	retried bool
@@ -123,7 +125,7 @@ func (c *TUIClient) sendPasteLocked(ptyID string, data []byte, retried bool) err
 		c.inputHolds[ptyID] = &inputHold{}
 	}
 	id, ping := c.nextReqID.Add(1), c.nextReqID.Add(1)
-	rec := &pasteRecord{ptyID: ptyID, data: data, retried: retried}
+	rec := &pasteRecord{id: id, ptyID: ptyID, data: data, retried: retried}
 	c.pastesMu.Lock()
 	if c.pastes == nil {
 		c.pastes = make(map[uint64]*pasteRecord)
@@ -159,15 +161,19 @@ func (c *TUIClient) sendPasteLocked(ptyID string, data []byte, retried bool) err
 		}
 		return err
 	}
-	time.AfterFunc(c.pasteHoldTimeout, func() { c.pasteHoldExpired(id, ping, rec) })
+	c.pastesMu.Lock()
+	if c.pasteBarriers[ping] == rec {
+		rec.timer = time.AfterFunc(c.pasteHoldTimeout, func() { c.pasteHoldExpired(id, ping) })
+	}
+	c.pastesMu.Unlock()
 	return nil
 }
 
 const pasteHoldTimeout = 30 * time.Second
 
-func (c *TUIClient) pasteHoldExpired(id, ping uint64, rec *pasteRecord) {
+func (c *TUIClient) pasteHoldExpired(id, ping uint64) {
 	c.pastesMu.Lock()
-	_, waiting := c.pasteBarriers[ping]
+	rec, waiting := c.pasteBarriers[ping]
 	delete(c.pastes, id)
 	delete(c.pasteBarriers, ping)
 	c.pastesMu.Unlock()
@@ -200,7 +206,11 @@ func (c *TUIClient) takePasteReply(msg *Message) bool {
 		return true
 	}
 	if rec := c.pasteBarriers[msg.ReqID]; rec != nil {
+		delete(c.pastes, rec.id)
 		delete(c.pasteBarriers, msg.ReqID)
+		if rec.timer != nil {
+			rec.timer.Stop()
+		}
 		go c.settlePaste(rec)
 		return true
 	}
