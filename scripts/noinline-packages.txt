@@ -344,3 +344,30 @@ github.com/Gaurav-Gosain/tuios/internal/chromekit
 github.com/Gaurav-Gosain/tuios/internal/kitlook
 github.com/Gaurav-Gosain/tuios/internal/kitpanel
 tuios.dev/ui/token
+
+# Cold relay/reach/handover/setup, one-shot image decode, theme registry,
+# SSH key KDF, TLS 1.3 handshake, XDG paths, signal/debug/bisect/fmtsort.
+tuios.dev/trp/reach
+tuios.dev/ui/imagedecode
+github.com/Gaurav-Gosain/tuios/internal/windowparent
+github.com/Gaurav-Gosain/tuios/internal/handover
+github.com/lrstanley/bubbletint/v2
+github.com/charmbracelet/x/xpty
+github.com/charmbracelet/colorprofile
+golang.org/x/term
+golang.org/x/crypto/blowfish
+internal/bisect
+internal/fmtsort
+os/signal
+runtime/debug
+crypto/sha1
+crypto/internal/fips140/tls13
+github.com/adrg/xdg/...
+github.com/lucasb-eyer/go-colorful
+golang.org/x/net/ipv4
+crypto/sha3
+crypto/ed25519
+crypto/mldsa
+encoding/base32
+internal/godebug
+github.com/muesli/cancelreader
