@@ -194,6 +194,9 @@ func (m *OS) renderCommandPalette() (string, overlay.Geometry, []overlayRowHit) 
 			total = len(items)
 		}
 		count = fmt.Sprintf("%d of %d %s", len(filtered), total, kind)
+		if len(count)+ui.Width(m.paletteList.Query.String())+8 > width {
+			count = ""
+		}
 	}
 	title := "Command Palette"
 	if m.fileSearch {
@@ -207,6 +210,9 @@ func (m *OS) renderCommandPalette() (string, overlay.Geometry, []overlayRowHit) 
 		visible = max(min(visible, len(list)), 1)
 	}
 	if m.kitPaletteOn() {
+		if len(hints) == 0 && len(filtered) > 0 {
+			hints = paletteHints[1:2]
+		}
 		return m.renderKitPalette(filtered, metaW, width, visible, hints, count, title, m.paletteEmpty(), pal)
 	}
 	before, at, after := m.paletteList.Query.Parts()
