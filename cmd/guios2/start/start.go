@@ -157,7 +157,7 @@ func (st *Start) button(label string, ic *ui.SVG, keys string, primary bool, fn 
 }
 
 func (st *Start) hint(id, label string) {
-	ui.Row().Style(hintRow).Role(ui.RoleButton).Label(label).OnClick(func() { st.run(id) }).Children(func() {
+	ui.Row().Style(hintRow).Focusable().Role(ui.RoleButton).Label(label).OnClick(func() { st.run(id) }).Children(func() {
 		if k := st.keys(id); k != "" {
 			ui.Text(k).Style(keyCap)
 		}

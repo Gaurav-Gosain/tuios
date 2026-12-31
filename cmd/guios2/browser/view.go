@@ -333,7 +333,7 @@ func (v *View) navButton(label string, svg *ui.SVG, enabled any, fn func()) {
 			return theme.Text3()
 		}),
 		s.Hover(s.Background(s.Palette.Surface)))
-	b.Label(label).Tooltip(label).Role(ui.RoleButton).KeepFocus().Disabled(func() bool { return !on() }).OnClick(func() {
+	b.Label(label).Tooltip(label).Focusable().Role(ui.RoleButton).KeepFocus().Disabled(func() bool { return !on() }).OnClick(func() {
 		if on() && v.page != nil {
 			fn()
 		}
@@ -407,7 +407,7 @@ func floating() s.Attr {
 
 func (v *View) iconButton(label string, svg *ui.SVG, fn func()) {
 	ui.Box().Style(s.Width(26), s.Height(26), s.Radius(6), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true), s.TextColor(theme.Text3),
-		s.Hover(s.Background(s.Palette.Surface))).Label(label).Tooltip(label).Role(ui.RoleButton).KeepFocus().OnClick(fn).Children(func() {
+		s.Hover(s.Background(s.Palette.Surface))).Label(label).Tooltip(label).Focusable().Role(ui.RoleButton).KeepFocus().OnClick(fn).Children(func() {
 		ui.Icon(svg).Style(s.Width(14), s.Height(14))
 	})
 }
@@ -421,7 +421,7 @@ func (v *View) errorBar() {
 	}), s.Left(12), s.Right(12), s.Padding(6, 6, 6, 12), s.Gap(8), s.Align(s.Center)).Label("Page error").Children(func() {
 		ui.Text(v.err.Get).Style(s.FontSize(fsSmall), s.TextColor(theme.Err), s.Grow(1), s.MinWidth(0), s.SingleLine(true))
 		ui.Text("Try again").Style(s.FontSize(fsSmall), s.FontWeight(s.Medium), s.TextColor(theme.Text), s.Padding(4, 10), s.Radius(6),
-			s.Background(theme.Fill), s.Hover(s.Background(s.Palette.Surface))).Role(ui.RoleButton).KeepFocus().OnClick(func() { v.load(v.url.Peek()) })
+			s.Background(theme.Fill), s.Hover(s.Background(s.Palette.Surface))).Focusable().Role(ui.RoleButton).KeepFocus().OnClick(func() { v.load(v.url.Peek()) })
 		v.iconButton("Close the error", closeIcon, func() { v.err.Set("") })
 	})
 }
@@ -438,6 +438,7 @@ func (v *View) findBar() {
 	bar.Children(func() {
 		ui.Icon(searchIcon).Style(s.Width(14), s.Height(14), s.TextColor(theme.Text3), s.NoShrink(true))
 		v.findIn = ui.TextInputBase(v.query).Placeholder("Find").OnChange(func() { v.search(false, false) })
+		v.findIn.Label("Find in page")
 		v.findIn.Style(s.Width(180), s.FontSize(fsBody), s.TextColor(theme.Text)).Label("Find").AutoFocus()
 		v.findIn.OnKey(func(k ui.KeyEvent) bool {
 			if k.Key == ui.KeyEnter {

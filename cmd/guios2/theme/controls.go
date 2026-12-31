@@ -59,11 +59,14 @@ func RowHover() s.Attr {
 }
 
 // SidebarWidthFor chooses a sidebar width that prevents crowding on compact
-// windows (such as 900x600 at 125% text) and uses room on ultrawide displays.
+// windows (such as 900x600 or 1440x900 at 150% text) and uses room on
+// ultrawide displays.
 func SidebarWidthFor(winW float32) float32 {
 	switch {
 	case winW > 0 && winW < 820:
 		return 196
+	case winW > 0 && winW < 1020:
+		return 216
 	case winW >= 1800:
 		return 300
 	default:
@@ -72,11 +75,14 @@ func SidebarWidthFor(winW float32) float32 {
 }
 
 // ListPaneWidthFor chooses the list-column width in Agents, Files, and Review
-// so detail content never clips on narrow windows and expands on ultrawide ones.
+// so detail content never clips on narrow or scaled windows and expands on
+// ultrawide ones.
 func ListPaneWidthFor(winW float32) float32 {
 	switch {
 	case winW > 0 && winW < 820:
 		return 196
+	case winW > 0 && winW < 1020:
+		return 248
 	case winW >= 1800:
 		return 380
 	default:

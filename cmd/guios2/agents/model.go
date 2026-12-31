@@ -763,6 +763,71 @@ func validateAnswer(row Row, choice string, idx int) (string, int, error) {
 	return freeText, -1, nil
 }
 
+// OpenInbox switches Agents to the Needs-you triage list and selects the
+// highest-priority waiting agent across all machines.
+func (c *Controller) OpenInbox() {
+	c.ViewMode.Set("list")
+	c.Filter.Set("needs")
+	c.Query.Set("")
+	c.ActiveTab.Set("conversation")
+	for _, r := range c.Rows.Peek() {
+		if r.Group == appui.GroupNeeds {
+			c.Select(r.Key)
+			break
+		}
+	}
+	c.Open.Set(true)
+}
+
+// OpenMachine opens Agents focused on the agents running on host.
+func (c *Controller) OpenMachine(host string) {
+	c.ViewMode.Set("list")
+	c.Filter.Set("all")
+	c.GroupBy.Set("machine")
+	c.Query.Set(host)
+	c.ActiveTab.Set("conversation")
+	q := strings.ToLower(strings.TrimSpace(host))
+	for _, r := range c.Rows.Peek() {
+		if strings.EqualFold(r.Host, q) || strings.EqualFold(r.Machine, q) {
+			c.Select(r.Key)
+			break
+		}
+	}
+	c.Open.Set(true)
+}
+
+// MultiMachine reports whether the current fleet spans more than one machine.
+func (c *Controller) MultiMachine() bool {
+	rows := c.Rows.Get()
+	first := ""
+	for i, r := range rows {
+		m := r.Machine
+		if m == "" {
+			m = r.Host
+		}
+		if i == 0 {
+			first = m
+			continue
+		}
+		if m != first {
+			return true
+		}
+	}
+	return false
+}
+
+// AdvanceNextNeeds selects the next waiting agent other than excludeKey and
+// reports whether one was found.
+func (c *Controller) AdvanceNextNeeds(excludeKey string) bool {
+	for _, r := range c.Rows.Peek() {
+		if r.Group == appui.GroupNeeds && r.Key != excludeKey {
+			c.Select(r.Key)
+			return true
+		}
+	}
+	return false
+}
+
 // AnswerSelected sends the chosen option for the selected agent's pending
 // question or approval to the machine that owns the pane (local or remote).
 func (c *Controller) AnswerSelected(done func(error)) {
@@ -932,11 +997,14 @@ func (c *Controller) answerRow(row Row, expectedID, choice string, idx int, done
 			} else {
 				c.StatusErr.Set(false)
 				msg := "Sent answer to " + row.Name + "."
+				c.rebuild()
+				if c.Filter.Peek() == "needs" && c.AdvanceNextNeeds(row.Key) {
+					msg = "Answered " + row.Name + ". Next waiting agent shown."
+				}
 				c.StatusText.Set(msg)
 				if c.Notify != nil {
 					c.Notify(msg)
 				}
-				c.rebuild()
 			}
 			if done != nil {
 				done(err)

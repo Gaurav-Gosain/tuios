@@ -349,7 +349,7 @@ func (rs *ReviewScreen) shipCommitBody() {
 	})
 	in := ui.TextInputBase(rs.ShipCommitMsg).Placeholder("Commit message").OnSubmit(rs.runCommit)
 	in.Style(s.Width(s.Fill), s.Height(34), s.Padding(0, 10), s.Radius(8), s.BorderWidth(1),
-		s.Background(theme.Well), s.BorderColor(theme.Line), s.FontSize(13), s.TextColor(theme.Text), s.PlaceholderColor(theme.Text3)).
+		s.Background(theme.Well), s.BorderColor(theme.Line), s.Focused(s.BorderColor(s.Palette.Accent)), s.FontSize(13), s.TextColor(theme.Text), s.PlaceholderColor(theme.Text3)).
 		Label("Commit message").FocusRing(false)
 	ui.Row().Style(s.Direction(s.Horizontal), s.Gap(8), s.Justify(s.End), s.Width(s.Fill)).Children(func() {
 		ui.ButtonBase().Style(rvSendBtn, s.Height(32), s.Background(theme.Accent), s.TextColor(theme.AccentInk)).
@@ -363,7 +363,7 @@ func (rs *ReviewScreen) shipOutboundBody(kind string) {
 		ui.Row().Style(s.Direction(s.Horizontal), s.Gap(8), s.Align(s.Center), s.Width(s.Fill)).Children(func() {
 			in := ui.TextInputBase(rs.ShipPRTitle).Placeholder("Pull request title (optional)").OnSubmit(rs.previewPR)
 			in.Style(s.Grow(1), s.MinWidth(0), s.Height(32), s.Padding(0, 10), s.Radius(8), s.BorderWidth(1),
-				s.Background(theme.Well), s.BorderColor(theme.Line), s.FontSize(13), s.TextColor(theme.Text), s.PlaceholderColor(theme.Text3)).
+				s.Background(theme.Well), s.BorderColor(theme.Line), s.Focused(s.BorderColor(s.Palette.Accent)), s.FontSize(13), s.TextColor(theme.Text), s.PlaceholderColor(theme.Text3)).
 				Label("Pull request title").FocusRing(false)
 			ui.ButtonBase().Style(rvActBtn, s.Height(32), s.Background(theme.Fill), s.BorderColor(theme.Line), s.TextColor(theme.Text2)).
 				Label("Refresh pull request preview").OnClick(rs.previewPR).

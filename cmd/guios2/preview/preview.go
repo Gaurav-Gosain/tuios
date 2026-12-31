@@ -589,7 +589,7 @@ func (sc *Screen) TopBar(st *store.Store) {
 	compact := func() bool { return win.Get().Width < 960 }
 
 	ui.Row().Style(pvTopBar, s.PaddingEnd(func() float32 { return bar.Get().Right + 16 })).DragWindow().Children(func() {
-		ui.Row().Style(pvCrumb).Role(ui.RoleButton).Label("Show panes").OnClick(back).Children(func() {
+		ui.Row().Style(pvCrumb).Focusable().Role(ui.RoleButton).Label("Show panes").OnClick(back).Children(func() {
 			ui.Icon(pvIcChevLeft).Style(s.Width(14), s.Height(14), s.TextColor(theme.Text3))
 			ui.Text(sessName).Style(s.FontSize(13.5), s.FontWeight(s.Medium), s.TextColor(theme.Text2), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"))
 		})
@@ -602,12 +602,12 @@ func (sc *Screen) TopBar(st *store.Store) {
 			}).Style(s.Font(sc.opts.MonoFont), s.FontSize(12), s.TextColor(theme.Text3), s.MarginEnd(8), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"))
 		})
 		ui.Row().Style(pvCrumb, s.NoShrink(true), s.Background(theme.Fill), s.BorderWidth(1), s.BorderColor(theme.Line)).
-			Role(ui.RoleButton).Label("Refresh servers").OnClick(func() { sc.Refresh(sc.Host.Peek(), sc.Session.Peek()) }).Children(func() {
+			Focusable().Role(ui.RoleButton).Label("Refresh servers").OnClick(func() { sc.Refresh(sc.Host.Peek(), sc.Session.Peek()) }).Children(func() {
 			ui.Icon(pvIcRefresh).Style(s.Width(13), s.Height(13), s.TextColor(theme.Text2))
 			ui.Text("Refresh").Style(s.FontSize(12.5), s.FontWeight(s.Medium), s.TextColor(theme.Text), s.SingleLine(true), s.NoShrink(true)).Hidden(compact)
 		})
 		ui.Row().Style(pvCrumb, s.NoShrink(true), s.Background(theme.Fill), s.BorderWidth(1), s.BorderColor(theme.Line)).
-			Role(ui.RoleButton).Label("Show panes").OnClick(back).Children(func() {
+			Focusable().Role(ui.RoleButton).Label("Show panes").OnClick(back).Children(func() {
 			ui.Icon(pvIcTerm).Style(s.Width(14), s.Height(14), s.TextColor(theme.Text2))
 			ui.Text("Show panes").Style(s.FontSize(12.5), s.FontWeight(s.Medium), s.TextColor(theme.Text), s.SingleLine(true), s.NoShrink(true)).Hidden(compact)
 		})
@@ -680,7 +680,7 @@ func (sc *Screen) leftColumn() {
 						name = "Web server"
 					}
 					ui.Column().Style(pvSrvRow, s.Background(bg), s.BorderColor(theme.Line)).
-						Role(ui.RoleButton).Label(fmt.Sprintf("Server port %d", server.Port)).
+						Focusable().Role(ui.RoleButton).Label(fmt.Sprintf("Server port %d", server.Port)).
 						OnClick(func() { sc.OpenServer(server.Port, "/") }).
 						Children(func() {
 							ui.Row().Style(s.Direction(s.Horizontal), s.Gap(6), s.Align(s.Center)).Children(func() {
@@ -715,7 +715,7 @@ func (sc *Screen) rightColumn() {
 				sc.OpenServer(sc.Selected.Peek(), sc.Path.Peek())
 			})
 			in.Style(s.Width(160), s.MinWidth(0), s.Shrink(1), s.Height(30), s.Padding(0, 10), s.Radius(7), s.BorderWidth(1),
-				s.Background(theme.Well), s.BorderColor(theme.Line), s.Font(sc.opts.MonoFont), s.FontSize(12),
+				s.Background(theme.Well), s.BorderColor(theme.Line), s.Focused(s.BorderColor(s.Palette.Accent)), s.Font(sc.opts.MonoFont), s.FontSize(12),
 				s.TextColor(theme.Text), s.PlaceholderColor(theme.Text3)).Label("Page path").FocusRing(false)
 			ui.ButtonBase().Style(pvBtn, s.Background(theme.Fill), s.BorderColor(theme.Line), s.TextColor(theme.Text)).
 				Label("Load path").OnClick(func() { sc.OpenServer(sc.Selected.Peek(), sc.Path.Peek()) }).
@@ -805,7 +805,7 @@ func (sc *Screen) liveWebViewStage() {
 		ui.Show(sc.Picking.Get, func() {
 			layer := ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0),
 				s.BorderWidth(2), s.BorderColor(theme.Accent), s.Cursor(s.CursorCrosshair)).
-				Role(ui.RoleButton).Label("Pick page element overlay")
+				Focusable().Role(ui.RoleButton).Label("Pick page element overlay")
 			layer.OnPointer(func(ev ui.PointerEvent) {
 				b := layer.Bounds()
 				if b.W <= 0 || b.H <= 0 {
@@ -910,7 +910,7 @@ func (sc *Screen) elementView(el PageElement, picked bool) {
 		bg, border = theme.AskCard, theme.Accent
 	}
 	ui.Column().Style(pvElCard, s.Background(bg), s.BorderColor(border), s.Hover(s.Background(s.Palette.SurfacePressed))).
-		Role(ui.RoleButton).Label(el.Words).
+		Focusable().Role(ui.RoleButton).Label(el.Words).
 		OnClick(func() { sc.PickElement(el) }).
 		Children(func() {
 			ui.Row().Style(s.Direction(s.Horizontal), s.Gap(8), s.Align(s.Center)).Children(func() {
@@ -958,7 +958,7 @@ func (sc *Screen) sideNotePanel() {
 			}
 			in := ui.TextInputBase(sc.CommentText).Placeholder("Tell the agent what to change…").OnSubmit(sc.SendComment)
 			in.Style(s.Width(s.Fill), s.Height(36), s.Padding(0, 10), s.Radius(8), s.BorderWidth(1),
-				s.Background(theme.Well), s.BorderColor(theme.Line), s.FontSize(13), s.TextColor(theme.Text), s.PlaceholderColor(theme.Text3)).
+				s.Background(theme.Well), s.BorderColor(theme.Line), s.Focused(s.BorderColor(s.Palette.Accent)), s.FontSize(13), s.TextColor(theme.Text), s.PlaceholderColor(theme.Text3)).
 				Label("Page comment text").AutoFocus().FocusRing(false)
 			ui.Row().Style(s.Direction(s.Horizontal), s.Justify(s.End), s.Width(s.Fill)).Children(func() {
 				ui.ButtonBase().Style(pvBtn, s.Height(32), s.Background(theme.Accent), s.BorderColor(s.Transparent), s.TextColor(theme.AccentInk)).

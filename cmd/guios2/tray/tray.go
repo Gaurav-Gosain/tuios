@@ -415,7 +415,7 @@ func (c *Controller) itemsList() {
 				}
 				return theme.Well()
 			}),
-		).Role(ui.RoleButton).Label(item.Name).OnClick(func() {
+		).Focusable().Role(ui.RoleButton).Label(item.Name).OnClick(func() {
 			c.Selected.Set(item.ID)
 			if c.opts.OnOpen != nil {
 				c.opts.OnOpen(item)

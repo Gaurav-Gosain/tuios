@@ -207,7 +207,7 @@ func sidebarSection(st *store.Store, sess *store.Session, o Options) {
 		ui.Row().Style(sideHeader).Children(func() {
 			ui.Text("Workspaces").Style(sideHeadTxt, s.TextColor(theme.Text3))
 			ui.Show(func() bool { return free.Get() > 0 }, func() {
-				ui.Box().Style(sideAddBtn, s.TextColor(theme.Text3)).Role(ui.RoleButton).Label(locales.WorkspaceNew()).Tooltip(locales.WorkspaceNewTip()).
+				ui.Box().Style(sideAddBtn, s.TextColor(theme.Text3)).Focusable().Role(ui.RoleButton).Label(locales.WorkspaceNew()).Tooltip(locales.WorkspaceNewTip()).
 					OnClick(func() {
 						if n := free.Peek(); n > 0 {
 							st.ShowWorkspace(sess.ID, n)
@@ -272,7 +272,7 @@ func sidebarWorkspaceRow(st *store.Store, sess *store.Session, n int, o Options)
 			}
 			return s.Transparent
 		}),
-	).Role(ui.RoleButton).
+	).Focusable().Role(ui.RoleButton).
 		Label(func() string { return "Workspace " + Name(w.Get()) }).
 		OnHover(hovered.Set).
 		OnClick(func() {

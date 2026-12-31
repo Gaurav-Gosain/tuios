@@ -47,6 +47,8 @@ const (
 const (
 	KindSession = iota
 	KindPane
+	KindAgent
+	KindMachine
 	KindCommand
 )
 
@@ -108,6 +110,9 @@ type Palette struct {
 	// OS selects the platform format for shortcut labels ("darwin", "linux").
 	// Empty uses runtime.GOOS.
 	OS string
+	// Extra supplies dynamic rows (such as live agents and remote machines)
+	// searched alongside sessions, panes, and commands.
+	Extra func() []*Item
 
 	st     *store.Store
 	reg    *actions.Registry
@@ -149,7 +154,13 @@ func New(st *store.Store, reg *actions.Registry, cfg func() *config.UserConfig) 
 	p.spec = spec{
 		id: "palette.open", action: "command_palette", defaults: []string{"mod+shift+p"}, width: PreviewWidth, preview: true,
 		label: locales.PaletteLabel, hint: locales.PalettePlaceholder, none: locales.PaletteNoMatches,
-		groups: []func() string{locales.PaletteSessions, locales.PalettePanes, locales.PaletteCommands},
+		groups: []func() string{
+			locales.PaletteSessions,
+			locales.PalettePanes,
+			func() string { return "Agents" },
+			func() string { return "Machines" },
+			locales.PaletteCommands,
+		},
 		counts: true,
 		items:  p.Items,
 		foot: func(*Item) [][2]string {
@@ -255,6 +266,9 @@ func (p *Palette) Items() []*Item {
 					st.FocusPane(id, pid)
 				}})
 		}
+	}
+	if p.Extra != nil {
+		items = append(items, p.Extra()...)
 	}
 	cfg := p.config()
 	if cfg != nil && p.keys == nil {
@@ -479,7 +493,7 @@ func (p *Palette) View() {
 	c := ui.Current()
 	win := c.Size()
 	ui.DialogBase(p.Open, func(backdrop, pn ui.Element) {
-		backdrop.Style(scrim, s.PaddingTop(func() float32 { return max(win.Get().Height*0.14, 48) }))
+		backdrop.Style(scrim, theme.MotionScrimStyle(), s.PaddingTop(func() float32 { return max(win.Get().Height*0.14, 48) }))
 		pn.Style(panel, s.Width(sp.width), theme.MotionSheetStyle()).Label(sp.label())
 		p.body()
 	})
@@ -500,7 +514,13 @@ func (p *Palette) body() {
 		sp.preview = false
 		sp.width = Width
 		sp.counts = false
-		sp.groups = []func() string{func() string { return lbl }, func() string { return lbl }, func() string { return lbl }}
+		sp.groups = []func() string{
+			func() string { return lbl },
+			func() string { return lbl },
+			func() string { return lbl },
+			func() string { return lbl },
+			func() string { return lbl },
+		}
 		sp.hint = func() string { return lbl }
 		sp.label = func() string { return lbl }
 		if p.customMakeRun != nil {
@@ -534,7 +554,7 @@ func (p *Palette) body() {
 		in := ui.TextInputBase(p.Query).Placeholder(sp.hint())
 		in.Style(input).Label(sp.hint()).FocusRing(false).AutoFocus()
 		in.OnKey(func(ev ui.KeyEvent) bool { return p.keyWith(&sp, ev, rows.Peek()) })
-		ui.Text("Esc").Style(escCap).Role(ui.RoleButton).Label("Close").OnClick(func() { p.Open.Set(false) })
+		ui.Text("Esc").Style(escCap).Focusable().Role(ui.RoleButton).Label("Close").OnClick(func() { p.Open.Set(false) })
 	})
 	listBody := func() {
 		ui.Show(func() bool { return len(rows.Get()) == 0 }, func() {
@@ -701,6 +721,10 @@ func (p *Palette) foot(rows *ui.Memo[[]row]) {
 						return "Switch session"
 					case KindPane:
 						return "Focus pane"
+					case KindAgent:
+						return "Open agent"
+					case KindMachine:
+						return "Show machine"
 					default:
 						return "Run command"
 					}

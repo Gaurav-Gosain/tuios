@@ -101,7 +101,7 @@ func control(st *store.Store, sess *store.Session, o Options) {
 			workspacePill(st, sess, n, renaming, o)
 		})
 		ui.Show(func() bool { return free.Get() > 0 }, func() {
-			ui.Box().Style(add, s.TextColor(theme.Text3)).Role(ui.RoleButton).Label(locales.WorkspaceNew()).Tooltip(locales.WorkspaceNewTip()).
+			ui.Box().Style(add, s.TextColor(theme.Text3)).Focusable().Role(ui.RoleButton).Label(locales.WorkspaceNew()).Tooltip(locales.WorkspaceNewTip()).
 				OnClick(func() {
 					if n := free.Peek(); n > 0 {
 						st.ShowWorkspace(sess.ID, n)
@@ -146,7 +146,7 @@ func workspacePill(st *store.Store, sess *store.Session, n int, renaming *ui.Sig
 			}
 			return s.Transparent
 		}),
-	).Role(ui.RoleButton).
+	).Focusable().Role(ui.RoleButton).
 		Label(func() string { return locales.WorkspaceTip(w.Get().Panes, Name(w.Get())) }).
 		Tooltip(func() string {
 			x := w.Get()

@@ -304,7 +304,7 @@ func (fm *filmView) stripRow() {
 					}
 					return s.Transparent
 				}))
-			cell.Label("Go to " + clock(at)).Tooltip(clock(at)).Role(ui.RoleButton).OnClick(func() { fm.seek(at) }).Children(func() {
+			cell.Label("Go to " + clock(at)).Tooltip(clock(at)).Focusable().Role(ui.RoleButton).OnClick(func() { fm.seek(at) }).Children(func() {
 				ui.Image(func() ui.ImageSource { return fm.pics[i].Get() }).Fit(ui.Cover).Style(fill())
 			})
 		}

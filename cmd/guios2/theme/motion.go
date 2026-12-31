@@ -44,7 +44,7 @@ func MotionPageStyle() s.Attr {
 			Opacity:      true,
 			Pose:         true,
 		}),
-		s.Enter(s.Opacity(0), s.Y(10), s.Scale(0.992)),
+		s.Enter(s.Opacity(0), s.Y(10)),
 		s.Exit(s.Opacity(0), s.Y(6)),
 	)
 }
@@ -75,6 +75,21 @@ func MotionFadeStyle() s.Attr {
 		}),
 		s.Enter(s.Opacity(0)),
 		s.Exit(s.Opacity(0)),
+	)
+}
+
+// MotionScrimStyle fades a modal backdrop's background color in and out
+// without wrapping the window and child panel in a full-window offscreen
+// group-opacity layer.
+func MotionScrimStyle() s.Attr {
+	return s.Of(
+		Motion(&ui.Transition{
+			Animation:    ui.Animation{Duration: MotionBase, Ease: ui.EaseOut},
+			ExitDuration: MotionFast,
+			Colors:       true,
+		}),
+		s.Enter(s.Background(s.Transparent)),
+		s.Exit(s.Background(s.Transparent)),
 	)
 }
 

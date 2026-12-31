@@ -442,7 +442,7 @@ func (sc *Screen) TopBar(st *store.Store) {
 	}
 	bar := ui.Current().TitleBar()
 	ui.Row().Style(scTopBar, s.PaddingEnd(func() float32 { return bar.Get().Right + 16 })).DragWindow().Children(func() {
-		ui.Row().Style(scCrumb).Role(ui.RoleButton).Label("Show panes").OnClick(back).Children(func() {
+		ui.Row().Style(scCrumb).Focusable().Role(ui.RoleButton).Label("Show panes").OnClick(back).Children(func() {
 			ui.Icon(icChevLeft).Style(s.Width(14), s.Height(14), s.TextColor(theme.Text3))
 			ui.Text(sessName).Style(s.FontSize(13.5), s.FontWeight(s.Medium), s.TextColor(theme.Text2), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"))
 		})
@@ -456,7 +456,7 @@ func (sc *Screen) TopBar(st *store.Store) {
 			})
 		})
 		ui.Row().Style(scCrumb, s.NoShrink(true), s.Background(theme.Fill), s.BorderWidth(1), s.BorderColor(theme.Line)).
-			Role(ui.RoleButton).Label("Show panes").OnClick(back).Children(func() {
+			Focusable().Role(ui.RoleButton).Label("Show panes").OnClick(back).Children(func() {
 			ui.Icon(icTerm).Style(s.Width(14), s.Height(14), s.TextColor(theme.Text2))
 			ui.Text("Show panes").Style(s.FontSize(12.5), s.FontWeight(s.Medium), s.TextColor(theme.Text), s.SingleLine(true), s.NoShrink(true))
 		})
@@ -545,7 +545,7 @@ func (sc *Screen) machinePill(m MachineSource) {
 			}
 			return theme.Line()
 		}),
-	).Role(ui.RoleButton).Label(label).
+	).Focusable().Role(ui.RoleButton).Label(label).
 		OnClick(func() { sc.SelectMachine(m.Host) }).
 		OnDragOver(func(d FileDrag, in bool) { over.Set(in && d.Host != m.Host) }).
 		OnDrop(func(d FileDrag, _ ui.Point) {

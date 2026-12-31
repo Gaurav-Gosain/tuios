@@ -244,7 +244,7 @@ var (
 // View renders the Port forwards modal sheet when Open is true.
 func (fp *ForwardsPanel) View() {
 	ui.Show(fp.Open, func() {
-		ui.Box().Style(fwdBackdrop, theme.MotionFadeStyle(), s.Background(theme.Scrim)).
+		ui.Box().Style(fwdBackdrop, theme.MotionScrimStyle(), s.Background(theme.Scrim)).
 			OnClick(fp.Close).Children(func() {
 			ui.Column().Style(fwdCard, theme.MotionSheetStyle(), s.Background(theme.Raised), s.BorderColor(theme.Line2)).
 				Focusable().AutoFocus().Label("Port forwards").

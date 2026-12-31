@@ -50,7 +50,7 @@ func code(text string) func() {
 
 func field(value *ui.Signal[string], placeholder string, width float32, mono bool) *ui.TextInputElement {
 	in := ui.TextInputBase(value).Placeholder(placeholder)
-	in.Style(fieldStyle, s.Width(width)).FocusRing(false).Label(placeholder)
+	in.Style(fieldStyle, s.Width(width), s.Focused(s.BorderColor(s.Palette.Accent))).FocusRing(false).Label(placeholder)
 	if mono {
 		in.Style(s.Font(dialog.Mono))
 	}

@@ -392,6 +392,7 @@ func TestFrames(t *testing.T) {
 				waitFor(t, tt, "the first page", func() bool { return pagesDrawn(p) > 1 })
 			}
 			if name == "video" {
+				waitFor(t, tt, "the first frame", func() bool { return p.cur.Peek().fm != nil && p.cur.Peek().fm.ready.Peek() })
 				tt.Key(0, ui.KeyT)
 				waitFor(t, tt, "the strip", func() bool { return p.cur.Peek().fm.pics[stripFrames-1].Peek() != nil })
 				settle(tt)

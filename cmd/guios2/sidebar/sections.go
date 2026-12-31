@@ -81,7 +81,7 @@ func (sb *Sidebar) sections() {
 					workspaces.SidebarSection(sb.st, workspaces.Options{})
 				}
 				if sb.o.Hosts != nil {
-					hosts.Section(sb.o.Hosts, hosts.Options{Settings: func() { sb.settings("hosts") }, OpenURL: func(url string) { ui.Current().OpenURL(url) }, OnCopyFile: sb.o.OnCopyFile})
+					hosts.Section(sb.o.Hosts, hosts.Options{Settings: func() { sb.settings("hosts") }, OpenURL: func(url string) { ui.Current().OpenURL(url) }, OnCopyFile: sb.o.OnCopyFile, OnSelectHost: sb.o.OnSelectHost})
 				}
 			case SectionCustom:
 				sb.customSection()
@@ -136,7 +136,7 @@ func (sb *Sidebar) endedSection() {
 				}
 				ui.Row().Style(s.Direction(s.Horizontal), s.Padding(4, 10), s.Gap(6), s.Align(s.Center), s.Radius(6),
 					s.Width(s.Fill), hover, s.Cursor(s.CursorPointer)).
-					Role(ui.RoleButton).Label("Resume ended " + title).
+					Focusable().Role(ui.RoleButton).Label("Resume ended " + title).
 					OnClick(func() {
 						if sb.o.OnResumeEnded != nil {
 							sb.o.OnResumeEnded(cv)

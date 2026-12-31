@@ -208,13 +208,56 @@ func AccentOf(hue float32) (light, dark s.Color) {
 	return lightSpec.accent.color(0, hue), darkSpec.accent.color(0, hue)
 }
 
+var (
+	appliedMu sync.Mutex
+	applied   = map[*ui.Context]bool{}
+)
+
 // Apply sets the themes of the current window from the hues, and again as
-// they change. Call it once in the window's view.
+// they change, and follows desktop high-contrast and text-scale preferences.
+// Call it once in the window's view.
 func Apply() {
 	c := ui.Current()
-	ui.Watch(func() [2]float32 { return [2]float32{Hue.Get(), AccentHue.Get()} }, func(h, _ [2]float32) {
+	appliedMu.Lock()
+	if applied[c] {
+		appliedMu.Unlock()
+		return
+	}
+	applied[c] = true
+	appliedMu.Unlock()
+	ui.OnCleanup(func() {
+		appliedMu.Lock()
+		delete(applied, c)
+		appliedMu.Unlock()
+	})
+	ui.Watch(func() [3]float32 {
+		hc := float32(0)
+		if c.Preferences().HighContrast {
+			hc = 1
+		}
+		return [3]float32{Hue.Get(), AccentHue.Get(), hc}
+	}, func(h, _ [3]float32) {
 		l, d := PalettesOf(h[0], h[1])
-		c.SetThemes(UITheme(l, false), UITheme(d, true))
+		lt, dt := UITheme(l, false), UITheme(d, true)
+		if h[2] != 0 {
+			hcPref := ui.Preferences{HighContrast: true}
+			lt = lt.WithPreferences(hcPref)
+			dt = dt.WithPreferences(hcPref)
+		}
+		c.SetThemes(lt, dt)
+	})
+	prevScale := float32(1)
+	ui.Watch(func() float32 {
+		ts := c.Preferences().TextScale
+		if ts <= 0 {
+			return 1
+		}
+		return ts
+	}, func(ts, _ float32) {
+		if ts != prevScale {
+			c.SetZoom(c.Zoom() * (ts / prevScale))
+			prevScale = ts
+		}
 	})
 }
 

@@ -338,7 +338,7 @@ func (t *Tree) header() {
 			Tooltip(t.o.Root)
 		b := ui.Row().Style(s.Height(24), s.Width(28), s.Radius(6), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
 			s.Cursor(s.CursorPointer), s.Hover(s.Background(s.Palette.Surface)))
-		b.Label("Folder actions").Tooltip("Folder actions").Role(ui.RoleButton).KeepFocus().Children(func() {
+		b.Label("Folder actions").Tooltip("Folder actions").Focusable().Role(ui.RoleButton).KeepFocus().Children(func() {
 			ui.Text("⋯").Style(s.FontSize(15), s.TextColor(theme.Text3))
 		})
 		b.PopoverMenu(menu.Of(func(m *ui.Menu) {
@@ -869,11 +869,11 @@ func (t *Tree) askBar() {
 		ui.Text(q.title).Style(s.FontSize(13), s.TextColor(theme.Text), s.MaxLines(3))
 		ui.Row().Style(s.Gap(6), s.Justify(s.End), s.Width(s.Fill)).Children(func() {
 			b := ui.Row().Style(s.Height(26), s.Padding(0, 10), s.Radius(6), s.Align(s.Center), s.Cursor(s.CursorPointer), s.Background(theme.Fill))
-			b.Label("Cancel").Tooltip("Cancel (Esc)").Role(ui.RoleButton).OnClick(func() { t.ask.Set(nil); t.refocus() }).Children(func() {
+			b.Label("Cancel").Tooltip("Cancel (Esc)").Focusable().Role(ui.RoleButton).OnClick(func() { t.ask.Set(nil); t.refocus() }).Children(func() {
 				ui.Text("Cancel").Style(s.FontSize(12), s.FontWeight(s.Medium), s.TextColor(theme.Text2))
 			})
 			d := ui.Row().Style(s.Height(26), s.Padding(0, 10), s.Radius(6), s.Align(s.Center), s.Cursor(s.CursorPointer), s.Background(s.Palette.Danger))
-			d.Label(q.action).Tooltip(q.action + " (Enter)").Role(ui.RoleButton).OnClick(func() { t.ask.Set(nil); q.run() }).Children(func() {
+			d.Label(q.action).Tooltip(q.action + " (Enter)").Focusable().Role(ui.RoleButton).OnClick(func() { t.ask.Set(nil); q.run() }).Children(func() {
 				ui.Text(q.action).Style(s.FontSize(12), s.FontWeight(s.Medium), s.TextColor(s.RGB(255, 255, 255)))
 			})
 		})

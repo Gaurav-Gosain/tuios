@@ -31,10 +31,11 @@ import (
 type Options struct {
 	// Search opens the command palette.
 	Search func()
-	// Inbox opens the Inbox (or Agents filtered to Needs you); InboxCount
+	// Inbox opens the Inbox (Agents filtered to Needs you); InboxCount
 	// overrides the needs-you badge count when non-nil (for example to
 	// include agents on remote machines).
 	Inbox      func()
+	InboxOpen  ui.Reader[bool]
 	InboxCount ui.Reader[int]
 	// Agents opens the agents view; AgentsOpen marks the Agents row active.
 	Agents     func()
@@ -85,6 +86,8 @@ type Options struct {
 	Hosts *hosts.Model
 	// OnCopyFile runs when a file is dropped onto a linked machine row.
 	OnCopyFile func(fromHost, srcPath, toHost string)
+	// OnSelectHost runs when a linked machine row is clicked.
+	OnSelectHost func(host string)
 	// Transfers are the copies between machines. The newest show above
 	// the dock cells. Nil shows none.
 	Transfers *transfers.Model
@@ -178,7 +181,7 @@ func (sb *Sidebar) View(*store.Store) {
 
 func (sb *Sidebar) searchRow() {
 	ui.Row().Style(search, s.Background(theme.Raised), s.BorderColor(theme.Line), hover, s.Cursor(s.CursorPointer)).
-		Role(ui.RoleButton).Label(locales.CommonSearch()).
+		Focusable().Role(ui.RoleButton).Label(locales.CommonSearch()).
 		OnClick(func() { call(sb.o.Search) }).
 		Children(func() {
 			ui.Icon(searchIcon).Style(navIcon, s.Width(15), s.Height(15), s.TextColor(theme.Text3))
@@ -190,13 +193,19 @@ func (sb *Sidebar) searchRow() {
 }
 
 func (sb *Sidebar) inboxRow() {
+	open := sb.o.InboxOpen
 	needs := ui.NewMemo(func() int {
 		if sb.o.InboxCount != nil {
 			return sb.o.InboxCount.Get()
 		}
 		return needCount(sb.st)
 	})
-	ui.Row().Style(nav, hover, s.Cursor(s.CursorPointer)).Role(ui.RoleButton).Label("Inbox").
+	ui.Row().Style(nav, hover, s.Cursor(s.CursorPointer), s.Background(func() s.Color {
+		if open != nil && open.Get() {
+			return theme.NavActive()
+		}
+		return s.Transparent
+	})).Focusable().Role(ui.RoleButton).Label("Inbox").
 		OnClick(func() {
 			if sb.o.Inbox != nil {
 				sb.o.Inbox()
@@ -205,8 +214,18 @@ func (sb *Sidebar) inboxRow() {
 			call(sb.o.Agents)
 		}).
 		Children(func() {
-			ui.Icon(inboxIcon).Style(navIcon, s.TextColor(theme.Text2))
-			ui.Text("Inbox").Style(navText, s.TextColor(theme.Text))
+			ui.Icon(inboxIcon).Style(navIcon, s.TextColor(func() s.Color {
+				if open != nil && open.Get() {
+					return theme.AccentText()
+				}
+				return theme.Text2()
+			}))
+			ui.Text("Inbox").Style(navText, s.TextColor(func() s.Color {
+				if open != nil && open.Get() {
+					return theme.AccentText()
+				}
+				return theme.Text()
+			}))
 			ui.Show(func() bool { return needs.Get() > 0 }, func() {
 				theme.CountBadge(func() string { return strconv.Itoa(needs.Get()) }, theme.NeedSoft, theme.Need)
 			})
@@ -220,7 +239,7 @@ func (sb *Sidebar) agentsRow() {
 			return theme.NavActive()
 		}
 		return s.Transparent
-	})).Role(ui.RoleButton).Label(locales.CockpitTitle()).
+	})).Focusable().Role(ui.RoleButton).Label(locales.CockpitTitle()).
 		OnClick(func() { call(sb.o.Agents) }).
 		Children(func() {
 			ui.Icon(agentsIcon).Style(navIcon, s.TextColor(func() s.Color {
@@ -246,7 +265,7 @@ func (sb *Sidebar) reviewRow() {
 			return theme.NavActive()
 		}
 		return s.Transparent
-	})).Role(ui.RoleButton).Label("Review").
+	})).Focusable().Role(ui.RoleButton).Label("Review").
 		OnClick(func() { call(sb.o.Review) }).
 		Children(func() {
 			ui.Icon(reviewIcon).Style(navIcon, s.TextColor(func() s.Color {
@@ -279,7 +298,7 @@ func (sb *Sidebar) previewRow() {
 			return theme.NavActive()
 		}
 		return s.Transparent
-	})).Role(ui.RoleButton).Label("Preview").
+	})).Focusable().Role(ui.RoleButton).Label("Preview").
 		OnClick(func() { call(sb.o.Preview) }).
 		Children(func() {
 			ui.Icon(previewIcon).Style(navIcon, s.TextColor(func() s.Color {
@@ -304,7 +323,7 @@ func (sb *Sidebar) filesRow() {
 			return theme.NavActive()
 		}
 		return s.Transparent
-	})).Role(ui.RoleButton).Label(locales.SideFiles()).
+	})).Focusable().Role(ui.RoleButton).Label(locales.SideFiles()).
 		OnClick(func() { call(sb.o.Files) }).
 		Children(func() {
 			ui.Icon(folderIcon).Style(navIcon, s.TextColor(func() s.Color {
@@ -345,7 +364,7 @@ func (sb *Sidebar) sessionsHeader() {
 		if k := sb.key("session.new"); k != "" {
 			tip += " (" + k + ")"
 		}
-		ui.Box().Style(iconBtn, s.TextColor(theme.Text3)).Role(ui.RoleButton).Label(locales.ActionNewSession()).Tooltip(tip).
+		ui.Box().Style(iconBtn, s.TextColor(theme.Text3)).Focusable().Role(ui.RoleButton).Label(locales.ActionNewSession()).Tooltip(tip).
 			OnClick(sb.newSession).
 			Children(func() { ui.Icon(plusIcon).Style(btnIcon) })
 	})
@@ -362,7 +381,7 @@ func (sb *Sidebar) newSession() {
 func (sb *Sidebar) footer() {
 	conn := sb.st.Conn
 	ui.Row().Style(foot).DragWindow().Children(func() {
-		ui.Row().Style(machine, s.Cursor(s.CursorPointer)).Role(ui.RoleButton).Label(sb.o.Machine).
+		ui.Row().Style(machine, s.Cursor(s.CursorPointer)).Focusable().Role(ui.RoleButton).Label(sb.o.Machine).
 			Tooltip(func() string {
 				switch conn.Get().Phase {
 				case store.Connecting:
@@ -385,8 +404,15 @@ func (sb *Sidebar) footer() {
 				}))
 				ui.Text(sb.o.Machine).Style(machName, s.TextColor(theme.Text))
 				if h := sb.o.Hosts; h != nil {
+					win := ui.Current().Size()
 					ui.Show(func() bool { return len(h.Reports.Get()) > 0 }, func() {
-						ui.Text(func() string { return locales.SidebarAndMore(len(h.Reports.Get())) }).Style(machMore, s.TextColor(theme.Text3))
+						ui.Text(func() string {
+							n := len(h.Reports.Get())
+							if win.Get().Width > 0 && win.Get().Width < 1020 {
+								return "+" + strconv.Itoa(n)
+							}
+							return locales.SidebarAndMore(n)
+						}).Style(machMore, s.TextColor(theme.Text3))
 					})
 				}
 				ui.Icon(chevronIcon).Style(chevron, s.TextColor(theme.Text3))
@@ -396,7 +422,7 @@ func (sb *Sidebar) footer() {
 		if k := sb.key("settings.open"); k != "" {
 			tip += " (" + k + ")"
 		}
-		ui.Box().Style(iconBtn, s.Width(30), s.Height(30), s.TextColor(theme.Text3)).Role(ui.RoleButton).Label(locales.SettingsTitle()).Tooltip(tip).
+		ui.Box().Style(iconBtn, s.Width(30), s.Height(30), s.TextColor(theme.Text3)).Focusable().Role(ui.RoleButton).Label(locales.SettingsTitle()).Tooltip(tip).
 			OnClick(func() { sb.settings("") }).
 			Children(func() { ui.Icon(gearIcon).Style(btnIcon, s.Width(16), s.Height(16)) })
 	})

@@ -156,7 +156,7 @@ func (d *Doc) line(ln []hItem, align hAlign, t hText) {
 				}
 			}
 			if href := tk.item.href; href != "" {
-				el.Role(ui.RoleLink).Tooltip(href).Style(s.Cursor(s.CursorPointer)).OnClick(func() { d.link(href) })
+				el.Focusable().Role(ui.RoleLink).Tooltip(href).Style(s.Cursor(s.CursorPointer)).OnClick(func() { d.link(href) })
 			}
 			if tk.space {
 				el.Style(s.MarginRight(gap))

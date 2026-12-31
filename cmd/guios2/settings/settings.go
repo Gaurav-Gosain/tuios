@@ -416,7 +416,7 @@ func (w *Window) View() {
 }
 
 func (w *Window) search() {
-	ui.Row().Style(searchBox).Children(func() {
+	ui.Row().Style(searchBox, s.FocusWithin(s.BorderColor(s.Palette.Accent))).Children(func() {
 		ui.Icon(iconSearch).Style(s.Width(14), s.Height(14), s.TextColor(theme.Text3), s.NoShrink(true))
 		in := ui.TextInputBase(w.Query).Placeholder(locales.CommonSearch())
 		in.Style(searchIn).Label(locales.SettingsSearchLabel()).FocusRing(false)

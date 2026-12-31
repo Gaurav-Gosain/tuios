@@ -121,7 +121,7 @@ func (c *Controller) TopBar(st *store.Store) {
 	})
 	bar := ui.Current().TitleBar()
 	ui.Row().Style(topBarSt, s.PaddingEnd(func() float32 { return bar.Get().Right + 16 })).DragWindow().Children(func() {
-		ui.Row().Style(crumbBtn).Role(ui.RoleButton).Label("Show panes").OnClick(func() {
+		ui.Row().Style(crumbBtn).Focusable().Role(ui.RoleButton).Label("Show panes").OnClick(func() {
 			c.Open.Set(false)
 			if c.OnBack != nil {
 				c.OnBack()
@@ -155,7 +155,7 @@ func (c *Controller) TopBar(st *store.Store) {
 				ui.Text(branch.Get).Style(s.FontSize(12.5), s.TextColor(theme.Text3), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"))
 			})
 		})
-		ui.Row().Style(crumbBtn, s.NoShrink(true), s.Background(theme.Fill)).Role(ui.RoleButton).Label("Show panes").OnClick(func() {
+		ui.Row().Style(crumbBtn, s.NoShrink(true), s.Background(theme.Fill)).Focusable().Role(ui.RoleButton).Label("Show panes").OnClick(func() {
 			c.Open.Set(false)
 			if c.OnBack != nil {
 				c.OnBack()
@@ -314,7 +314,7 @@ func (c *Controller) listColumn() {
 				}
 				return s.Attr{}
 			})).
-				Role(ui.RoleButton).Label("New agent").
+				Focusable().Role(ui.RoleButton).Label("New agent").
 				OnClick(func() {
 					if c.OnNew != nil {
 						c.OnNew()
@@ -330,7 +330,7 @@ func (c *Controller) listColumn() {
 			}
 			return s.Attr{}
 		})).Children(func() {
-			ui.Row().Style(searchWrap, s.Background(theme.Well), s.BorderColor(theme.Line), s.Dynamic(func() s.Attr {
+			ui.Row().Style(searchWrap, s.Background(theme.Well), s.BorderColor(theme.Line), s.FocusWithin(s.BorderColor(s.Palette.Accent)), s.Dynamic(func() s.Attr {
 				if win.Get().Width < 820 {
 					return s.Of(s.Padding(0, 8), s.Gap(6))
 				}
@@ -353,7 +353,7 @@ func (c *Controller) listColumn() {
 					}
 					return theme.Line()
 				}),
-			).Role(ui.RoleButton).Label("Filter agents").OnClick(func() {
+			).Focusable().Role(ui.RoleButton).Label("Filter agents").Tooltip("Cycle filter: all, needs you, working").OnClick(func() {
 				switch c.Filter.Peek() {
 				case "all":
 					c.Filter.Set("needs")
@@ -369,6 +369,58 @@ func (c *Controller) listColumn() {
 					}
 					return theme.Text3()
 				}))
+			})
+			ui.Show(c.MultiMachine, func() {
+				ui.Box().Style(filterBtn,
+					s.Background(func() s.Color {
+						if c.GroupBy.Get() == "machine" {
+							return theme.AccentSoft()
+						}
+						return theme.Well()
+					}),
+					s.BorderColor(func() s.Color {
+						if c.GroupBy.Get() == "machine" {
+							return theme.AccentLine()
+						}
+						return theme.Line()
+					}),
+				).Focusable().Role(ui.RoleButton).Label("Group by machine").Tooltip("Group agents by machine").OnClick(func() {
+					if c.GroupBy.Peek() == "machine" {
+						c.GroupBy.Set("state")
+					} else {
+						c.GroupBy.Set("machine")
+					}
+				}).Children(func() {
+					ui.Icon(icServer).Style(s.Width(15), s.Height(15), s.TextColor(func() s.Color {
+						if c.GroupBy.Get() == "machine" {
+							return theme.AccentText()
+						}
+						return theme.Text3()
+					}))
+				})
+			})
+		})
+		ui.Show(func() bool { return c.Filter.Get() != "all" }, func() {
+			ui.Row().Style(s.Direction(s.Horizontal), s.Padding(0, 14, 8, 14), s.Gap(8), s.Align(s.Center), s.NoShrink(true)).Children(func() {
+				ui.Text(func() string {
+					switch c.Filter.Get() {
+					case "needs":
+						return "Showing: Needs you"
+					case "working":
+						return "Showing: Working"
+					case "done":
+						return "Showing: Done"
+					}
+					return "Filtered"
+				}).Style(s.FontSize(12), s.FontWeight(s.Medium), s.TextColor(func() s.Color {
+					if c.Filter.Get() == "needs" {
+						return theme.Need()
+					}
+					return theme.AccentText()
+				}), s.Grow(1))
+				ui.ButtonBase().Style(s.Padding(2, 8), s.Radius(6), s.Background(theme.Fill), s.FontSize(11.5), s.TextColor(theme.Text2), s.Cursor(s.CursorPointer)).
+					Label("Show all agents").OnClick(func() { c.Filter.Set("all") }).
+					Children(func() { ui.Text("Show all") })
 			})
 		})
 		ui.Show(func() bool { return c.GroupBy.Get() != "state" }, func() {
@@ -447,7 +499,7 @@ func (c *Controller) footerTab(ic *ui.SVG, label, mode string) {
 			return theme.Text3()
 		}),
 		s.Hover(s.Background(s.Palette.SurfacePressed), s.TextColor(s.Palette.Text))).
-		Role(ui.RoleButton).Label(label).OnClick(func() { c.OpenViewMode(mode) }).Children(func() {
+		Focusable().Role(ui.RoleButton).Label(label).OnClick(func() { c.OpenViewMode(mode) }).Children(func() {
 		ui.Icon(ic).Style(s.Width(13), s.Height(13))
 		ui.Text(label)
 	})
@@ -482,7 +534,7 @@ func (c *Controller) agentRowView(key string, state *ui.Memo[listState], sel *ui
 			}
 			return s.Transparent
 		}),
-	).Role(ui.RoleButton).Label(func() string { return row.Get().Name }).OnClick(func() { c.Select(key) }).Children(func() {
+	).Focusable().Role(ui.RoleButton).Label(func() string { return row.Get().Name }).OnClick(func() { c.Select(key) }).Children(func() {
 		ui.Box().Style(agentTile, s.Background(theme.AccentSoft)).Children(func() {
 			ui.Icon(icSparkle).Style(s.Width(15), s.Height(15), s.TextColor(theme.AccentText))
 		})
@@ -594,7 +646,19 @@ func (c *Controller) detailHeader(r Row) {
 		subParts = append(subParts, "Workspace "+strconv.Itoa(r.Workspace))
 	}
 	subParts = append(subParts, r.Machine)
-	ui.Row().Style(detailHead).Children(func() {
+	win := ui.Current().Size()
+	compactBtn := s.Dynamic(func() s.Attr {
+		if win.Get().Width > 0 && win.Get().Width < 1040 {
+			return s.Of(s.Height(28), s.Padding(0, 8), s.Gap(4), s.FontSize(11.5))
+		}
+		return s.Attr{}
+	})
+	ui.Row().Style(detailHead, s.Dynamic(func() s.Attr {
+		if win.Get().Width > 0 && win.Get().Width < 1040 {
+			return s.Of(s.Padding(12, 16, 10, 16), s.Gap(8))
+		}
+		return s.Attr{}
+	})).Children(func() {
 		ui.Box().Style(detailTile, s.Background(theme.AccentSoft)).Children(func() {
 			ui.Icon(icSparkle).Style(s.Width(17), s.Height(17), s.TextColor(theme.AccentText))
 		})
@@ -602,8 +666,17 @@ func (c *Controller) detailHeader(r Row) {
 			ui.Text(r.Name).Style(detailTitle, s.TextColor(theme.Text))
 			ui.Text(strings.Join(subParts, " · ")).Style(detailSub, s.TextColor(theme.Text3))
 		})
-		ui.Row().Style(newBtn, s.Background(theme.Fill), s.BorderColor(theme.Line2), s.TextColor(theme.Text)).
-			Role(ui.RoleButton).Label("Review").OnClick(func() {
+		if c.OnOpenPane != nil && r.Session != "" {
+			ui.Row().Style(newBtn, compactBtn, theme.ButtonHover(), s.Background(theme.Fill), s.BorderColor(theme.Line2), s.TextColor(theme.Text)).
+				Focusable().Role(ui.RoleButton).Label("Open pane").OnClick(func() {
+				c.OnOpenPane(r)
+			}).Children(func() {
+				ui.Icon(icPrompt).Style(s.Width(13), s.Height(13), s.TextColor(theme.Text2))
+				ui.Text("Open pane")
+			})
+		}
+		ui.Row().Style(newBtn, compactBtn, theme.ButtonHover(), s.Background(theme.Fill), s.BorderColor(theme.Line2), s.TextColor(theme.Text)).
+			Focusable().Role(ui.RoleButton).Label("Review agent changes").OnClick(func() {
 			if c.OnReview != nil {
 				c.OnReview()
 			}
@@ -623,8 +696,12 @@ func (c *Controller) tabsRow(row Row) {
 	}
 	win := ui.Current().Size()
 	ui.Row().Style(tabsBar, s.BorderColor(theme.Line), s.Dynamic(func() s.Attr {
-		if win.Get().Width > 0 && win.Get().Width < 860 {
+		w := win.Get().Width
+		if w > 0 && w < 860 {
 			return s.Of(s.Padding(0, 10), s.Gap(10))
+		}
+		if w > 0 && w < 1040 {
+			return s.Of(s.Padding(0, 16), s.Gap(14))
 		}
 		return s.Attr{}
 	})).Children(func() {
@@ -633,8 +710,12 @@ func (c *Controller) tabsRow(row Row) {
 			active := ui.NewMemo(func() bool { return c.ActiveTab.Get() == id })
 			ui.Row().Style(tabItem,
 				s.Dynamic(func() s.Attr {
-					if win.Get().Width > 0 && win.Get().Width < 860 {
+					w := win.Get().Width
+					if w > 0 && w < 860 {
 						return s.FontSize(11.5)
+					}
+					if w > 0 && w < 1040 {
+						return s.FontSize(12)
 					}
 					return s.Attr{}
 				}),
@@ -650,7 +731,7 @@ func (c *Controller) tabsRow(row Row) {
 					}
 					return s.Transparent
 				}),
-			).Role(ui.RoleButton).Label(label).OnClick(func() {
+			).Focusable().Role(ui.RoleButton).Label(label).OnClick(func() {
 				switch id {
 				case "changes":
 					if c.OnReview != nil {
@@ -765,7 +846,13 @@ func (c *Controller) conversationArea(r Row) {
 				})
 			})
 		case "__question__":
-			ui.Box().Style(s.Width(s.Fill), s.Padding(16, 28, 16, 28), theme.MotionAnswerStyle()).Children(func() {
+			win := ui.Current().Size()
+			ui.Box().Style(s.Width(s.Fill), s.Padding(16, 28, 16, 28), s.Dynamic(func() s.Attr {
+				if win.Get().Width > 0 && win.Get().Width < 1040 {
+					return s.Padding(10, 14, 10, 14)
+				}
+				return s.Attr{}
+			}), theme.MotionAnswerStyle()).Children(func() {
 				ui.Dynamic(func() {
 					cur, ok := c.SelectedRow()
 					if !ok || cur.Group != appui.GroupNeeds {
@@ -973,7 +1060,7 @@ func (c *Controller) questionCard(r Row, opts []string) {
 						return theme.Line2()
 					}),
 					s.Hover(s.Background(s.Palette.SurfaceHover)),
-				).Role(ui.RoleButton).Label(label).OnClick(func() { c.SelectedOption.Set(idx) }).Children(func() {
+				).Focusable().Role(ui.RoleButton).Label(label).OnClick(func() { c.SelectedOption.Set(idx) }).Children(func() {
 					ui.Box().Style(optKeyCap,
 						s.Background(func() s.Color {
 							if chosen.Get() {
@@ -1029,7 +1116,7 @@ func (c *Controller) composer(r Row) {
 			ui.Row().Style(s.Direction(s.Horizontal), s.Gap(8), s.Align(s.Center), s.Width(s.Fill)).Children(func() {
 				in := ui.TextInputBase(c.AttachDraft).Placeholder("File path to attach or @mention…").OnSubmit(func() { c.AddAttachment(c.AttachDraft.Peek()) })
 				in.Style(s.Grow(1), s.MinWidth(0), s.Height(28), s.Padding(0, 8), s.Radius(6), s.BorderWidth(1),
-					s.Background(theme.Pane), s.BorderColor(theme.Line), s.FontSize(12.5), s.TextColor(theme.Text), s.PlaceholderColor(theme.Text3)).
+					s.Background(theme.Pane), s.BorderColor(theme.Line), s.Focused(s.BorderColor(s.Palette.Accent)), s.FontSize(12.5), s.TextColor(theme.Text), s.PlaceholderColor(theme.Text3)).
 					Label("Attachment path").FocusRing(false)
 				ui.ButtonBase().Style(newBtn, s.Height(28), s.Background(theme.Fill), s.BorderColor(theme.Line), s.TextColor(theme.Text)).
 					Label("Attach file").OnClick(func() { c.AddAttachment(c.AttachDraft.Peek()) }).
@@ -1063,17 +1150,17 @@ func (c *Controller) composer(r Row) {
 						ui.Row().Style(s.Height(24), s.Padding(0, 8), s.Gap(6), s.Radius(6), s.Background(theme.Fill), s.Align(s.Center)).Children(func() {
 							ui.Text(fp).Style(s.FontSize(11.5), s.TextColor(theme.Text2))
 							ui.Text("×").Style(s.FontSize(12), s.TextColor(theme.Text3), s.Cursor(s.CursorPointer)).
-								Role(ui.RoleButton).Label("Remove " + fp).OnClick(func() { c.RemoveAttachment(fp) })
+								Focusable().Role(ui.RoleButton).Label("Remove " + fp).OnClick(func() { c.RemoveAttachment(fp) })
 						})
 					}
 				})
 			})
 		})
 	})
-	ui.Row().Style(composerBar, s.Background(theme.Well), s.BorderColor(theme.Line2)).Children(func() {
+	ui.Row().Style(composerBar, s.Background(theme.Well), s.BorderColor(theme.Line2), s.FocusWithin(s.BorderColor(s.Palette.Accent))).Children(func() {
 		ui.Box().Style(s.Width(28), s.Height(28), s.Radius(6), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer),
 			s.Hover(s.Background(s.Palette.SurfacePressed))).
-			Role(ui.RoleButton).Label("Attach file or mention").
+			Focusable().Role(ui.RoleButton).Label("Attach file or mention").
 			OnClick(func() { c.AttachOpen.Set(!c.AttachOpen.Peek()) }).
 			Children(func() { ui.Icon(icPaperclip).Style(s.Width(16), s.Height(16), s.TextColor(theme.Text3)) })
 		in := ui.TextInputBase(c.ReplyText).Placeholder(placeholder).OnSubmit(func() { c.SendReply(nil) })
@@ -1085,12 +1172,12 @@ func (c *Controller) composer(r Row) {
 		})
 		ui.Box().Style(s.Width(28), s.Height(28), s.Radius(6), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer),
 			s.Hover(s.Background(s.Palette.SurfacePressed))).
-			Role(ui.RoleButton).Label("Snooze agent").
+			Focusable().Role(ui.RoleButton).Label("Snooze agent").
 			OnClick(func() { c.SnoozeRow(r.Key, 15*time.Minute) }).
 			Children(func() { ui.Icon(icClock).Style(s.Width(16), s.Height(16), s.TextColor(theme.Text3)) })
 		ui.Box().Style(sendCircle, s.Background(theme.Fill2), s.TextColor(theme.Text2),
 			s.Hover(s.Background(s.Palette.Accent), s.TextColor(s.Palette.AccentText))).
-			Role(ui.RoleButton).Label("Send reply").
+			Focusable().Role(ui.RoleButton).Label("Send reply").
 			OnClick(func() { c.SendReply(nil) }).
 			Children(func() { ui.Icon(icSend).Style(s.Width(14), s.Height(14)) })
 	})

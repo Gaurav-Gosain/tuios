@@ -98,6 +98,28 @@ func BuildPreview(st *store.Store, it *Item, width, height float32) PreviewState
 			}
 		}
 	}
+	if it.Kind == KindAgent {
+		detail := "Open this agent in Agents."
+		if it.Detail != "" {
+			detail = it.Detail + ". " + detail
+		}
+		return PreviewState{
+			HasDiagram: false,
+			Title:      it.Title,
+			Detail:     detail,
+		}
+	}
+	if it.Kind == KindMachine {
+		detail := "Show agents running on " + it.Title + "."
+		if it.Detail != "" {
+			detail = it.Detail + ". " + detail
+		}
+		return PreviewState{
+			HasDiagram: false,
+			Title:      it.Title,
+			Detail:     detail,
+		}
+	}
 	sess := st.Session(st.Selected.Peek())
 	if sess != nil {
 		if cells, ok := previewCommandCells(st, sess, it.Key, width, height); ok {

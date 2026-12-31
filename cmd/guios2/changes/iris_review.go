@@ -850,17 +850,22 @@ func (rs *ReviewScreen) TopBar(st *store.Store) {
 	}
 	bar := ui.Current().TitleBar()
 	win := ui.Current().Size()
-	compact := func() bool { return win.Get().Width < 960 }
+	compact := func() bool { return win.Get().Width <= 980 }
 
 	ui.Row().Style(rvTopBar, s.PaddingEnd(func() float32 { return bar.Get().Right + 16 })).DragWindow().Children(func() {
-		ui.Row().Style(rvCrumb).Role(ui.RoleButton).Label("Show panes").OnClick(back).Children(func() {
+		ui.Row().Style(rvCrumb).Focusable().Role(ui.RoleButton).Label("Show panes").OnClick(back).Children(func() {
 			ui.Icon(rvIcChevLeft).Style(s.Width(14), s.Height(14), s.TextColor(theme.Text3))
 			ui.Text(sessName).Style(s.FontSize(13.5), s.FontWeight(s.Medium), s.TextColor(theme.Text2), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"))
 		})
 		ui.Icon(rvIcChevRight).Style(s.Width(13), s.Height(13), s.TextColor(theme.Text3))
 		ui.Text("Review").Style(s.FontSize(14), s.FontWeight(s.Semibold), s.TextColor(theme.Text), s.SingleLine(true), s.NoShrink(true))
 		ui.Box().Style(s.Grow(1))
-		ui.Show(func() bool { return rs.Branch.Get() != "" }, func() {
+		ui.Show(func() bool { return rs.Host.Get() != "" }, func() {
+			ui.Row().Style(s.Direction(s.Horizontal), s.Gap(5), s.Align(s.Center), s.MarginEnd(10), s.Padding(2, 8), s.Radius(6), s.Background(theme.Fill), s.NoShrink(true)).Children(func() {
+				ui.Text(rs.Host).Style(s.FontSize(12), s.FontWeight(s.Medium), s.TextColor(theme.Text2), s.SingleLine(true), s.NoShrink(true))
+			})
+		})
+		ui.Show(func() bool { return rs.Branch.Get() != "" && !compact() }, func() {
 			ui.Row().Style(s.Direction(s.Horizontal), s.Gap(5), s.Align(s.Center), s.MarginEnd(10)).Children(func() {
 				ui.Icon(rvIcBranch).Style(s.Width(13), s.Height(13), s.TextColor(theme.Text3))
 				ui.Text(rs.Branch).Style(s.FontSize(12.5), s.TextColor(theme.Text3), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"))
@@ -873,7 +878,7 @@ func (rs *ReviewScreen) TopBar(st *store.Store) {
 				}
 				return theme.Fill()
 			}), s.BorderWidth(1), s.BorderColor(theme.Line)).
-				Role(ui.RoleButton).Label("Checkpoints").OnClick(func() {
+				Focusable().Role(ui.RoleButton).Label("Checkpoints").OnClick(func() {
 				if rs.ViewMode.Peek() == "checkpoints" {
 					rs.CloseCheckpoints()
 				} else {
@@ -891,7 +896,7 @@ func (rs *ReviewScreen) TopBar(st *store.Store) {
 				}
 				return theme.Fill()
 			}), s.BorderWidth(1), s.BorderColor(theme.Line)).
-				Role(ui.RoleButton).Label("Ship").OnClick(func() {
+				Focusable().Role(ui.RoleButton).Label("Ship").OnClick(func() {
 				if rs.ShipOpen.Peek() {
 					rs.CloseShip()
 				} else {
@@ -905,13 +910,13 @@ func (rs *ReviewScreen) TopBar(st *store.Store) {
 		}
 		if rs.opts.OnCompare != nil {
 			ui.Row().Style(rvCrumb, s.NoShrink(true), s.Background(theme.Fill), s.BorderWidth(1), s.BorderColor(theme.Line)).
-				Role(ui.RoleButton).Label("Compare").OnClick(rs.opts.OnCompare).Children(func() {
+				Focusable().Role(ui.RoleButton).Label("Compare").OnClick(rs.opts.OnCompare).Children(func() {
 				ui.Icon(rvIcCompare).Style(s.Width(14), s.Height(14), s.TextColor(theme.Text2))
 				ui.Text("Compare").Style(s.FontSize(12.5), s.FontWeight(s.Medium), s.TextColor(theme.Text), s.SingleLine(true), s.NoShrink(true)).Hidden(compact)
 			})
 		}
 		ui.Row().Style(rvCrumb, s.NoShrink(true), s.Background(theme.Fill), s.BorderWidth(1), s.BorderColor(theme.Line)).
-			Role(ui.RoleButton).Label("Show panes").OnClick(back).Children(func() {
+			Focusable().Role(ui.RoleButton).Label("Show panes").OnClick(back).Children(func() {
 			ui.Icon(rvIcTerm).Style(s.Width(14), s.Height(14), s.TextColor(theme.Text2))
 			ui.Text("Show panes").Style(s.FontSize(12.5), s.FontWeight(s.Medium), s.TextColor(theme.Text), s.SingleLine(true), s.NoShrink(true)).Hidden(compact)
 		})
@@ -1001,19 +1006,19 @@ func (rs *ReviewScreen) leftColumn() {
 			ui.Text("Review").Style(rvTitle, s.TextColor(theme.Text))
 			ui.Box().Style(s.Width(28), s.Height(28), s.Radius(7), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer),
 				s.Hover(s.Background(s.Palette.SurfacePressed))).
-				Role(ui.RoleButton).Label("Filter changed files").
+				Focusable().Role(ui.RoleButton).Label("Filter changed files").
 				OnClick(func() { rs.ShowFilter.Set(!rs.ShowFilter.Peek()) }).
 				Children(func() { ui.Icon(rvIcFilter).Style(s.Width(15), s.Height(15), s.TextColor(theme.Text3)) })
 		})
 		ui.Show(rs.ShowFilter.Get, func() {
 			ui.Row().Style(s.Height(32), s.Margin(0, 14, 10, 14), s.Padding(0, 10), s.Align(s.Center), s.Radius(8), s.BorderWidth(1),
-				s.Background(theme.Well), s.BorderColor(theme.Line)).Children(func() {
+				s.Background(theme.Well), s.BorderColor(theme.Line), s.FocusWithin(s.BorderColor(s.Palette.Accent))).Children(func() {
 				in := ui.TextInputBase(rs.FilterText).Placeholder("Filter files")
 				in.Style(s.Grow(1), s.MinWidth(0), s.FontSize(12.5), s.TextColor(theme.Text), s.PlaceholderColor(theme.Text3)).
 					Label("Filter files").FocusRing(false)
 			})
 		})
-		ui.Row().Style(rvBasePill, s.Background(theme.Well), s.BorderColor(theme.Line)).Role(ui.RoleButton).Label("Switch diff base").
+		ui.Row().Style(rvBasePill, s.Background(theme.Well), s.BorderColor(theme.Line)).Focusable().Role(ui.RoleButton).Label("Switch diff base").
 			OnClick(func() {
 				next := "HEAD"
 				if rs.BaseName.Peek() == "HEAD" {
@@ -1085,7 +1090,7 @@ func (rs *ReviewScreen) leftColumn() {
 					for _, n := range notes {
 						note := n
 						ui.Column().Style(rvNoteItem, s.Background(theme.Well), s.BorderColor(theme.Line)).
-							Role(ui.RoleButton).Label(fmt.Sprintf("%s line %d", path.Base(note.Path), note.Line)).
+							Focusable().Role(ui.RoleButton).Label(fmt.Sprintf("%s line %d", path.Base(note.Path), note.Line)).
 							OnClick(func() { rs.SelectedFile.Set(note.Path) }).
 							Children(func() {
 								ui.Text(fmt.Sprintf("%s · %d", path.Base(note.Path), note.Line)).
@@ -1114,7 +1119,7 @@ func (rs *ReviewScreen) fileRow(f review.File) {
 			}
 			return s.Transparent
 		}),
-	).Role(ui.RoleButton).Label(p).OnClick(func() { rs.SelectedFile.Set(p) }).Children(func() {
+	).Focusable().Role(ui.RoleButton).Label(p).OnClick(func() { rs.SelectedFile.Set(p) }).Children(func() {
 		ui.Icon(rvIcCode).Style(s.Width(15), s.Height(15), s.TextColor(func() s.Color {
 			if active.Get() {
 				return theme.AccentText()
@@ -1209,9 +1214,27 @@ func (rs *ReviewScreen) hunkMark(filePath, header string) review.HunkStage {
 
 func (rs *ReviewScreen) detailHeader(f review.File) {
 	staged := ui.NewMemo(func() bool { return rs.fileMark(f.Path) == review.InIndex })
-	ui.Row().Style(rvDetailHead, s.Background(theme.PaneHdr), s.BorderColor(theme.Line)).Children(func() {
+	win := ui.Current().Size()
+	compact := func() bool { return win.Get().Width > 0 && win.Get().Width < 1040 }
+	btnFit := s.Dynamic(func() s.Attr {
+		if compact() {
+			return s.Of(s.Height(26), s.Padding(0, 7), s.Gap(4), s.FontSize(11.5))
+		}
+		return s.Attr{}
+	})
+	ui.Row().Style(rvDetailHead, s.Background(theme.PaneHdr), s.BorderColor(theme.Line), s.Dynamic(func() s.Attr {
+		if compact() {
+			return s.Of(s.Padding(0, 12), s.Gap(6))
+		}
+		return s.Attr{}
+	})).Children(func() {
 		ui.Icon(rvIcCode).Style(s.Width(16), s.Height(16), s.TextColor(theme.Text3), s.NoShrink(true))
-		ui.Text(f.Path).Style(s.FontSize(14), s.FontWeight(s.Semibold), s.TextColor(theme.Text), s.SingleLine(true), s.Ellipsis("…"))
+		ui.Text(func() string {
+			if compact() {
+				return path.Base(f.Path)
+			}
+			return f.Path
+		}).Style(s.FontSize(14), s.FontWeight(s.Semibold), s.TextColor(theme.Text), s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.Ellipsis("…"))
 		if f.Added > 0 {
 			ui.Text("+"+strconv.Itoa(f.Added)).Style(rvStatTxt, s.TextColor(theme.Ok))
 		}
@@ -1219,13 +1242,18 @@ func (rs *ReviewScreen) detailHeader(f review.File) {
 			ui.Text("-"+strconv.Itoa(f.Removed)).Style(rvStatTxt, s.TextColor(theme.Err))
 		}
 		ui.Box().Style(s.Grow(1))
-		ui.ButtonBase().Style(rvActBtn, s.Background(theme.Fill), s.BorderColor(theme.Line), s.TextColor(theme.Text)).
+		ui.ButtonBase().Style(rvActBtn, btnFit, s.Background(theme.Fill), s.BorderColor(theme.Line), s.TextColor(theme.Text)).
 			Label("Expand context").OnClick(rs.CycleContext).
 			Children(func() {
 				ui.Icon(rvIcExpand).Style(s.Width(14), s.Height(14), s.TextColor(theme.Text2))
-				ui.Text(func() string { return fmt.Sprintf("Context %d", rs.ContextLines.Get()) })
+				ui.Text(func() string {
+					if compact() {
+						return strconv.Itoa(rs.ContextLines.Get())
+					}
+					return fmt.Sprintf("Context %d", rs.ContextLines.Get())
+				})
 			})
-		ui.ButtonBase().Style(rvActBtn, s.Background(theme.Fill), s.BorderColor(theme.Line), s.TextColor(theme.Text)).
+		ui.ButtonBase().Style(rvActBtn, btnFit, s.Background(theme.Fill), s.BorderColor(theme.Line), s.TextColor(theme.Text)).
 			Label("Toggle diff layout").OnClick(func() { rs.SplitMode.Set(!rs.SplitMode.Peek()) }).
 			Children(func() {
 				ui.Icon(rvIcLayout).Style(s.Width(14), s.Height(14), s.TextColor(theme.Text2))
@@ -1237,7 +1265,7 @@ func (rs *ReviewScreen) detailHeader(f review.File) {
 				})
 			})
 		if rs.opts.OnStageFile != nil {
-			ui.ButtonBase().Style(rvActBtn,
+			ui.ButtonBase().Style(rvActBtn, btnFit,
 				s.Background(func() s.Color {
 					if staged.Get() {
 						return theme.OkSoft()
@@ -1483,7 +1511,7 @@ func (rs *ReviewScreen) codeLineRow(filePath string, r diffRow) {
 		newNum = strconv.Itoa(ln.New)
 	}
 	ui.Row().Style(rvCodeRow, s.Background(bg)).
-		Role(ui.RoleButton).Label(fmt.Sprintf("Line %d", r.lineNum)).
+		Focusable().Role(ui.RoleButton).Label(fmt.Sprintf("Line %d", r.lineNum)).
 		OnClick(func() {
 			rs.SelectedRow.Set(r.key)
 			rs.StartNote(filePath, r.side, r.lineNum, ln.Text)
@@ -1530,7 +1558,7 @@ func (rs *ReviewScreen) splitCell(filePath, rowKey string, ln *review.Line, span
 		numStr = strconv.Itoa(num)
 	}
 	ui.Row().Style(rvSplitHalf, s.Background(bg)).
-		Role(ui.RoleButton).Label(fmt.Sprintf("%s line %d", side, num)).
+		Focusable().Role(ui.RoleButton).Label(fmt.Sprintf("%s line %d", side, num)).
 		OnClick(func() {
 			rs.SelectedRow.Set(rowKey)
 			rs.StartNote(filePath, side, num, ln.Text)
@@ -1565,7 +1593,7 @@ func (rs *ReviewScreen) composeCardRow(r diffRow) {
 		})
 		in := ui.TextInputBase(rs.draftText).Placeholder("Write a note for the agent…").OnSubmit(rs.CommitDraft)
 		in.Style(s.Width(s.Fill), s.Height(34), s.Padding(0, 10), s.Radius(8), s.BorderWidth(1),
-			s.Background(theme.Well), s.BorderColor(theme.Line), s.FontSize(13.5), s.TextColor(theme.Text), s.PlaceholderColor(theme.Text3)).
+			s.Background(theme.Well), s.BorderColor(theme.Line), s.Focused(s.BorderColor(s.Palette.Accent)), s.FontSize(13.5), s.TextColor(theme.Text), s.PlaceholderColor(theme.Text3)).
 			Label("Review note text").AutoFocus().FocusRing(false)
 		ui.Row().Style(s.Direction(s.Horizontal), s.Gap(8), s.Justify(s.End), s.Width(s.Fill)).Children(func() {
 			ui.ButtonBase().Style(rvActBtn, s.Background(theme.Fill), s.BorderColor(theme.Line), s.TextColor(theme.Text2)).

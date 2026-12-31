@@ -570,7 +570,7 @@ func (v *View) header() {
 		ui.Show(v.loading.Get, func() { ui.Spinner() })
 		b := ui.Row().Style(s.Width(26), s.Height(26), s.Radius(6), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true), s.Cursor(s.CursorPointer),
 			s.Hover(s.Background(s.Palette.Surface)))
-		b.Label("Back").Tooltip("Back (Esc)").Role(ui.RoleButton).KeepFocus().OnClick(v.o.OnClose).Children(func() {
+		b.Label("Back").Tooltip("Back (Esc)").Focusable().Role(ui.RoleButton).KeepFocus().OnClick(v.o.OnClose).Children(func() {
 			ui.Text("✕").Style(s.FontSize(13), s.TextColor(theme.Text3))
 		})
 	})
@@ -820,7 +820,7 @@ func button(label func() string, tip string, kind string, disabled func() bool, 
 			}
 			return theme.Fill2()
 		}))
-	b.Label(label).Tooltip(tip).Role(ui.RoleButton).KeepFocus().OnClick(func() {
+	b.Label(label).Tooltip(tip).Focusable().Role(ui.RoleButton).KeepFocus().OnClick(func() {
 		if !disabled() {
 			fn()
 		}

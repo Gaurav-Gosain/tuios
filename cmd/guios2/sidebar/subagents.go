@@ -151,7 +151,7 @@ func (sb *Sidebar) subagentRows(pane string) {
 			}
 			head := ui.Row().Style(attrs...).Label(heading)
 			if v.Collapsible() {
-				head.Role(ui.RoleButton).Expanded(open.Get).OnClick(func() { open.Set(!open.Peek()) })
+				head.Focusable().Role(ui.RoleButton).Expanded(open.Get).OnClick(func() { open.Set(!open.Peek()) })
 			}
 			head.Children(func() {
 				if v.Collapsible() {

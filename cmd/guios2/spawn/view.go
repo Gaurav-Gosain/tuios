@@ -86,7 +86,7 @@ func (sh *Sheet) body() {
 	ui.Watch(sh.Where.Get, func(w, _ int) { where.Set(w) })
 	ui.Column().Style(field).Children(func() {
 		sh.label(FieldTask, locales.SpawnTask())
-		ui.Column().Style(areaBox).Children(func() {
+		ui.Column().Style(areaBox, s.FocusWithin(s.BorderColor(s.Palette.Accent))).Children(func() {
 			ta := ui.TextAreaBase(sh.Task).Placeholder(locales.SpawnTaskPlaceholder())
 			ta.Style(area).Label(locales.SpawnTask()).FocusRing(false).AutoFocus()
 			ta.OnKey(func(ev ui.KeyEvent) bool {

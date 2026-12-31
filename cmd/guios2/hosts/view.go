@@ -24,6 +24,8 @@ type Options struct {
 	OpenURL func(url string)
 	// OnCopyFile runs when a file is dragged onto a machine row.
 	OnCopyFile func(fromHost, srcPath, toHost string)
+	// OnSelectHost runs when a connected machine row is clicked.
+	OnSelectHost func(host string)
 }
 
 var (
@@ -66,7 +68,7 @@ func Section(m *Model, o Options) {
 		ui.Row().Style(header).Children(func() {
 			ui.Text(locales.MachinesTitle()).Style(headText, s.TextColor(theme.Text3))
 			ui.Text(func() string { return strconv.Itoa(len(names.Get())) }).Style(count, s.TextColor(theme.Text4))
-			ui.Box().Style(addBtn, s.TextColor(theme.Text3)).Role(ui.RoleButton).Label(locales.MachineAdd()).Tooltip(locales.MachineAdd()).
+			ui.Box().Style(addBtn, s.TextColor(theme.Text3)).Focusable().Role(ui.RoleButton).Label(locales.MachineAdd()).Tooltip(locales.MachineAdd()).
 				OnClick(func() { adding.Set(true) }).
 				Children(func() { ui.Icon(plusIcon).Style(addIcon) })
 		})
@@ -93,7 +95,7 @@ func machineRow(m *Model, o Options, host string, ask *ui.Signal[pending]) {
 	hovered := ui.NewSignal(false)
 	dragOver := ui.NewSignal(false)
 	ui.Column().Style(rowBox).Children(func() {
-		ui.Row().Style(row, s.Background(func() s.Color {
+		rowEl := ui.Row().Style(row, s.Background(func() s.Color {
 			if dragOver.Get() {
 				return theme.AccentSoft()
 			}
@@ -101,6 +103,11 @@ func machineRow(m *Model, o Options, host string, ask *ui.Signal[pending]) {
 				return theme.Fill()
 			}
 			return s.Transparent
+		}), s.Cursor(func() s.CursorShape {
+			if o.OnSelectHost != nil && rep.Get().Status == client.HostUp {
+				return s.CursorPointer
+			}
+			return s.CursorDefault
 		})).OnHover(hovered.Set).
 			OnDragOver(func(d files.FileDrag, in bool) { dragOver.Set(in && d.Host != host) }).
 			OnDrop(func(d files.FileDrag, _ ui.Point) {
@@ -110,8 +117,15 @@ func machineRow(m *Model, o Options, host string, ask *ui.Signal[pending]) {
 				}
 			}).
 			Tooltip(func() string { return tip(rep.Get()) }).
-			ContextMenu(menu.Of(func(cm *ui.Menu) { hostMenu(cm, m, o, rep.Peek(), busy.Peek(), ask) })).
-			Children(func() {
+			ContextMenu(menu.Of(func(cm *ui.Menu) { hostMenu(cm, m, o, rep.Peek(), busy.Peek(), ask) }))
+		if o.OnSelectHost != nil {
+			rowEl.Focusable().Role(ui.RoleButton).Label("Show agents on " + host).OnClick(func() {
+				if rep.Peek().Status == client.HostUp {
+					o.OnSelectHost(host)
+				}
+			})
+		}
+		rowEl.Children(func() {
 				ui.Box().Style(dot, theme.MotionColorStyle(), s.Background(func() s.Color { return dotColor(rep.Get(), busy.Get()) })).
 					Label(func() string { return statusWord(rep.Get(), busy.Get()) })
 				ui.Text(host).Style(name, s.TextColor(theme.Text))
@@ -201,7 +215,7 @@ func fixButton(m *Model, o Options, host, kind string, ask *ui.Signal[pending]) 
 		label, run = locales.CommonTryAgain(), func() { m.Reconnect(host) }
 	}
 	ui.Row().Style(fixBtn, s.Background(theme.Fill), s.TextColor(theme.Text), s.Hover(s.Background(s.Palette.SurfacePressed))).
-		Role(ui.RoleButton).Label(label).OnClick(run).
+		Focusable().Role(ui.RoleButton).Label(label).OnClick(run).
 		Children(func() { ui.Text(label) })
 }
 

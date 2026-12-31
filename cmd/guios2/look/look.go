@@ -235,7 +235,7 @@ func (l *Look) Bar() {
 						return s.Color{}
 					}),
 					s.Hover(s.Background(s.Palette.Surface)))
-				b.Label(name).Tooltip(name + " (v)").Role(ui.RoleTab).KeepFocus().OnClick(func() { l.view.Set(i) })
+				b.Label(name).Tooltip(name + " (v)").Focusable().Role(ui.RoleTab).KeepFocus().OnClick(func() { l.view.Set(i) })
 				b.Children(func() {
 					ui.Text(name).Style(chipText, s.TextColor(func() s.Color {
 						if chosen() {

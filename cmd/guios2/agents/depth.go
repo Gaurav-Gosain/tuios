@@ -544,7 +544,7 @@ func (c *Controller) boardCard(key string, group appui.Group, index *ui.Memo[boa
 		ui.Row().Style(s.Direction(s.Horizontal), s.Width(s.Fill), s.Radius(9), s.Background(theme.Pane),
 			s.BorderWidth(1), s.BorderColor(theme.Line), s.Overflow(s.Clip), s.Cursor(s.CursorPointer),
 			theme.MotionCardMoveStyle(boardCardMatch(key))).
-			Role(ui.RoleButton).Label(func() string { return "Board card " + row.Get().Name }).
+			Focusable().Role(ui.RoleButton).Label(func() string { return "Board card " + row.Get().Name }).
 			OnClick(func() {
 				c.Select(key)
 				c.ViewMode.Set("list")

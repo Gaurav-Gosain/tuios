@@ -283,7 +283,7 @@ func (r *draw) tabs(n *tml.Node, ptr string, vars map[string]any) {
 				if i == at {
 					look = s.Of(s.TextColor(theme.Text), s.FontWeight(s.Semibold), s.Background(theme.Sel))
 				}
-				t := ui.Text(title).Style(s.FontSize(fsBody), s.Padding(4, 10), s.Radius(6), look).Role(ui.RoleTab)
+				t := ui.Text(title).Style(s.FontSize(fsBody), s.Padding(4, 10), s.Radius(6), look).Focusable().Role(ui.RoleTab).Label(title)
 				if i == at {
 					continue
 				}

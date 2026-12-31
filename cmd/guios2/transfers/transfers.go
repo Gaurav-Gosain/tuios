@@ -230,7 +230,7 @@ func Section(m *Model) {
 				ui.Text(locales.TransfersTitle()).Style(headText, s.TextColor(theme.Text3))
 				ui.Text(func() string { return strconv.Itoa(total.Get()) }).Style(count, s.TextColor(theme.Text4))
 				ui.Show(ended.Get, func() {
-					ui.Row().Style(clearBtn, s.TextColor(theme.Text4)).Role(ui.RoleButton).Label(locales.TransferClear()).
+					ui.Row().Style(clearBtn, s.TextColor(theme.Text4)).Focusable().Role(ui.RoleButton).Label(locales.TransferClear()).
 						OnClick(m.Clear).Children(func() { ui.Text(locales.TransferClear()) })
 				})
 			})
@@ -273,7 +273,7 @@ func row(m *Model, id string) {
 				ui.Text(func() string { return stateText(r.Get()) }).Style(state, s.TextColor(func() s.Color { return stateColor(r.Get()) })).
 					Hidden(func() bool { return hovered.Get() && running.Get() })
 				ui.Show(func() bool { return hovered.Get() && running.Get() }, func() {
-					ui.Row().Style(cancel, s.Background(theme.Fill2), s.TextColor(theme.Text)).Role(ui.RoleButton).Label(locales.TransferCancel()).
+					ui.Row().Style(cancel, s.Background(theme.Fill2), s.TextColor(theme.Text)).Focusable().Role(ui.RoleButton).Label(locales.TransferCancel()).
 						OnClick(func() { m.Cancel(id) }).Children(func() { ui.Text(locales.TransferCancel()) })
 				})
 			})

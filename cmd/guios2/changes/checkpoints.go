@@ -214,7 +214,7 @@ func (rs *ReviewScreen) checkpointsView() {
 							bg = theme.NavActive
 						}
 						ui.Column().Style(rvNoteItem, s.Background(bg), s.BorderColor(theme.Line)).
-							Role(ui.RoleButton).Label(fmt.Sprintf("Checkpoint #%d", cp.N)).
+							Focusable().Role(ui.RoleButton).Label(fmt.Sprintf("Checkpoint #%d", cp.N)).
 							OnClick(func() { rs.loadCheckpointDiff(cp.N) }).
 							Children(func() {
 								ui.Row().Style(s.Direction(s.Horizontal), s.Gap(6), s.Align(s.Center)).Children(func() {

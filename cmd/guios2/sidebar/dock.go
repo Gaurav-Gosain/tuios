@@ -152,7 +152,7 @@ func (sb *Sidebar) dockCell(eng *dockengine.Engine, comp dockengine.Component, t
 	ui.Show(func() bool { return text.Get() != "" }, func() {
 		cell := ui.Row().Style(attrs...).Label(func() string { return short + ": " + text.Get() }).Tooltip(tip)
 		if clickable {
-			cell.Role(ui.RoleButton).OnClick(func() { sb.runDockClick(eng, comp.Name, comp.OnClick) })
+			cell.Focusable().Role(ui.RoleButton).OnClick(func() { sb.runDockClick(eng, comp.Name, comp.OnClick) })
 		}
 		cell.Children(func() {
 			ui.Text(text.Get).Style(dockText, s.TextColor(theme.Text3))

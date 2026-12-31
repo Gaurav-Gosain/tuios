@@ -149,7 +149,7 @@ func (sh *Shell) View() {
 							})
 						}
 						ui.Box().Style(s.Grow(1))
-						ui.Box().Style(topBtn, s.TextColor(theme.Text3)).Role(ui.RoleButton).Label("Hide sidebar").
+						ui.Box().Style(topBtn, s.TextColor(theme.Text3)).Focusable().Role(ui.RoleButton).Label("Hide sidebar").
 							OnClick(func() { sh.SidebarShown.Set(false) }).
 							Children(func() { ui.Icon(sidebarToggleIcon).Style(topBtnIc) })
 					})
@@ -303,7 +303,7 @@ func (sh *Shell) topBar() {
 		s.PaddingEnd(func() float32 { return bar.Get().Right + 14 }),
 	).DragWindow().Children(func() {
 		ui.Show(func() bool { return !sh.SidebarShown.Get() }, func() {
-			ui.Box().Style(topBtn, s.TextColor(theme.Text3)).Role(ui.RoleButton).Label("Show sidebar").
+			ui.Box().Style(topBtn, s.TextColor(theme.Text3)).Focusable().Role(ui.RoleButton).Label("Show sidebar").
 				OnClick(func() { sh.SidebarShown.Set(true) }).
 				Children(func() { ui.Icon(sidebarToggleIcon).Style(topBtnIc) })
 		})
@@ -347,7 +347,7 @@ func (sh *Shell) topBar() {
 							}
 							return theme.Text3()
 						}),
-					).Label("Workspace " + strconv.Itoa(n)).Role(ui.RoleButton).
+					).Focusable().Label("Workspace " + strconv.Itoa(n)).Role(ui.RoleButton).
 						OnClick(func() {
 							if s := cur.Peek(); s != nil {
 								st.ShowWorkspace(s.ID, n)
@@ -361,21 +361,21 @@ func (sh *Shell) topBar() {
 			ui.Box().Style(s.Grow(1))
 			ui.Show(func() bool { return cur.Get() != nil }, func() {
 				ui.Row().Style(s.Direction(s.Horizontal), s.Gap(4), s.Align(s.Center), s.NoShrink(true)).Children(func() {
-					ui.Box().Style(topBtn, s.TextColor(theme.Text3)).Role(ui.RoleButton).Label("Split pane right").
+					ui.Box().Style(topBtn, s.TextColor(theme.Text3)).Focusable().Role(ui.RoleButton).Label("Split pane right").
 						OnClick(func() {
 							if s := cur.Peek(); s != nil {
 								st.Split(s.ID, s.Focus.Peek(), "right")
 							}
 						}).
 						Children(func() { ui.Icon(splitActionIcon).Style(topBtnIc) })
-					ui.Box().Style(topBtn, s.TextColor(theme.Text3)).Role(ui.RoleButton).Label("Make panes equal").
+					ui.Box().Style(topBtn, s.TextColor(theme.Text3)).Focusable().Role(ui.RoleButton).Label("Make panes equal").
 						OnClick(func() {
 							if s := cur.Peek(); s != nil {
 								st.Arrange(proto.ArrangeParams{Session: s.ID, Op: "equalize"})
 							}
 						}).
 						Children(func() { ui.Icon(gridActionIcon).Style(topBtnIc) })
-					ui.Box().Style(topBtn, s.TextColor(theme.Text3)).Role(ui.RoleButton).Label("New pane").
+					ui.Box().Style(topBtn, s.TextColor(theme.Text3)).Focusable().Role(ui.RoleButton).Label("New pane").
 						OnClick(func() {
 							if s := cur.Peek(); s != nil {
 								st.Split(s.ID, s.Focus.Peek(), "right")
@@ -406,7 +406,7 @@ func SessionList(st *store.Store) {
 				}
 				return s.Transparent
 			}),
-		).Role(ui.RoleButton).Label(sess.Name).OnClick(func() { st.Select(id) }).Children(func() {
+		).Focusable().Role(ui.RoleButton).Label(sess.Name).OnClick(func() { st.Select(id) }).Children(func() {
 			ui.Text(sess.Name).Style(rowName, s.TextColor(theme.Text))
 			ui.Text(sess.Project).Style(rowMeta, s.TextColor(theme.Text3))
 			ui.Text(func() string { return strconv.Itoa(count.Get()) }).Style(rowCount, s.TextColor(theme.Text4))

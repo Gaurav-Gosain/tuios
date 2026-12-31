@@ -114,7 +114,7 @@ var (
 // the cancel button set open to false.
 func Show(open *ui.Signal[bool], f Frame, body func()) {
 	ui.DialogBase(open, func(backdrop, panel ui.Element) {
-		backdrop.Style(scrimStyle)
+		backdrop.Style(scrimStyle, theme.MotionScrimStyle())
 		w := f.Width
 		if w == 0 {
 			w = Width

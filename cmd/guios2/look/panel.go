@@ -113,7 +113,7 @@ func (p *Panel) header(l *Look) {
 
 func button(label, tip func() string, fn func()) {
 	b := ui.Row().Style(iconButton, s.Hover(s.Background(s.Palette.Surface)))
-	b.Label(label).Tooltip(tip).Role(ui.RoleButton).KeepFocus().OnClick(fn)
+	b.Label(label).Tooltip(tip).Focusable().Role(ui.RoleButton).KeepFocus().OnClick(fn)
 	b.Children(func() {
 		ui.Text(label).Style(s.FontSize(12), s.FontWeight(s.Medium), s.TextColor(theme.Text2), s.SingleLine(true))
 	})
@@ -121,7 +121,7 @@ func button(label, tip func() string, fn func()) {
 
 func glyph[V ui.StringValue](text V, tip func() string, fn func()) {
 	b := ui.Row().Style(iconButton, s.MinWidth(28), s.Hover(s.Background(s.Palette.Surface)))
-	b.Label(tip).Tooltip(tip).Role(ui.RoleButton).KeepFocus().OnClick(fn)
+	b.Label(tip).Tooltip(tip).Focusable().Role(ui.RoleButton).KeepFocus().OnClick(fn)
 	b.Children(func() {
 		ui.Text(text).Style(s.FontSize(12), s.FontWeight(s.Medium), s.TextColor(theme.Text2), s.SingleLine(true))
 	})

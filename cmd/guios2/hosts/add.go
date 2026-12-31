@@ -55,9 +55,9 @@ func AddDialog(m *Model, open *ui.Signal[bool]) {
 		})
 		ui.Row().Style(buttons).Children(func() {
 			ui.Show(busy.Get, func() { ui.Spinner().Style(spinner) })
-			ui.Row().Style(button, s.Background(theme.Fill), s.TextColor(theme.Text)).Role(ui.RoleButton).Label(locales.CommonCancel()).
+			ui.Row().Style(button, s.Background(theme.Fill), s.TextColor(theme.Text)).Focusable().Role(ui.RoleButton).Label(locales.CommonCancel()).
 				OnClick(func() { open.Set(false) }).Children(func() { ui.Text(locales.CommonCancel()) })
-			ui.Row().Style(button, s.Background(theme.Accent), s.TextColor(theme.AccentInk)).Role(ui.RoleButton).Label(locales.CommonAdd()).
+			ui.Row().Style(button, s.Background(theme.Accent), s.TextColor(theme.AccentInk)).Focusable().Role(ui.RoleButton).Label(locales.CommonAdd()).
 				OnClick(add).Children(func() { ui.Text(locales.CommonAdd()) })
 		})
 	})

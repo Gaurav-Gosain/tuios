@@ -100,7 +100,7 @@ func (sb *Sidebar) sessionRow(sess *store.Session, shown *ui.Memo[bool]) {
 			return s.Attr{}
 		}
 		return hover
-	})).Role(ui.RoleButton).Label(sess.Name).Tooltip(tip.Get).
+	})).Focusable().Role(ui.RoleButton).Label(sess.Name).Tooltip(tip.Get).
 		OnClick(func() { sb.st.Select(id) }).
 		OnPointer(func(ev ui.PointerEvent) {
 			if ev.Kind == ui.PointerPress && ev.Button == 0 && ev.Clicks == 2 {
@@ -315,7 +315,7 @@ func (sb *Sidebar) paneRow(sess *store.Session, id string) {
 		}
 		return ""
 	})
-	ui.Row().Style(paneRow, hover).Role(ui.RoleButton).Label(p.Title).Tooltip(p.Dir).
+	ui.Row().Style(paneRow, hover).Focusable().Role(ui.RoleButton).Label(p.Title).Tooltip(p.Dir).
 		OnClick(func() {
 			sb.st.Select(sess.ID)
 			sb.st.FocusPane(sess.ID, id)
@@ -414,7 +414,7 @@ func (sb *Sidebar) minimizedRows(sess *store.Session) {
 	open := ui.NewSignal(false)
 	ui.Show(func() bool { return len(mins.Get()) > 0 }, func() {
 		label := func() string { return locales.SidebarMinimized(strconv.Itoa(len(mins.Get()))) }
-		ui.Row().Style(minRow, hover).Role(ui.RoleButton).Label(label).Tooltip(locales.SidebarMinimizedTip()).
+		ui.Row().Style(minRow, hover).Focusable().Role(ui.RoleButton).Label(label).Tooltip(locales.SidebarMinimizedTip()).
 			OnClick(func() { open.Set(!open.Peek()) }).
 			Children(func() {
 				ui.Icon(chevronRight).Style(chevron, s.TextColor(theme.Text3), s.Dynamic(func() s.Attr {
@@ -428,7 +428,7 @@ func (sb *Sidebar) minimizedRows(sess *store.Session) {
 		ui.Show(open.Get, func() {
 			ui.For(mins, func(p proto.Pane) string { return p.ID }, func(p proto.Pane) {
 				pid, title := p.ID, p.PaneName()
-				ui.Row().Style(minRow, hover, s.PaddingStart(58)).Role(ui.RoleButton).Label(locales.SidebarRestorePane(title)).
+				ui.Row().Style(minRow, hover, s.PaddingStart(58)).Focusable().Role(ui.RoleButton).Label(locales.SidebarRestorePane(title)).
 					OnClick(func() { sb.st.RestorePane(sess.ID, pid) }).
 					Children(func() {
 						ui.Text(title).Style(minText, s.TextColor(theme.Text2))

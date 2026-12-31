@@ -422,7 +422,7 @@ func (v *View) header() {
 								}
 								return s.Transparent
 							}))
-						chip.Label(b.label).Tooltip(b.tip).Role(ui.RoleTab).KeepFocus().OnClick(func() { v.base.Set(b.id) }).Children(func() {
+						chip.Label(b.label).Tooltip(b.tip).Focusable().Role(ui.RoleTab).KeepFocus().OnClick(func() { v.base.Set(b.id) }).Children(func() {
 							ui.Text(b.label).Style(s.FontSize(12), s.FontWeight(s.Medium), s.SingleLine(true), s.TextColor(func() s.Color {
 								if on() {
 									return theme.Text()
@@ -481,7 +481,7 @@ func minus(n int) string {
 func button(label func() string, fn func()) {
 	b := ui.Row().Style(s.Height(24), s.Padding(0, 8), s.Radius(6), s.Align(s.Center), s.NoShrink(true), s.Cursor(s.CursorPointer),
 		s.Hover(s.Background(s.Palette.Surface)))
-	b.Label(label).Role(ui.RoleButton).KeepFocus().OnClick(fn).Children(func() {
+	b.Label(label).Focusable().Role(ui.RoleButton).KeepFocus().OnClick(fn).Children(func() {
 		ui.Text(label).Style(s.FontSize(12), s.FontWeight(s.Medium), s.TextColor(theme.Text3), s.SingleLine(true))
 	})
 }
@@ -707,7 +707,7 @@ func (v *View) diff(sf *file, split bool) {
 func hunkButton(label, tip string, fn func()) {
 	b := ui.Row().Style(s.Height(24), s.Padding(0, 8), s.Radius(6), s.Align(s.Center), s.Cursor(s.CursorPointer),
 		s.Hover(s.Background(s.Palette.Surface)))
-	b.Label(label).Tooltip(tip).Role(ui.RoleButton).OnClick(fn).Children(func() {
+	b.Label(label).Tooltip(tip).Focusable().Role(ui.RoleButton).OnClick(fn).Children(func() {
 		ui.Text(label).Style(s.FontSize(12), s.FontWeight(s.Medium), s.TextColor(theme.Text2), s.SingleLine(true))
 	})
 }

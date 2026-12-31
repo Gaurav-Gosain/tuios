@@ -48,7 +48,7 @@ var (
 // View draws the navigator while it is open.
 func (n *Navigator) View() {
 	ui.DialogBase(n.open, func(back, p ui.Element) {
-		back.Style(backdrop, s.Background(s.RGBA(0, 0, 0, 0.35)))
+		back.Style(backdrop, theme.MotionScrimStyle(), s.Background(s.RGBA(0, 0, 0, 0.35)))
 		label := locales.NavLabel()
 		if n.scope != "" {
 			label = locales.NavSessionLabel()
@@ -125,7 +125,7 @@ func (n *Navigator) View() {
 						}
 						return theme.Text3()
 					}),
-				).Role(ui.RoleButton).Label(layoutName(l)).Tooltip(locales.NavLayoutTip()).
+				).Focusable().Role(ui.RoleButton).Label(layoutName(l)).Tooltip(locales.NavLayoutTip()).
 					OnClick(func() { n.layout.Set(l) }).
 					Children(func() { ui.Text(layoutName(l)) })
 			}
@@ -244,7 +244,7 @@ func (n *Navigator) cardsView(rows *ui.Memo[[]Row], sel *ui.Selector[string]) {
 						return theme.Accent()
 					}
 					return theme.Line()
-				})).Role(ui.RoleButton).Label(r.Title).
+				})).Focusable().Role(ui.RoleButton).Label(r.Title).
 					OnClick(func() { n.jump(r) }).
 					Children(func() {
 						ui.Row().Style(cardHead).Children(func() {

@@ -28,6 +28,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/keys"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/look"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/navigator"
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/palette"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/prefs"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/preview"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/scrollback"
@@ -36,6 +37,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/slot"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/store"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/term"
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/theme"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/tmlview"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/transfers"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/tray"
@@ -186,18 +188,17 @@ func newApp(opts appOptions) *app {
 		}
 	}
 	a.ag.OnReview = func() {
-		if row, ok := a.ag.SelectedRow(); ok && row.Session != "" {
-			if a.st.Session(row.Session) != nil {
-				a.st.Select(row.Session)
-			}
+		if row, ok := a.ag.SelectedRow(); ok {
+			a.openReviewForAgent(row)
+			return
 		}
 		a.openMode("review")
 	}
 	a.ag.OnCheckpoints = func() {
-		if row, ok := a.ag.SelectedRow(); ok && row.Session != "" {
-			if a.st.Session(row.Session) != nil {
-				a.st.Select(row.Session)
-			}
+		if row, ok := a.ag.SelectedRow(); ok {
+			a.openReviewForAgent(row)
+			a.Review().OpenCheckpoints()
+			return
 		}
 		a.openMode("review")
 		a.Review().OpenCheckpoints()
@@ -249,19 +250,30 @@ func newApp(opts appOptions) *app {
 	filesOpen := ui.NewMemo(func() bool { return a.mode.Get() == "files" })
 	reviewOpen := ui.NewMemo(func() bool { return a.mode.Get() == "review" })
 	previewOpen := ui.NewMemo(func() bool { return a.mode.Get() == "preview" })
+	inboxOpen := ui.NewMemo(func() bool { return a.mode.Get() == "agents" && a.ag.Filter.Get() == "needs" })
+	agentsOpen := ui.NewMemo(func() bool { return a.mode.Get() == "agents" && a.ag.Filter.Get() != "needs" })
 	a.sb = sidebar.New(a.st, sidebar.Options{
-		Machine:    localName,
-		Search:     func() { a.ch.palette.Show() },
-		Inbox:      func() { a.openMode("agents") },
-		InboxCount: a.ag.NeedsCount,
-		Agents: func() {
-			if a.mode.Peek() == "agents" {
+		Machine: localName,
+		Search:  func() { a.ch.palette.Show() },
+		Inbox: func() {
+			if a.mode.Peek() == "agents" && a.ag.Filter.Peek() == "needs" {
 				a.openMode("")
 			} else {
+				a.ag.OpenInbox()
 				a.openMode("agents")
 			}
 		},
-		AgentsOpen: a.ag.Open,
+		InboxOpen:  inboxOpen,
+		InboxCount: a.ag.NeedsCount,
+		Agents: func() {
+			if a.mode.Peek() == "agents" && a.ag.Filter.Peek() != "needs" {
+				a.openMode("")
+			} else {
+				a.ag.Filter.Set("all")
+				a.openMode("agents")
+			}
+		},
+		AgentsOpen: agentsOpen,
 		Files: func() {
 			if a.mode.Peek() == "files" {
 				a.openMode("")
@@ -295,8 +307,16 @@ func newApp(opts appOptions) *app {
 		ShowWorkspaceMaps: true,
 		Settings:          func(page string) { a.ch.openSettings(page) },
 		Notify:            func(text string) { a.ch.notify(text) },
-		Hosts:             a.hm,
-		OnCopyFile:        a.tm.CopyTo,
+		Hosts:      a.hm,
+		OnCopyFile: a.tm.CopyTo,
+		OnSelectHost: func(host string) {
+			if a.mode.Peek() == "files" {
+				a.Files().SelectMachine(host)
+				return
+			}
+			a.ag.OpenMachine(host)
+			a.openMode("agents")
+		},
 		Transfers:         a.tm,
 		Ended:             a.ended,
 		OnResumeEnded:     a.resumeEnded,
@@ -437,6 +457,7 @@ func newApp(opts appOptions) *app {
 	slot.Register(slot.Terminal, a.panes.Slot)
 	slot.Register(slot.TML, a.tmlSlot)
 	a.ch = newChrome(a.st, a.sh, pr, cfg, func(updated *config.UserConfig) { a.cfg = updated; a.router.Load(updated) })
+	a.ch.palette.Extra = a.paletteExtras
 	a.ch.reg.Handle(func() { quit() }, "app.quit", "gui_quit", "app_quit", "app_close_window")
 	a.ch.reg.Handle(func() { a.closeTopPopup() }, "popup.close")
 	a.ch.reg.Handle(func() { a.openNavigator("") }, "navigator.open")
@@ -745,6 +766,123 @@ func (a *app) Preview() *preview.Screen {
 		})
 	}
 	return a.previewScreen
+}
+
+func (a *app) paletteExtras() []*palette.Item {
+	var out []*palette.Item
+	for _, r := range a.ag.Rows.Peek() {
+		row := r
+		parts := []string{}
+		if row.Machine != "" {
+			parts = append(parts, row.Machine)
+		}
+		if row.Session != "" {
+			parts = append(parts, row.Session)
+		}
+		if row.Harness != "" {
+			parts = append(parts, row.Harness)
+		}
+		trail := agentStatusLabel(row)
+		st := proto.Idle
+		trailColor := theme.Text3
+		switch row.Group {
+		case appui.GroupNeeds:
+			st = proto.Waiting
+			trailColor = theme.Need
+		case appui.GroupWorking:
+			st = proto.Working
+			trailColor = theme.Work
+		case appui.GroupDone:
+			trailColor = theme.Ok
+		}
+		it := &palette.Item{
+			Key:        "a:" + row.Key,
+			Kind:       palette.KindAgent,
+			Title:      row.Name,
+			Detail:     strings.Join(parts, " · "),
+			Trail:      trail,
+			TrailColor: trailColor,
+			Status:     st,
+		}
+		it.OnRun(func() {
+			a.ag.Filter.Set("all")
+			a.ag.Query.Set("")
+			a.ag.Select(row.Key)
+			a.openMode("agents")
+		})
+		out = append(out, it)
+	}
+	for _, r := range a.hm.Reports.Peek() {
+		rep := r
+		status := "Connected"
+		st := proto.Idle
+		if rep.Status != client.HostUp {
+			status = "Not reachable"
+			st = proto.Failed
+		}
+		detail := status
+		if rep.Sessions == 1 {
+			detail += " · 1 session"
+		} else if rep.Sessions > 1 {
+			detail += fmt.Sprintf(" · %d sessions", rep.Sessions)
+		}
+		trail := ""
+		if rep.RTTMillis > 0 && rep.Status == client.HostUp {
+			trail = fmt.Sprintf("%d ms", rep.RTTMillis)
+		}
+		it := &palette.Item{
+			Key:    "m:" + rep.Host,
+			Kind:   palette.KindMachine,
+			Title:  rep.Host,
+			Detail: detail,
+			Trail:  trail,
+			Status: st,
+		}
+		it.OnRun(func() {
+			a.ag.OpenMachine(rep.Host)
+			a.openMode("agents")
+		})
+		out = append(out, it)
+	}
+	return out
+}
+
+func (a *app) openReviewForAgent(row agents.Row) {
+	if row.Session != "" && a.st.Session(row.Session) != nil {
+		a.st.Select(row.Session)
+	}
+	a.compareView = nil
+	a.mode.Set("review")
+	a.ag.Open.Set(false)
+	if a.filesScreen != nil {
+		a.filesScreen.Open.Set(false)
+	}
+	if a.previewScreen != nil {
+		a.previewScreen.Open.Set(false)
+	}
+	rs := a.Review()
+	rs.Open.Set(true)
+	rs.AgentTarget.Set(row.Key)
+	rs.AgentName.Set(row.Name)
+	rs.AgentStatus.Set(agentStatusLabel(row))
+	dir := ""
+	branch := ""
+	if ss := a.st.Session(row.Session); ss != nil {
+		sd := ss.Data.Peek()
+		dir = sd.WorkDir()
+		if sd.Git != nil {
+			branch = sd.Git.Branch
+		}
+	}
+	rs.Branch.Set(branch)
+	rs.LoadTarget(changes.LoadRequest{
+		Host:    row.Host,
+		Session: row.Session,
+		Window:  row.Window,
+		Dir:     dir,
+		Base:    rs.BaseName.Peek(),
+		Context: rs.ContextLines.Peek(),
+	})
 }
 
 func (a *app) openMode(which string) {

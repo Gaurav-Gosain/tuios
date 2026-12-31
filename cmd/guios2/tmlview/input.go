@@ -157,7 +157,7 @@ func button(text string, primary, disabled bool, fn func()) {
 			}
 			return theme.Fill2()
 		}))
-	b.Label(text).Role(ui.RoleButton).Disabled(disabled).OnClick(func() {
+	b.Label(text).Focusable().Role(ui.RoleButton).Disabled(disabled).OnClick(func() {
 		if !disabled {
 			fn()
 		}

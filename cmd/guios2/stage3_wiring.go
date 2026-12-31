@@ -506,14 +506,14 @@ func (a *app) compareTopBar() {
 	bar := ui.Current().TitleBar()
 	ui.Row().Style(s.Direction(s.Horizontal), s.Height(theme.TopBar), s.Padding(0, 16), s.PaddingEnd(func() float32 { return bar.Get().Right + 16 }), s.Gap(8), s.Align(s.Center), s.NoShrink(true)).DragWindow().Children(func() {
 		ui.Row().Style(s.Direction(s.Horizontal), s.Gap(6), s.Align(s.Center), s.Padding(5, 10), s.Radius(7), s.Cursor(s.CursorPointer), s.Hover(s.Background(s.Palette.SurfacePressed))).
-			Role(ui.RoleButton).Label("Show panes").OnClick(back).Children(func() {
+			Focusable().Role(ui.RoleButton).Label("Show panes").OnClick(back).Children(func() {
 			ui.Text(sessName).Style(s.FontSize(13.5), s.FontWeight(s.Medium), s.TextColor(theme.Text2), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"))
 		})
 		ui.Text("›").Style(s.FontSize(13), s.TextColor(theme.Text3))
 		ui.Text("Compare").Style(s.FontSize(14), s.FontWeight(s.Semibold), s.TextColor(theme.Text), s.SingleLine(true), s.NoShrink(true))
 		ui.Box().Style(s.Grow(1))
 		ui.Row().Style(s.Direction(s.Horizontal), s.Gap(6), s.Align(s.Center), s.Padding(5, 10), s.Radius(7), s.NoShrink(true), s.Background(theme.Fill), s.BorderWidth(1), s.BorderColor(theme.Line), s.Cursor(s.CursorPointer)).
-			Role(ui.RoleButton).Label("Show panes").OnClick(back).Children(func() {
+			Focusable().Role(ui.RoleButton).Label("Show panes").OnClick(back).Children(func() {
 			ui.Text("Show panes").Style(s.FontSize(12.5), s.FontWeight(s.Medium), s.TextColor(theme.Text), s.SingleLine(true), s.NoShrink(true))
 		})
 	})
