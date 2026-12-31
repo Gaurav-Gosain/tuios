@@ -1201,16 +1201,16 @@ func (m *OS) drawQuickLook(c *ckCanvas, l ckLook, dv *diffview.Theme, w, h int) 
 	case "markdown":
 		width := max(w-3, 4)
 		ql.textX, ql.textY, ql.textW, ql.bodyRows = 1, bodyTop, width, bodyRows
-		mk := quickLookMDKey{gen: ql.mdGen, res: r, width: width, rows: bodyRows, look: ql.lookKey, open: ql.mdOpen}
-		if ql.mdKey != mk || ql.mdLines == nil {
-			ql.mdLines, ql.mdKey = m.quickLookMDLayout(l, r, width, ql.mdOpen), mk
-		}
 		if q := ql.copy; q != nil && q.md != nil {
-			if q.w == width && q.h == bodyRows {
+			if q.res == r && q.w == width && q.h == bodyRows {
 				m.drawQuickLookMDCopy(c, q, 1, bodyTop)
 				break
 			}
 			m.QuickLookCopyEnd()
+		}
+		mk := quickLookMDKey{gen: ql.mdGen, res: r, width: width, rows: bodyRows, look: ql.lookKey, open: ql.mdOpen}
+		if ql.mdKey != mk || ql.mdLines == nil {
+			ql.mdLines, ql.mdKey = m.quickLookMDLayout(l, r, width, ql.mdOpen), mk
 		}
 		from := scrollTo(len(ql.mdLines))
 		for i := 0; i < bodyRows && from+i < len(ql.mdLines); i++ {
