@@ -125,6 +125,31 @@ func TestLastLinesCaptureMatchesTheFullOne(t *testing.T) {
 	}
 }
 
+type wrapCounter struct {
+	vt.Terminal
+	asked int
+}
+
+func (w *wrapCounter) ScrollbackSoftWrapped(row int) (wrapped, known bool) {
+	w.asked++
+	return w.Terminal.ScrollbackSoftWrapped(row)
+}
+
+// TestLastLineAsksNoOmittedRow captures one line under a long history. The
+// rows above it are only counted, whatever their number.
+func TestLastLineAsksNoOmittedRow(t *testing.T) {
+	term := &wrapCounter{Terminal: vt.NewWithScrollback(40, 4, 20000)}
+	_, _ = term.Write([]byte(strings.Repeat("row\r\n", 10000) + "last"))
+	p := &PTY{terminal: term}
+	content, omitted, _ := p.captureLast(false, false, false, 1)
+	if strings.TrimSpace(content) != "last" || omitted != 10000 {
+		t.Fatalf("got %q with %d lines left out", content, omitted)
+	}
+	if term.asked != 0 {
+		t.Errorf("the capture asked %d times if a row wraps, want 0", term.asked)
+	}
+}
+
 // TestCommandCaptureMatchesTheFullOne is the same check for the last commands.
 func TestCommandCaptureMatchesTheFullOne(t *testing.T) {
 	found := 0

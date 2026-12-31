@@ -4763,11 +4763,11 @@ func (p *PTY) captureLast(ansi, unwrap, trim bool, lines int) (content string, o
 	}
 	joined := func(row int) bool {
 		wrapped, _ := p.terminal.ScrollbackSoftWrapped(row)
-		return unwrap && wrapped
+		return wrapped
 	}
 	for rows := lines; ; rows *= 4 {
 		from := max(p.terminal.ScrollbackLen()-rows, 0)
-		for from > 0 && joined(from-1) {
+		for unwrap && from > 0 && joined(from-1) {
 			from--
 		}
 		content = p.captureFrom(from, ansi)
@@ -4780,6 +4780,9 @@ func (p *PTY) captureLast(ansi, unwrap, trim bool, lines int) (content string, o
 		held := captureLineCount(content)
 		if from > 0 && held < lines {
 			continue
+		}
+		if !unwrap {
+			held, from = held+from, 0
 		}
 		for row := range from {
 			if !joined(row) {
