@@ -1612,10 +1612,9 @@ func (sb *Scrollback) SetBase(base int64) {
 	sb.gen++
 }
 
-// Epoch changes whenever the lines are numbered anew: a resize that moved
-// the numbers, or a SetBase that changed them. A drop from the old end does
-// not change it, since it moves no number. A reader that keeps lines by
-// number drops them when the epoch changes.
+// Epoch changes when the screen clears its history or a resize or SetBase
+// moves the numbers. Trimming the oldest rows does not change it. A reader
+// that keeps lines by number drops them when the epoch changes.
 func (sb *Scrollback) Epoch() uint64 {
 	return sb.epoch
 }
