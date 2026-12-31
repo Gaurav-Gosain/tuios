@@ -548,12 +548,20 @@ func (a *tmlApp) start(ptr string, argv []string) {
 	if a.ctx.Err() != nil {
 		return
 	}
-	a.post(ptr, strings.TrimRight(string(out), "\n"))
+	a.finishRun(ptr, out, err)
+}
+
+func (a *tmlApp) finishRun(ptr string, out []byte, err error) {
+	msg := ""
 	if err != nil {
-		a.post(ptr+"_error", commandError(err, nil))
-	} else {
-		a.post(ptr+"_error", "")
+		msg = commandError(err, nil)
 	}
+	value, _ := json.Marshal(strings.TrimRight(string(out), "\n"))
+	issue, _ := json.Marshal(msg)
+	a.enqueue([]tml.Op{
+		{Op: "add", Path: ptr, Value: value},
+		{Op: "add", Path: ptr + "_error", Value: issue},
+	})
 	a.post(ptr+"_running", false)
 }
 
