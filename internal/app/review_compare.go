@@ -87,7 +87,7 @@ func (m *OS) reviewCompareCmd(changes bool, tickGen uint64) tea.Cmd {
 func (m *OS) applyReviewCompare(msg ReviewCompareMsg) tea.Cmd {
 	r := &m.review
 	c := r.compare
-	if msg.Gen != r.gen || c == nil {
+	if msg.Gen != r.gen || c == nil || msg.TickGen != c.tickGen {
 		return nil
 	}
 	if msg.Changes {
@@ -96,9 +96,6 @@ func (m *OS) applyReviewCompare(msg ReviewCompareMsg) tea.Cmd {
 	if msg.Err != nil {
 		if msg.Changes {
 			m.reviewNotify("The attempts could not be read: "+reviewErrorText(msg.Err), "error", m.Settings.NotificationDuration*2)
-		}
-		if msg.TickGen != c.tickGen {
-			return nil
 		}
 		return m.reviewTickIfRunning()
 	}
@@ -142,9 +139,6 @@ func (m *OS) applyReviewCompare(msg ReviewCompareMsg) tea.Cmd {
 	if r.fan != nil {
 		r.fan.Rows = slices.Clone(c.rows)
 	}
-	if msg.TickGen != c.tickGen {
-		return nil
-	}
 	return m.reviewTickIfRunning()
 }
 
@@ -178,11 +172,11 @@ func (m *OS) applyReviewTick(msg ReviewTickMsg) tea.Cmd {
 func (m *OS) reviewCompareResume() tea.Cmd {
 	r := &m.review
 	c := r.compare
-	if c == nil || !r.open || !c.shown || !c.reviewChecking() {
+	if c == nil || !r.open || !c.shown || (!c.loading && !c.reviewChecking()) {
 		return nil
 	}
 	c.tickGen++
-	return m.reviewCompareCmd(false, c.tickGen)
+	return m.reviewCompareCmd(c.loading, c.tickGen)
 }
 
 // ReviewCompareMove moves the compare view's cursor.
@@ -371,6 +365,9 @@ func (m *OS) applyReviewVerify(msg ReviewVerifyMsg) tea.Cmd {
 		}
 	}
 	c.tickGen++
+	if c.loading && c.shown {
+		return m.reviewCompareCmd(true, c.tickGen)
+	}
 	return m.reviewTickIfRunning()
 }
 
