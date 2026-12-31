@@ -124,3 +124,24 @@ func TestFreeKeyReachesDeclaredMenus(t *testing.T) {
 		t.Errorf("y still bound in the split menu: %v", keys)
 	}
 }
+
+func TestEditStartMenuKeysDoesNotChangeDefaults(t *testing.T) {
+	cfg := loadTOML(t, "")
+	if _, ok := cfg.Keybindings.UnbindKey("menus.start", "new_window", "n"); !ok {
+		t.Fatal("missing n")
+	}
+	cfg.EditMenuKey("menus.start", "new_window", "n", false)
+	cfg.Keybindings.Menus["start"].Keys["new_window"] = []string{"v"}
+	cfg.EditMenuKey("menus.start", "new_window", "v", true)
+	data, err := MarshalUserConfig(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := NewKeybindRegistry(loadTOML(t, string(data)))
+	if r.GetMenuAction("start", "n") != "" || r.GetMenuAction("start", "v") != "new_window" {
+		t.Fatal("start menu did not keep the change")
+	}
+	if NewKeybindRegistry(loadTOML(t, "")).GetMenuAction("start", "n") != "new_window" {
+		t.Fatal("the edit changed the shipped menu")
+	}
+}

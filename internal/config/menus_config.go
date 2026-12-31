@@ -270,6 +270,52 @@ func (c *UserConfig) foldMenus() {
 	}
 }
 
+// EditMenuKey mirrors a binding change in the menu items that the file stores.
+func (c *UserConfig) EditMenuKey(section, action, key string, add bool) {
+	name, ok := strings.CutPrefix(section, MenuSectionPrefix)
+	if !ok || !c.foldedMenus[name] {
+		return
+	}
+	spec, ok := c.Menus[name]
+	if !ok {
+		spec = shippedMenus[name]
+	}
+	spec.Items = slices.Clone(spec.Items)
+	for i, item := range spec.Items {
+		fields, ok := item.(map[string]any)
+		if !ok {
+			continue
+		}
+		row, problem := menuEntry(fields)
+		if problem != "" || row.RowAction() != action {
+			continue
+		}
+		keys := slices.Clone(row.Keys)
+		if add {
+			keys = append(keys, key)
+		} else {
+			keys = slices.DeleteFunc(keys, func(k string) bool { return lookupForm(k) == lookupForm(key) })
+			if len(keys) == len(row.Keys) {
+				continue
+			}
+		}
+		fields = maps.Clone(fields)
+		if len(keys) == 0 {
+			delete(fields, "key")
+		} else {
+			fields["key"] = keys
+		}
+		spec.Items[i] = fields
+		if add {
+			break
+		}
+	}
+	if c.Menus == nil {
+		c.Menus = map[string]MenuSpec{}
+	}
+	c.Menus[name] = spec
+}
+
 func (c *UserConfig) withoutFoldedMenus() *UserConfig {
 	if len(c.foldedMenus) == 0 {
 		return c

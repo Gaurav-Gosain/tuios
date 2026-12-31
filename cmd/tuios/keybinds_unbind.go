@@ -44,6 +44,9 @@ func keybindsUnbind(action, key string) error {
 		return nil
 	}
 
+	for _, r := range removed {
+		cfg.EditMenuKey(r.Section, r.Action, r.Key, false)
+	}
 	note, err := config.SaveUserConfig(cfg)
 	if err != nil {
 		return errfmt.Errorf("failed to save config: %w", err)
@@ -73,6 +76,9 @@ func keybindsFree(key string) error {
 	removed := cfg.Keybindings.FreeKey(key)
 
 	if len(removed) > 0 {
+		for _, r := range removed {
+			cfg.EditMenuKey(r.Section, r.Action, r.Key, false)
+		}
 		note, err := config.SaveUserConfig(cfg)
 		if err != nil {
 			return errfmt.Errorf("failed to save config: %w", err)

@@ -51,6 +51,7 @@ func (m *OS) KeybindUnbindSelected() tea.Cmd {
 		return nil
 	}
 
+	m.UserConfig.EditMenuKey(b.Section, b.Action, b.Key, false)
 	msg := "Unbound " + b.Key + " from " + b.Action
 	if removal.LeftUnbound {
 		msg += ". It now has no key"
@@ -82,6 +83,7 @@ func (m *OS) KeybindFreeKey(key string) tea.Cmd {
 
 	var actions []string
 	for _, r := range removals {
+		m.UserConfig.EditMenuKey(r.Section, r.Action, r.Key, false)
 		actions = append(actions, r.Action)
 	}
 	msg := "Freed " + key + ", taken off " + strings.Join(actions, ", ")
@@ -129,6 +131,7 @@ func (m *OS) KeybindResolveSelectedConflict() tea.Cmd {
 	var freed []string
 	for _, l := range c.Losers {
 		if _, changed := m.UserConfig.Keybindings.UnbindKey(l.Section, l.Action, c.Key); changed {
+			m.UserConfig.EditMenuKey(l.Section, l.Action, c.Key, false)
 			freed = append(freed, l.Action)
 		}
 	}

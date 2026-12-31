@@ -323,6 +323,7 @@ func (m *OS) KeybindCommitBinding() tea.Cmd {
 		}
 	}
 	target[action] = append(target[action], key)
+	m.UserConfig.EditMenuKey(section, action, key, true)
 
 	cmd := m.keybindApply()
 	m.KeybindCapture(key)
