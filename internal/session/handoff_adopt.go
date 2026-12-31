@@ -527,6 +527,9 @@ func (s *Session) adoptState(st *SessionState, rec handoffSession) {
 		if !ok {
 			continue
 		}
+		if t := a.Turn; t != nil {
+			s.setTurnLocked(w.ID, agentTurn{since: t.Since, workEnd: t.WorkEnd, overJob: t.OverJob, counted: t.Counted, byJob: t.ByJob, none: t.None})
+		}
 		if a.Source != "" {
 			claim := agentClaim{source: a.Source, harness: w.AgentHarness, auto: a.Auto, sawProcess: a.SawProcess}
 			if clocks := a.Working; clocks != nil {

@@ -34,7 +34,13 @@ type handoffHeader struct {
 	Panes    int    `json:"panes"`
 }
 
+type handoffTurn struct {
+	Since, WorkEnd                int64
+	OverJob, Counted, ByJob, None bool
+}
+
 type handoffAgent struct {
+	Turn *handoffTurn `json:"turn,omitempty"`
 	handoffProc
 	Source                     AgentSource
 	Auto, SawProcess           bool

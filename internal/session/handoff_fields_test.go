@@ -42,7 +42,7 @@ var handoffFields = []struct {
 	}},
 	{Session{}, `ID name startDir startDirs ptys reportBgHex reportFgHex reportBg reportFg reportPalHex reportPal state
 		workspaceTrail returnTo crew tabKeys width height Created lastActive lastUsed agentClaims agentHarnessPIDs
-		agentSharedGuards completionSeen protocolPanes transcripts`, map[string]string{
+		agentSharedGuards agentTurns completionSeen protocolPanes transcripts`, map[string]string{
 		"a lock, a channel, a timer or a callback, made new": `agentPlacementMu fileClipMu agentDirsMu attachMu optionApplyMu persistMu ptysMu spawning zoomSyncMu
 			cwdCacheMu stopResurrection stateMu afterUnlock exitedAloneMu recountMu wakes stateWake stateWakeMu
 			eventSink eventSinkMu paneMarkSink stateSink stateSinkMu pushMu sizeMu activeMu config harnessNamedMu
@@ -57,7 +57,7 @@ var handoffFields = []struct {
 			savedWindows stateDirty saveStale saverWakes usedMarked liveFactsPushQueued liveFactsPushedAt`,
 		"worked out again from the state and the panes": `warmNext places cwdCache cwdReadAt stopped renumberedAt existed hadPanes panesAt selfEmptied gaps
 			closeUpPending exitedAlone offerProbe harnessNamed restoring`,
-		"lost, and back with the next report of the agent": "agentDirs talked askShows agentSubagents subagentShownAt agentHolds agentTurns completionAt",
+		"lost, and back with the next report of the agent": "agentDirs talked askShows agentSubagents subagentShownAt agentHolds completionAt",
 		"lost": "preselect layoutCycle fileClip startingWindows",
 	}},
 	{Daemon{}, `manager listener linkListener linkHumanListener herdrListener prev keeper lastHandoff events remoteHolds
@@ -178,9 +178,8 @@ var handoffFields = []struct {
 	{sharedGuard{}, "harness owner history", map[string]string{
 		"lost, and back with the next report of the agent": "armedAt",
 	}},
-	{agentMailbox{}, "closed sid name msgs bytes evicted evictedUnread evictedUnreadGone", map[string]string{
+	{agentMailbox{}, "closed sid name msgs bytes evicted evictedUnread evictedUnreadGone evictedThread evictedOrder", map[string]string{
 		"counts the sends of this process": "buckets",
-		"lost":                             "evictedThread evictedOrder",
 	}},
 	{agentBus{}, "deliveries boxes nextID noticed leaseSeq", map[string]string{
 		"settled before the snapshot":   "pendingCloses closesDone",

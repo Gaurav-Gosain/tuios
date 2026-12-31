@@ -84,3 +84,33 @@ func roundTripJSON(t *testing.T, in, out any) {
 		t.Fatal(err)
 	}
 }
+
+func TestEvictedReplyKeepsItsThreadAcrossHandoffAndLogRenewal(t *testing.T) {
+	b := busWith("s")
+	root := mustMail(t, b, "s", AgentMessage{Kind: agentMsgDirect, To: "lead", Text: "question"})
+	reply := mustMail(t, b, "s", AgentMessage{Kind: agentMsgDirect, To: "worker", ReplyTo: root.ID, Text: "answer"})
+	for range agentMailboxMaxMessages {
+		mustMail(t, b, "s", AgentMessage{Kind: agentMsgDirect, To: "lead", Text: "next"})
+	}
+	if held(b, "s", reply.ID) || b.resolveThread("s", reply.ID) != root.ID {
+		t.Fatal("The test needs an evicted reply with a known thread")
+	}
+	var saved handoffMail
+	roundTripJSON(t, b.handoffState(), &saved)
+	next := newAgentBus()
+	next.restore(saved, nil)
+	log := newSavedMessages()
+	rows, _ := mailRows(&saved, nil, time.Now())
+	for _, row := range rows {
+		log.apply(decodeLogRow(encodeLogRow(nil, row)))
+	}
+	for _, bus := range []*agentBus{next, log.bus} {
+		if got := bus.resolveThread("s", reply.ID); got != root.ID {
+			t.Errorf("Reply %d resolves to thread %d, want %d", reply.ID, got, root.ID)
+		}
+		late := mustMail(t, bus, "s", AgentMessage{Kind: agentMsgDirect, To: "lead", ReplyTo: reply.ID, Text: "follow up"})
+		if !late.ReplyToMissing || late.ThreadID != root.ID {
+			t.Errorf("The follow-up has thread %d, want %d and a missing parent", late.ThreadID, root.ID)
+		}
+	}
+}
