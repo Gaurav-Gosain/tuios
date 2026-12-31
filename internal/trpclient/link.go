@@ -193,7 +193,7 @@ func (c *Client) openResumable(ctx context.Context, conn transport.Conn, lo link
 		return nil, err
 	}
 	if lo.command {
-		go rc.Attach(&commandStream{Stream: st, link: rc}, 0)
+		go func() { _ = rc.Attach(&commandStream{Stream: st, link: rc}, 0) }()
 		return &resumableConn{Conn: rc, c: c, conn: conn}, nil
 	}
 	go func() {

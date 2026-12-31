@@ -71,7 +71,7 @@ func TestDisconnectedAttachRejectsKeys(t *testing.T) {
 	if in := log.Unacked(); len(in) != 1 || len(in[0].Data) != 0 {
 		t.Fatalf("kept keys for the host: %v", in)
 	}
-	if len(b.queue) != 2 || !bytes.Contains(b.queue[1].Data, []byte("dropped")) {
+	if len(b.queue) != 2 || !bytes.Contains(b.queue[1].Data, []byte("did not send this input")) {
 		t.Fatal("missing warning")
 	}
 }

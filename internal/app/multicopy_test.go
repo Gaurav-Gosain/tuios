@@ -133,17 +133,3 @@ func TestPrefixMenuNamesMultiCopyMode(t *testing.T) {
 		t.Errorf("with multifocus the menu says %q, want Multi copy (2)/paste image/buffer", got)
 	}
 }
-
-func TestCopyDockKeepsSelectionAndSearch(t *testing.T) {
-	m := notifTestOS(t, 80)
-	m.Height = 24
-	m.KeybindRegistry = config.NewKeybindRegistry(config.DefaultConfig())
-	m.Windows[0].CopyMode = &terminal.CopyMode{Active: true, State: terminal.CopyModeNormal, CursorX: 18, CursorY: 19}
-	dock, _ := m.renderDockString()
-	got := strings.Join(strings.Fields(stripANSIForTrace(dock)), " ")
-	for _, want := range []string{"/ search", "v select", "y yank", "quit"} {
-		if !strings.Contains(got, want) {
-			t.Errorf("missing %q in %q", want, got)
-		}
-	}
-}

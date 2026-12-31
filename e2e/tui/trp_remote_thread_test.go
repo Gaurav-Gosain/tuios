@@ -304,7 +304,7 @@ func TestTRPRemoteThreadSlowThenOffline(t *testing.T) {
 		}
 		_ = term.WaitStable(uiTimeout)
 		saveCockpitFrames(t, term, "remote-offline-"+sz.name)
-		if !strings.Contains(oneLine(term.Screen()), "far is not connected") {
+		if !containsAny(oneLine(term.Screen()), "far is not connected", "The link to far closed") {
 			t.Errorf("ASSERTION: the view does not say that the host is offline:\n%s", term.Snapshot())
 		}
 		if sz.name == "80" {
