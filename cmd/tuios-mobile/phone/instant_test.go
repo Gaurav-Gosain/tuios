@@ -125,7 +125,7 @@ func TestInstantRefusalAndLostReply(t *testing.T) {
 			if string(st.saved[0]) != "keep" || len(b.panes) != 1 || len(st.ws) != 1 {
 				t.Fatal("wrong pane or lost input")
 			}
-			if !tt.HasText("The pane did not open: " + err.Error()) {
+			if !tt.HasText("The pane did not open: " + refusedWords("desk", "write", err)) {
 				t.Fatalf("missing reason: %q", tt.Texts())
 			}
 			if err := tt.Click("Open and send"); err != nil {
