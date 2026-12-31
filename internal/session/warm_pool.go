@@ -441,27 +441,21 @@ func (ws *warmShell) stop() bool {
 
 func (ws *warmShell) discard() {
 	ws.release()
-	if ws.cmd != nil && ws.cmd.Process != nil {
-		go func() { _ = ws.cmd.Wait() }()
-	}
+	go ws.waitForExit(time.Second)
 }
 
 func (ws *warmShell) discardAndWait(wait time.Duration) {
 	ws.release()
+	ws.waitForExit(wait)
+}
+
+func (ws *warmShell) waitForExit(wait time.Duration) {
 	if ws.cmd == nil || ws.cmd.Process == nil {
 		return
 	}
-	done := make(chan struct{})
-	go func() {
-		_ = ws.cmd.Wait()
-		close(done)
-	}()
-	select {
-	case <-done:
-	case <-time.After(wait):
-		_ = ws.cmd.Process.Kill()
-		<-done
-	}
+	timer := time.AfterFunc(wait, func() { _ = ws.cmd.Process.Kill() })
+	defer timer.Stop()
+	_ = ws.cmd.Wait()
 }
 
 func (ws *warmShell) release() {
