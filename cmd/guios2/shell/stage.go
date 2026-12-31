@@ -176,8 +176,9 @@ func sessionStage(st *store.Store, sess *store.Session, size func() ui.Size, ani
 				})
 			}
 			if show.page {
+				compact := func() bool { return size().Width-2*theme.PaneOuter < 280 }
 				ui.Row().Style(s.Position(s.Absolute), s.Bottom(0), s.Left(0), s.Right(0), s.Height(layout.PageBar), s.Justify(s.Center), s.Align(s.Center), s.Gap(12), s.FontSize(13), s.TextColor(theme.Text2)).Children(func() {
-					button := func(name string, delta int) {
+					button := func(name, arrow string, delta int) {
 						ui.ButtonBase().Style(s.Padding(5, 10), s.Radius(6), s.Background(theme.Pane), s.TextColor(theme.AccentText)).Label(name).OnClick(func() {
 							r, ids := res.Peek(), sess.Panes.Peek()
 							if len(ids) == 0 || r.PageSize == 0 {
@@ -191,18 +192,31 @@ func sessionStage(st *store.Store, sess *store.Session, size func() ui.Size, ani
 								i = 0
 							}
 							st.FocusPane(sess.ID, ids[i])
-						}).Children(func() { ui.Text(name) })
+						}).Tooltip(name).Children(func() {
+							ui.Text(func() string {
+								if compact() {
+									return arrow
+								}
+								return name
+							})
+						})
 					}
-					button("Previous", -1)
+					button("Previous", "‹", -1)
 					ui.Text(func() string {
 						r := res.Get()
 						total := len(sess.Panes.Get())
 						if r.Preview.W > 0 {
 							total++
 						}
+						if len(r.Order) == 1 {
+							return fmt.Sprintf("%d of %d", r.First+1, total)
+						}
+						if compact() {
+							return fmt.Sprintf("%d–%d of %d", r.First+1, r.First+len(r.Order), total)
+						}
 						return fmt.Sprintf("Panes %d–%d of %d", r.First+1, r.First+len(r.Order), total)
-					})
-					button("Next", 1)
+					}).Style(s.SingleLine(true))
+					button("Next", "›", 1)
 				})
 			}
 			if show.master {

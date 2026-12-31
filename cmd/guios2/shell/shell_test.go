@@ -236,3 +236,24 @@ func TestSessionsThatGoLeaveTheList(t *testing.T) {
 		t.Errorf("selected %q after the shown session went", got)
 	}
 }
+
+func TestNarrowStageKeepsPageControlsInOneRow(t *testing.T) {
+	tt, st, _ := setup(t)
+	tt.Resize(420, 248)
+	tt.Frame()
+	for i, label := range []string{"1 of 3", "2 of 3"} {
+		tt.Frame()
+		prev, left := tt.Find("Previous")
+		count, middle := tt.Find(label)
+		next, right := tt.Find("Next")
+		if !left || !middle || !right || count.H > layout.PageBar || prev.X+prev.W > count.X || count.X+count.W > next.X || next.X+next.W > 420 {
+			t.Fatalf("page %d: previous %v, count %v, next %v", i+1, prev, count, next)
+		}
+		if err := tt.Click("Next"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := st.Session("s0").Focus.Peek(); got != "c" {
+		t.Fatalf("focus = %q, want c", got)
+	}
+}
