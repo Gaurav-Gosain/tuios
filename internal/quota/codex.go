@@ -36,7 +36,17 @@ type limit struct {
 	Reset   int64    `json:"resets_at"`
 }
 
-var limitIDRE = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$`) })
+var (
+	limitIDREOnce sync.Once
+	limitIDREVal  *regexp.Regexp
+)
+
+func limitIDRE() *regexp.Regexp {
+	limitIDREOnce.Do(func() {
+		limitIDREVal = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$`)
+	})
+	return limitIDREVal
+}
 
 type codexLimits map[string]Reading
 

@@ -22,14 +22,25 @@ const (
 	hostDropNoticeGrace     = 5 * time.Second
 )
 
-var reconnectBudget = sync.OnceValue(func() time.Duration {
-	if v := os.Getenv("TUIOS_HOST_RECONNECT_BUDGET"); v != "" {
-		if d, err := time.ParseDuration(v); err == nil && d > 0 {
-			return d
+var (
+	reconnectBudgetOnce sync.Once
+	reconnectBudgetVal  time.Duration
+)
+
+func reconnectBudget() time.Duration {
+	reconnectBudgetOnce.Do(func() {
+
+		if v := os.Getenv("TUIOS_HOST_RECONNECT_BUDGET"); v != "" {
+			if d, err := time.ParseDuration(v); err == nil && d > 0 {
+				reconnectBudgetVal = d
+				return
+			}
 		}
-	}
-	return hostReconnectBudget
-})
+		reconnectBudgetVal = hostReconnectBudget
+		return
+	})
+	return reconnectBudgetVal
+}
 
 type hostReconnect struct {
 	gen           int

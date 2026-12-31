@@ -25,18 +25,28 @@ func ProcessCwd(pid int) (string, bool) {
 	return homeSpelled(cwd), ok
 }
 
-var homes = sync.OnceValues(func() (string, string) {
-	home, err := os.UserHomeDir()
-	if err != nil || home == "" {
-		return "", ""
-	}
-	home = filepath.Clean(home)
-	real, err := filepath.EvalSymlinks(home)
-	if err != nil {
-		return home, ""
-	}
-	return home, filepath.Clean(real)
-})
+var (
+	homesOnce sync.Once
+	homesHome string
+	homesReal string
+)
+
+func homes() (string, string) {
+	homesOnce.Do(func() {
+		home, err := os.UserHomeDir()
+		if err != nil || home == "" {
+			return
+		}
+		home = filepath.Clean(home)
+		homesHome = home
+		real, err := filepath.EvalSymlinks(home)
+		if err != nil {
+			return
+		}
+		homesReal = filepath.Clean(real)
+	})
+	return homesHome, homesReal
+}
 
 func homeSpelled(path string) string {
 	home, real := homes()
@@ -52,6 +62,14 @@ func homeSpelled(path string) string {
 	return path
 }
 
-var processCwdOffForTest = sync.OnceValue(func() bool {
-	return testknob.String("no_process_cwd") == "1"
-})
+var (
+	processCwdOffForTestOnce sync.Once
+	processCwdOffForTestVal  bool
+)
+
+func processCwdOffForTest() bool {
+	processCwdOffForTestOnce.Do(func() {
+		processCwdOffForTestVal = testknob.String("no_process_cwd") == "1"
+	})
+	return processCwdOffForTestVal
+}

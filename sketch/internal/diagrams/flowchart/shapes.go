@@ -99,22 +99,32 @@ var SYNTAX = map[string]string{
 	"diamond": "diam",
 }
 
-var canonicalShapes = sync.OnceValue(func() map[string]string {
-	n := len(INTERNAL)
-	for _, names := range SHAPES {
-		n += len(names)
-	}
-	c := make(map[string]string, n)
-	for _, names := range SHAPES {
-		for _, name := range names {
-			c[name] = names[0]
+var (
+	canonicalShapesOnce sync.Once
+	canonicalShapesVal  map[string]string
+)
+
+func canonicalShapes() map[string]string {
+	canonicalShapesOnce.Do(func() {
+
+		n := len(INTERNAL)
+		for _, names := range SHAPES {
+			n += len(names)
 		}
-	}
-	for _, name := range INTERNAL {
-		c[name] = name
-	}
-	return c
-})
+		c := make(map[string]string, n)
+		for _, names := range SHAPES {
+			for _, name := range names {
+				c[name] = names[0]
+			}
+		}
+		for _, name := range INTERNAL {
+			c[name] = name
+		}
+		canonicalShapesVal = c
+		return
+	})
+	return canonicalShapesVal
+}
 
 // IsValidShape is whether name is a shape flowcharts draw, by any of its names.
 func IsValidShape(name string) bool {

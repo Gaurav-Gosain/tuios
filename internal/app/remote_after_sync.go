@@ -8,9 +8,17 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/testknob"
 )
 
-var stateSyncTestHold = sync.OnceValue(func() time.Duration {
-	return min(testknob.Millis("state_sync_hold_ms"), time.Minute)
-})
+var (
+	stateSyncTestHoldOnce sync.Once
+	stateSyncTestHoldVal  time.Duration
+)
+
+func stateSyncTestHold() time.Duration {
+	stateSyncTestHoldOnce.Do(func() {
+		stateSyncTestHoldVal = min(testknob.Millis("state_sync_hold_ms"), time.Minute)
+	})
+	return stateSyncTestHoldVal
+}
 
 const heldRemoteLimit = 2 * time.Second
 

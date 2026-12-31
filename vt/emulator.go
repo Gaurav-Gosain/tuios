@@ -442,9 +442,28 @@ func penDiff(from, to *uv.Style) string {
 }
 
 var (
-	fgSGR = sync.OnceValue(func() *[16 + 256]string { return paletteSGRTable(ansi.Style.ForegroundColor) })
-	bgSGR = sync.OnceValue(func() *[16 + 256]string { return paletteSGRTable(ansi.Style.BackgroundColor) })
+	fgSGROnce sync.Once
+	fgSGRVal  *[16 + 256]string
 )
+
+func fgSGR() *[16 + 256]string {
+	fgSGROnce.Do(func() {
+		fgSGRVal = paletteSGRTable(ansi.Style.ForegroundColor)
+	})
+	return fgSGRVal
+}
+
+var (
+	bgSGROnce sync.Once
+	bgSGRVal  *[16 + 256]string
+)
+
+func bgSGR() *[16 + 256]string {
+	bgSGROnce.Do(func() {
+		bgSGRVal = paletteSGRTable(ansi.Style.BackgroundColor)
+	})
+	return bgSGRVal
+}
 
 func paletteSGRTable(set func(ansi.Style, ansi.Color) ansi.Style) *[16 + 256]string {
 	var t [16 + 256]string

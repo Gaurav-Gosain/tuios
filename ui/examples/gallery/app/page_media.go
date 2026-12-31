@@ -29,80 +29,100 @@ func init() {
 	register(Page{Name: "media", Order: 26, New: newMediaDemo})
 }
 
-var dunes = sync.OnceValue(func() []byte {
-	const w, h = 320, 180
-	img := image.NewRGBA(image.Rect(0, 0, w, h))
-	lerp := func(a, b uint8, t float64) uint8 { return uint8(float64(a) + (float64(b)-float64(a))*t) }
-	mix := func(a, b color.RGBA, t float64) color.RGBA {
-		t = math.Max(0, math.Min(1, t))
-		return color.RGBA{lerp(a.R, b.R, t), lerp(a.G, b.G, t), lerp(a.B, b.B, t), 255}
-	}
-	top, mid, low := color.RGBA{28, 30, 74, 255}, color.RGBA{196, 92, 120, 255}, color.RGBA{252, 186, 110, 255}
-	for y := range h {
-		t := float64(y) / float64(h)
-		c := mix(top, mid, t*1.8)
-		if t > 0.55 {
-			c = mix(mid, low, (t-0.55)*4)
-		}
-		for x := range w {
-			dx, dy := float64(x-220), float64(y-104)
-			if d := math.Hypot(dx, dy); d < 26 {
-				c2 := mix(color.RGBA{255, 236, 170, 255}, c, d/30)
-				img.SetRGBA(x, y, c2)
-				continue
-			}
-			img.SetRGBA(x, y, c)
-		}
-	}
-	dune := func(base, amp, freq, phase float64, c color.RGBA) {
-		for x := range w {
-			top := base + amp*math.Sin(float64(x)*freq+phase)
-			for y := int(top); y < h; y++ {
-				if y >= 0 {
-					shade := mix(c, color.RGBA{60, 30, 40, 255}, float64(y-int(top))/90)
-					img.SetRGBA(x, y, shade)
-				}
-			}
-		}
-	}
-	dune(128, 10, 0.020, 0.4, color.RGBA{214, 128, 84, 255})
-	dune(146, 12, 0.014, 2.1, color.RGBA{176, 92, 70, 255})
-	dune(164, 8, 0.024, 4.0, color.RGBA{120, 58, 60, 255})
-	var b bytes.Buffer
-	_ = jpeg.Encode(&b, img, &jpeg.Options{Quality: 88})
-	return b.Bytes()
-})
+var (
+	dunesOnce sync.Once
+	dunesVal  []byte
+)
 
-var orbit = sync.OnceValue(func() []byte {
-	const cw, ch, cols, rows, frames, steps = 10, 20, 14, 7, 16, 16
-	spots := [8][2]int{{6, 0}, {10, 1}, {12, 3}, {10, 5}, {6, 6}, {2, 5}, {0, 3}, {2, 1}}
-	pal := color.Palette{color.RGBA{0, 0, 0, 0}}
-	for s := range steps {
-		lum := float64(s+1) / steps
-		pal = append(pal, color.RGBA{uint8(70 + 180*lum), uint8(50 + 90*lum), uint8(140 + 115*lum), 255})
-	}
-	g := &gif.GIF{LoopCount: 0}
-	for fi := range frames {
-		img := image.NewPaletted(image.Rect(0, 0, cols*cw, rows*ch), pal)
-		head := float64(fi) * float64(len(spots)) / frames
-		for i, s := range spots {
-			k := math.Mod(head-float64(i)+2*float64(len(spots)), float64(len(spots)))
-			lum := 1 - k/float64(len(spots))
-			idx := uint8(1 + int(lum*(steps-1)+0.5))
-			for y := s[1] * ch; y < (s[1]+1)*ch; y++ {
-				for x := s[0] * cw; x < (s[0]+2)*cw; x++ {
-					img.SetColorIndex(x, y, idx)
+func dunes() []byte {
+	dunesOnce.Do(func() {
+
+		const w, h = 320, 180
+		img := image.NewRGBA(image.Rect(0, 0, w, h))
+		lerp := func(a, b uint8, t float64) uint8 { return uint8(float64(a) + (float64(b)-float64(a))*t) }
+		mix := func(a, b color.RGBA, t float64) color.RGBA {
+			t = math.Max(0, math.Min(1, t))
+			return color.RGBA{lerp(a.R, b.R, t), lerp(a.G, b.G, t), lerp(a.B, b.B, t), 255}
+		}
+		top, mid, low := color.RGBA{28, 30, 74, 255}, color.RGBA{196, 92, 120, 255}, color.RGBA{252, 186, 110, 255}
+		for y := range h {
+			t := float64(y) / float64(h)
+			c := mix(top, mid, t*1.8)
+			if t > 0.55 {
+				c = mix(mid, low, (t-0.55)*4)
+			}
+			for x := range w {
+				dx, dy := float64(x-220), float64(y-104)
+				if d := math.Hypot(dx, dy); d < 26 {
+					c2 := mix(color.RGBA{255, 236, 170, 255}, c, d/30)
+					img.SetRGBA(x, y, c2)
+					continue
+				}
+				img.SetRGBA(x, y, c)
+			}
+		}
+		dune := func(base, amp, freq, phase float64, c color.RGBA) {
+			for x := range w {
+				top := base + amp*math.Sin(float64(x)*freq+phase)
+				for y := int(top); y < h; y++ {
+					if y >= 0 {
+						shade := mix(c, color.RGBA{60, 30, 40, 255}, float64(y-int(top))/90)
+						img.SetRGBA(x, y, shade)
+					}
 				}
 			}
 		}
-		g.Image = append(g.Image, img)
-		g.Delay = append(g.Delay, 6)
-		g.Disposal = append(g.Disposal, gif.DisposalBackground)
-	}
-	var b bytes.Buffer
-	_ = gif.EncodeAll(&b, g)
-	return b.Bytes()
-})
+		dune(128, 10, 0.020, 0.4, color.RGBA{214, 128, 84, 255})
+		dune(146, 12, 0.014, 2.1, color.RGBA{176, 92, 70, 255})
+		dune(164, 8, 0.024, 4.0, color.RGBA{120, 58, 60, 255})
+		var b bytes.Buffer
+		_ = jpeg.Encode(&b, img, &jpeg.Options{Quality: 88})
+		dunesVal = b.Bytes()
+		return
+	})
+	return dunesVal
+}
+
+var (
+	orbitOnce sync.Once
+	orbitVal  []byte
+)
+
+func orbit() []byte {
+	orbitOnce.Do(func() {
+
+		const cw, ch, cols, rows, frames, steps = 10, 20, 14, 7, 16, 16
+		spots := [8][2]int{{6, 0}, {10, 1}, {12, 3}, {10, 5}, {6, 6}, {2, 5}, {0, 3}, {2, 1}}
+		pal := color.Palette{color.RGBA{0, 0, 0, 0}}
+		for s := range steps {
+			lum := float64(s+1) / steps
+			pal = append(pal, color.RGBA{uint8(70 + 180*lum), uint8(50 + 90*lum), uint8(140 + 115*lum), 255})
+		}
+		g := &gif.GIF{LoopCount: 0}
+		for fi := range frames {
+			img := image.NewPaletted(image.Rect(0, 0, cols*cw, rows*ch), pal)
+			head := float64(fi) * float64(len(spots)) / frames
+			for i, s := range spots {
+				k := math.Mod(head-float64(i)+2*float64(len(spots)), float64(len(spots)))
+				lum := 1 - k/float64(len(spots))
+				idx := uint8(1 + int(lum*(steps-1)+0.5))
+				for y := s[1] * ch; y < (s[1]+1)*ch; y++ {
+					for x := s[0] * cw; x < (s[0]+2)*cw; x++ {
+						img.SetColorIndex(x, y, idx)
+					}
+				}
+			}
+			g.Image = append(g.Image, img)
+			g.Delay = append(g.Delay, 6)
+			g.Disposal = append(g.Disposal, gif.DisposalBackground)
+		}
+		var b bytes.Buffer
+		_ = gif.EncodeAll(&b, g)
+		orbitVal = b.Bytes()
+		return
+	})
+	return orbitVal
+}
 
 const sampleGo = `// Package wake counts the times a program wakes when it has nothing to do.
 package wake

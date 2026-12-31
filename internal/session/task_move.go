@@ -259,7 +259,17 @@ func (s *Session) SetTaskOutcomeSink(fn func(board string, finished bool)) {
 	s.taskOutcome.Store(&fn)
 }
 
-var cardCheckOn = sync.OnceValue(func() bool { return testknob.String("card_check") != "" })
+var (
+	cardCheckOnOnce sync.Once
+	cardCheckOnVal  bool
+)
+
+func cardCheckOn() bool {
+	cardCheckOnOnce.Do(func() {
+		cardCheckOnVal = testknob.String("card_check") != ""
+	})
+	return cardCheckOnVal
+}
 
 func cardRulesBroken(tk *TaskState, m cardMove) []string {
 	var out []string

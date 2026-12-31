@@ -6,10 +6,20 @@ import (
 	"sync"
 )
 
-var pathMatcher = sync.OnceValue(func() *Matcher {
-	m, _ := New([]string{URL, Path}, nil)
-	return m
-})
+var (
+	pathMatcherOnce sync.Once
+	pathMatcherVal  *Matcher
+)
+
+func pathMatcher() *Matcher {
+	pathMatcherOnce.Do(func() {
+
+		m, _ := New([]string{URL, Path}, nil)
+		pathMatcherVal = m
+		return
+	})
+	return pathMatcherVal
+}
 
 // PathAt returns the byte range of the file path that covers byte i of line:
 // an absolute path, one under ~/, ./ or ../, or a relative one with a slash in

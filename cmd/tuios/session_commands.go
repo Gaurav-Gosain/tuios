@@ -662,10 +662,20 @@ type lsEntry struct {
 
 const lsAgentTitleCells = 40
 
-var lsShowsAgentTitle = sync.OnceValue(func() bool {
-	cfg, err := config.LoadUserConfig()
-	return err != nil || cfg.Appearance.SessionAgentTitle == nil || *cfg.Appearance.SessionAgentTitle
-})
+var (
+	lsShowsAgentTitleOnce sync.Once
+	lsShowsAgentTitleVal  bool
+)
+
+func lsShowsAgentTitle() bool {
+	lsShowsAgentTitleOnce.Do(func() {
+
+		cfg, err := config.LoadUserConfig()
+		lsShowsAgentTitleVal = err != nil || cfg.Appearance.SessionAgentTitle == nil || *cfg.Appearance.SessionAgentTitle
+		return
+	})
+	return lsShowsAgentTitleVal
+}
 
 func lsAgentTitle(s session.SessionInfo) string {
 	if s.DisplayName != "" || !session.IsGeneratedSessionName(s.Name) || !lsShowsAgentTitle() {

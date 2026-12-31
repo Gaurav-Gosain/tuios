@@ -388,11 +388,15 @@ func handleCommandBinding(action string) ActionHandler {
 	}
 }
 
-var globalDispatcher = sync.OnceValue(NewActionDispatcher)
+var (
+	globalDispatcherOnce sync.Once
+	globalDispatcherVal  *ActionDispatcher
+)
 
 // GetDispatcher returns the global action dispatcher
 func GetDispatcher() *ActionDispatcher {
-	return globalDispatcher()
+	globalDispatcherOnce.Do(func() { globalDispatcherVal = NewActionDispatcher() })
+	return globalDispatcherVal
 }
 
 func handleNewWindow(_ tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {

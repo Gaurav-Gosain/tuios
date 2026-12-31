@@ -22,17 +22,27 @@ import (
 //go:embed notes.md.gz
 var packed []byte
 
-var load = sync.OnceValues(func() (string, string) {
-	zr, err := gzip.NewReader(bytes.NewReader(packed))
-	if err != nil {
-		return "", ""
-	}
-	data, err := io.ReadAll(zr)
-	if err != nil {
-		return "", ""
-	}
-	return strings.TrimSuffix(zr.Name, ".md"), string(data)
-})
+var (
+	loadOnce    sync.Once
+	loadVersion string
+	loadBody    string
+)
+
+func load() (string, string) {
+	loadOnce.Do(func() {
+		zr, err := gzip.NewReader(bytes.NewReader(packed))
+		if err != nil {
+			return
+		}
+		data, err := io.ReadAll(zr)
+		if err != nil {
+			return
+		}
+		loadVersion = strings.TrimSuffix(zr.Name, ".md")
+		loadBody = string(data)
+	})
+	return loadVersion, loadBody
+}
 
 // Plain returns the notes without the pictures and the HTML of the release
 // page: a line that is only a tag or only a picture goes, and so does a picture in

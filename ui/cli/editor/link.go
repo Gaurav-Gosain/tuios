@@ -74,15 +74,23 @@ type linkFormEntry struct {
 	form *regexp.Regexp
 }
 
-var linkForms = sync.OnceValue(func() []linkFormEntry {
-	return []linkFormEntry{
-		{"sum", regexp.MustCompile(`\{round\(sum\(state\.(\w+), '([^'}]*)'\), 2\)\}`)},
-		{"sum", regexp.MustCompile(`\{sum\(state\.(\w+), '([^'}]*)'\)\}`)},
-		{"max", regexp.MustCompile(`\{max\(state\.(\w+), '([^'}]*)'\)\}`)},
-		{"last", regexp.MustCompile(`\{state\.(\w+)\[len\(state\.\w+\)-1\]\.(\w+)\}`)},
-		{"count", regexp.MustCompile(`\{len\(state\.(\w+)()\)\}`)},
-	}
-})
+var (
+	linkFormsOnce sync.Once
+	linkFormsVal  []linkFormEntry
+)
+
+func linkForms() []linkFormEntry {
+	linkFormsOnce.Do(func() {
+		linkFormsVal = []linkFormEntry{
+			{"sum", regexp.MustCompile(`\{round\(sum\(state\.(\w+), '([^'}]*)'\), 2\)\}`)},
+			{"sum", regexp.MustCompile(`\{sum\(state\.(\w+), '([^'}]*)'\)\}`)},
+			{"max", regexp.MustCompile(`\{max\(state\.(\w+), '([^'}]*)'\)\}`)},
+			{"last", regexp.MustCompile(`\{state\.(\w+)\[len\(state\.\w+\)-1\]\.(\w+)\}`)},
+			{"count", regexp.MustCompile(`\{len\(state\.(\w+)()\)\}`)},
+		}
+	})
+	return linkFormsVal
+}
 
 func linkIn(v string) (l link, before, after string, ok bool) {
 	for _, f := range linkForms() {

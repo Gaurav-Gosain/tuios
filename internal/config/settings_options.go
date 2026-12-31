@@ -16,27 +16,37 @@ type settingsOption struct {
 	keep  bool
 }
 
-var settingsOptions = sync.OnceValue(func() []settingsOption {
-	t := reflect.TypeFor[Settings]()
-	var out []settingsOption
-	for i := range t.NumField() {
-		tag, ok := t.Field(i).Tag.Lookup("opt")
-		if !ok {
-			continue
+var (
+	settingsOptionsOnce sync.Once
+	settingsOptionsVal  []settingsOption
+)
+
+func settingsOptions() []settingsOption {
+	settingsOptionsOnce.Do(func() {
+
+		t := reflect.TypeFor[Settings]()
+		var out []settingsOption
+		for i := range t.NumField() {
+			tag, ok := t.Field(i).Tag.Lookup("opt")
+			if !ok {
+				continue
+			}
+			path, flag, _ := strings.Cut(tag, ",")
+			opt, found := LookupOption(path)
+			if !found {
+				panic(errfmt.Errorf("config: Settings.%s: opt tag %q names no option", t.Field(i).Name, path))
+			}
+			want := map[string]reflect.Kind{OptionBool: reflect.Bool, OptionString: reflect.String, OptionInt: reflect.Int}[opt.Type]
+			if t.Field(i).Type.Kind() != want {
+				panic(errfmt.Errorf("config: Settings.%s: option %s is %s, the field is %s", t.Field(i).Name, path, opt.Type, t.Field(i).Type.Kind()))
+			}
+			out = append(out, settingsOption{index: i, opt: opt, keep: flag == "keep"})
 		}
-		path, flag, _ := strings.Cut(tag, ",")
-		opt, found := LookupOption(path)
-		if !found {
-			panic(errfmt.Errorf("config: Settings.%s: opt tag %q names no option", t.Field(i).Name, path))
-		}
-		want := map[string]reflect.Kind{OptionBool: reflect.Bool, OptionString: reflect.String, OptionInt: reflect.Int}[opt.Type]
-		if t.Field(i).Type.Kind() != want {
-			panic(errfmt.Errorf("config: Settings.%s: option %s is %s, the field is %s", t.Field(i).Name, path, opt.Type, t.Field(i).Type.Kind()))
-		}
-		out = append(out, settingsOption{index: i, opt: opt, keep: flag == "keep"})
-	}
-	return out
-})
+		settingsOptionsVal = out
+		return
+	})
+	return settingsOptionsVal
+}
 
 func applyOptionFields(cfg *UserConfig, s *Settings) {
 	v := reflect.ValueOf(s).Elem()

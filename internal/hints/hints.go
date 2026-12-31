@@ -295,122 +295,130 @@ const pathSeg = `[\p{L}\p{M}\p{N}_.@+~%=-]+`
 
 const wordChars = `\p{L}\p{M}\p{N}_`
 
-var builtinPatterns = sync.OnceValue(func() []pattern {
-	return []pattern{
-		{
-			kind: URL,
-			find: URLs,
-		},
-		{
-			kind: URL,
-			re:   regexp.MustCompile(`\bgit@[\w.-]+:[\w./~-]+`),
-		},
-		{
-			kind:  Diff,
-			re:    regexp.MustCompile(`(?:^|\s)[ab]/(\S+)`),
-			line:  regexp.MustCompile(`^(?:diff --git |--- |\+\+\+ )`),
-			group: 1,
-		},
-		{
-			kind:  Diff,
-			re:    regexp.MustCompile(`:\s+(?:\S+ -> )?(\S+)\s*$`),
-			line:  regexp.MustCompile(`^\s*(?:modified|deleted|new file|renamed|copied|typechange|both modified|both added|both deleted|added by us|added by them|deleted by us|deleted by them):\s`),
-			group: 1,
-		},
-		{
-			kind: UUID,
-			re:   regexp.MustCompile(`\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b`),
-		},
-		{
-			kind: Email,
-			re:   regexp.MustCompile(`[` + wordChars + `.+-]+@[` + wordChars + `-]+(?:\.[` + wordChars + `-]+)+`),
-		},
-		{
-			kind: ID,
-			re:   regexp.MustCompile(`\b(?:` + kubeKinds + `)(?:\.[a-z0-9.-]+)?/[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?\b`),
-		},
-		{
-			kind: ID,
-			re:   regexp.MustCompile(`\b[a-z0-9]+(?:-[a-z0-9]+)*-[a-z0-9]{8,10}-[a-z0-9]{5}\b`),
-			valid: func(line string, s, e int) bool {
-				tail := line[s:e]
-				i := strings.LastIndexByte(tail, '-')
-				j := strings.LastIndexByte(tail[:i], '-')
-				return strings.ContainsAny(tail[j+1:], "0123456789")
+var (
+	builtinPatternsOnce sync.Once
+	builtinPatternsVal  []pattern
+)
+
+func builtinPatterns() []pattern {
+	builtinPatternsOnce.Do(func() {
+		builtinPatternsVal = []pattern{
+			{
+				kind: URL,
+				find: URLs,
 			},
-		},
-		{
-			kind: ID,
-			re:   regexp.MustCompile(`\bsha256:[0-9a-f]{12,64}\b`),
-		},
-		{
-			kind: IP,
-			re:   regexp.MustCompile(`(?:[0-9a-fA-F]{0,4}:){2,7}[0-9a-fA-F]{0,4}(?:%[\w.]+)?`),
-			valid: func(line string, s, e int) bool {
-				text := line[s:e]
-				if !strings.ContainsAny(text, "0123456789abcdefABCDEF") || !isolated(line, s, e, ":.") {
-					return false
-				}
-				addr, err := netip.ParseAddr(text)
-				return err == nil && addr.Is6()
+			{
+				kind: URL,
+				re:   regexp.MustCompile(`\bgit@[\w.-]+:[\w./~-]+`),
 			},
-		},
-		{
-			kind: IP,
-			re:   regexp.MustCompile(`\b(?:\d{1,3}\.){3}\d{1,3}(?:/\d{1,2}|:\d{1,5})?\b`),
-			valid: func(line string, s, e int) bool {
-				host := line[s:e]
-				if i := strings.IndexAny(host, "/:"); i >= 0 {
-					host = host[:i]
-				}
-				addr, err := netip.ParseAddr(host)
-				return err == nil && addr.Is4() && isolated(line, s, e, ".")
+			{
+				kind:  Diff,
+				re:    regexp.MustCompile(`(?:^|\s)[ab]/(\S+)`),
+				line:  regexp.MustCompile(`^(?:diff --git |--- |\+\+\+ )`),
+				group: 1,
 			},
-		},
-		{
-			kind: Path,
-			re: regexp.MustCompile(`(?:(?:~|\.\.?)?(?:/` + pathSeg + `)+|` + pathSeg + `(?:/` + pathSeg + `)+)/?` +
-				`(?::\d+(?::\d+)?)?`),
-			trim: trimPath,
-			valid: func(line string, s, e int) bool {
-				text := line[s:e]
-				if strings.Trim(text, "/.~") == "" {
-					return false
-				}
-				if strings.HasPrefix(text, "//") {
-					return false
-				}
-				if text[0] == '/' && s > 0 && (line[s-1] == '<' || wordByte(line[s-1])) {
-					return false
-				}
-				return true
+			{
+				kind:  Diff,
+				re:    regexp.MustCompile(`:\s+(?:\S+ -> )?(\S+)\s*$`),
+				line:  regexp.MustCompile(`^\s*(?:modified|deleted|new file|renamed|copied|typechange|both modified|both added|both deleted|added by us|added by them|deleted by us|deleted by them):\s`),
+				group: 1,
 			},
-		},
-		{
-			kind: SHA,
-			re:   regexp.MustCompile(`\b[0-9a-f]{7,64}\b`),
-			valid: func(line string, s, e int) bool {
-				n := e - s
-				return (n <= 40 || n == 64) && hasDigitAndLetter(line[s:e])
+			{
+				kind: UUID,
+				re:   regexp.MustCompile(`\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b`),
 			},
-		},
-		{
-			kind: Color,
-			re:   regexp.MustCompile(`#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3})\b`),
-			valid: func(line string, s, e int) bool {
-				if s > 0 && wordByte(line[s-1]) {
-					return false
-				}
-				return e-s != 4 || strings.ContainsAny(line[s+1:e], "abcdefABCDEF")
+			{
+				kind: Email,
+				re:   regexp.MustCompile(`[` + wordChars + `.+-]+@[` + wordChars + `-]+(?:\.[` + wordChars + `-]+)+`),
 			},
-		},
-		{
-			kind: Hex,
-			re:   regexp.MustCompile(`\b0x[0-9a-fA-F]+\b`),
-		},
-		{
-			kind: Number,
-			re:   regexp.MustCompile(`\b\d{4,}\b`),
-		},
-	}
-})
+			{
+				kind: ID,
+				re:   regexp.MustCompile(`\b(?:` + kubeKinds + `)(?:\.[a-z0-9.-]+)?/[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?\b`),
+			},
+			{
+				kind: ID,
+				re:   regexp.MustCompile(`\b[a-z0-9]+(?:-[a-z0-9]+)*-[a-z0-9]{8,10}-[a-z0-9]{5}\b`),
+				valid: func(line string, s, e int) bool {
+					tail := line[s:e]
+					i := strings.LastIndexByte(tail, '-')
+					j := strings.LastIndexByte(tail[:i], '-')
+					return strings.ContainsAny(tail[j+1:], "0123456789")
+				},
+			},
+			{
+				kind: ID,
+				re:   regexp.MustCompile(`\bsha256:[0-9a-f]{12,64}\b`),
+			},
+			{
+				kind: IP,
+				re:   regexp.MustCompile(`(?:[0-9a-fA-F]{0,4}:){2,7}[0-9a-fA-F]{0,4}(?:%[\w.]+)?`),
+				valid: func(line string, s, e int) bool {
+					text := line[s:e]
+					if !strings.ContainsAny(text, "0123456789abcdefABCDEF") || !isolated(line, s, e, ":.") {
+						return false
+					}
+					addr, err := netip.ParseAddr(text)
+					return err == nil && addr.Is6()
+				},
+			},
+			{
+				kind: IP,
+				re:   regexp.MustCompile(`\b(?:\d{1,3}\.){3}\d{1,3}(?:/\d{1,2}|:\d{1,5})?\b`),
+				valid: func(line string, s, e int) bool {
+					host := line[s:e]
+					if i := strings.IndexAny(host, "/:"); i >= 0 {
+						host = host[:i]
+					}
+					addr, err := netip.ParseAddr(host)
+					return err == nil && addr.Is4() && isolated(line, s, e, ".")
+				},
+			},
+			{
+				kind: Path,
+				re: regexp.MustCompile(`(?:(?:~|\.\.?)?(?:/` + pathSeg + `)+|` + pathSeg + `(?:/` + pathSeg + `)+)/?` +
+					`(?::\d+(?::\d+)?)?`),
+				trim: trimPath,
+				valid: func(line string, s, e int) bool {
+					text := line[s:e]
+					if strings.Trim(text, "/.~") == "" {
+						return false
+					}
+					if strings.HasPrefix(text, "//") {
+						return false
+					}
+					if text[0] == '/' && s > 0 && (line[s-1] == '<' || wordByte(line[s-1])) {
+						return false
+					}
+					return true
+				},
+			},
+			{
+				kind: SHA,
+				re:   regexp.MustCompile(`\b[0-9a-f]{7,64}\b`),
+				valid: func(line string, s, e int) bool {
+					n := e - s
+					return (n <= 40 || n == 64) && hasDigitAndLetter(line[s:e])
+				},
+			},
+			{
+				kind: Color,
+				re:   regexp.MustCompile(`#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3})\b`),
+				valid: func(line string, s, e int) bool {
+					if s > 0 && wordByte(line[s-1]) {
+						return false
+					}
+					return e-s != 4 || strings.ContainsAny(line[s+1:e], "abcdefABCDEF")
+				},
+			},
+			{
+				kind: Hex,
+				re:   regexp.MustCompile(`\b0x[0-9a-fA-F]+\b`),
+			},
+			{
+				kind: Number,
+				re:   regexp.MustCompile(`\b\d{4,}\b`),
+			},
+		}
+	})
+	return builtinPatternsVal
+}

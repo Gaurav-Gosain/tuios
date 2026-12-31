@@ -1658,4 +1658,14 @@ func readFrameBytes(f io.Reader, cmd *vt.KittyCommand) ([]byte, error) {
 	return io.ReadAll(io.LimitReader(f, limit))
 }
 
-var frameHashTable = sync.OnceValue(func() *crc32.Table { return crc32.MakeTable(crc32.Castagnoli) })
+var (
+	frameHashTableOnce sync.Once
+	frameHashTableVal  *crc32.Table
+)
+
+func frameHashTable() *crc32.Table {
+	frameHashTableOnce.Do(func() {
+		frameHashTableVal = crc32.MakeTable(crc32.Castagnoli)
+	})
+	return frameHashTableVal
+}

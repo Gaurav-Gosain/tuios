@@ -223,16 +223,20 @@ func runPair(ctx context.Context, o pairOptions, stdout, stderr io.Writer, stdin
 		machine, _, _ = strings.Cut(machine, ".")
 	}
 
-	tailnet := sync.OnceValue(func() []federation.TailnetMachine {
-		opt, _ := tailnetOptions()
-		tctx, cancel := context.WithTimeout(ctx, tailnetProbeTimeout)
-		defer cancel()
-		machines, err := federation.TailnetMachines(tctx, opt)
-		if err != nil {
-			return nil
-		}
-		return machines
-	})
+	var tailnetOnce sync.Once
+	var tailnetMachines []federation.TailnetMachine
+	tailnet := func() []federation.TailnetMachine {
+		tailnetOnce.Do(func() {
+			opt, _ := tailnetOptions()
+			tctx, cancel := context.WithTimeout(ctx, tailnetProbeTimeout)
+			defer cancel()
+			machines, err := federation.TailnetMachines(tctx, opt)
+			if err == nil {
+				tailnetMachines = machines
+			}
+		})
+		return tailnetMachines
+	}
 
 	if o.machine == "" {
 		machine = pairMachineName(machine, tailnet())

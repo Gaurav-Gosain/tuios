@@ -27,13 +27,23 @@ import (
 //go:embed assets.tar.bz2
 var assetArchive []byte
 
-var assets = sync.OnceValue(func() map[string][]byte {
-	files, err := tarpack.Unpack(assetArchive)
-	if err != nil {
-		panic(fmt.Sprintf("integration: embedded assets: %v", err))
-	}
-	return files
-})
+var (
+	assetsOnce sync.Once
+	assetsVal  map[string][]byte
+)
+
+func assets() map[string][]byte {
+	assetsOnce.Do(func() {
+
+		files, err := tarpack.Unpack(assetArchive)
+		if err != nil {
+			panic(fmt.Sprintf("integration: embedded assets: %v", err))
+		}
+		assetsVal = files
+		return
+	})
+	return assetsVal
+}
 
 const (
 	openCodePluginTemplate  = "assets/opencode/tuios-agent-state.js"
@@ -59,7 +69,17 @@ type Env struct {
 	HookSocket func() string
 }
 
-var systemHookSocket = sync.OnceValue(func() string { return DetectHookSocket(exec.LookPath) })
+var (
+	systemHookSocketOnce sync.Once
+	systemHookSocketVal  string
+)
+
+func systemHookSocket() string {
+	systemHookSocketOnce.Do(func() {
+		systemHookSocketVal = DetectHookSocket(exec.LookPath)
+	})
+	return systemHookSocketVal
+}
 
 // SystemEnv is the running process's own environment.
 func SystemEnv() Env {

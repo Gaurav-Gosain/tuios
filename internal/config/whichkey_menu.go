@@ -553,9 +553,17 @@ func (r *KeybindRegistry) liveScope(scope string) *liveScope {
 	return ls
 }
 
-var defaultMenuRegistry = sync.OnceValue(func() *KeybindRegistry {
-	return NewKeybindRegistry(DefaultConfig())
-})
+var (
+	defaultMenuRegistryOnce sync.Once
+	defaultMenuRegistryVal  *KeybindRegistry
+)
+
+func defaultMenuRegistry() *KeybindRegistry {
+	defaultMenuRegistryOnce.Do(func() {
+		defaultMenuRegistryVal = NewKeybindRegistry(DefaultConfig())
+	})
+	return defaultMenuRegistryVal
+}
 
 // DefaultKeybindRegistry is the registry of the shipped keymap, built once,
 // for a caller that needs the default key of an action, not the user's.

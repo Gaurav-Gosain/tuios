@@ -158,16 +158,27 @@ const (
 	ClientKindWeb = "web"
 )
 
-var localHostLabel = sync.OnceValue(func() string {
-	name, err := os.Hostname()
-	if err != nil {
-		return ""
-	}
-	if i := strings.IndexByte(name, '.'); i > 0 {
-		name = name[:i]
-	}
-	return name
-})
+var (
+	localHostLabelOnce sync.Once
+	localHostLabelVal  string
+)
+
+func localHostLabel() string {
+	localHostLabelOnce.Do(func() {
+
+		name, err := os.Hostname()
+		if err != nil {
+			localHostLabelVal = ""
+			return
+		}
+		if i := strings.IndexByte(name, '.'); i > 0 {
+			name = name[:i]
+		}
+		localHostLabelVal = name
+		return
+	})
+	return localHostLabelVal
+}
 
 func (d *Daemon) notifyClientJoined(sessionID string, joiningClient *connState) {
 	clientCount := d.getSessionClientCount(sessionID)

@@ -29,16 +29,26 @@ type transferTables struct {
 	toSRGB   [linearSteps + 1]float64
 }
 
-var transfer = sync.OnceValue(func() *transferTables {
-	t := new(transferTables)
-	for i := range t.toLinear {
-		t.toLinear[i] = Linearize(float64(i) / 255)
-	}
-	for i := range t.toSRGB {
-		t.toSRGB[i] = Delinearize(float64(i) / linearSteps)
-	}
-	return t
-})
+var (
+	transferOnce sync.Once
+	transferVal  *transferTables
+)
+
+func transfer() *transferTables {
+	transferOnce.Do(func() {
+
+		t := new(transferTables)
+		for i := range t.toLinear {
+			t.toLinear[i] = Linearize(float64(i) / 255)
+		}
+		for i := range t.toSRGB {
+			t.toSRGB[i] = Delinearize(float64(i) / linearSteps)
+		}
+		transferVal = t
+		return
+	})
+	return transferVal
+}
 
 // LinearChannel is Linearize for a 16-bit channel as color.Color.RGBA returns
 // it. An 8-bit channel reads from a table.

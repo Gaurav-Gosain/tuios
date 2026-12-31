@@ -7,12 +7,23 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/testknob"
 )
 
-var lagMark = sync.OnceValue(func() int64 {
-	if kb, err := strconv.Atoi(testknob.String("pty_lag_kb")); err == nil && kb > 0 {
-		return int64(kb) << 10
-	}
-	return 512 << 10
-})
+var (
+	lagMarkOnce sync.Once
+	lagMarkVal  int64
+)
+
+func lagMark() int64 {
+	lagMarkOnce.Do(func() {
+
+		if kb, err := strconv.Atoi(testknob.String("pty_lag_kb")); err == nil && kb > 0 {
+			lagMarkVal = int64(kb) << 10
+			return
+		}
+		lagMarkVal = 512 << 10
+		return
+	})
+	return lagMarkVal
+}
 
 // SetLagReporter sets how the window tells its daemon it is behind on the
 // pane's output, or with nil, that it does not.

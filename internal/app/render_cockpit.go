@@ -1341,10 +1341,20 @@ func ckHomePath(p string) string {
 	return p
 }
 
-var ckHome = sync.OnceValue(func() string {
-	home, _ := os.UserHomeDir()
-	return home
-})
+var (
+	ckHomeOnce sync.Once
+	ckHomeVal  string
+)
+
+func ckHome() string {
+	ckHomeOnce.Do(func() {
+
+		home, _ := os.UserHomeDir()
+		ckHomeVal = home
+		return
+	})
+	return ckHomeVal
+}
 
 func ckTree(l ckLook, last bool) string {
 	switch {
@@ -1498,16 +1508,26 @@ func ckTruncPath(p string, n int) string {
 	return ansi.Truncate(p[:i], room, "") + tail
 }
 
-var ckLocalName = sync.OnceValue(func() string {
-	name, _ := os.Hostname()
-	if i := strings.IndexByte(name, '.'); i > 0 {
-		name = name[:i]
-	}
-	if name = printableTitle(name); name == "" {
-		name = "this machine"
-	}
-	return name
-})
+var (
+	ckLocalNameOnce sync.Once
+	ckLocalNameVal  string
+)
+
+func ckLocalName() string {
+	ckLocalNameOnce.Do(func() {
+
+		name, _ := os.Hostname()
+		if i := strings.IndexByte(name, '.'); i > 0 {
+			name = name[:i]
+		}
+		if name = printableTitle(name); name == "" {
+			name = "this machine"
+		}
+		ckLocalNameVal = name
+		return
+	})
+	return ckLocalNameVal
+}
 
 func ckMeta(e sidebarAgentEntry, key string) string {
 	for _, t := range e.Meta {

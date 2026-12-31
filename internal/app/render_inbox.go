@@ -24,9 +24,17 @@ import (
 
 const inboxWidth = 72
 
-var defaultInboxKeys = sync.OnceValue(func() *config.KeybindRegistry {
-	return config.NewKeybindRegistry(config.DefaultConfig())
-})
+var (
+	defaultInboxKeysOnce sync.Once
+	defaultInboxKeysVal  *config.KeybindRegistry
+)
+
+func defaultInboxKeys() *config.KeybindRegistry {
+	defaultInboxKeysOnce.Do(func() {
+		defaultInboxKeysVal = config.NewKeybindRegistry(config.DefaultConfig())
+	})
+	return defaultInboxKeysVal
+}
 
 func (m *OS) inboxKey(action string) string {
 	reg := m.KeybindRegistry

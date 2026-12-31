@@ -8,9 +8,24 @@ var (
 		' ', '▘', '▝', '▀', '▖', '▌', '▞', '▛',
 		'▗', '▚', '▐', '▜', '▄', '▙', '▟', '█',
 	}
-	sextantGlyphsOnce = sync.OnceValue(buildSextants)
-	octantGlyphsOnce  = sync.OnceValue(buildOctants)
 )
+
+var (
+	sextantOnce   sync.Once
+	sextantGlyphs []rune
+	octantOnce    sync.Once
+	octantGlyphs  []rune
+)
+
+func sextantGlyphsOnce() []rune {
+	sextantOnce.Do(func() { sextantGlyphs = buildSextants() })
+	return sextantGlyphs
+}
+
+func octantGlyphsOnce() []rune {
+	octantOnce.Do(func() { octantGlyphs = buildOctants() })
+	return octantGlyphs
+}
 
 func glyphStrings(k Kind) []string {
 	tables := glyphStringTablesOnce()
@@ -20,15 +35,25 @@ func glyphStrings(k Kind) []string {
 	return tables[k]
 }
 
-var glyphStringTablesOnce = sync.OnceValue(func() *[Octant + 1][]string {
-	var t [Octant + 1][]string
-	for k := Half; k <= Octant; k++ {
-		for _, r := range glyphTable(k) {
-			t[k] = append(t[k], string(r))
+var (
+	glyphStringTablesOnceOnce sync.Once
+	glyphStringTablesOnceVal  *[Octant + 1][]string
+)
+
+func glyphStringTablesOnce() *[Octant + 1][]string {
+	glyphStringTablesOnceOnce.Do(func() {
+
+		var t [Octant + 1][]string
+		for k := Half; k <= Octant; k++ {
+			for _, r := range glyphTable(k) {
+				t[k] = append(t[k], string(r))
+			}
 		}
-	}
-	return &t
-})
+		glyphStringTablesOnceVal = &t
+		return
+	})
+	return glyphStringTablesOnceVal
+}
 
 func glyphTable(k Kind) []rune {
 	switch k {
@@ -106,17 +131,27 @@ type shape struct {
 	mask   uint8
 }
 
-var shapesOnce = sync.OnceValue(func() map[rune]shape {
-	m := map[rune]shape{}
-	add := func(table []rune, gx, gy int) {
-		for mask, r := range table {
-			if r == ' ' || (r >= 0x2580 && r <= 0x259F) {
-				continue
+var (
+	shapesOnceOnce sync.Once
+	shapesOnceVal  map[rune]shape
+)
+
+func shapesOnce() map[rune]shape {
+	shapesOnceOnce.Do(func() {
+
+		m := map[rune]shape{}
+		add := func(table []rune, gx, gy int) {
+			for mask, r := range table {
+				if r == ' ' || (r >= 0x2580 && r <= 0x259F) {
+					continue
+				}
+				m[r] = shape{gx: gx, gy: gy, mask: uint8(mask)}
 			}
-			m[r] = shape{gx: gx, gy: gy, mask: uint8(mask)}
 		}
-	}
-	add(sextantGlyphsOnce(), 2, 3)
-	add(octantGlyphsOnce(), 2, 4)
-	return m
-})
+		add(sextantGlyphsOnce(), 2, 3)
+		add(octantGlyphsOnce(), 2, 4)
+		shapesOnceVal = m
+		return
+	})
+	return shapesOnceVal
+}

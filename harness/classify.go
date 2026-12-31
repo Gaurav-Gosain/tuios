@@ -47,9 +47,17 @@ func (m *Manifest) matchScreen(tail []string, only string) (state string, rule i
 	})
 }
 
-var runningLine = sync.OnceValue(func() *regexp.Regexp {
-	return regexp.MustCompile(`^\s*(?:[*·✢\x{2733}✶✻✽•]|[\x{2801}-\x{28FF}]+)\s+\S.*\((?:[^()]*[\s,])?\d+[hms]\b`)
-})
+var (
+	runningLineOnce sync.Once
+	runningLineVal  *regexp.Regexp
+)
+
+func runningLine() *regexp.Regexp {
+	runningLineOnce.Do(func() {
+		runningLineVal = regexp.MustCompile(`^\s*(?:[*·✢\x{2733}✶✻✽•]|[\x{2801}-\x{28FF}]+)\s+\S.*\((?:[^()]*[\s,])?\d+[hms]\b`)
+	})
+	return runningLineVal
+}
 
 func (b *BoxRule) emptyLast(tail []string) bool {
 	i := b.markerRow(tail)

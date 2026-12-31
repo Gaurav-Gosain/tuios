@@ -148,12 +148,23 @@ func To256(c color.Color) color.Color {
 
 const tintChroma = 0.06
 
-var xterm256Lab = sync.OnceValue(func() (t [240]lab) {
-	for i := range t {
-		t[i] = toLab(ansi.IndexedColor(uint8(16 + i))) // #nosec G115 -- i is within [0, 239].
-	}
-	return t
-})
+var (
+	xterm256LabOnce sync.Once
+	xterm256LabVal  [240]lab
+)
+
+func xterm256Lab() [240]lab {
+	xterm256LabOnce.Do(func() {
+		var t [240]lab
+
+		for i := range t {
+			t[i] = toLab(ansi.IndexedColor(uint8(16 + i))) // #nosec G115 -- i is within [0, 239].
+		}
+		xterm256LabVal = t
+		return
+	})
+	return xterm256LabVal
+}
 
 func nearest256(c color.Color) color.Color {
 	v := toLab(c)
@@ -174,17 +185,27 @@ type colouredEntry struct {
 	idx        uint8
 }
 
-var xterm256Coloured = sync.OnceValue(func() []colouredEntry {
-	table := xterm256Lab()
-	out := make([]colouredEntry, 0, len(table))
-	for i, e := range table {
-		if neutralEntry(i) {
-			continue
+var (
+	xterm256ColouredOnce sync.Once
+	xterm256ColouredVal  []colouredEntry
+)
+
+func xterm256Coloured() []colouredEntry {
+	xterm256ColouredOnce.Do(func() {
+
+		table := xterm256Lab()
+		out := make([]colouredEntry, 0, len(table))
+		for i, e := range table {
+			if neutralEntry(i) {
+				continue
+			}
+			out = append(out, colouredEntry{l: e.l, a: e.a, b: e.b, c: math.Hypot(e.a, e.b), idx: uint8(16 + i)}) // #nosec G115 -- i is within [0, 239].
 		}
-		out = append(out, colouredEntry{l: e.l, a: e.a, b: e.b, c: math.Hypot(e.a, e.b), idx: uint8(16 + i)}) // #nosec G115 -- i is within [0, 239].
-	}
-	return out
-})
+		xterm256ColouredVal = out
+		return
+	})
+	return xterm256ColouredVal
+}
 
 const hueWeight = 4
 

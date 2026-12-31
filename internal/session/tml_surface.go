@@ -883,9 +883,17 @@ func (d *Daemon) tmlDrain(cs *connState) {
 	}
 }
 
-var tmlPushDelay = sync.OnceValue(func() time.Duration {
-	return testknob.Millis("tml_push_delay_ms")
-})
+var (
+	tmlPushDelayOnce sync.Once
+	tmlPushDelayVal  time.Duration
+)
+
+func tmlPushDelay() time.Duration {
+	tmlPushDelayOnce.Do(func() {
+		tmlPushDelayVal = testknob.Millis("tml_push_delay_ms")
+	})
+	return tmlPushDelayVal
+}
 
 func (d *Daemon) sendTMLSurfaces(cs *connState, sessionID string) {
 	if !tmlReader(cs, sessionID) {

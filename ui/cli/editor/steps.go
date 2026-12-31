@@ -30,19 +30,27 @@ type stepFormEntry struct {
 	form *regexp.Regexp
 }
 
-var stepForms = sync.OnceValue(func() []stepFormEntry {
-	return []stepFormEntry{
-		{"add", regexp.MustCompile(`^tally\('state\.(\w+)', ` + quotedText + `, ` + quotedText + `, (-?\d+(?:\.\d+)?)(?:, ` + quotedText + `)?\)$`)},
-		{"count", regexp.MustCompile(`^set\('state\.(\w+)', state\.(\w+) ([+-]) (\d+(?:\.\d+)?)\)$`)},
-		{"put", regexp.MustCompile(`^set\('state\.(\w+)', ` + quotedText + `\)$`)},
-		{"say", regexp.MustCompile(`^say\(` + quotedText + `\)$`)},
-		{"fresh", regexp.MustCompile(`^refresh\('state\.(\w+)'\)$`)},
-		{"web", regexp.MustCompile(`^open\('(https://[^'\\]+)'\)$`)},
-		{"take", regexp.MustCompile(`^remove\('state\.(\w+)', ` + quotedText + `\)$`)},
-		{"run", regexp.MustCompile(`^run\('state\.(\w+)', ` + quotedText + `\)$`)},
-		{"close", regexp.MustCompile(`^close\(\)$`)},
-	}
-})
+var (
+	stepFormsOnce sync.Once
+	stepFormsVal  []stepFormEntry
+)
+
+func stepForms() []stepFormEntry {
+	stepFormsOnce.Do(func() {
+		stepFormsVal = []stepFormEntry{
+			{"add", regexp.MustCompile(`^tally\('state\.(\w+)', ` + quotedText + `, ` + quotedText + `, (-?\d+(?:\.\d+)?)(?:, ` + quotedText + `)?\)$`)},
+			{"count", regexp.MustCompile(`^set\('state\.(\w+)', state\.(\w+) ([+-]) (\d+(?:\.\d+)?)\)$`)},
+			{"put", regexp.MustCompile(`^set\('state\.(\w+)', ` + quotedText + `\)$`)},
+			{"say", regexp.MustCompile(`^say\(` + quotedText + `\)$`)},
+			{"fresh", regexp.MustCompile(`^refresh\('state\.(\w+)'\)$`)},
+			{"web", regexp.MustCompile(`^open\('(https://[^'\\]+)'\)$`)},
+			{"take", regexp.MustCompile(`^remove\('state\.(\w+)', ` + quotedText + `\)$`)},
+			{"run", regexp.MustCompile(`^run\('state\.(\w+)', ` + quotedText + `\)$`)},
+			{"close", regexp.MustCompile(`^close\(\)$`)},
+		}
+	})
+	return stepFormsVal
+}
 
 var escaped = lazyRE(`\\(.)`)
 

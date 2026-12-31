@@ -220,17 +220,28 @@ func ForOS(p, goos string) (string, bool) {
 	return FromPOSIX(p, localMounts())
 }
 
-var localMounts = sync.OnceValue(func() Mounts {
-	exists := func(p string) bool {
-		info, err := os.Stat(p)
-		return err == nil && !info.IsDir()
-	}
-	m := FindMounts(os.Getenv("PATH"), os.Getenv("EXEPATH"), os.TempDir(), exists)
-	if m.Root != "" {
-		return m
-	}
-	return Mounts{Root: cygpathRoot()}
-})
+var (
+	localMountsOnce sync.Once
+	localMountsVal  Mounts
+)
+
+func localMounts() Mounts {
+	localMountsOnce.Do(func() {
+
+		exists := func(p string) bool {
+			info, err := os.Stat(p)
+			return err == nil && !info.IsDir()
+		}
+		m := FindMounts(os.Getenv("PATH"), os.Getenv("EXEPATH"), os.TempDir(), exists)
+		if m.Root != "" {
+			localMountsVal = m
+			return
+		}
+		localMountsVal = Mounts{Root: cygpathRoot()}
+		return
+	})
+	return localMountsVal
+}
 
 func cygpathRoot() string {
 	bin, err := exec.LookPath("cygpath")

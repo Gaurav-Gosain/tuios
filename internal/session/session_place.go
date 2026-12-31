@@ -132,25 +132,55 @@ func (r *placeRecord) place() (dir, branch string) {
 	return dirLabel(r.Cwd(), homeDir()), r.Branch()
 }
 
-var homeDir = sync.OnceValue(func() string {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return ""
-	}
-	return filepath.Clean(home)
-})
+var (
+	homeDirOnce sync.Once
+	homeDirVal  string
+)
 
-var localHostname = sync.OnceValue(func() string {
-	h, err := os.Hostname()
-	if err != nil {
-		return ""
-	}
-	return strings.ToLower(h)
-})
+func homeDir() string {
+	homeDirOnce.Do(func() {
 
-var localHostNames = sync.OnceValue(func() map[string]bool {
-	return hostNameSet(localHostname(), os.Getenv("COMPUTERNAME"), runtime.GOOS == "darwin")
-})
+		home, err := os.UserHomeDir()
+		if err != nil {
+			homeDirVal = ""
+			return
+		}
+		homeDirVal = filepath.Clean(home)
+		return
+	})
+	return homeDirVal
+}
+
+var (
+	localHostnameOnce sync.Once
+	localHostnameVal  string
+)
+
+func localHostname() string {
+	localHostnameOnce.Do(func() {
+
+		h, err := os.Hostname()
+		if err != nil {
+			localHostnameVal = ""
+			return
+		}
+		localHostnameVal = strings.ToLower(h)
+		return
+	})
+	return localHostnameVal
+}
+
+var (
+	localHostNamesOnce sync.Once
+	localHostNamesVal  map[string]bool
+)
+
+func localHostNames() map[string]bool {
+	localHostNamesOnce.Do(func() {
+		localHostNamesVal = hostNameSet(localHostname(), os.Getenv("COMPUTERNAME"), runtime.GOOS == "darwin")
+	})
+	return localHostNamesVal
+}
 
 func hostNameSet(hostname, computerName string, shortName bool) map[string]bool {
 	names := map[string]bool{"localhost": true}

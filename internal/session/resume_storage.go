@@ -7,10 +7,20 @@ import (
 	"tuios.dev/harness"
 )
 
-var savedHarnesses = sync.OnceValue(func() *harness.Registry {
-	reg, _ := harness.Load()
-	return reg
-})
+var (
+	savedHarnessesOnce sync.Once
+	savedHarnessesVal  *harness.Registry
+)
+
+func savedHarnesses() *harness.Registry {
+	savedHarnessesOnce.Do(func() {
+
+		reg, _ := harness.Load()
+		savedHarnessesVal = reg
+		return
+	})
+	return savedHarnessesVal
+}
 
 func optionNames(groups ...[]string) []string {
 	var out []string

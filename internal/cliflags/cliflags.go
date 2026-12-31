@@ -78,7 +78,15 @@ func optionFlagUsage(opt config.Option) string {
 	return usage + ")"
 }
 
-var optionFlags = sync.OnceValue(config.OptionFlags)
+var (
+	optionFlagsOnce sync.Once
+	optionFlagsVal  []config.Option
+)
+
+func optionFlags() []config.Option {
+	optionFlagsOnce.Do(func() { optionFlagsVal = config.OptionFlags() })
+	return optionFlagsVal
+}
 
 type optionFlag struct {
 	opt   config.Option

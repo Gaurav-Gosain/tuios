@@ -63,19 +63,29 @@ var tagStyles = map[string]int{
 
 const shift = Sub | Sup
 
-var htmlTags = sync.OnceValue(func() map[string]bool {
-	tags := strings.Fields("a abbr address article aside audio b bdi bdo big blockquote body br button caption center cite code col " +
-		"colgroup data dd del details dfn dialog div dl dt em embed fieldset figcaption figure font footer form h1 h2 " +
-		"h3 h4 h5 h6 head header hr html i iframe img input ins kbd label legend li link main map mark meta meter nav " +
-		"noscript object ol optgroup option output p picture pre progress q rp rt ruby s samp script section select " +
-		"small source span strike strong style sub summary sup table tbody td template textarea tfoot th thead time " +
-		"title tr track tt u ul var video wbr")
-	out := make(map[string]bool, len(tags))
-	for _, tag := range tags {
-		out[tag] = true
-	}
-	return out
-})
+var (
+	htmlTagsOnce sync.Once
+	htmlTagsVal  map[string]bool
+)
+
+func htmlTags() map[string]bool {
+	htmlTagsOnce.Do(func() {
+
+		tags := strings.Fields("a abbr address article aside audio b bdi bdo big blockquote body br button caption center cite code col " +
+			"colgroup data dd del details dfn dialog div dl dt em embed fieldset figcaption figure font footer form h1 h2 " +
+			"h3 h4 h5 h6 head header hr html i iframe img input ins kbd label legend li link main map mark meta meter nav " +
+			"noscript object ol optgroup option output p picture pre progress q rp rt ruby s samp script section select " +
+			"small source span strike strong style sub summary sup table tbody td template textarea tfoot th thead time " +
+			"title tr track tt u ul var video wbr")
+		out := make(map[string]bool, len(tags))
+		for _, tag := range tags {
+			out[tag] = true
+		}
+		htmlTagsVal = out
+		return
+	})
+	return htmlTagsVal
+}
 
 var (
 	reBreak = lazyre.New(`(?i)<br[` + js.S + `]*/?>|\\n|\n`)
@@ -740,14 +750,18 @@ var (
 )
 
 func scriptTable(from, to string) func() map[rune]rune {
-	return sync.OnceValue(func() map[rune]rune {
-		shifted := []rune(to)
-		table := make(map[rune]rune, len(shifted))
-		for i, r := range []rune(from) {
-			table[r] = shifted[i]
-		}
+	var once sync.Once
+	var table map[rune]rune
+	return func() map[rune]rune {
+		once.Do(func() {
+			shifted := []rune(to)
+			table = make(map[rune]rune, len(shifted))
+			for i, r := range []rune(from) {
+				table[r] = shifted[i]
+			}
+		})
 		return table
-	})
+	}
 }
 
 func shifted(text string, table map[rune]rune, mark string) string {

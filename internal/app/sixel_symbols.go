@@ -96,9 +96,17 @@ func fidelityRegion(rows, cols int) image.Rectangle {
 
 const fidelityCells = 5000
 
-var symbolDrawCost = sync.OnceValue(func() time.Duration {
-	return testknob.Millis("symbol_draw_cost_ms")
-})
+var (
+	symbolDrawCostOnce sync.Once
+	symbolDrawCostVal  time.Duration
+)
+
+func symbolDrawCost() time.Duration {
+	symbolDrawCostOnce.Do(func() {
+		symbolDrawCostVal = testknob.Millis("symbol_draw_cost_ms")
+	})
+	return symbolDrawCostVal
+}
 
 func symbolView(rows, cols, cursorX, paneW, paneH int) image.Rectangle {
 	w := cols

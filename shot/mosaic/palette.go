@@ -5,25 +5,35 @@ import (
 	"sync"
 )
 
-var xtermPaletteOnce = sync.OnceValue(func() *[240]color.RGBA {
-	var p [240]color.RGBA
-	levels := [6]uint8{0, 95, 135, 175, 215, 255}
-	i := 0
-	for r := range 6 {
-		for g := range 6 {
-			for b := range 6 {
-				p[i] = color.RGBA{levels[r], levels[g], levels[b], 255}
-				i++
+var (
+	xtermPaletteOnceOnce sync.Once
+	xtermPaletteOnceVal  *[240]color.RGBA
+)
+
+func xtermPaletteOnce() *[240]color.RGBA {
+	xtermPaletteOnceOnce.Do(func() {
+
+		var p [240]color.RGBA
+		levels := [6]uint8{0, 95, 135, 175, 215, 255}
+		i := 0
+		for r := range 6 {
+			for g := range 6 {
+				for b := range 6 {
+					p[i] = color.RGBA{levels[r], levels[g], levels[b], 255}
+					i++
+				}
 			}
 		}
-	}
-	for k := range 24 {
-		v := uint8(8 + 10*k)
-		p[i] = color.RGBA{v, v, v, 255}
-		i++
-	}
-	return &p
-})
+		for k := range 24 {
+			v := uint8(8 + 10*k)
+			p[i] = color.RGBA{v, v, v, 255}
+			i++
+		}
+		xtermPaletteOnceVal = &p
+		return
+	})
+	return xtermPaletteOnceVal
+}
 
 var (
 	nearestOnce sync.Once

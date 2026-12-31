@@ -108,7 +108,17 @@ func Millis(name string) time.Duration {
 
 var written atomic.Int64
 
-var counting = sync.OnceValue(func() bool { return String("settle_marks") != "" })
+var (
+	countingOnce sync.Once
+	countingVal  bool
+)
+
+func counting() bool {
+	countingOnce.Do(func() {
+		countingVal = String("settle_marks") != ""
+	})
+	return countingVal
+}
 
 // Wrote adds n to the bytes this process wrote to its terminal, when the
 // settle_marks knob is set. Every write to the terminal calls it: the

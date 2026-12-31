@@ -48,18 +48,28 @@ func IsKittyPlaceholder(content string) bool {
 	return false
 }
 
-var diacriticIndex = sync.OnceValue(func() map[rune]int {
-	m := make(map[rune]int, 297)
-	first := kitty.Diacritic(0)
-	for i := 0; ; i++ {
-		r := kitty.Diacritic(i)
-		if i > 0 && r == first {
-			break
+var (
+	diacriticIndexOnce sync.Once
+	diacriticIndexVal  map[rune]int
+)
+
+func diacriticIndex() map[rune]int {
+	diacriticIndexOnce.Do(func() {
+
+		m := make(map[rune]int, 297)
+		first := kitty.Diacritic(0)
+		for i := 0; ; i++ {
+			r := kitty.Diacritic(i)
+			if i > 0 && r == first {
+				break
+			}
+			m[r] = i
 		}
-		m[r] = i
-	}
-	return m
-})
+		diacriticIndexVal = m
+		return
+	})
+	return diacriticIndexVal
+}
 
 // KittyPlaceholderImageID returns the image id a placeholder cell names. Tests
 // outside this package read cells through it.

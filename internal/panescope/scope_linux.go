@@ -68,13 +68,24 @@ func userService(path string) bool {
 	return strings.Contains(path, "/user@") && strings.HasSuffix(path, ".service")
 }
 
-var ownUnit = sync.OnceValue(func() string {
-	raw, err := os.ReadFile("/proc/self/cgroup")
-	if err != nil {
-		return ""
-	}
-	return unitOf(string(raw), os.Getenv("SYSTEMD_EXEC_PID"), os.Getpid())
-})
+var (
+	ownUnitOnce sync.Once
+	ownUnitVal  string
+)
+
+func ownUnit() string {
+	ownUnitOnce.Do(func() {
+
+		raw, err := os.ReadFile("/proc/self/cgroup")
+		if err != nil {
+			ownUnitVal = ""
+			return
+		}
+		ownUnitVal = unitOf(string(raw), os.Getenv("SYSTEMD_EXEC_PID"), os.Getpid())
+		return
+	})
+	return ownUnitVal
+}
 
 func unitOf(cgroup, mainPID string, pid int) string {
 	path, ok := unifiedPath(cgroup)

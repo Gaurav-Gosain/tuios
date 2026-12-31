@@ -22,7 +22,17 @@ var sysShmOpen, sysShmUnlink uintptr = syscall.SYS_SHM_OPEN, syscall.SYS_SHM_UNL
 // the same for the life of the process. Apple supports libSystem as the way into
 // the kernel, and these are kernel numbers, so a later macOS may change them. See
 // probe. It costs nothing until a program names shared memory.
-var Available = sync.OnceValue(func() bool { return probe(fmt.Sprintf("/tuios-p-%d", os.Getpid())) })
+var (
+	AvailableOnce sync.Once
+	AvailableVal  bool
+)
+
+func Available() bool {
+	AvailableOnce.Do(func() {
+		AvailableVal = probe(fmt.Sprintf("/tuios-p-%d", os.Getpid()))
+	})
+	return AvailableVal
+}
 
 func probe(name string) bool {
 	sigsys := make(chan os.Signal, 1)

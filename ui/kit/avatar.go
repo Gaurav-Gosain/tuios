@@ -80,13 +80,23 @@ func AvatarGroup(f *ui.Frame, x, y int, names []string, most int) int {
 	return x - x0
 }
 
-var plusSmall = sync.OnceValue(func() *[100]string {
-	var a [100]string
-	for i := range a {
-		a[i] = "+" + strconv.Itoa(i)
-	}
-	return &a
-})
+var (
+	plusSmallOnce sync.Once
+	plusSmallVal  *[100]string
+)
+
+func plusSmall() *[100]string {
+	plusSmallOnce.Do(func() {
+
+		var a [100]string
+		for i := range a {
+			a[i] = "+" + strconv.Itoa(i)
+		}
+		plusSmallVal = &a
+		return
+	})
+	return plusSmallVal
+}
 
 func plusText(n int) string {
 	table := plusSmall()

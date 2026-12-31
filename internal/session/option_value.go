@@ -94,13 +94,24 @@ func (o sessionOptions) fromFile(path string) (string, bool) {
 	return "", false
 }
 
-var emptyUserConfig = sync.OnceValue(func() *config.UserConfig {
-	cfg, err := config.ParseUserConfig(nil)
-	if err != nil {
-		return nil
-	}
-	return cfg
-})
+var (
+	emptyUserConfigOnce sync.Once
+	emptyUserConfigVal  *config.UserConfig
+)
+
+func emptyUserConfig() *config.UserConfig {
+	emptyUserConfigOnce.Do(func() {
+
+		cfg, err := config.ParseUserConfig(nil)
+		if err != nil {
+			emptyUserConfigVal = nil
+			return
+		}
+		emptyUserConfigVal = cfg
+		return
+	})
+	return emptyUserConfigVal
+}
 
 func (o sessionOptions) get(path string) string {
 	v, _, _ := o.lookup(path)

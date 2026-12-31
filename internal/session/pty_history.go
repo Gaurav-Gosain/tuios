@@ -27,10 +27,20 @@ type HistoryPagePayload struct {
 	Page  *snapshot.HistoryPage `json:"page,omitempty"`
 }
 
-var numbersHistory = sync.OnceValue(func() bool {
-	_, ok := vt.NewWithScrollback(1, 1, 1).ScrollbackBase()
-	return ok
-})
+var (
+	numbersHistoryOnce sync.Once
+	numbersHistoryVal  bool
+)
+
+func numbersHistory() bool {
+	numbersHistoryOnce.Do(func() {
+
+		_, ok := vt.NewWithScrollback(1, 1, 1).ScrollbackBase()
+		numbersHistoryVal = ok
+		return
+	})
+	return numbersHistoryVal
+}
 
 // HistoryPage reads up to max history lines before line number before. The
 // lines are copied under the emulator's lock and packed after it is let go.

@@ -35,32 +35,38 @@ import (
 //go:embed tuios.tar.bz2
 var archive []byte
 
-var load = sync.OnceValues(func() (string, []Topic) {
-	tr := tar.NewReader(bzip2.NewReader(bytes.NewReader(archive)))
-	var core string
-	var out []Topic
-	for {
-		h, err := tr.Next()
-		if err == io.EOF {
-			break
+var (
+	loadOnce   sync.Once
+	loadCore   string
+	loadTopics []Topic
+)
+
+func load() (string, []Topic) {
+	loadOnce.Do(func() {
+		tr := tar.NewReader(bzip2.NewReader(bytes.NewReader(archive)))
+		for {
+			h, err := tr.Next()
+			if err == io.EOF {
+				break
+			}
+			if err != nil {
+				panic(fmt.Sprintf("skills: embedded archive: %v", err))
+			}
+			data, err := io.ReadAll(tr)
+			if err != nil {
+				panic(fmt.Sprintf("skills: embedded archive: %s: %v", h.Name, err))
+			}
+			name := strings.TrimSuffix(h.Name, ".md")
+			if name == "SKILL" {
+				loadCore = string(data)
+				continue
+			}
+			loadTopics = append(loadTopics, Topic{Name: name, Text: string(data)})
 		}
-		if err != nil {
-			panic(fmt.Sprintf("skills: embedded archive: %v", err))
-		}
-		data, err := io.ReadAll(tr)
-		if err != nil {
-			panic(fmt.Sprintf("skills: embedded archive: %s: %v", h.Name, err))
-		}
-		name := strings.TrimSuffix(h.Name, ".md")
-		if name == "SKILL" {
-			core = string(data)
-			continue
-		}
-		out = append(out, Topic{Name: name, Text: string(data)})
-	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
-	return core, out
-})
+		sort.Slice(loadTopics, func(i, j int) bool { return loadTopics[i].Name < loadTopics[j].Name })
+	})
+	return loadCore, loadTopics
+}
 
 // Core returns the core skill, SKILL.md, which teaches an agent to drive tuios
 // from inside a pane. It is what `tuios --skill` prints.

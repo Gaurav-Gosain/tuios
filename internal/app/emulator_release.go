@@ -10,7 +10,15 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 )
 
-var emulatorReleaseEvery = sync.OnceValue(session.CleanupEvery)
+var (
+	emulatorReleaseEveryOnce sync.Once
+	emulatorReleaseEveryVal  time.Duration
+)
+
+func emulatorReleaseEvery() time.Duration {
+	emulatorReleaseEveryOnce.Do(func() { emulatorReleaseEveryVal = session.CleanupEvery() })
+	return emulatorReleaseEveryVal
+}
 
 func (m *OS) releaseEmulatorScratch(now time.Time) {
 	if now.Sub(m.emulatorReleasedAt) < emulatorReleaseEvery() {

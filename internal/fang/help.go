@@ -27,17 +27,29 @@ const (
 	longPad  = 4
 )
 
-var width = sync.OnceValue(func() int {
-	if s := os.Getenv("__FANG_TEST_WIDTH"); s != "" {
-		w, _ := strconv.Atoi(s)
-		return w
-	}
-	w, _, err := term.GetSize(os.Stdout.Fd())
-	if err != nil {
-		return 120
-	}
-	return min(w, 120)
-})
+var (
+	widthOnce sync.Once
+	widthVal  int
+)
+
+func width() int {
+	widthOnce.Do(func() {
+
+		if s := os.Getenv("__FANG_TEST_WIDTH"); s != "" {
+			w, _ := strconv.Atoi(s)
+			widthVal = w
+			return
+		}
+		w, _, err := term.GetSize(os.Stdout.Fd())
+		if err != nil {
+			widthVal = 120
+			return
+		}
+		widthVal = min(w, 120)
+		return
+	})
+	return widthVal
+}
 
 func helpFn(c *cobra.Command, w *colorprofile.Writer, styles *Styles) {
 	writeLongShort(w, styles, cmp.Or(c.Long, c.Short))

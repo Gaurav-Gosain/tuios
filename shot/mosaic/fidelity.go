@@ -110,23 +110,33 @@ func coverage(glyph string) float64 {
 	return 0
 }
 
-var glyphCoverageOnce = sync.OnceValue(func() map[string]float64 {
-	m := map[string]float64{}
-	for k := Half; k <= Octant; k++ {
-		gx, gy := k.grid()
-		n := gx * gy
-		for mask, g := range glyphStrings(k) {
-			bits := 0
-			for i := range n {
-				if mask&(1<<i) != 0 {
-					bits++
+var (
+	glyphCoverageOnceOnce sync.Once
+	glyphCoverageOnceVal  map[string]float64
+)
+
+func glyphCoverageOnce() map[string]float64 {
+	glyphCoverageOnceOnce.Do(func() {
+
+		m := map[string]float64{}
+		for k := Half; k <= Octant; k++ {
+			gx, gy := k.grid()
+			n := gx * gy
+			for mask, g := range glyphStrings(k) {
+				bits := 0
+				for i := range n {
+					if mask&(1<<i) != 0 {
+						bits++
+					}
 				}
+				m[g] = float64(bits) / float64(n)
 			}
-			m[g] = float64(bits) / float64(n)
 		}
-	}
-	return m
-})
+		glyphCoverageOnceVal = m
+		return
+	})
+	return glyphCoverageOnceVal
+}
 
 // MinFidelity is the Fidelity under which a picture drawn at sixteen colours
 // is not shown, and the image box is drawn instead.

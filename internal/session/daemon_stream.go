@@ -551,13 +551,29 @@ func (d *Daemon) broadcastEncodedToSession(sessionID string, msg *Message, exclu
 
 var broadcastSendHeld atomic.Pointer[func()]
 
-var statePushTestHold = sync.OnceValue(func() time.Duration {
-	return min(testknob.Millis("state_push_hold_ms"), time.Minute)
-})
+var (
+	statePushTestHoldOnce sync.Once
+	statePushTestHoldVal  time.Duration
+)
 
-var slowPaneState = sync.OnceValue(func() time.Duration {
-	return min(testknob.Millis("slow_pane_state_ms"), time.Minute)
-})
+func statePushTestHold() time.Duration {
+	statePushTestHoldOnce.Do(func() {
+		statePushTestHoldVal = min(testknob.Millis("state_push_hold_ms"), time.Minute)
+	})
+	return statePushTestHoldVal
+}
+
+var (
+	slowPaneStateOnce sync.Once
+	slowPaneStateVal  time.Duration
+)
+
+func slowPaneState() time.Duration {
+	slowPaneStateOnce.Do(func() {
+		slowPaneStateVal = min(testknob.Millis("slow_pane_state_ms"), time.Minute)
+	})
+	return slowPaneStateVal
+}
 
 func (d *Daemon) sendInBroadcastOrder(cs *connState, msgType MessageType, payload any) error {
 	msg, err := NewMessage(msgType, payload)

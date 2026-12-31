@@ -29,31 +29,39 @@ type htmlExprs struct {
 	htmlComment, htmlDropped, htmlDetails, htmlLink, htmlIndent, htmlImage, htmlAlt, htmlSrc, htmlPicture, htmlSource, htmlSrcset, htmlMedia, htmlType, htmlHeading, htmlTag, refDefLine, noteDefLine, noteMark, refFull, alertLine, imageLine *regexp.Regexp
 }
 
-var rx = sync.OnceValue(func() *htmlExprs {
-	return &htmlExprs{
-		htmlComment: regexp.MustCompile(`(?s)<!--.*?-->`),
-		htmlDropped: regexp.MustCompile(`(?is)<(script|style|title|textarea|xmp|iframe|noembed|noframes|plaintext)\b[^>]*>.*?</(?:script|style|title|textarea|xmp|iframe|noembed|noframes|plaintext)\s*>`),
-		htmlDetails: regexp.MustCompile(`(?is)<details\b([^>]*)>\s*(?:<summary\b[^>]*>(.*?)</summary>)?(.*?)</details\s*>`),
-		htmlLink:    regexp.MustCompile(`(?is)<a\b[^>]*\bhref\s*=\s*["']([^"']*)["'][^>]*>(.*?)</a\s*>`),
-		htmlIndent:  regexp.MustCompile(`(?m)^[ \t]+(</?[a-zA-Z])`),
-		htmlImage:   regexp.MustCompile(`(?is)<img\b[^>]*>`),
-		htmlAlt:     regexp.MustCompile(`(?is)\balt\s*=\s*["']([^"']*)["']`),
-		htmlSrc:     regexp.MustCompile(`(?is)\bsrc\s*=\s*["']([^"'\s)<>]+)["']`),
-		htmlPicture: regexp.MustCompile(`(?is)<picture\b[^>]*>(.*?)</picture\s*>`),
-		htmlSource:  regexp.MustCompile(`(?is)<source\b[^>]*>`),
-		htmlSrcset:  regexp.MustCompile(`(?is)\bsrcset\s*=\s*["']\s*([^"'\s,)<>]+)`),
-		htmlMedia:   regexp.MustCompile(`(?is)\bmedia\s*=\s*["']([^"']*)["']`),
-		htmlType:    regexp.MustCompile(`(?is)\btype\s*=\s*["']([^"']*)["']`),
-		htmlHeading: regexp.MustCompile(`(?is)<h([1-6])\b[^>]*>(.*?)</h[1-6]\s*>`),
-		htmlTag:     regexp.MustCompile(`(?s)</?[a-zA-Z][a-zA-Z0-9-]*(?:\s[^<>]*)?/?>`),
-		refDefLine:  regexp.MustCompile(`(?m)^ {0,3}\[([^\]^][^\]]*)\]:[ ]+(\S+)[^\n]*$`),
-		noteDefLine: regexp.MustCompile(`(?m)^ {0,3}\[\^([^\]]+)\]:[ ]+(.*)$`),
-		noteMark:    regexp.MustCompile(`\[\^([^\]\s]+)\]`),
-		refFull:     regexp.MustCompile(`\[([^\[\]]+)\]\[([^\[\]]*)\]`),
-		alertLine:   regexp.MustCompile(`(?i)^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*`),
-		imageLine:   regexp.MustCompile(`^!\[([^\]\n]*)\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"\n]*")?\s*\)$`),
-	}
-})
+var (
+	rxOnce sync.Once
+	rxVal  *htmlExprs
+)
+
+func rx() *htmlExprs {
+	rxOnce.Do(func() {
+		rxVal = &htmlExprs{
+			htmlComment: regexp.MustCompile(`(?s)<!--.*?-->`),
+			htmlDropped: regexp.MustCompile(`(?is)<(script|style|title|textarea|xmp|iframe|noembed|noframes|plaintext)\b[^>]*>.*?</(?:script|style|title|textarea|xmp|iframe|noembed|noframes|plaintext)\s*>`),
+			htmlDetails: regexp.MustCompile(`(?is)<details\b([^>]*)>\s*(?:<summary\b[^>]*>(.*?)</summary>)?(.*?)</details\s*>`),
+			htmlLink:    regexp.MustCompile(`(?is)<a\b[^>]*\bhref\s*=\s*["']([^"']*)["'][^>]*>(.*?)</a\s*>`),
+			htmlIndent:  regexp.MustCompile(`(?m)^[ \t]+(</?[a-zA-Z])`),
+			htmlImage:   regexp.MustCompile(`(?is)<img\b[^>]*>`),
+			htmlAlt:     regexp.MustCompile(`(?is)\balt\s*=\s*["']([^"']*)["']`),
+			htmlSrc:     regexp.MustCompile(`(?is)\bsrc\s*=\s*["']([^"'\s)<>]+)["']`),
+			htmlPicture: regexp.MustCompile(`(?is)<picture\b[^>]*>(.*?)</picture\s*>`),
+			htmlSource:  regexp.MustCompile(`(?is)<source\b[^>]*>`),
+			htmlSrcset:  regexp.MustCompile(`(?is)\bsrcset\s*=\s*["']\s*([^"'\s,)<>]+)`),
+			htmlMedia:   regexp.MustCompile(`(?is)\bmedia\s*=\s*["']([^"']*)["']`),
+			htmlType:    regexp.MustCompile(`(?is)\btype\s*=\s*["']([^"']*)["']`),
+			htmlHeading: regexp.MustCompile(`(?is)<h([1-6])\b[^>]*>(.*?)</h[1-6]\s*>`),
+			htmlTag:     regexp.MustCompile(`(?s)</?[a-zA-Z][a-zA-Z0-9-]*(?:\s[^<>]*)?/?>`),
+			refDefLine:  regexp.MustCompile(`(?m)^ {0,3}\[([^\]^][^\]]*)\]:[ ]+(\S+)[^\n]*$`),
+			noteDefLine: regexp.MustCompile(`(?m)^ {0,3}\[\^([^\]]+)\]:[ ]+(.*)$`),
+			noteMark:    regexp.MustCompile(`\[\^([^\]\s]+)\]`),
+			refFull:     regexp.MustCompile(`\[([^\[\]]+)\]\[([^\[\]]*)\]`),
+			alertLine:   regexp.MustCompile(`(?i)^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*`),
+			imageLine:   regexp.MustCompile(`^!\[([^\]\n]*)\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"\n]*")?\s*\)$`),
+		}
+	})
+	return rxVal
+}
 
 var htmlInline = map[string]string{
 	"b": "**", "strong": "**", "i": "*", "em": "*", "code": "`", "kbd": "`",

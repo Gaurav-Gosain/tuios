@@ -11,12 +11,23 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/testknob"
 )
 
-var sshOfferAfter = sync.OnceValue(func() time.Duration {
-	if d := testknob.Millis("ssh_offer_ms"); d > 0 {
-		return d
-	}
-	return 5 * time.Second
-})
+var (
+	sshOfferAfterOnce sync.Once
+	sshOfferAfterVal  time.Duration
+)
+
+func sshOfferAfter() time.Duration {
+	sshOfferAfterOnce.Do(func() {
+
+		if d := testknob.Millis("ssh_offer_ms"); d > 0 {
+			sshOfferAfterVal = d
+			return
+		}
+		sshOfferAfterVal = 5 * time.Second
+		return
+	})
+	return sshOfferAfterVal
+}
 
 // SSHOffer is a machine the client may offer to add: Dest is the destination
 // as the person typed it, Machine the host part of it to show, and Target the

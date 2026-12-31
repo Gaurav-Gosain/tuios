@@ -231,14 +231,24 @@ func (c *Command) String() string {
 	}
 }
 
-var commandTypesByKey = sync.OnceValue(func() map[string]CommandType {
-	out := make(map[string]CommandType, len(argSpecs)+1)
-	out["notify"] = CommandTypeShowNotification
-	for ct := range argSpecs {
-		out[commandKey(string(ct))] = ct
-	}
-	return out
-})
+var (
+	commandTypesByKeyOnce sync.Once
+	commandTypesByKeyVal  map[string]CommandType
+)
+
+func commandTypesByKey() map[string]CommandType {
+	commandTypesByKeyOnce.Do(func() {
+
+		out := make(map[string]CommandType, len(argSpecs)+1)
+		out["notify"] = CommandTypeShowNotification
+		for ct := range argSpecs {
+			out[commandKey(string(ct))] = ct
+		}
+		commandTypesByKeyVal = out
+		return
+	})
+	return commandTypesByKeyVal
+}
 
 func commandKey(name string) string {
 	var b strings.Builder

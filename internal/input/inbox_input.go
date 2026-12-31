@@ -150,9 +150,17 @@ func handleInboxInput(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 	return o, nil
 }
 
-var defaultOverlayKeys = sync.OnceValue(func() *config.KeybindRegistry {
-	return config.NewKeybindRegistry(config.DefaultConfig())
-})
+var (
+	defaultOverlayKeysOnce sync.Once
+	defaultOverlayKeysVal  *config.KeybindRegistry
+)
+
+func defaultOverlayKeys() *config.KeybindRegistry {
+	defaultOverlayKeysOnce.Do(func() {
+		defaultOverlayKeysVal = config.NewKeybindRegistry(config.DefaultConfig())
+	})
+	return defaultOverlayKeysVal
+}
 
 func overlayKeys(o *app.OS) *config.KeybindRegistry {
 	if o.KeybindRegistry != nil {

@@ -20,5 +20,10 @@ import (
 //
 //go:noinline
 func New(expr string) func() *regexp.Regexp {
-	return sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(expr) })
+	var once sync.Once
+	var re *regexp.Regexp
+	return func() *regexp.Regexp {
+		once.Do(func() { re = regexp.MustCompile(expr) })
+		return re
+	}
 }

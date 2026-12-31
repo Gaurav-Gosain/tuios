@@ -64,12 +64,23 @@ type dndDrag struct {
 	rail        *fileDragState
 }
 
-var dndDropTimeout = sync.OnceValue(func() time.Duration {
-	if d := testknob.Millis("dnd_drop_ms"); d > 0 {
-		return d
-	}
-	return 30 * time.Second
-})
+var (
+	dndDropTimeoutOnce sync.Once
+	dndDropTimeoutVal  time.Duration
+)
+
+func dndDropTimeout() time.Duration {
+	dndDropTimeoutOnce.Do(func() {
+
+		if d := testknob.Millis("dnd_drop_ms"); d > 0 {
+			dndDropTimeoutVal = d
+			return
+		}
+		dndDropTimeoutVal = 30 * time.Second
+		return
+	})
+	return dndDropTimeoutVal
+}
 
 type dndDropTimeoutMsg struct{ gen int }
 

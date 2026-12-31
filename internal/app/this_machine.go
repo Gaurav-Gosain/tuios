@@ -7,17 +7,29 @@ import (
 	"sync"
 )
 
-var localHostName = sync.OnceValue(func() string {
-	if runtime.GOOS == "js" {
-		return ""
-	}
-	h, err := os.Hostname()
-	if err != nil {
-		return ""
-	}
-	h, _, _ = strings.Cut(h, ".")
-	return printableTitle(strings.TrimSpace(h))
-})
+var (
+	localHostNameOnce sync.Once
+	localHostNameVal  string
+)
+
+func localHostName() string {
+	localHostNameOnce.Do(func() {
+
+		if runtime.GOOS == "js" {
+			localHostNameVal = ""
+			return
+		}
+		h, err := os.Hostname()
+		if err != nil {
+			localHostNameVal = ""
+			return
+		}
+		h, _, _ = strings.Cut(h, ".")
+		localHostNameVal = printableTitle(strings.TrimSpace(h))
+		return
+	})
+	return localHostNameVal
+}
 
 func thisMachineLabel() string {
 	if n := localHostName(); n != "" {

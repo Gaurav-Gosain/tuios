@@ -44,7 +44,16 @@ func hostPty(width, height int, logf func(string, ...any)) (xpty.Pty, error) {
 // keyboard protocol off (see vt.Emulator.DisableKittyKeyboardProtocol).
 func HostIsConPTY() bool { return true }
 
-var sideBySideConPTY = sync.OnceValues(exeConPTYDLL)
+var (
+	sideBySideConPTYOnce sync.Once
+	sideBySideConPTYDLL  *conptyDLL
+	sideBySideConPTYErr  error
+)
+
+func sideBySideConPTY() (*conptyDLL, error) {
+	sideBySideConPTYOnce.Do(func() { sideBySideConPTYDLL, sideBySideConPTYErr = exeConPTYDLL() })
+	return sideBySideConPTYDLL, sideBySideConPTYErr
+}
 
 func exeConPTYDLL() (*conptyDLL, error) {
 	exe, err := os.Executable()

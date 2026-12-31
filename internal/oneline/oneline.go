@@ -16,14 +16,22 @@ import (
 // a one-line reason on a rail row and in an alert, not a log.
 const MaxMessage = 100
 
-var secretPatterns = sync.OnceValue(func() []secretPattern {
-	return []secretPattern{
-		{regexp.MustCompile(`(?i)\b([A-Z0-9_]*(?:TOKEN|SECRET|PASSWORD|PASSWD|API_?KEY|ACCESS_?KEY|PRIVATE_?KEY|CREDENTIALS?|AUTH)[A-Z0-9_]*)=\S+`), "$1=***"},
-		{regexp.MustCompile(`(?i)(--?(?:token|password|passwd|secret|api-?key|auth)[= ])\S+`), "$1***"},
-		{regexp.MustCompile(`(?i)\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]{8,}`), "$1 ***"},
-		{regexp.MustCompile(`://[^/\s:@]+:[^/\s@]+@`), "://***@"},
-	}
-})
+var (
+	secretPatternsOnce sync.Once
+	secretPatternsVal  []secretPattern
+)
+
+func secretPatterns() []secretPattern {
+	secretPatternsOnce.Do(func() {
+		secretPatternsVal = []secretPattern{
+			{regexp.MustCompile(`(?i)\b([A-Z0-9_]*(?:TOKEN|SECRET|PASSWORD|PASSWD|API_?KEY|ACCESS_?KEY|PRIVATE_?KEY|CREDENTIALS?|AUTH)[A-Z0-9_]*)=\S+`), "$1=***"},
+			{regexp.MustCompile(`(?i)(--?(?:token|password|passwd|secret|api-?key|auth)[= ])\S+`), "$1***"},
+			{regexp.MustCompile(`(?i)\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]{8,}`), "$1 ***"},
+			{regexp.MustCompile(`://[^/\s:@]+:[^/\s@]+@`), "://***@"},
+		}
+	})
+	return secretPatternsVal
+}
 
 type secretPattern struct {
 	re   *regexp.Regexp

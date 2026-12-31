@@ -7,18 +7,28 @@ import (
 	"sync"
 )
 
-var keybindTableNames = sync.OnceValue(func() []string {
-	t := reflect.TypeFor[KeybindingsConfig]()
-	names := make([]string, 0, t.NumField())
-	for f := range t.Fields() {
-		name, _, _ := strings.Cut(f.Tag.Get("toml"), ",")
-		if name != "" && name != "-" {
-			names = append(names, name)
+var (
+	keybindTableNamesOnce sync.Once
+	keybindTableNamesVal  []string
+)
+
+func keybindTableNames() []string {
+	keybindTableNamesOnce.Do(func() {
+
+		t := reflect.TypeFor[KeybindingsConfig]()
+		names := make([]string, 0, t.NumField())
+		for f := range t.Fields() {
+			name, _, _ := strings.Cut(f.Tag.Get("toml"), ",")
+			if name != "" && name != "-" {
+				names = append(names, name)
+			}
 		}
-	}
-	slices.Sort(names)
-	return names
-})
+		slices.Sort(names)
+		keybindTableNamesVal = names
+		return
+	})
+	return keybindTableNamesVal
+}
 
 // UnknownKeybindTables returns a warning for each key under [keybindings]
 // that tuios does not read, such as [keybindings.terminal] for
@@ -61,32 +71,52 @@ func UnknownKeybindTables(lc *LayeredConfig) []string {
 	return out
 }
 
-var keybindActionTables = sync.OnceValue(func() []string {
-	t := reflect.TypeFor[KeybindingsConfig]()
-	var names []string
-	for f := range t.Fields() {
-		name, _, _ := strings.Cut(f.Tag.Get("toml"), ",")
-		if name == "" || name == "-" || f.Type != reflect.TypeFor[map[string][]string]() {
-			continue
-		}
-		names = append(names, name)
-	}
-	slices.Sort(names)
-	return names
-})
+var (
+	keybindActionTablesOnce sync.Once
+	keybindActionTablesVal  []string
+)
 
-var knownActionNames = sync.OnceValue(func() []string {
-	gui := GUIActionDescriptions()
-	names := make([]string, 0, len(actionIndex())+len(gui))
-	for name := range actionIndex() {
-		names = append(names, name)
-	}
-	for name := range gui {
-		names = append(names, name)
-	}
-	slices.Sort(names)
-	return slices.Compact(names)
-})
+func keybindActionTables() []string {
+	keybindActionTablesOnce.Do(func() {
+
+		t := reflect.TypeFor[KeybindingsConfig]()
+		var names []string
+		for f := range t.Fields() {
+			name, _, _ := strings.Cut(f.Tag.Get("toml"), ",")
+			if name == "" || name == "-" || f.Type != reflect.TypeFor[map[string][]string]() {
+				continue
+			}
+			names = append(names, name)
+		}
+		slices.Sort(names)
+		keybindActionTablesVal = names
+		return
+	})
+	return keybindActionTablesVal
+}
+
+var (
+	knownActionNamesOnce sync.Once
+	knownActionNamesVal  []string
+)
+
+func knownActionNames() []string {
+	knownActionNamesOnce.Do(func() {
+
+		gui := GUIActionDescriptions()
+		names := make([]string, 0, len(actionIndex())+len(gui))
+		for name := range actionIndex() {
+			names = append(names, name)
+		}
+		for name := range gui {
+			names = append(names, name)
+		}
+		slices.Sort(names)
+		knownActionNamesVal = slices.Compact(names)
+		return
+	})
+	return knownActionNamesVal
+}
 
 func isBindableAction(table, name string) bool {
 	if strings.HasPrefix(name, CommandActionPrefix) || strings.HasPrefix(name, OpenMenuPrefix) || strings.HasPrefix(name, EnterModePrefix) {

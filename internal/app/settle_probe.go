@@ -15,7 +15,17 @@ import (
 
 const settleProbeTag = "tuios-settle;"
 
-var settleMarks = sync.OnceValue(func() string { return testknob.String("settle_marks") })
+var (
+	settleMarksOnce sync.Once
+	settleMarksVal  string
+)
+
+func settleMarks() string {
+	settleMarksOnce.Do(func() {
+		settleMarksVal = testknob.String("settle_marks")
+	})
+	return settleMarksVal
+}
 
 type countedWriter struct{ w io.Writer }
 

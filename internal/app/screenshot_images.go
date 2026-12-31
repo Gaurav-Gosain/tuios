@@ -173,18 +173,28 @@ func groupShotHits(hits []shotCellHit) []shotHitRect {
 	return out
 }
 
-var shotDiacritics = sync.OnceValue(func() map[rune]int {
-	m := make(map[rune]int, 297)
-	first := kitty.Diacritic(0)
-	for i := 0; ; i++ {
-		r := kitty.Diacritic(i)
-		if i > 0 && r == first {
-			break
+var (
+	shotDiacriticsOnce sync.Once
+	shotDiacriticsVal  map[rune]int
+)
+
+func shotDiacritics() map[rune]int {
+	shotDiacriticsOnce.Do(func() {
+
+		m := make(map[rune]int, 297)
+		first := kitty.Diacritic(0)
+		for i := 0; ; i++ {
+			r := kitty.Diacritic(i)
+			if i > 0 && r == first {
+				break
+			}
+			m[r] = i
 		}
-		m[r] = i
-	}
-	return m
-})
+		shotDiacriticsVal = m
+		return
+	})
+	return shotDiacriticsVal
+}
 
 func placeholderHit(x, y int, cell *uv.Cell) (shotCellHit, bool) {
 	id, ok := vt.KittyPlaceholderImageID(cell.Content, cell.Style.Fg)

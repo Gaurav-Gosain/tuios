@@ -334,18 +334,28 @@ func mean(sub []sample, mask uint32) color.RGBA {
 	return okLabToSRGB(s[0]*f, s[1]*f, s[2]*f)
 }
 
-var toLinearTable = sync.OnceValue(func() *[256]float32 {
-	var t [256]float32
-	for i := range t {
-		v := float64(i) / 255
-		if v <= 0.04045 {
-			t[i] = float32(v / 12.92)
-		} else {
-			t[i] = float32(math.Pow((v+0.055)/1.055, 2.4))
+var (
+	toLinearTableOnce sync.Once
+	toLinearTableVal  *[256]float32
+)
+
+func toLinearTable() *[256]float32 {
+	toLinearTableOnce.Do(func() {
+
+		var t [256]float32
+		for i := range t {
+			v := float64(i) / 255
+			if v <= 0.04045 {
+				t[i] = float32(v / 12.92)
+			} else {
+				t[i] = float32(math.Pow((v+0.055)/1.055, 2.4))
+			}
 		}
-	}
-	return &t
-})
+		toLinearTableVal = &t
+		return
+	})
+	return toLinearTableVal
+}
 
 func linearToOKLab(r, g, b float32) [3]float32 {
 	l := float64(0.4122214708*r + 0.5363325363*g + 0.0514459929*b)

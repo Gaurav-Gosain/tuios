@@ -270,13 +270,23 @@ func decodeRune(g string) (rune, int) {
 	return -1, len(g)
 }
 
-var diacriticIndex = sync.OnceValue(func() map[rune]int {
-	m := make(map[rune]int, len(diacritics))
-	for i, r := range diacritics {
-		m[r] = i
-	}
-	return m
-})
+var (
+	diacriticIndexOnce sync.Once
+	diacriticIndexVal  map[rune]int
+)
+
+func diacriticIndex() map[rune]int {
+	diacriticIndexOnce.Do(func() {
+
+		m := make(map[rune]int, len(diacritics))
+		for i, r := range diacritics {
+			m[r] = i
+		}
+		diacriticIndexVal = m
+		return
+	})
+	return diacriticIndexVal
+}
 
 func placeholderMarks(s string) (row, col, high int) {
 	marks := [3]int{NoMark, NoMark, NoMark}

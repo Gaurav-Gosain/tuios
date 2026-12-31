@@ -266,9 +266,12 @@ type Box struct {
 }
 
 func lazyRE(pattern string) func() *regexp.Regexp {
-	return sync.OnceValue(func() *regexp.Regexp {
-		return regexp.MustCompile(pattern)
-	})
+	var once sync.Once
+	var re *regexp.Regexp
+	return func() *regexp.Regexp {
+		once.Do(func() { re = regexp.MustCompile(pattern) })
+		return re
+	}
 }
 
 var (
