@@ -140,6 +140,15 @@ func (m *OS) inspectAct(args []string) (tea.Cmd, error) {
 		return nil, errors.New("no node " + strconv.Quote(args[0]) + " is on the screen")
 	}
 	action := args[1]
+	if id, pane := strings.CutPrefix(n.ID, "pane:"); pane && action == inspect.ActPress {
+		if m.ContextMenuActive() || m.PathPickerOpen() || m.PanelOwnsKeyboard() || m.ReviewOpen() || m.CaptureActive() {
+			return nil, errors.New("A panel takes the click. Close it before pressing the pane.")
+		}
+		x, y, _ := m.PointerToLayout(n.Rect.X+n.Rect.W/2, n.Rect.Y+n.Rect.H/2)
+		if i := m.WindowAt(x, y); i < 0 || m.Windows[i].ID != id {
+			return nil, errors.New("The center of the pane is hidden. Bring it into view first.")
+		}
+	}
 	if !n.Can(action) {
 		if len(n.Actions) == 0 {
 			return nil, errors.New(n.Label() + " takes no action")
