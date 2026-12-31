@@ -30,4 +30,6 @@ TestShipJJRefusals jj
 TestTRPHolePunching nft
 TestTRPReachesANodeThroughARelay pasta
 TestTRPRelayBetweenTwoNetworks nft
+TestTRPRelayTakesOverASilentTCPLink nft
+TestTRPSilentTCPLinkOpensAgain nft
 TestWorktreeJJSession jj

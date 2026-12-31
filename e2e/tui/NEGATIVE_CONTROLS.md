@@ -22294,6 +22294,14 @@ Run on 2026-12-31 on Linux (go1.27.5), real backend, with the changes not yet co
 | The client waits for the direct connection to end | `Client.watchDirect` does not call `moveRelay` (the state before 2026-12-31) | the shell stands still for 29 s when the route closes, "want at most 12s" | **caught** |
 | A lost relay breaks the direct path | `PathConn.writeDirect` in `trp/reach/direct.go` returns false when no relay is up | "NORELAY: typed text never reached the far shell" | **caught** |
 
+`TestTRPRelayTakesOverASilentTCPLink` and `TestTRPSilentTCPLinkOpensAgain` block UDP, so the direct link uses TCP. Then the packets of that link stop with no reset. The first test closes the route, and the relay must take over. The second kills the relay and drops the one TCP connection, and a new direct connection must take over. Three lines typed into the silence must run once and in order within 8 s.
+
+Run on 2026-12-31 on Linux (go1.27.5), real backend, on 11391e929 with the silence watch of the TCP carrier.
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| The TCP carrier does not tell that the peer is silent | the program built from 11391e929, before the watch | "the lines typed into the silence did not all run once and in order", in both tests | **caught** |
+
 ```sh
 TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -v -run '^TestTRP' .
 ## The Rex rail is the tuios rail
