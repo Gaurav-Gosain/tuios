@@ -674,6 +674,7 @@ func (kp *KittyPassthrough) HostImageIDForPlaceholder(windowID string, guestID u
 	kp.mu.Lock()
 	defer kp.mu.Unlock()
 	if hostID, ok := kp.imageIDMap[windowID][guestID]; ok {
+		kp.dropReplayedPlaceholders(windowID, hostID)
 		return hostID, true
 	}
 	if guestID == 0 || len(kp.imageIDMap[windowID]) >= placeholderImageIDLimit {

@@ -2,6 +2,7 @@ package session
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/base64"
 	"fmt"
 	"io"
@@ -34,6 +35,10 @@ type SixelReplay struct {
 	// Data is the DCS payload: the parameters, the q and the sixel data.
 	Data []byte `json:"data"`
 }
+
+// KittyPlaceholderPlace is the placement id of a picture that a program prints
+// as placeholder cells without a placement id of their own.
+const KittyPlaceholderPlace uint32 = 0xFFFFFFFE
 
 // KittyReplay is one graphics command a client runs again when it restores a
 // pane.
@@ -148,10 +153,8 @@ func (l *kittyReplayLog) notePlaceholderLocked(cmd *vt.KittyCommand, at kittyRep
 	l.drop(func(e *kittyReplayEntry) bool {
 		return e.Placeholder && e.Alt == at.alt && e.Image == cmd.ImageID && e.Place == cmd.PlacementID
 	})
-	body := fmt.Appendf(nil, "Ga=p,i=%d,C=1,q=2", cmd.ImageID)
-	if cmd.PlacementID != 0 {
-		body = fmt.Appendf(body, ",p=%d", cmd.PlacementID)
-	}
+	place := cmp.Or(cmd.PlacementID, KittyPlaceholderPlace)
+	body := fmt.Appendf(nil, "Ga=p,i=%d,C=1,q=2,p=%d", cmd.ImageID, place)
 	if box, ok := l.Boxes[kittyBoxKey(cmd)]; ok {
 		body = fmt.Appendf(body, ",c=%d,r=%d", box[0], box[1])
 	}

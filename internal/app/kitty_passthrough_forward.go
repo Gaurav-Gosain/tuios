@@ -17,6 +17,7 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/debuglog"
 	"github.com/Gaurav-Gosain/tuios/internal/kittyshm"
+	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"tuios.dev/vt"
 )
 
@@ -1178,7 +1179,21 @@ func (kp *KittyPassthrough) declareVirtualPlacement(windowID string, hostID, pla
 		hostID, cols, rows, windowID[:min(8, len(windowID))])
 }
 
-const placeholderPlaceID = 0xFFFFFFFE
+const placeholderPlaceID = session.KittyPlaceholderPlace
+
+func (kp *KittyPassthrough) dropReplayedPlaceholders(windowID string, hostID uint32) {
+	if !kp.hostPlaceholders || kp.placeIdx[windowID] == nil {
+		return
+	}
+	for id := range kp.virtualBoxes[windowID][hostID] {
+		if id == 0 {
+			id = placeholderPlaceID
+		}
+		if _, ok := kp.guestSlot(windowID, hostID, id); ok {
+			kp.deleteImagePlacements(windowID, hostID, id)
+		}
+	}
+}
 
 func (kp *KittyPassthrough) placeholderPlacement(cmd *vt.KittyCommand, windowID string) (*vt.KittyCommand, bool) {
 	if kp.hostPlaceholders {
@@ -1267,16 +1282,19 @@ func (kp *KittyPassthrough) forwardPlace(
 	var key placementKey
 	var base uint32
 	var oldSlices int
+	slot, moved := uint32(0), false
 	if cmd.PlacementID != 0 {
-		if slot, ok := kp.guestSlot(windowID, hostID, cmd.PlacementID); ok {
-			key = placementKey{hostID, slot}
-			if old := kp.placements[windowID][key]; old != nil {
-				base, oldSlices = old.PlacementID, old.placedSlices
-			}
+		slot, moved = kp.guestSlot(windowID, hostID, cmd.PlacementID)
+	}
+	if moved {
+		key = placementKey{hostID, slot}
+		if old := kp.placements[windowID][key]; old != nil {
+			base, oldSlices = old.PlacementID, old.placedSlices
 		}
+	} else {
+		key = placementKey{hostID, kp.freshSlot(windowID, hostID)}
 	}
 	if base == 0 {
-		key = placementKey{hostID, kp.freshSlot(windowID, hostID)}
 		base = kp.allocBase(windowID, hostID)
 	}
 
