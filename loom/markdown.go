@@ -44,7 +44,7 @@ func (w *markdownWidget) measure(s *Surface, _ *box, maxW int) (int, int) {
 	if f.Theme == nil {
 		return maxW, strings.Count(w.md.Source, "\n") + 1
 	}
-	return maxW, w.md.Height(f, max(1, maxW-2))
+	return maxW, w.md.Height(f, max(1, maxW-1))
 }
 
 func (w *markdownWidget) paint(s *Surface, b *box, c *canvas, r Rect) {
