@@ -6,6 +6,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/Gaurav-Gosain/tuios/internal/scrollback"
@@ -42,7 +43,8 @@ func (m *OS) browserGeometry(browser *scrollback.Browser) (browserGeom, bool) {
 		return browserGeom{}, false
 	}
 	g.paneH = max(g.innerH-4, 1)
-	g.leftW = browserListWidth(browserItems(browser), g.innerW)
+	_, widest := browser.List(lipgloss.Width)
+	g.leftW = browserListWidth(widest, g.innerW)
 	g.rightW = g.innerW - g.leftW - 3
 	if g.rightW < 8 {
 		g.rightW = 8

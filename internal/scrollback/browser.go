@@ -54,6 +54,11 @@ type Browser struct {
 	LayoutLeftW  int // left pane width
 	LayoutRightW int // right pane width
 	LayoutPaneH  int // pane height (rows)
+
+	list     []string
+	listMode BrowserMode
+	listed   bool
+	widest   int
 }
 
 // NewBrowser creates a browser from parsed command blocks.
@@ -108,6 +113,36 @@ func (b *Browser) rebuildFilteredPaths() {
 			b.FilteredPaths = append(b.FilteredPaths, i)
 		}
 	}
+}
+
+// List returns the rows of the list in the current mode, and the columns of
+// the widest one, as width counts them. Both are kept until the search or the
+// mode changes. The caller must not change the rows.
+func (b *Browser) List(width func(string) int) (rows []string, widest int) {
+	if b.listed && b.listMode == b.Mode {
+		return b.list, b.widest
+	}
+	b.list, b.listMode, b.listed, b.widest = make([]string, 0, b.filteredCount()), b.Mode, true, 0
+	switch b.Mode {
+	case ModeCommands:
+		for _, idx := range b.FilteredIdx {
+			b.list = append(b.list, b.Blocks[idx].Command)
+		}
+	case ModeJSON:
+		for _, idx := range b.FilteredJSON {
+			first, _, _ := strings.Cut(b.JSONBlocks[idx].Raw, "\n")
+			b.list = append(b.list, b.JSONBlocks[idx].Name+": "+first)
+		}
+	case ModePaths:
+		for _, idx := range b.FilteredPaths {
+			b.list = append(b.list, b.PathBlocks[idx].Raw)
+		}
+	}
+	for i, row := range b.list {
+		b.list[i] = strings.ReplaceAll(row, "\n", " ")
+		b.widest = max(b.widest, width(b.list[i]))
+	}
+	return b.list, b.widest
 }
 
 func (b *Browser) clampSelection() {
@@ -212,6 +247,7 @@ func (b *Browser) SearchPaste(s string) {
 }
 
 func (b *Browser) refilter() {
+	b.listed = false
 	b.rebuildFiltered()
 	b.rebuildFilteredJSON()
 	b.rebuildFilteredPaths()

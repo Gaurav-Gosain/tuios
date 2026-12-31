@@ -1,17 +1,13 @@
 package app
 
-import (
-	"strings"
-	"testing"
-)
+import "testing"
 
 // TestALongCommandCannotTakeTheOutputsRoom. The ceiling is the other half of
 // the rule: one long command must not push the output off the panel.
 func TestALongCommandCannotTakeTheOutputsRoom(t *testing.T) {
-	long := strings.Repeat("x", 400)
 	innerW := 230
 
-	got := browserListWidth([]string{long}, innerW)
+	got := browserListWidth(400, innerW)
 
 	ceiling := innerW * browserListMaxShare / 100
 	if got > ceiling {
@@ -25,7 +21,7 @@ func TestALongCommandCannotTakeTheOutputsRoom(t *testing.T) {
 // TestANarrowPanelKeepsTheFloor. On a narrow terminal the ceiling would fall
 // below the floor, and the column has to stay usable rather than vanish.
 func TestANarrowPanelKeepsTheFloor(t *testing.T) {
-	if got := browserListWidth([]string{"ll"}, 30); got < 1 {
+	if got := browserListWidth(2, 30); got < 1 {
 		t.Errorf("a narrow panel gave a column of %d", got)
 	}
 }

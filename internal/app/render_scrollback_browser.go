@@ -202,38 +202,12 @@ func (m *OS) renderScrollbackBrowser() string {
 	return result
 }
 
-func browserItems(browser *scrollback.Browser) []string {
-	var items []string
-	switch browser.Mode {
-	case scrollback.ModeCommands:
-		for _, idx := range browser.FilteredIdx {
-			items = append(items, browser.Blocks[idx].Command)
-		}
-	case scrollback.ModeJSON:
-		for _, idx := range browser.FilteredJSON {
-			jb := browser.JSONBlocks[idx]
-			items = append(items, jb.Name+": "+firstLine(jb.Raw))
-		}
-	case scrollback.ModePaths:
-		for _, idx := range browser.FilteredPaths {
-			items = append(items, browser.PathBlocks[idx].Raw)
-		}
-	}
-	return items
-}
-
 const (
 	browserListMinWidth = 18
 	browserListMaxShare = 40
 )
 
-func browserListWidth(items []string, innerW int) int {
-	widest := 0
-	for _, it := range items {
-		if w := lipgloss.Width(strings.ReplaceAll(it, "\n", " ")); w > widest {
-			widest = w
-		}
-	}
+func browserListWidth(widest, innerW int) int {
 	want := widest + 3
 	ceiling := max(innerW*browserListMaxShare/100, browserListMinWidth)
 	return min(max(want, browserListMinWidth), ceiling)
@@ -243,7 +217,7 @@ func buildLeftPane(
 	browser *scrollback.Browser, width, height int,
 	selBg, selFg, normalFg, dimFg, multiClr color.Color,
 ) []string {
-	items := browserItems(browser)
+	items, _ := browser.List(lipgloss.Width)
 
 	out := make([]string, height)
 	if len(items) == 0 {
@@ -272,8 +246,7 @@ func buildLeftPane(
 			continue
 		}
 
-		text := strings.ReplaceAll(items[idx], "\n", " ")
-		text = ansi.Truncate(text, textW, "…")
+		text := ansi.Truncate(items[idx], textW, "…")
 
 		if idx == browser.SelectedIdx {
 			out[i] = styled(selFg, true, "> ") +
