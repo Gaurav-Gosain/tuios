@@ -606,24 +606,22 @@ type transcriptOwner struct {
 
 const transcriptStartSlack = 2 * time.Second
 
-func (o transcriptOwner) owns(f, session string) bool {
+func (o transcriptOwner) mayOwn(f string) bool {
 	if abs, err := filepath.Abs(f); err == nil {
 		if w, ok := o.taken[abs]; ok && w != o.window {
 			return false
 		}
 	}
-	if o.resumed != "" {
-		return session == o.resumed
-	}
-	if o.continued {
+	if o.resumed != "" || o.continued || o.started.IsZero() {
 		return true
 	}
-	if !o.started.IsZero() {
-		if first, ok := transcript.FirstRecordTime(f); ok && first.Before(o.started.Add(-transcriptStartSlack)) {
-			return false
-		}
+	oldest := o.started.Add(-transcriptStartSlack)
+	info, err := os.Lstat(f)
+	if err != nil || !info.Mode().IsRegular() || info.ModTime().Before(oldest) {
+		return false
 	}
-	return true
+	first, ok := transcript.FirstRecordTime(f)
+	return !ok || !first.Before(oldest)
 }
 
 func searchTranscriptIn(dir string, tr *harness.Transcript, cwd, version string) (string, bool) {
@@ -641,6 +639,9 @@ func searchOwnTranscriptIn(dir string, tr *harness.Transcript, cwd, version stri
 	var found string
 	var continuedFiles []string
 	for _, f := range files {
+		if !own.mayOwn(f) {
+			continue
+		}
 		r := transcript.NewReader(f)
 		obs, ok, err := r.Read()
 		if err != nil || !ok {
@@ -652,7 +653,7 @@ func searchOwnTranscriptIn(dir string, tr *harness.Transcript, cwd, version stri
 		if tr.Verifies("version") && (version == "" || obs.Version != version) {
 			continue
 		}
-		if !own.owns(f, obs.SessionID) {
+		if own.resumed != "" && obs.SessionID != own.resumed {
 			continue
 		}
 		if own.continued {

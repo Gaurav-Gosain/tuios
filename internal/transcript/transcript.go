@@ -317,7 +317,7 @@ const firstRecordWindow = 64 << 10
 // the first window of the file holds no record with a timestamp that parses.
 // It reads only the timestamp field.
 func FirstRecordTime(path string) (time.Time, bool) {
-	f, err := os.Open(path) //nolint:gosec // a transcript path the harness manifest names
+	f, err := OpenRegular(path)
 	if err != nil {
 		return time.Time{}, false
 	}

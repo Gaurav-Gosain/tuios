@@ -2,8 +2,11 @@ package session
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -336,6 +339,77 @@ func TestSearchRefusesWhenTwoCandidatesBothVerify(t *testing.T) {
 	if got, ok := searchTranscriptIn(dir, tr, "/proj", "2.1.222"); ok {
 		t.Fatalf("search picked %q instead of refusing", got)
 	}
+}
+
+// TestSearchSkipsThePastOfAFolder: a folder with many past conversations costs
+// one stat for each old file, and the search still picks the file it picked
+// when it read them all.
+func TestSearchSkipsThePastOfAFolder(t *testing.T) {
+	tr := &harness.Transcript{Reader: harness.ReaderJSONL, Dir: "{home}/none", Glob: "*.jsonl", Verify: []string{"cwd"}}
+	dir := t.TempDir()
+	started := time.Now().Add(-time.Hour)
+	add := func(name, session string, first, last time.Time, pad int) string {
+		body := ""
+		for _, at := range []time.Time{first, last} {
+			body += recLine(t, map[string]any{
+				"type": "assistant", "sessionId": session, "cwd": "/proj", "version": "1",
+				"timestamp": at.UTC().Format(time.RFC3339Nano),
+				"message":   map[string]any{"stop_reason": "end_turn", "content": strings.Repeat("x", pad)},
+			})
+		}
+		p := writeTranscript(t, dir, name, body)
+		if err := os.Chtimes(p, last, last); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	const past = 64
+	for i := range past {
+		at := started.Add(-time.Duration(i+1) * time.Hour)
+		add(fmt.Sprintf("past%d.jsonl", i), fmt.Sprint("past", i), at, at, 60<<10)
+	}
+	newest := filepath.Join(dir, "past0.jsonl")
+	search := func(own transcriptOwner) string {
+		t.Helper()
+		got, ok := searchOwnTranscriptIn(dir, tr, "/proj", "1", own)
+		if ok != (got != "") {
+			t.Fatalf("search = %q, %v", got, ok)
+		}
+		return got
+	}
+	want := func(what, got, want string) {
+		t.Helper()
+		if got != want {
+			t.Fatalf("%s: search = %q, want %q", what, got, want)
+		}
+	}
+	fresh := transcriptOwner{window: "w", started: started}
+
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	want("only past files", search(fresh), "")
+	runtime.ReadMemStats(&after)
+	if n := after.TotalAlloc - before.TotalAlloc; n > past*(8<<10) {
+		t.Fatalf("a search of %d past files took %d bytes of memory", past, n)
+	}
+
+	older := add("older.jsonl", "older", started.Add(-time.Hour), started.Add(time.Minute), 1)
+	want("an older conversation that another program goes on with", search(fresh), "")
+	mine := add("mine.jsonl", "mine", started.Add(-time.Second), started.Add(-time.Second), 1)
+	want("a file made as the agent started", search(fresh), mine)
+	other := add("other.jsonl", "other", started.Add(time.Minute), started.Add(time.Minute), 1)
+	want("two new files", search(fresh), "")
+	fresh.taken = map[string]string{other: "elsewhere", mine: "w"}
+	want("one of two is taken", search(fresh), mine)
+
+	want("a resumed conversation", search(transcriptOwner{window: "w", started: started, resumed: "past7"}), filepath.Join(dir, "past7.jsonl"))
+	for _, p := range []string{older, mine, other} {
+		if err := os.Remove(p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want("the last conversation", search(transcriptOwner{window: "w", started: started, continued: true}), newest)
+	want("no start time", search(transcriptOwner{window: "w"}), "")
 }
 
 func appendLine(t *testing.T, path, body string) {
