@@ -188,7 +188,7 @@ func saveConfigData(path string, base, next []byte, gen uint64, keys saveKeys) (
 	diffTables(from, want, nil, &changes)
 	changes = skipHeld(changes, keys.held)
 	changes = addForced(changes, want, keys.forced)
-	kept := changes[:0]
+	kept := make([]configChange, 0, len(changes))
 	for _, ch := range changes {
 		if keyGen[path+"\x01"+displayKey(ch.path)] > gen {
 			continue
@@ -201,8 +201,9 @@ func saveConfigData(path string, base, next []byte, gen uint64, keys saveKeys) (
 	}
 	note, err := applyChanges(lc, kept)
 	if err == nil {
-		for _, ch := range kept {
-			keyGen[path+"\x01"+displayKey(ch.path)] = gen
+		for _, ch := range changes {
+			key := path + "\x01" + displayKey(ch.path)
+			keyGen[key] = max(keyGen[key], gen)
 		}
 	}
 	return note, err
