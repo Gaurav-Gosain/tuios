@@ -41,6 +41,7 @@ type ScreenOptions struct {
 	MonoFont     string
 	TabWidth     func() int
 	OnBack       func()
+	OnFind       func(ui.KeyEvent, MachineSource) bool
 	OnInsert     func(path string)
 	OnOpenInPane func(host, filePath string) error
 	OnSaveFile   func(host, filePath, baseHash, content string, force bool) (newHash string, diskText string, err error)
@@ -262,6 +263,34 @@ func (sc *Screen) CycleMachine() {
 		}
 	}
 	sc.SelectMachine(ms[0].Host)
+}
+
+// OpenResult reveals a file below the machine root and opens its preview.
+func (sc *Screen) OpenResult(m MachineSource, rel string) {
+	current, ok := sc.activeMachine()
+	if !ok || current.Host != m.Host || current.Root != m.Root || !filepath.IsLocal(rel) {
+		return
+	}
+	target := join(m.Root, rel)
+	sc.OpenFile(target)
+	if sc.Selected.Peek() != target {
+		return
+	}
+	tree := sc.tree
+	tree.sel.Set(rel)
+	dir := m.Root
+	for part := range strings.SplitSeq(path.Dir(rel), "/") {
+		if part == "." {
+			break
+		}
+		dir = join(dir, part)
+		tree.open[dir] = true
+		if tree.dirs[dir] == nil {
+			tree.fetch(dir)
+		}
+	}
+	tree.ver.Set(tree.ver.Peek() + 1)
+	tree.selectPath(target)
 }
 
 // OpenFile loads and previews path from the currently active machine.
@@ -494,6 +523,11 @@ func (sc *Screen) TopBar(st *store.Store) {
 func (sc *Screen) View() {
 	sc.ctx = ui.Current()
 	wrap := ui.Row().Style(scWrap).Focusable().Label("Files screen").OnKey(func(ev ui.KeyEvent) bool {
+		if sc.opts.OnFind != nil && !sc.Editing.Peek() && sc.tree.edit.Peek() == nil && sc.tree.ask.Peek() == nil {
+			if m, ok := sc.activeMachine(); ok && sc.opts.OnFind(ev, m) {
+				return true
+			}
+		}
 		if ev.Mods == ui.Cmd|ui.Shift && ev.Key == ui.KeyEnter {
 			if pd, dst, ok := sc.copyTarget(); ok {
 				sc.handleDrop(FileDrag{Host: pd.host, Path: pd.path, Name: pd.name}, dst.Host)

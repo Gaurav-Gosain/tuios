@@ -756,6 +756,7 @@ func (a *app) Detach() {
 func (a *app) Files() *files.Screen {
 	if a.filesScreen == nil {
 		a.filesScreen = files.NewScreen(files.ScreenOptions{
+			OnFind:       a.findFile,
 			LocalName:    a.localName,
 			TabWidth:     func() int { return a.pr.Settings.Get().TabWidth },
 			OnBack:       func() { a.openMode("") },

@@ -188,6 +188,9 @@ func (t *Tree) fetch(p string) {
 			} else {
 				d.err.Set("")
 				d.entries.Set(res.Entries)
+				if shown := t.o.Shown(); shown != "" && t.items != nil && t.dirs[p] == d && join(t.o.Root(), t.sel.Peek()) == shown {
+					t.selectPath(shown)
+				}
 			}
 			if d.again {
 				d.again = false

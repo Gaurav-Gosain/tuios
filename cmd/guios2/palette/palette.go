@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
@@ -121,6 +122,7 @@ type Palette struct {
 	list   *ui.ListElement[row, string]
 	spec   spec
 
+	searchFiles     func(string) ([]*Item, string)
 	customLabel     string
 	customItems     []*Item
 	customMakeLabel func(name string) string
@@ -182,6 +184,7 @@ func (p *Palette) Show() { p.ShowWith("") }
 
 // ShowWith opens the palette with a query typed, from a handler.
 func (p *Palette) ShowWith(q string) {
+	p.searchFiles = nil
 	p.customLabel = ""
 	p.customItems = nil
 	p.customMakeLabel = nil
@@ -199,6 +202,7 @@ func (p *Palette) ShowCustom(label string, items []*Item) {
 // ShowCustomWithCreate opens the palette showing a custom list where typing an
 // unmatched name and pressing Enter invokes onCreate.
 func (p *Palette) ShowCustomWithCreate(label string, items []*Item, makeLabel func(name string) string, onCreate func(name string)) {
+	p.searchFiles = nil
 	p.customLabel = label
 	p.customItems = items
 	p.customMakeLabel = makeLabel
@@ -217,6 +221,12 @@ func (p *Palette) ShowCustomWithCreate(label string, items []*Item, makeLabel fu
 		p.Open.Set(false)
 	}
 	p.Open.Set(true)
+}
+
+// ShowFileSearch runs find off the UI thread for each settled query.
+func (p *Palette) ShowFileSearch(find func(string) ([]*Item, string)) {
+	p.ShowCustom("Find a file", []*Item{})
+	p.searchFiles = find
 }
 
 // Items returns every row of the palette, unranked: the sessions, the
@@ -499,6 +509,35 @@ func (p *Palette) View() {
 	})
 }
 
+func (p *Palette) fileResults(sp *spec, find func(string) ([]*Item, string)) *ui.Memo[[]row] {
+	c := ui.Current()
+	result := ui.NewSignalFunc([]row(nil), func(a, b []row) bool { return false })
+	status := ui.NewSignal("Searching…")
+	sp.none = status.Get
+	ui.Effect(func() {
+		query := p.Query.Get()
+		result.Set(nil)
+		status.Set("Searching…")
+		active := true
+		stop := c.After(80*time.Millisecond, func() {
+			go func() {
+				items, note := find(query)
+				c.Post(func() {
+					if !active || query != p.Query.Peek() {
+						return
+					}
+					rows := sp.rank(items, "")
+					status.Set(note)
+					result.Set(rows)
+					p.Chosen.Set(firstOn(rows))
+				})
+			}()
+		})
+		ui.OnCleanup(func() { active = false; stop() })
+	})
+	return ui.NewMemoFunc(result.Get, nil)
+}
+
 func (p *Palette) body() {
 	win := ui.Current().Size()
 	maxList := func() float32 {
@@ -543,7 +582,12 @@ func (p *Palette) body() {
 	} else {
 		items = sp.items()
 	}
-	rows := ui.NewMemoFunc(func() []row { return sp.rank(items, p.Query.Get()) }, nil)
+	var rows *ui.Memo[[]row]
+	if p.searchFiles != nil {
+		rows = p.fileResults(&sp, p.searchFiles)
+	} else {
+		rows = ui.NewMemoFunc(func() []row { return sp.rank(items, p.Query.Get()) }, nil)
+	}
 	ui.Watch(func() string { return p.Query.Get() }, func(string, string) {
 		choice := firstOn(rows.Peek())
 		if sp.preview {
@@ -722,6 +766,9 @@ func (p *Palette) foot(rows *ui.Memo[[]row]) {
 			ui.Row().Style(s.Direction(s.Horizontal), s.Gap(6), s.Align(s.Center), s.NoShrink(true)).Children(func() {
 				ui.Text("↵").Style(keyCap)
 				ui.Text(func() string {
+					if p.searchFiles != nil {
+						return "Open file"
+					}
 					it := p.item(rows.Get(), p.Chosen.Get())
 					if it == nil {
 						return "Run command"
