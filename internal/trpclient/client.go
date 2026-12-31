@@ -674,6 +674,9 @@ func (c *Client) waitLost(conn transport.Conn, ctl *control, cut string) error {
 		case <-conn.Context().Done():
 			return causeOf(conn)
 		case <-silence:
+			if c.hasRelays() && c.moveRelay(conn, silentRelayWait) {
+				return nil
+			}
 			return session.ErrPeerSilent
 		case <-tick:
 			if _, err := os.Stat(cut); err == nil {

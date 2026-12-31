@@ -19,14 +19,16 @@ import (
 )
 
 const (
-	relayWait   = 15 * time.Second
-	relayAfter  = time.Second
-	relayRest   = 5 * time.Second
-	directFirst = 3 * time.Second
-	directSoon  = 10 * time.Second
-	directMax   = 5 * time.Minute
-	directDial  = 10 * time.Second
-	reachKey    = "reach_key"
+	relayWait = 15 * time.Second
+
+	silentRelayWait = 3 * time.Second
+	relayAfter      = time.Second
+	relayRest       = 5 * time.Second
+	directFirst     = 3 * time.Second
+	directSoon      = 10 * time.Second
+	directMax       = 5 * time.Minute
+	directDial      = 10 * time.Second
+	reachKey        = "reach_key"
 )
 
 // ConfigRelays are the relays of [trp.reach] in the config of this user.
@@ -535,15 +537,15 @@ func (c *Client) watchDirect(conn transport.Conn) {
 				return
 			}
 		case <-silence:
-			if c.moveRelay(conn) {
+			if c.moveRelay(conn, relayWait) {
 				return
 			}
 		}
 	}
 }
 
-func (c *Client) moveRelay(from transport.Conn) bool {
-	ctx, cancel := context.WithTimeout(c.ctx, relayWait)
+func (c *Client) moveRelay(from transport.Conn, limit time.Duration) bool {
+	ctx, cancel := context.WithTimeout(c.ctx, limit)
 	defer cancel()
 	conn, err := c.dialRelay(ctx)
 	if err != nil {

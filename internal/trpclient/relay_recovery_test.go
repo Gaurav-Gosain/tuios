@@ -29,7 +29,7 @@ func TestSilenceEndsADirectLinkOnly(t *testing.T) {
 		wait := func(addr net.Addr) error {
 			ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 			defer cancel()
-			c := &Client{ctx: ctx, reach: relayPaths{list: []reach.Relay{{URL: "https://relay.invalid"}}}}
+			c := &Client{ctx: ctx}
 			ln := &silentLink{quiet: make(chan struct{}), addr: addr}
 			close(ln.quiet)
 			return c.waitLost(ln, &control{&session.Control{}}, "")
