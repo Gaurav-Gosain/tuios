@@ -593,6 +593,61 @@ func (e fileEnd) remove(ctx context.Context, path string, recursive bool) error 
 	return e.call(ctx, "file-remove", params, nil)
 }
 
+const removeBatch = 256
+
+func (e fileEnd) removeEach(ctx context.Context, paths []string, answer func(error) error) error {
+	if e.local() {
+		for _, p := range paths {
+			if err := answer(e.remove(ctx, p, false)); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	var c *hostFiles
+	defer func() {
+		if c != nil {
+			_ = c.Close()
+		}
+	}()
+	for len(paths) > 0 {
+		batch := paths[:min(len(paths), removeBatch)]
+		done := 0
+		var stop, err error
+		if c == nil {
+			c, err = e.d.dialHostFiles(ctx, e.host, false)
+		}
+		if err == nil {
+			params := make([]map[string]any, len(batch))
+			for i, p := range batch {
+				params[i] = map[string]any{"path": p, "recursive": false}
+				if e.hold != "" {
+					params[i]["hold"] = e.hold
+				}
+			}
+			done, err = c.callEach(ctx, "file-remove", params, 30*time.Second, func(err error) error {
+				stop = answer(err)
+				return stop
+			})
+		}
+		if stop != nil {
+			return stop
+		}
+		if err != nil {
+			if c != nil {
+				_ = c.Close()
+				c = nil
+			}
+			if stop := answer(err); stop != nil {
+				return stop
+			}
+			done++
+		}
+		paths = paths[done:]
+	}
+	return nil
+}
+
 func (e fileEnd) holdOn(ctx context.Context, path string) (pathHold, error) {
 	if e.local() {
 		return e.d.holdOn(path, e.hold), nil
@@ -940,6 +995,10 @@ func (c *hostFiles) callOnce(ctx context.Context, verb string, params any, timeo
 			_ = c.rw.Close()
 		}
 	}
+	return hostAnswer(verb, r.line)
+}
+
+func hostAnswer(verb string, line []byte) (json.RawMessage, error) {
 	var resp struct {
 		Result json.RawMessage `json:"result"`
 		Error  *struct {
@@ -948,13 +1007,44 @@ func (c *hostFiles) callOnce(ctx context.Context, verb string, params any, timeo
 			Hint    *VerbHint `json:"hint"`
 		} `json:"error"`
 	}
-	if err := jsonx.Unmarshal(r.line, &resp); err != nil {
+	if err := jsonx.Unmarshal(line, &resp); err != nil {
 		return nil, errfmt.Errorf("the answer to %s did not decode: %w", verb, err)
 	}
 	if resp.Error != nil {
 		return nil, &VerbCallError{Code: resp.Error.Code, Message: resp.Error.Message, Hint: resp.Error.Hint}
 	}
 	return resp.Result, nil
+}
+
+func (c *hostFiles) callEach(ctx context.Context, verb string, params []map[string]any, timeout time.Duration, answer func(error) error) (int, error) {
+	var lines []byte
+	for _, p := range params {
+		c.id++
+		line, err := jsonx.Marshal(map[string]any{"id": c.id, "verb": verb, "params": p})
+		if err != nil {
+			return 0, err
+		}
+		lines = append(append(lines, line...), '\n')
+	}
+	defer context.AfterFunc(ctx, func() { _ = c.rw.Close() })()
+	late := time.AfterFunc(timeout, func() { _ = c.rw.Close() })
+	defer late.Stop()
+	go func() { _, _ = c.Write(lines) }()
+	for i := range params {
+		line, err := readBoundedLine(c.br, 16<<20)
+		if err != nil {
+			if !late.Stop() {
+				err = errfmt.Errorf("%s did not answer in %v", verb, timeout)
+			}
+			return i, cmp.Or(ctx.Err(), err)
+		}
+		late.Reset(timeout)
+		_, err = hostAnswer(verb, line)
+		if err := answer(err); err != nil {
+			return i + 1, err
+		}
+	}
+	return len(params), nil
 }
 
 func readBoundedLine(br *bufio.Reader, limit int) ([]byte, error) {

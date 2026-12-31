@@ -1315,32 +1315,32 @@ func removeMoved(ctx context.Context, src fileEnd, root string, entries []WalkEn
 		var ve *VerbCallError
 		return errors.As(err, &ve) && ve.Code == ErrVerbNoFile
 	}
+	var files, dirs []string
 	for _, e := range entries {
 		if e.Dir {
-			continue
-		}
-		if err := src.remove(ctx, joinRemote(root, e.Rel), false); err != nil && !gone(err) {
-			return false, err
+			dirs = append(dirs, joinRemote(root, e.Rel))
+		} else {
+			files = append(files, joinRemote(root, e.Rel))
 		}
 	}
+	if err := src.removeEach(ctx, files, func(err error) error {
+		if gone(err) {
+			return nil
+		}
+		return err
+	}); err != nil {
+		return false, err
+	}
+	slices.Reverse(dirs)
 	left := false
-	for _i := len(entries) - 1; _i >= 0; _i-- {
-		e := entries[_i]
-		if !e.Dir {
-			continue
-		}
-		if err := src.remove(ctx, joinRemote(root, e.Rel), false); err != nil && !gone(err) {
-			if ctx.Err() != nil {
-				return false, ctx.Err()
-			}
-			left = true
-		}
-	}
-	if err := src.remove(ctx, root, false); err != nil && !gone(err) {
-		if ctx.Err() != nil {
-			return false, ctx.Err()
+	if err := src.removeEach(ctx, append(dirs, root), func(err error) error {
+		if err == nil || gone(err) {
+			return nil
 		}
 		left = true
+		return ctx.Err()
+	}); err != nil {
+		return false, err
 	}
 	return left, nil
 }
