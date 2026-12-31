@@ -377,7 +377,7 @@ func (d *Daemon) afterTaskEvent(sess *Session, action, window, reason string, ro
 		d.verifies.stop(verifyKey(row.Session, row.ID), 0)
 	}
 	switch action {
-	case TaskActionAdded, TaskActionReleased, TaskActionStaged, TaskActionUnblocked:
+	case TaskActionAdded, TaskActionReleased, TaskActionStaged, TaskActionUnblocked, TaskActionVerified:
 		if row.Holder == nil && row.Blocked == nil && pullable(row.Stage) && d.dispatch.anyMode(DispatchPull) {
 			go d.offerPull()
 		}
