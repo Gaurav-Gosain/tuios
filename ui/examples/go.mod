@@ -6,7 +6,7 @@ require (
 	charm.land/bubbletea/v2 v2.4.1
 	github.com/charmbracelet/colorprofile v0.4.3
 	github.com/charmbracelet/ultraviolet v0.0.0-20261204153200-39a299002c94
-	tuios.dev/cell v0.0.0-20261231141812-a5f2d542611d
+	tuios.dev/cell v0.0.0-20261231151855-2404a8fc3ab0
 	tuios.dev/loom v0.2.3-0.20261231142441-a8d3d36e48c7
 	tuios.dev/plot v0.2.3-0.20261231142147-b64720295c1a
 	tuios.dev/shot v0.2.2-0.20261231151855-2404a8fc3ab0

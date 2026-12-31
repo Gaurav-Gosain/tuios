@@ -357,8 +357,8 @@ software.sslmate.com/src/go-pkcs12 v0.7.3 h1:JBQD3FDqYjTeyDAeZQklj2ar88ykBLtALlo
 software.sslmate.com/src/go-pkcs12 v0.7.3/go.mod h1:Qiz0EyvDRJjjxGyUQa2cCNZn/wMyzrRJ/qcDXOQazLI=
 tailscale.com v1.106.4 h1:ovVFRX+0ftg1mEtfiA6ZO+M3U5UGbQmZE7M9mgA4L7M=
 tailscale.com v1.106.4/go.mod h1:6EuGRqNJEPb8kqgFOFPWRc+/kOBZBMjOl/ita8NATWo=
-tuios.dev/cell v0.0.0-20261231141812-a5f2d542611d h1:DpDwvStcVwyHpVfmBtTmtm8ywB2jrprWVG9jRV4mISA=
-tuios.dev/cell v0.0.0-20261231141812-a5f2d542611d/go.mod h1:nW7f/ldI4SLGf4z4RZ85mibpFw5uDtbMHeoWrK2ne0U=
+tuios.dev/cell v0.0.0-20261231151855-2404a8fc3ab0 h1:HVKCEvgH8qeo/Sn+vmF3iX9/cPa8al5HLIv9X1utgSQ=
+tuios.dev/cell v0.0.0-20261231151855-2404a8fc3ab0/go.mod h1:nW7f/ldI4SLGf4z4RZ85mibpFw5uDtbMHeoWrK2ne0U=
 tuios.dev/cellstr v0.0.0-20261231140216-eef684835573 h1:s3Ntd2ofYbSdK0n/Ap1zE4zdcZ8U1d4F39QnDdDkMEA=
 tuios.dev/cellstr v0.0.0-20261231140216-eef684835573/go.mod h1:t3iUejJOjwhmZck+ytoCJ6mo64nzSirLeVKd/+QBvc8=
 tuios.dev/glint v0.0.0-20261231140216-a300dcce1e41 h1:WJxqVpXM9fM7zcGFTcS0+U7IMowqQhsZFf2gLf7gIBs=
@@ -371,10 +371,10 @@ tuios.dev/progresume v0.0.0-20261209141111-0b9fab40e3c8 h1:m+WPWnFcRPcQ6Xii7wK+8
 tuios.dev/progresume v0.0.0-20261209141111-0b9fab40e3c8/go.mod h1:vO5H3cT8ARr3mx0ruc+0WzjVZJUuoBU7DrjYiXAZq0o=
 tuios.dev/progstatus v0.1.2-0.20261209150411-4c6e83d4d0de h1:ZmotFjBOzKKq/1rF/wu4bDGbTjl9WUFLvynloK3Z9Rs=
 tuios.dev/progstatus v0.1.2-0.20261209150411-4c6e83d4d0de/go.mod h1:T1xSzlBLLLwdTzerZcAq/SroDkLLCigxjxrxxy7U0Y0=
-tuios.dev/shot v0.2.2-0.20261231140216-0a23a00855c1 h1:XsVNS1NVBB5TXGP75nOpwhdBXXaI3ihbuy6M7Dc3jlo=
-tuios.dev/shot v0.2.2-0.20261231140216-0a23a00855c1/go.mod h1:xp5YbWJlDkd3AWkBWPn04Nq1ajRXbk0HQvS33Ro3ISo=
-tuios.dev/swatch v0.1.2-0.20261231140216-0a23a00855c1 h1:6ZB4QBa1BAjo0SG4tKj3zqp9rXs4lSuimjEmHSLDP/E=
-tuios.dev/swatch v0.1.2-0.20261231140216-0a23a00855c1/go.mod h1:+ugij9/if5+9Gn+LQWgYwkr+KJgEKacdCGVGV+d5gzw=
+tuios.dev/shot v0.2.2-0.20261231151855-2404a8fc3ab0 h1:A/0e3Aylr794sMXwRizlLedxmkTKdfqjq+aC46OL9l4=
+tuios.dev/shot v0.2.2-0.20261231151855-2404a8fc3ab0/go.mod h1:xp5YbWJlDkd3AWkBWPn04Nq1ajRXbk0HQvS33Ro3ISo=
+tuios.dev/swatch v0.1.2-0.20261231151855-2404a8fc3ab0 h1:N/wNchSXulczorsCBGTKMnPALbm9BUOtRGqopNtOJjk=
+tuios.dev/swatch v0.1.2-0.20261231151855-2404a8fc3ab0/go.mod h1:+ugij9/if5+9Gn+LQWgYwkr+KJgEKacdCGVGV+d5gzw=
 tuios.dev/tml v0.1.2-0.20261225233214-97f4dc9e30a8 h1:oGnOp4s7gfPxYoK2bIltVJIp7ZIxaavPiKnVN4z8Hmk=
 tuios.dev/tml v0.1.2-0.20261225233214-97f4dc9e30a8/go.mod h1:8F9rKdZTa4zslNLjGxEMDA+UUw3RODNSU/tbYDcSMdc=
 tuios.dev/ui v0.0.0-20261231142257-c0b5880a2ae9 h1:BH5LtyKMSF/yUt8IEvBmOxL2wV4mQmXXGgf6jNvrQBA=

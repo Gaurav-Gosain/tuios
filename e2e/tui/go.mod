@@ -69,7 +69,7 @@ require (
 	golang.org/x/text v0.45.0 // indirect
 	rsc.io/qr v0.2.0 // indirect
 	tuios.dev/acp v0.0.0-20261130094043-6ac74451a826 // indirect
-	tuios.dev/cell v0.0.0-20261231141812-a5f2d542611d // indirect
+	tuios.dev/cell v0.0.0-20261231151855-2404a8fc3ab0 // indirect
 	tuios.dev/cellstr v0.0.0-20261231140216-eef684835573 // indirect
 	tuios.dev/glint v0.0.0-20261231140216-a300dcce1e41 // indirect
 	tuios.dev/harness v0.0.0-20261231140216-a300dcce1e41 // indirect
