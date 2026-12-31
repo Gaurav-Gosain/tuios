@@ -250,6 +250,10 @@ func (m *OS) kanbanNewCard() tea.Cmd {
 		m.ShowNotification("A new card goes to the session you are attached to. Attach to a session to add one.", "info", m.Settings.NotificationDuration)
 		return nil
 	}
+	if !m.kanbanDrawable() {
+		m.ShowNotification("This view has no board. Open the board on the target machine to add a card.", "info", m.Settings.NotificationDuration)
+		return nil
+	}
 	stage := session.TaskStageTodo
 	if r, ok := m.cockpitSelected(); ok && session.TaskStages[r.group] != session.TaskStageDone {
 		stage = session.TaskStages[r.group]
