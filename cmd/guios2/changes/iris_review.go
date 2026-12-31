@@ -1348,7 +1348,7 @@ func (rs *ReviewScreen) hunkRow(filePath string, r diffRow) {
 				if m == review.InIndex {
 					ui.Text("Staged").Style(s.FontSize(12), s.FontWeight(s.Medium), s.TextColor(theme.Ok), s.MarginEnd(4))
 				} else if m == review.InIndex|review.InWork {
-					ui.Text("Partly staged").Style(s.FontSize(12), s.FontWeight(s.Medium), s.TextColor(theme.Need), s.MarginEnd(4))
+					ui.Text("Partly staged").Style(s.FontSize(12), s.FontWeight(s.Medium), s.TextColor(theme.AccentText), s.MarginEnd(4))
 				}
 				if m != review.InIndex {
 					ui.ButtonBase().Style(s.Height(26), s.Padding(0, 10), s.Radius(6), s.Align(s.Center), s.Cursor(s.CursorPointer),

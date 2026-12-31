@@ -93,7 +93,16 @@ func SyntaxColor(c diffview.Class) s.Color {
 // CodeSpans expands tabs to 4-column stops and converts diffview syntax spans
 // into ui.Span runs suitable for ui.Spans.
 func CodeSpans(line string, spans []diffview.Span) []ui.Span {
-	expanded, pos := ExpandTabs(line, TabWidth)
+	return CodeSpansTabs(line, spans, TabWidth)
+}
+
+// CodeSpansTabs expands tabs to tabWidth-column stops and converts diffview
+// syntax spans into ui.Span runs suitable for ui.Spans.
+func CodeSpansTabs(line string, spans []diffview.Span, tabWidth int) []ui.Span {
+	if tabWidth <= 0 {
+		tabWidth = TabWidth
+	}
+	expanded, pos := ExpandTabs(line, tabWidth)
 	if expanded == "" {
 		return []ui.Span{{Text: " "}}
 	}

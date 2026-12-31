@@ -85,6 +85,7 @@ type Settings struct {
 	FontSize     float32 `json:"fontSize"`
 	LineHeight   float32 `json:"lineHeight"`
 	FontWeight   int     `json:"fontWeight"`
+	TabWidth     int     `json:"tabWidth"`
 	Ligatures    bool    `json:"ligatures"`
 	Thicken      bool    `json:"thicken"`
 	MinContrast  float32 `json:"minContrast"`           // a WCAG ratio text keeps with its background
@@ -199,6 +200,7 @@ func Default() Settings {
 		FontSize:        14,
 		LineHeight:      1.35,
 		FontWeight:      400,
+		TabWidth:        4,
 		Ligatures:       false,
 		MinContrast:     4.5,
 		Cursor:          "block",
@@ -456,6 +458,9 @@ func (s *Settings) normalize() {
 	}
 	if s.FontWeight < 100 || s.FontWeight > 900 {
 		s.FontWeight = d.FontWeight
+	}
+	if s.TabWidth != 2 && s.TabWidth != 4 && s.TabWidth != 8 {
+		s.TabWidth = d.TabWidth
 	}
 	if s.ScrollPrecision < MinScrollMultiplier || s.ScrollPrecision > MaxScrollMultiplier {
 		s.ScrollPrecision = d.ScrollPrecision

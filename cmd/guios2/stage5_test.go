@@ -344,7 +344,7 @@ func TestStage5Scrollback5000Rows40HitsAndNavigatorPreview(t *testing.T) {
 		t.Fatalf("new-session api-gateway: %v", err)
 	}
 
-	scrollCmd := `awk 'BEGIN{for(i=1;i<=5000;i++){if(i==80||i==88||(i>=250&&i%125==0&&i<=4875)) printf "14:%02d:%02d WARN ERR_TIMEOUT tile=12/%d/8 host=juniper\n",int(i/60)%60,i%60,i; else printf "14:%02d:%02d INFO GET /tiles/12/%d/8.png 200 %dms hit\n",int(i/60)%60,i%60,i,(i%9)+1}}'; sleep 60`
+	scrollCmd := `awk 'BEGIN{for(i=1;i<=5000;i++){if(i==4980||i==4988||(i>=125&&i%125==0&&i<=4750)) printf "14:%02d:%02d WARN ERR_TIMEOUT tile=12/%d/8 host=juniper\n",int(i/60)%60,i%60,i; else printf "14:%02d:%02d INFO GET /tiles/12/%d/8.png 200 %dms hit\n",int(i/60)%60,i%60,i,(i%9)+1}}'; sleep 60`
 	winScroll := newDaemonWindow(t, hubVC, "rillmap", "tile-worker", workDir, scrollCmd, 1)
 	_ = newDaemonWindow(t, hubVC, "rillmap", "tests", workDir, `printf '$ go test ./tiles/...\nok  \trillmap/tiles/cache\t0.142s\nok  \trillmap/tiles/router\t0.088s\nPASS\n'; sleep 60`, 1)
 	_ = newDaemonWindow(t, hubVC, "api-gateway", "server", apiDir, `printf 'gateway listening on :8443\nGET /healthz 200 0.4ms\nPOST /v1/tokens 201 3.1ms\n'; sleep 60`, 1)
@@ -377,10 +377,12 @@ func TestStage5Scrollback5000Rows40HitsAndNavigatorPreview(t *testing.T) {
 	if a.scrollBrowser.MatchesOnly.Peek() {
 		t.Fatal("expected MatchesOnly false so context rows surround marked hits")
 	}
-	a.scrollBrowser.JumpToFirstHit()
+	if !tt.HasText("40 / 40 hits · 5000 lines") {
+		t.Fatalf("expected newest hit 40 / 40 counter in scrollback header, texts: %q", tt.Texts())
+	}
 	tt.Frame()
-	if !tt.HasText("1 / 40 hits · 5000 lines") {
-		t.Fatalf("expected 1 / 40 hits counter in scrollback header, texts: %q", tt.Texts())
+	if !tt.HasText("4988") || !tt.HasText("ERR_TIMEOUT") {
+		t.Fatalf("expected scrollback viewport scrolled to newest hit row 4988, texts: %q", tt.Texts())
 	}
 	saveStage5Shot(t, tt, "scrollback-dark.png")
 

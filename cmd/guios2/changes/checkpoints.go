@@ -231,7 +231,7 @@ func (rs *ReviewScreen) checkpointsView() {
 					ui.Text(fmt.Sprintf("Checkpoint #%d", n)).Style(s.FontSize(14), s.FontWeight(s.Semibold), s.TextColor(theme.Text))
 					ui.Box().Style(s.Grow(1))
 					if confirming {
-						ui.Text("Saves a safety checkpoint first.").Style(s.FontSize(12), s.TextColor(theme.Need))
+						ui.Text("Saves a safety checkpoint first.").Style(s.FontSize(12), s.TextColor(theme.Text2))
 						ui.ButtonBase().Style(rvActBtn, s.Background(theme.Fill), s.BorderColor(theme.Line), s.TextColor(theme.Text2)).
 							Label("Cancel restore").OnClick(func() { rs.CpConfirm.Set(0) }).
 							Children(func() { ui.Text("Cancel") })

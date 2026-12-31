@@ -78,7 +78,7 @@ func (b *Browser) Show(session, pane, title string) {
 	b.Title.Set(title)
 	b.Query.Set("")
 	b.MatchesOnly.Set(false)
-	b.ActiveHit.Set(0)
+	b.ActiveHit.Set(-1)
 	b.Open.Set(true)
 	b.Reload()
 }
@@ -112,7 +112,14 @@ func (b *Browser) Reload() {
 				return
 			}
 			b.Err.Set("")
-			b.Lines.Set(ParseLines(raw))
+			lines := ParseLines(raw)
+			b.Lines.Set(lines)
+			if strings.TrimSpace(b.Query.Peek()) != "" {
+				b.JumpToLastHit()
+			} else if len(lines) > 0 {
+				b.ActiveHit.Set(-1)
+				b.scrollToRow(len(lines) - 1)
+			}
 		}
 		if ctx != nil {
 			ctx.Post(apply)
@@ -212,23 +219,35 @@ func (b *Browser) StepHit(delta int) {
 	b.scrollToRow(hits[next])
 }
 
-// JumpToFirstHit scrolls the virtualized list so the first hit is in view.
+// JumpToFirstHit scrolls the virtualized list so the oldest hit is in view.
 func (b *Browser) JumpToFirstHit() {
 	hits := b.HitRowIndices()
 	if len(hits) == 0 {
+		b.ActiveHit.Set(-1)
 		return
 	}
 	b.ActiveHit.Set(0)
 	b.scrollToRow(hits[0])
 }
 
-func (b *Browser) scrollToRow(row int) {
-	if b.listEl == nil {
-		b.pendingRow = row
+// JumpToLastHit scrolls the virtualized list so the newest hit is in view,
+// matching the terminal app's backward scrollback search.
+func (b *Browser) JumpToLastHit() {
+	hits := b.HitRowIndices()
+	if len(hits) == 0 {
+		b.ActiveHit.Set(-1)
 		return
 	}
-	b.pendingRow = -1
-	b.listEl.ScrollTo(row, s.Center)
+	last := len(hits) - 1
+	b.ActiveHit.Set(last)
+	b.scrollToRow(hits[last])
+}
+
+func (b *Browser) scrollToRow(row int) {
+	b.pendingRow = row
+	if b.listEl != nil {
+		b.listEl.ScrollTo(row, s.Center)
+	}
 }
 
 // FilteredText joins all currently matching lines with newlines.
@@ -252,8 +271,8 @@ func HighlightSpans(text, query string, active bool) []ui.Span {
 	if !strings.Contains(lower, q) {
 		return []ui.Span{{Text: text, Style: s.Of(s.TextColor(theme.Text2()))}}
 	}
-	hitBg := theme.NeedSoft()
-	hitFg := theme.Need()
+	hitBg := theme.AccentSoft()
+	hitFg := theme.AccentText()
 	if active {
 		hitBg = theme.Accent()
 		hitFg = theme.AccentInk()
@@ -292,6 +311,16 @@ func HighlightSpans(text, query string, active bool) []ui.Span {
 // View renders the scrollback overlay when open.
 func (b *Browser) View() {
 	b.ctx = ui.Current()
+	ui.Watch(b.Query.Get, func(q, _ string) {
+		if !b.Open.Peek() {
+			return
+		}
+		if strings.TrimSpace(q) != "" {
+			b.JumpToLastHit()
+		} else {
+			b.ActiveHit.Set(-1)
+		}
+	})
 	ui.Show(b.Open.Get, func() {
 		ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0),
 			s.Background(s.RGBA(0, 0, 0, 0.56)), s.Align(s.Center), s.Justify(s.Center), s.ZIndex(42)).

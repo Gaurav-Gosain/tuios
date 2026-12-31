@@ -571,11 +571,11 @@ func status(st string) (string, func() s.Color) {
 	case "deleted":
 		return "D", theme.Err
 	case "renamed":
-		return "R", theme.Need
+		return "R", theme.AccentText
 	case "type":
-		return "T", theme.Need
+		return "T", theme.AccentText
 	}
-	return "M", theme.Need
+	return "M", theme.AccentText
 }
 
 func (v *View) headRow(f proto.GitFile) {

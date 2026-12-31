@@ -11,6 +11,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/store"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/theme"
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
+	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
 	"github.com/Gaurav-Gosain/tuios/internal/transcriptview"
 )
 
@@ -296,32 +297,38 @@ func (c *Controller) agentRowView(r Row, sel *ui.Selector[string]) {
 					ui.Text(r.Machine).Style(s.FontSize(11.5), s.TextColor(theme.Text3), s.SingleLine(true), s.Shrink(1), s.MinWidth(0), s.Ellipsis("…"))
 				}
 				ui.Text("·").Style(s.FontSize(11.5), s.TextColor(theme.Text4), s.NoShrink(true))
-				statusChip(r.Group)
+				statusChip(r)
 			})
 			ui.Text(r.Preview).Style(agentPrev, s.TextColor(theme.Text2))
 		})
 	})
 }
 
-func statusChip(g appui.Group) {
-	switch g {
-	case appui.GroupNeeds:
+func statusChip(r Row) {
+	lbl, st := RowState(r)
+	switch {
+	case st == proto.Failed:
+		ui.Row().Style(s.Direction(s.Horizontal), s.Gap(4), s.Align(s.Center), s.NoShrink(true)).Children(func() {
+			ui.Icon(icQuestion).Style(s.Width(12), s.Height(12), s.TextColor(theme.Err), s.NoShrink(true))
+			ui.Text(lbl).Style(s.FontSize(11.5), s.FontWeight(s.Medium), s.TextColor(theme.Err), s.SingleLine(true), s.NoShrink(true))
+		})
+	case st == proto.Waiting:
 		ui.Row().Style(s.Direction(s.Horizontal), s.Gap(4), s.Align(s.Center), s.NoShrink(true)).Children(func() {
 			ui.Icon(icQuestion).Style(s.Width(12), s.Height(12), s.TextColor(theme.Need), s.NoShrink(true))
-			ui.Text("Needs you").Style(s.FontSize(11.5), s.FontWeight(s.Medium), s.TextColor(theme.Need), s.SingleLine(true), s.NoShrink(true))
+			ui.Text(lbl).Style(s.FontSize(11.5), s.FontWeight(s.Medium), s.TextColor(theme.Need), s.SingleLine(true), s.NoShrink(true))
 		})
-	case appui.GroupWorking:
+	case st == proto.Working:
 		ui.Row().Style(s.Direction(s.Horizontal), s.Gap(4), s.Align(s.Center), s.NoShrink(true)).Children(func() {
 			ui.Icon(icSpin).Style(s.Width(12), s.Height(12), s.TextColor(theme.AccentText), s.NoShrink(true))
-			ui.Text("Working").Style(s.FontSize(11.5), s.FontWeight(s.Medium), s.TextColor(theme.AccentText), s.SingleLine(true), s.NoShrink(true))
+			ui.Text(lbl).Style(s.FontSize(11.5), s.FontWeight(s.Medium), s.TextColor(theme.AccentText), s.SingleLine(true), s.NoShrink(true))
 		})
-	case appui.GroupDone:
+	case lbl == "Done":
 		ui.Row().Style(s.Direction(s.Horizontal), s.Gap(4), s.Align(s.Center), s.NoShrink(true)).Children(func() {
 			ui.Icon(icCheck).Style(s.Width(12), s.Height(12), s.TextColor(theme.Ok), s.NoShrink(true))
-			ui.Text("Done").Style(s.FontSize(11.5), s.FontWeight(s.Medium), s.TextColor(theme.Ok), s.SingleLine(true), s.NoShrink(true))
+			ui.Text(lbl).Style(s.FontSize(11.5), s.FontWeight(s.Medium), s.TextColor(theme.Ok), s.SingleLine(true), s.NoShrink(true))
 		})
 	default:
-		ui.Text("Quiet").Style(s.FontSize(11.5), s.TextColor(theme.Text3), s.SingleLine(true), s.NoShrink(true))
+		ui.Text(lbl).Style(s.FontSize(11.5), s.TextColor(theme.Text3), s.SingleLine(true), s.NoShrink(true))
 	}
 }
 

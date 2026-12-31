@@ -117,6 +117,7 @@ var keys = []key{
 	stringKey("font-family", "the font of the terminals. Empty is JetBrainsMono Nerd Font Mono, which guios carries. monospace is the monospace font of the system. A font that is missing or not monospaced falls back to the font guios carries", func(s *Settings) *string { return &s.FontFamily }),
 	numberKey("font-size", "in points", func(s *Settings) float64 { return float64(s.FontSize) }, func(s *Settings, n float64) { s.FontSize = float32(n) }),
 	numberKey("font-weight", "100 to 900", func(s *Settings) float64 { return float64(s.FontWeight) }, func(s *Settings, n float64) { s.FontWeight = int(n) }),
+	numberKey("tab-width", "columns per tab stop in code preview and inline editor (2, 4, or 8)", func(s *Settings) float64 { return float64(s.TabWidth) }, func(s *Settings, n float64) { s.TabWidth = int(n) }),
 	numberKey("line-height", "a multiple of the font's", func(s *Settings) float64 { return float64(s.LineHeight) }, func(s *Settings, n float64) { s.LineHeight = float32(n) }),
 	boolKey("font-ligatures", "join characters as the font draws them", func(s *Settings) *bool { return &s.Ligatures }),
 	boolKey("font-thicken", "a heavier stroke, as Ghostty's", func(s *Settings) *bool { return &s.Thicken }),

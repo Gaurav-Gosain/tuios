@@ -38,6 +38,7 @@ type MachineSource struct {
 type ScreenOptions struct {
 	LocalName    string
 	MonoFont     string
+	TabWidth     func() int
 	OnBack       func()
 	OnOpenInPane func(host, filePath string) error
 	OnSaveFile   func(host, filePath, baseHash, content string, force bool) (newHash string, diskText string, err error)
@@ -88,6 +89,7 @@ type Screen struct {
 	discardPending   *ui.Signal[discardAction]
 	conflictDisk     *ui.Signal[string]
 	conflictShowBoth *ui.Signal[bool]
+	conflictAllLines *ui.Signal[bool]
 	tree             *Tree
 	fsProxy          *proxyFS
 	loadSeq          int
@@ -130,6 +132,7 @@ func NewScreen(opts ScreenOptions) *Screen {
 		discardPending:   ui.NewSignal(discardAction{}),
 		conflictDisk:     ui.NewSignal(""),
 		conflictShowBoth: ui.NewSignal(false),
+		conflictAllLines: ui.NewSignal(false),
 	}
 	sc.fsProxy = &proxyFS{current: func() FS {
 		if m, ok := sc.activeMachine(); ok {
@@ -590,9 +593,9 @@ func (sc *Screen) previewHeader(pd previewData) {
 		ui.Text(pd.name).Style(scPrevName, s.TextColor(theme.Text))
 		ui.Show(sc.Dirty, func() {
 			ui.Row().Style(s.Direction(s.Horizontal), s.Gap(5), s.Padding(2, 8), s.Radius(99), s.Align(s.Center),
-				s.Background(theme.NeedSoft), s.BorderWidth(1), s.BorderColor(theme.Need), s.NoShrink(true)).Children(func() {
-				ui.Box().Style(s.Width(6), s.Height(6), s.Radius(3), s.Background(theme.Need))
-				ui.Text("Unsaved").Style(s.FontSize(11.5), s.FontWeight(s.Medium), s.TextColor(theme.Need))
+				s.Background(theme.AccentSoft), s.BorderWidth(1), s.BorderColor(theme.AccentLine), s.NoShrink(true)).Children(func() {
+				ui.Box().Style(s.Width(6), s.Height(6), s.Radius(3), s.Background(theme.AccentText))
+				ui.Text("Unsaved").Style(s.FontSize(11.5), s.FontWeight(s.Medium), s.TextColor(theme.AccentText))
 			})
 		})
 		ui.Text(func() string {
@@ -730,7 +733,7 @@ func (sc *Screen) textBody(pd previewData) {
 		ln := pd.lines[i]
 		ui.Row().Style(scCodeRow).Children(func() {
 			ui.Text(strconv.Itoa(i+1)).Style(scLineNum, s.Font(sc.opts.MonoFont), s.TextColor(theme.Text3))
-			ui.Spans(func() []ui.Span { return theme.CodeSpans(ln, sp) }).Style(scLineTxt, s.Font(sc.opts.MonoFont))
+			ui.Spans(func() []ui.Span { return theme.CodeSpansTabs(ln, sp, sc.tabWidth()) }).Style(scLineTxt, s.Font(sc.opts.MonoFont))
 		})
 	}).RowHeight(22).Label("File preview").Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0), s.Padding(12, 0))
 }

@@ -770,7 +770,7 @@ func (v *View) warn() (string, func() s.Color) {
 	res, f := v.res.Get(), v.focus.Get()
 	switch {
 	case v.askJudge.Get():
-		return "Start a judge that reads the attempts? Press Enter to start it. Press Esc to cancel.", theme.Need
+		return "Start a judge that reads the attempts? Press Enter to start it. Press Esc to cancel.", theme.AccentText
 	case v.note.Get() != "":
 		return v.note.Get(), theme.Text3
 	case v.armed.Get() != "" && ok && res != nil && r.Session != "":
@@ -793,7 +793,7 @@ func (v *View) warn() (string, func() s.Color) {
 		if fl := ignoredFailed(res.Rows, f); fl != "" {
 			w = "tuios cannot list the ignored files of " + fl + ". Press Keep to read them again."
 		}
-		return w, theme.Need
+		return w, theme.Text2
 	case v.err.Get() != "" && res != nil:
 		return v.err.Get(), theme.Err
 	}

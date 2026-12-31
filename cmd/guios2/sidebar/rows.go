@@ -325,7 +325,29 @@ func (sb *Sidebar) paneRow(sess *store.Session, id string) {
 			}))
 			ui.Box().Style(spacer)
 			ui.Dynamic(func() {
-				switch p.Status.Get() {
+				if sb.o.AgentState != nil {
+					if lbl, st, ok := sb.o.AgentState(id); ok {
+						switch {
+						case st == proto.Waiting:
+							ui.Text(lbl).Style(stateText, s.FontWeight(s.Medium), s.TextColor(theme.Need))
+						case st == proto.Failed:
+							ui.Text(lbl).Style(stateText, s.TextColor(theme.Err))
+						case st == proto.Working:
+							ui.Text(lbl).Style(stateText, s.TextColor(theme.AccentText))
+						case lbl == "Done":
+							ui.Text(lbl).Style(stateText, s.TextColor(theme.Ok))
+						default:
+							ui.Text(shell.Get).Style(detail, s.TextColor(func() s.Color {
+								if focused.Get() {
+									return theme.Text2()
+								}
+								return theme.Text3()
+							}))
+						}
+						return
+					}
+				}
+				switch sb.st.PaneStatus(id) {
 				case proto.Waiting:
 					ui.Text(locales.StatusNeedsYou()).Style(stateText, s.FontWeight(s.Medium), s.TextColor(theme.Need))
 				case proto.Failed:

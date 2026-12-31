@@ -226,3 +226,31 @@ func TestInlineEditorTabKeyInsertsLiteralTab(t *testing.T) {
 	}
 	_ = fmt.Sprintf("%d", len(sc.EditText.Peek()))
 }
+
+func TestConflictDiffShowsChangedLinesAndScrollsRest(t *testing.T) {
+	mine := "line1\nline2\nline3\nline4\nconst TTL = 30\nline6\nline7\nline8\nline9\nline10\nfunc Warm() {}\n"
+	disk := "line1\nline2\nline3\nline4\nconst TTL = 60\nline6\nline7\nline8\nline9\nline10\n// on disk\n"
+	pairs, diffCount := buildConflictPairs(mine, disk, false)
+	if diffCount != 4 {
+		t.Fatalf("expected 4 changed lines (2 removed + 2 added), got %d", diffCount)
+	}
+	hasTTL, hasWarm, hasSep := false, false, false
+	for _, p := range pairs {
+		if p.sep != "" {
+			hasSep = true
+		}
+		if strings.Contains(p.mineText, "TTL = 30") && strings.Contains(p.diskText, "TTL = 60") {
+			hasTTL = true
+		}
+		if strings.Contains(p.mineText, "func Warm()") && strings.Contains(p.diskText, "// on disk") {
+			hasWarm = true
+		}
+	}
+	if !hasTTL || !hasWarm || !hasSep {
+		t.Fatalf("expected both differing hunks and unchanged separator, got hasTTL=%v hasWarm=%v hasSep=%v", hasTTL, hasWarm, hasSep)
+	}
+	allPairs, _ := buildConflictPairs(mine, disk, true)
+	if len(allPairs) != 11 {
+		t.Fatalf("expected all 11 paired lines in showAll mode, got %d", len(allPairs))
+	}
+}

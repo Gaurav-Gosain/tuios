@@ -13,6 +13,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/diffview"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/git"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/preview"
+	"github.com/Gaurav-Gosain/tuios/internal/linediff"
 )
 
 // ErrFileChanged reports that the file on disk changed since it was read.
@@ -37,6 +38,15 @@ func (sc *Screen) Dirty() bool {
 func (sc *Screen) CanUndo() bool {
 	_ = sc.undoRev.Get()
 	return len(sc.undoStack) > 0
+}
+
+func (sc *Screen) tabWidth() int {
+	if sc.opts.TabWidth != nil {
+		if w := sc.opts.TabWidth(); w > 0 {
+			return w
+		}
+	}
+	return theme.TabWidth
 }
 
 // StartEdit enters inline editing mode for the currently open text file.
@@ -271,7 +281,7 @@ func (sc *Screen) editorBody(pd previewData) {
 	ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0), s.Padding(12, 16), s.Gap(10)).Children(func() {
 		ui.Show(func() bool { return sc.discardPending.Get().kind != "" }, func() {
 			ui.Row().Style(s.Direction(s.Horizontal), s.Padding(10, 14), s.Gap(10), s.Radius(9), s.Align(s.Center),
-				s.Background(theme.NeedSoft), s.BorderWidth(1), s.BorderColor(theme.Need), s.NoShrink(true)).Children(func() {
+				s.Background(theme.Raised), s.BorderWidth(1), s.BorderColor(theme.Line2), s.NoShrink(true)).Children(func() {
 				ui.Text("You have unsaved changes in "+pd.name+".").Style(s.FontSize(13), s.FontWeight(s.Medium), s.TextColor(theme.Text), s.Grow(1))
 				ui.ButtonBase().Style(scActBtn, s.Background(theme.Fill), s.BorderColor(theme.Line), s.TextColor(theme.Text)).
 					Label("Keep editing").OnClick(sc.KeepEditing).
@@ -285,7 +295,7 @@ func (sc *Screen) editorBody(pd previewData) {
 		ui.Show(func() bool { return sc.conflictDisk.Get() != "" }, func() {
 			ui.Column().Style(s.Gap(8), s.NoShrink(true)).Children(func() {
 				ui.Row().Style(s.Direction(s.Horizontal), s.Padding(10, 14), s.Gap(8), s.Radius(9), s.Align(s.Center),
-					s.Background(theme.NeedSoft), s.BorderWidth(1), s.BorderColor(theme.Need)).Children(func() {
+					s.Background(theme.Raised), s.BorderWidth(1), s.BorderColor(theme.Line2)).Children(func() {
 					ui.Text(pd.name+" changed on disk since you opened it.").Style(s.FontSize(13), s.FontWeight(s.Medium), s.TextColor(theme.Text), s.Grow(1))
 					ui.ButtonBase().Style(scActBtn, s.Background(theme.Fill), s.BorderColor(theme.Line), s.TextColor(theme.Text)).
 						Label("Show both").OnClick(sc.ToggleShowBoth).
@@ -363,40 +373,185 @@ func (sc *Screen) editorBody(pd previewData) {
 				}).
 				Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.Padding(12),
 					s.Background(s.Transparent), s.Font(sc.opts.MonoFont), s.FontSize(13),
-					s.LineHeight(1.5), s.FontFeatures("calt=0,liga=0,dlig=0,clig=0"),
+					s.LineHeight(1.5), s.TabSize(func() float32 { return float32(sc.tabWidth()) }),
+					s.FontFeatures("calt=0,liga=0,dlig=0,clig=0"),
 					s.TextColor(theme.Text)).
 				Label("Inline file editor").AutoFocus().FocusRing(false)
 		})
 	})
 }
 
-func (sc *Screen) conflictBothPane(name string) {
-	ui.Row().Style(s.Direction(s.Horizontal), s.Height(180), s.Width(s.Fill), s.Gap(10), s.NoShrink(true)).Children(func() {
-		col := func(title, body string) {
-			ui.Column().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Height(s.Fill), s.Radius(8),
-				s.Background(theme.Well), s.BorderWidth(1), s.BorderColor(theme.Line), s.Overflow(s.Clip)).Children(func() {
-				ui.Row().Style(s.Direction(s.Horizontal), s.Padding(6, 10), s.Background(theme.PaneHdr),
-					s.BorderWidth(0, 0, 1, 0), s.BorderColor(theme.Line)).Children(func() {
-					ui.Text(title).Style(s.FontSize(11.5), s.FontWeight(s.Semibold), s.TextColor(theme.Text2))
+type conflictPair struct {
+	sep      string
+	mineNum  int
+	mineText string
+	mineKind byte
+	diskNum  int
+	diskText string
+	diskKind byte
+}
+
+func buildConflictPairs(mineText, diskText string, showAll bool) ([]conflictPair, int) {
+	mineLines := linediff.Split(mineText)
+	diskLines := linediff.Split(diskText)
+	ops := linediff.Diff(diskLines, mineLines)
+	diffCount := 0
+	for _, op := range ops {
+		if op.Op != ' ' {
+			diffCount++
+		}
+	}
+	pairRun := func(hOps []linediff.Op, diskStart, mineStart int) []conflictPair {
+		var rows []conflictPair
+		dn, mn := diskStart, mineStart
+		for i := 0; i < len(hOps); {
+			if hOps[i].Op == ' ' {
+				rows = append(rows, conflictPair{
+					mineNum: mn, mineText: hOps[i].Line, mineKind: ' ',
+					diskNum: dn, diskText: hOps[i].Line, diskKind: ' ',
 				})
-				ui.ScrollView().Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0)).Children(func() {
-					lines := strings.Split(body, "\n")
-					spans := diffview.Highlight(name, lines)
-					ui.Column().Style(s.Padding(8, 10), s.Gap(2), s.Width(s.Fill)).Children(func() {
-						for i, ln := range lines {
-							var sp []diffview.Span
-							if i < len(spans) {
-								sp = spans[i]
+				dn++
+				mn++
+				i++
+				continue
+			}
+			var removed, added []string
+			for i < len(hOps) && hOps[i].Op == '-' {
+				removed = append(removed, hOps[i].Line)
+				i++
+			}
+			for i < len(hOps) && hOps[i].Op == '+' {
+				added = append(added, hOps[i].Line)
+				i++
+			}
+			n := max(len(removed), len(added))
+			for k := range n {
+				var p conflictPair
+				if k < len(added) {
+					p.mineNum = mn
+					p.mineText = added[k]
+					p.mineKind = '+'
+					mn++
+				}
+				if k < len(removed) {
+					p.diskNum = dn
+					p.diskText = removed[k]
+					p.diskKind = '-'
+					dn++
+				}
+				rows = append(rows, p)
+			}
+		}
+		return rows
+	}
+	if showAll {
+		return pairRun(ops, 1, 1), diffCount
+	}
+	hunks := linediff.Hunks(ops, 1)
+	if len(hunks) == 0 {
+		return pairRun(ops, 1, 1), 0
+	}
+	var out []conflictPair
+	prevDiskEnd := 0
+	for idx, h := range hunks {
+		if idx > 0 {
+			skipped := h.AStart - prevDiskEnd - 1
+			if skipped > 0 {
+				out = append(out, conflictPair{sep: strconv.Itoa(skipped) + " unchanged lines"})
+			}
+		} else if h.AStart > 1 {
+			out = append(out, conflictPair{sep: strconv.Itoa(h.AStart-1) + " unchanged lines above"})
+		}
+		out = append(out, pairRun(h.Ops, h.AStart, h.BStart)...)
+		prevDiskEnd = h.AStart + max(h.ACount-1, 0)
+	}
+	if rem := len(diskLines) - prevDiskEnd; rem > 0 {
+		out = append(out, conflictPair{sep: strconv.Itoa(rem) + " unchanged lines below"})
+	}
+	return out, diffCount
+}
+
+func (sc *Screen) conflictBothPane(name string) {
+	ui.Column().Style(s.Height(250), s.Width(s.Fill), s.Radius(9), s.Background(theme.Well),
+		s.BorderWidth(1), s.BorderColor(theme.Line), s.Overflow(s.Clip), s.NoShrink(true)).Children(func() {
+		ui.Dynamic(func() {
+			mine := sc.EditText.Get()
+			disk := sc.conflictDisk.Get()
+			showAll := sc.conflictAllLines.Get()
+			pairs, diffCount := buildConflictPairs(mine, disk, showAll)
+			mineAll := linediff.Split(mine)
+			diskAll := linediff.Split(disk)
+			mineSpans := diffview.Highlight(name, mineAll)
+			diskSpans := diffview.Highlight(name, diskAll)
+			tabW := sc.tabWidth()
+			summary := strconv.Itoa(diffCount) + " changed lines"
+			if diffCount == 1 {
+				summary = "1 changed line"
+			}
+			toggleLbl := "Show all lines"
+			if showAll {
+				toggleLbl = "Changes only"
+			}
+			ui.Row().Style(s.Direction(s.Horizontal), s.Padding(6, 10), s.Gap(8), s.Align(s.Center),
+				s.Background(theme.PaneHdr), s.BorderWidth(0, 0, 1, 0), s.BorderColor(theme.Line), s.NoShrink(true)).Children(func() {
+				ui.Text("Your version").Style(s.FontSize(11.5), s.FontWeight(s.Semibold), s.TextColor(theme.Text), s.Grow(1), s.Basis(0))
+				ui.Text("On disk").Style(s.FontSize(11.5), s.FontWeight(s.Semibold), s.TextColor(theme.Text), s.Grow(1), s.Basis(0))
+				ui.Text(summary).Style(s.FontSize(11.5), s.FontFeatures("tnum"), s.TextColor(theme.Text3), s.NoShrink(true))
+				ui.ButtonBase().Style(s.Height(22), s.Padding(0, 8), s.Radius(5), s.Background(theme.Fill), s.BorderWidth(1), s.BorderColor(theme.Line),
+					s.FontSize(11), s.FontWeight(s.Medium), s.TextColor(theme.Text2), s.Cursor(s.CursorPointer), s.NoShrink(true)).
+					Label(toggleLbl).OnClick(func() { sc.conflictAllLines.Set(!sc.conflictAllLines.Peek()) }).
+					Children(func() { ui.Text(toggleLbl) })
+			})
+			ui.ScrollView().Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0)).Children(func() {
+				ui.Column().Style(s.Padding(6, 0), s.Gap(1), s.Width(s.Fill)).Children(func() {
+					renderSide := func(num int, text string, kind byte, allSpans [][]diffview.Span) {
+						bg := func() s.Color {
+							switch kind {
+							case '+':
+								return theme.OkSoft()
+							case '-':
+								return theme.ErrSoft()
+							default:
+								return s.Transparent
 							}
-							lineText, lineSpans := ln, sp
-							ui.Spans(func() []ui.Span { return theme.CodeSpans(lineText, lineSpans) }).
-								Style(s.Font(sc.opts.MonoFont), s.FontSize(12), s.SingleLine(true))
 						}
-					})
+						var sp []diffview.Span
+						if num > 0 && num-1 < len(allSpans) {
+							sp = allSpans[num-1]
+						}
+						numStr := ""
+						if num > 0 {
+							numStr = strconv.Itoa(num)
+						}
+						ui.Row().Style(s.Direction(s.Horizontal), s.Grow(1), s.Basis(0), s.MinWidth(0),
+							s.Padding(1, 10), s.Gap(8), s.Align(s.Center), s.Background(bg)).Children(func() {
+							ui.Text(numStr).Style(s.Width(28), s.Font(sc.opts.MonoFont), s.FontSize(11),
+								s.FontFeatures("tnum"), s.TextAlign(s.End), s.TextColor(theme.Text4), s.NoShrink(true))
+							if num > 0 {
+								ui.Spans(func() []ui.Span { return theme.CodeSpansTabs(text, sp, tabW) }).
+									Style(s.Font(sc.opts.MonoFont), s.FontSize(12), s.SingleLine(true), s.Grow(1), s.MinWidth(0))
+							} else {
+								ui.Box().Style(s.Grow(1), s.Height(16))
+							}
+						})
+					}
+					for _, pr := range pairs {
+						if pr.sep != "" {
+							ui.Row().Style(s.Direction(s.Horizontal), s.Padding(3, 12), s.Justify(s.Center),
+								s.Background(theme.Pane), s.BorderWidth(1, 0, 1, 0), s.BorderColor(theme.Line)).Children(func() {
+								ui.Text("··· "+pr.sep+" ···").Style(s.FontSize(11), s.TextColor(theme.Text4))
+							})
+							continue
+						}
+						p := pr
+						ui.Row().Style(s.Direction(s.Horizontal), s.Width(s.Fill), s.Align(s.Stretch)).Children(func() {
+							renderSide(p.mineNum, p.mineText, p.mineKind, mineSpans)
+							ui.Box().Style(s.Width(1), s.Height(s.Fill), s.Background(theme.Line), s.NoShrink(true))
+							renderSide(p.diskNum, p.diskText, p.diskKind, diskSpans)
+						})
+					}
 				})
 			})
-		}
-		col("Your version", sc.EditText.Get())
-		col("On disk", sc.conflictDisk.Get())
+		})
 	})
 }

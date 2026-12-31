@@ -260,7 +260,7 @@ func dotColor(r client.HostReport, busy string) s.Color {
 		return theme.Ok()
 	case r.Status == client.HostSignIn, r.Status == client.HostNoDaemon, r.Status == client.HostNoTuios,
 		r.Status == client.HostReconnecting, r.Status == client.HostIncompatible:
-		return theme.Need()
+		return theme.AccentText()
 	case r.Status == client.HostUnreachable:
 		return theme.Err()
 	}
@@ -273,7 +273,7 @@ func loadColor(r client.HostReport) s.Color {
 	case frac >= 0.9:
 		return theme.Err()
 	case frac >= 0.7:
-		return theme.Need()
+		return theme.Text2()
 	}
 	return theme.Text4()
 }

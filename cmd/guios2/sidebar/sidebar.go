@@ -94,6 +94,9 @@ type Options struct {
 	OnResumeEnded func(proto.Conversation)
 	// OnArchiveEnded marks an ended conversation archived or unarchived.
 	OnArchiveEnded func(proto.Conversation, bool)
+	// AgentState resolves an agent pane's canonical label and status from the
+	// shared agent state source so sidebar, list, and board always agree.
+	AgentState func(paneID string) (label string, status proto.Status, ok bool)
 }
 
 // Sidebar is the sidebar's state.

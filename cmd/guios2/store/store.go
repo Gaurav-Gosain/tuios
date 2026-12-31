@@ -51,6 +51,9 @@ type Store struct {
 	// Selected is the id of the session the stage shows, "" for none.
 	Selected *ui.Signal[string]
 	Conn     *ui.Signal[Conn]
+	// ResolvePaneStatus overrides a pane's raw daemon status from the single
+	// canonical agent-state source when set.
+	ResolvePaneStatus func(paneID string) (proto.Status, bool)
 
 	cmd       Commander
 	sessions  map[string]*Session
@@ -131,6 +134,23 @@ func (st *Store) Session(id string) *Session { return st.sessions[id] }
 
 // Pane returns the record of the pane id, nil when the daemon has none.
 func (st *Store) Pane(id string) *Pane { return st.panes[id] }
+
+// PaneStatus returns the canonical status for pane id, preferring
+// ResolvePaneStatus when wired so every view agrees on one state per agent.
+func (st *Store) PaneStatus(id string) proto.Status {
+	if st == nil {
+		return proto.Idle
+	}
+	if st.ResolvePaneStatus != nil {
+		if status, ok := st.ResolvePaneStatus(id); ok {
+			return status
+		}
+	}
+	if p := st.panes[id]; p != nil && p.Status != nil {
+		return p.Status.Get()
+	}
+	return proto.Idle
+}
 
 // Listen has fn called with each event of the daemon other than a state:
 // notices and daemon events, for the views that show them.

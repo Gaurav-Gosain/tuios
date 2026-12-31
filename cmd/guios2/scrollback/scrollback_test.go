@@ -77,7 +77,6 @@ func TestScrollback5000Rows40HitsInPlace(t *testing.T) {
 
 	b.Show("rillmap", "tile-worker", "tile-worker")
 	b.Query.Set("ERR_TIMEOUT")
-	b.JumpToFirstHit()
 	tt.Frame()
 
 	if len(b.Lines.Peek()) != 5000 {
@@ -89,16 +88,19 @@ func TestScrollback5000Rows40HitsInPlace(t *testing.T) {
 	if b.MatchesOnly.Peek() {
 		t.Fatal("expected MatchesOnly false by default so all 5000 rows remain visible")
 	}
-	if !tt.HasText("1 / 40 hits · 5000 lines") {
-		t.Fatalf("expected hit and line counter in header, texts: %q", tt.Texts())
+	if b.ActiveHit.Peek() != 39 {
+		t.Fatalf("expected search to start at newest hit (index 39), got %d", b.ActiveHit.Peek())
+	}
+	if !tt.HasText("40 / 40 hits · 5000 lines") {
+		t.Fatalf("expected newest hit counter in header, texts: %q", tt.Texts())
 	}
 	spans := HighlightSpans("14:02:05 WARN tile-worker ERR_TIMEOUT upstream=juniper-lab", "ERR_TIMEOUT", true)
 	if len(spans) != 3 || spans[1].Text != "ERR_TIMEOUT" {
 		t.Fatalf("expected 3 spans with in-place hit span, got %+v", spans)
 	}
-	b.StepHit(1)
+	b.StepHit(-1)
 	tt.Frame()
-	if b.ActiveHit.Peek() != 1 || !tt.HasText("2 / 40 hits · 5000 lines") {
-		t.Fatalf("expected ActiveHit 1 after StepHit(1), got %d", b.ActiveHit.Peek())
+	if b.ActiveHit.Peek() != 38 || !tt.HasText("39 / 40 hits · 5000 lines") {
+		t.Fatalf("expected ActiveHit 38 after StepHit(-1), got %d", b.ActiveHit.Peek())
 	}
 }

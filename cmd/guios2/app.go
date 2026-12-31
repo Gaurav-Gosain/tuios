@@ -184,6 +184,9 @@ func newApp(opts appOptions) *app {
 		a.Review().OpenCheckpoints()
 	}
 	a.ag.OnChange = a.syncTrayFromAgents
+	a.st.ResolvePaneStatus = func(paneID string) (proto.Status, bool) {
+		return a.ag.PaneStatus("", paneID)
+	}
 
 	a.trayCtrl = tray.New(tray.Options{
 		Settings: pr.Settings.Peek,
@@ -263,6 +266,9 @@ func newApp(opts appOptions) *app {
 		Ended:             a.ended,
 		OnResumeEnded:     a.resumeEnded,
 		OnArchiveEnded:    a.archiveEnded,
+		AgentState: func(paneID string) (string, proto.Status, bool) {
+			return a.ag.PaneState("", paneID)
+		},
 		Sections:          ui.NewMemo(func() string { return pr.Settings.Get().RailSections }),
 		Custom:            ui.NewMemo(func() config.SidebarCustomConfig { return pr.Settings.Get().RailCustom }),
 		Dock: func() config.DockConfig {
@@ -539,6 +545,7 @@ func (a *app) Files() *files.Screen {
 	if a.filesScreen == nil {
 		a.filesScreen = files.NewScreen(files.ScreenOptions{
 			LocalName:    a.localName,
+			TabWidth:     func() int { return a.pr.Settings.Get().TabWidth },
 			OnBack:       func() { a.openMode("") },
 			OnOpenInPane: a.openFileInPane,
 			OnSaveFile:   a.saveFile,

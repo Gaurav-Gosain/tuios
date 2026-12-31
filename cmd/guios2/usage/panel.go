@@ -100,7 +100,7 @@ func (u *Usage) body(v *View) {
 	if v.loadOK && v.cores > 0 {
 		meterRow(locales.UsageLoad(), v.load, theme.Accent, strconv.FormatFloat(v.load1, 'f', 1, 64), locales.UsageOfCores(v.cores))
 	}
-	meterRow(locales.UsageMemory(), v.mem, theme.Need, strconv.Itoa(int(v.memPct+0.5))+"%", "")
+	meterRow(locales.UsageMemory(), v.mem, theme.Ok, strconv.Itoa(int(v.memPct+0.5))+"%", "")
 	if !v.supported || u.d.Store == nil {
 		return
 	}

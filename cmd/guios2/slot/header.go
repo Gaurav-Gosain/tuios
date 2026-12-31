@@ -117,12 +117,21 @@ func sigPeek[T any](sig *ui.Signal[T]) T {
 	return sig.Peek()
 }
 
+func effectiveStatus(p Pane) proto.Status {
+	if p.Store != nil && p.ID != "" {
+		return p.Store.PaneStatus(p.ID)
+	}
+	return sigGet(p.Status)
+}
+
 func paneSubtitle(p Pane) string {
-	switch sigGet(p.Status) {
+	switch effectiveStatus(p) {
 	case proto.Working:
 		return locales.StatusWorking()
 	case proto.Waiting:
 		return locales.StatusNeedsYou()
+	case proto.Failed:
+		return locales.StatusFailed()
 	}
 	proc := sigGet(p.Process)
 	lowProc := strings.ToLower(proc)
@@ -191,11 +200,13 @@ func Header(p Pane) {
 			return theme.Text()
 		}))
 		ui.Text(func() string { return paneSubtitle(p) }).Style(dir, s.TextColor(func() s.Color {
-			switch sigGet(p.Status) {
+			switch effectiveStatus(p) {
 			case proto.Working:
 				return theme.AccentText()
 			case proto.Waiting:
 				return theme.Need()
+			case proto.Failed:
+				return theme.Err()
 			default:
 				return theme.Text3()
 			}
@@ -257,9 +268,9 @@ func tile(p Pane) {
 			ui.Row().Style(tileFace, s.Background(theme.AccentSoft)).Children(func() {
 				ui.Icon(icon).Style(tileIcon, s.TextColor(theme.AccentText))
 			})
-			ui.Show(func() bool { st := sigGet(p.Status); return st == proto.Waiting || st == proto.Failed }, func() {
+			ui.Show(func() bool { st := effectiveStatus(p); return st == proto.Waiting || st == proto.Failed }, func() {
 				ui.Box().Style(tileDot, s.Background(func() s.Color {
-					if sigGet(p.Status) == proto.Failed {
+					if effectiveStatus(p) == proto.Failed {
 						return theme.Err()
 					}
 					return theme.Need()

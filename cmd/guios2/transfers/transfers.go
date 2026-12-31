@@ -312,7 +312,7 @@ func stateColor(r client.Transfer) s.Color {
 	case "done":
 		return theme.Ok()
 	case "waiting", "conflict", "paused":
-		return theme.Need()
+		return theme.AccentText()
 	}
 	return theme.Text4()
 }

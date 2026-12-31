@@ -59,7 +59,7 @@ func (sh *Sheet) shown(all bool) []Agent {
 func (sh *Sheet) label(f int, text string) {
 	ui.Text(text).Style(label, s.TextColor(func() s.Color {
 		if sh.NoticeAt.Get() == f && sh.Notice.Get() != "" {
-			return theme.Need()
+			return theme.AccentText()
 		}
 		return theme.Text2()
 	}))

@@ -12,6 +12,7 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/theme"
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
+	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
 )
 
 // Artifact is one entry returned by the daemon's artifact-list verb.
@@ -350,7 +351,12 @@ func (c *Controller) boardView() {
 											c.ViewMode.Set("list")
 										}).Children(func() {
 										if grp.group == appui.GroupNeeds {
-											ui.Box().Style(s.Width(3), s.Height(s.Fill), s.Background(theme.Need), s.NoShrink(true))
+											_, st := RowState(r)
+											stripe := theme.Need
+											if st == proto.Failed {
+												stripe = theme.Err
+											}
+											ui.Box().Style(s.Width(3), s.Height(s.Fill), s.Background(stripe), s.NoShrink(true))
 										}
 										ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Padding(10, 12), s.Gap(5)).Children(func() {
 											ui.Row().Style(s.Direction(s.Horizontal), s.Gap(6), s.Align(s.Center)).Children(func() {
@@ -385,7 +391,7 @@ func (c *Controller) mailView() {
 	ui.Column().Style(detailPane, s.Background(theme.Pane), s.BorderColor(theme.Line)).Children(func() {
 		ui.Row().Style(detailHead, s.BorderWidth(0, 0, 1, 0), s.BorderColor(theme.Line)).Children(func() {
 			ui.Icon(icMail).Style(s.Width(17), s.Height(17), s.TextColor(theme.AccentText))
-			ui.Text("Human mail").Style(detailTitle, s.TextColor(theme.Text), s.Grow(1))
+			ui.Text("Mail").Style(detailTitle, s.TextColor(theme.Text), s.Grow(1))
 			ui.ButtonBase().Style(newBtn, s.Background(theme.Fill), s.BorderColor(theme.Line2), s.TextColor(theme.Text)).
 				Label("Refresh mail").OnClick(c.LoadHumanMail).
 				Children(func() { ui.Text("Refresh") })
@@ -436,8 +442,8 @@ func (c *Controller) mailView() {
 										ui.Text("Replied").Style(s.FontSize(11), s.FontWeight(s.Medium), s.TextColor(theme.Ok))
 									})
 								} else {
-									ui.Row().Style(s.Padding(2, 8), s.Radius(99), s.Background(theme.NeedSoft)).Children(func() {
-										ui.Text("Awaiting reply").Style(s.FontSize(11), s.FontWeight(s.Medium), s.TextColor(theme.Need))
+									ui.Row().Style(s.Padding(2, 8), s.Radius(99), s.Background(theme.AccentSoft)).Children(func() {
+										ui.Text("Awaiting reply").Style(s.FontSize(11), s.FontWeight(s.Medium), s.TextColor(theme.AccentText))
 									})
 								}
 								if ts := formatClock(msg.SentAt); ts != "" {

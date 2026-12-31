@@ -17,6 +17,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/client"
+	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
 )
 
 // Row is one agent in the Agents list across local and linked machines.
@@ -941,6 +942,53 @@ func (c *Controller) SendMessageTo(key, text string) error {
 		_ = mc.model.Refresh()
 	}
 	return err
+}
+
+// RowState returns the single canonical label and proto.Status for an agent row.
+// Every view (agents list, board, sidebar, pane header, tray) reads this state.
+func RowState(r Row) (string, proto.Status) {
+	switch r.Group {
+	case appui.GroupNeeds:
+		if r.State == dc.AgentErrored {
+			return "Failed", proto.Failed
+		}
+		return "Needs you", proto.Waiting
+	case appui.GroupWorking:
+		return "Working", proto.Working
+	case appui.GroupDone:
+		return "Done", proto.Idle
+	default:
+		return "Quiet", proto.Idle
+	}
+}
+
+// RowForPane reactively finds the agent row owning paneID on host.
+func (c *Controller) RowForPane(host, paneID string) (Row, bool) {
+	if paneID == "" {
+		return Row{}, false
+	}
+	for _, r := range c.Rows.Get() {
+		if r.Window == paneID && (host == "" && r.Host == "" || host != "" && r.Host == host) {
+			return r, true
+		}
+	}
+	return Row{}, false
+}
+
+// PaneState reactively returns the canonical label and status for paneID on host.
+func (c *Controller) PaneState(host, paneID string) (string, proto.Status, bool) {
+	r, ok := c.RowForPane(host, paneID)
+	if !ok {
+		return "", proto.Idle, false
+	}
+	lbl, st := RowState(r)
+	return lbl, st, true
+}
+
+// PaneStatus reactively returns the canonical proto.Status for paneID on host.
+func (c *Controller) PaneStatus(host, paneID string) (proto.Status, bool) {
+	_, st, ok := c.PaneState(host, paneID)
+	return st, ok
 }
 
 // FindAgentForSession returns the best agent row for session on host (or any
