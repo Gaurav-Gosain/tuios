@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/agentproto"
+	"github.com/Gaurav-Gosain/tuios/internal/harness"
 )
 
 func upgradeWindowRecords(t *testing.T, d *Daemon) {
@@ -77,10 +78,10 @@ func TestAnUpgradeKeepsTheMailThreadOfALead(t *testing.T) {
 	f.let("tools")
 	result(t, f.answer(f.lead, "approve", f.promptID()))
 	f.d.leadMailMu.Lock()
-	want := f.d.leadMail[f.lead]
+	want := f.d.leadMail[leadThreadKey(f.lead, f.sess.ID)]
 	f.d.leadMailMu.Unlock()
 	upgradeWindowRecords(t, f.d)
-	if got := f.d.leadMail[f.lead]; got != want || want == 0 {
+	if got := f.d.leadMail[leadThreadKey(f.lead, f.sess.ID)]; got != want || want == 0 {
 		t.Errorf("the thread is %d after the upgrade, want %d", got, want)
 	}
 }
@@ -140,5 +141,54 @@ func TestAnUpgradeKeepsTheRepliesOfThePerson(t *testing.T) {
 	upgradeWindowRecords(t, d)
 	if h := &d.replyHistory; !reflect.DeepEqual(h.targets, targets) || !reflect.DeepEqual(h.order, order) || h.bytes != bytes {
 		t.Errorf("the replies are %+v in order %v with %d bytes after the upgrade, want %+v in order %v with %d", h.targets, h.order, h.bytes, targets, order, bytes)
+	}
+}
+
+func TestLeadAnswersStayInTheirSessionThread(t *testing.T) {
+	d, _ := startTestDaemon(t)
+	work, lead, worker := twoWindowSession(t, d, "work")
+	review := makeSessionWithWindow(t, d, "review")
+	child, ok := findWindowState(work.GetState(), worker)
+	if !ok {
+		t.Fatal("the child pane is missing")
+	}
+	record := func(id string) {
+		d.recordLeadAnswer(work, &child, lead, harness.Prompt{Message: "Continue?"}, id, "deny", harness.Reply{}, false)
+	}
+	record("first")
+	first := d.agents.unreadFor(work.ID, AgentInboxHuman)
+	if len(first) != 1 || first[0].From != lead {
+		t.Fatalf("the lead must have one message in work: %+v", first)
+	}
+	d.leadMailMu.Lock()
+	d.leadMail = map[string]uint64{lead: first[0].ID}
+	d.leadMailMu.Unlock()
+	if _, err := d.moveWindowToSession(work, review, lead, 1, false); err != nil {
+		t.Fatal(err)
+	}
+	record("second")
+	if _, err := d.moveWindowToSession(review, work, lead, 1, false); err != nil {
+		t.Fatal(err)
+	}
+	record("third")
+	if _, err := d.moveWindowToSession(work, review, lead, 1, false); err != nil {
+		t.Fatal(err)
+	}
+	record("fourth")
+	messages := func(sess *Session) []AgentMessage {
+		var out []AgentMessage
+		for _, m := range d.agents.unreadFor(sess.ID, AgentInboxHuman) {
+			if m.From == lead {
+				out = append(out, m)
+			}
+		}
+		return out
+	}
+	if got := messages(review); len(got) != 2 || got[0].ReplyToMissing || got[0].ReplyTo != 0 || got[0].ThreadID != got[0].ID ||
+		got[1].ReplyToMissing || got[1].ReplyTo != got[0].ID || got[1].ThreadID != got[0].ThreadID {
+		t.Errorf("the answer in review must start a thread: %+v", got)
+	}
+	if got := messages(work); len(got) != 2 || got[1].ReplyToMissing || got[1].ReplyTo != got[0].ID || got[1].ThreadID != got[0].ThreadID {
+		t.Errorf("the third answer must continue the first thread in work: %+v", got)
 	}
 }
