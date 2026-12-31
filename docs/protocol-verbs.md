@@ -7311,7 +7311,8 @@ Copy a file or a folder between this machine and a host, or between two hosts. T
 | `move` | bool |  |  | Remove the original once the copy is checked. |
 | `conflict` | string |  | `fail` | When dst exists: replace it, keep both (the copy gets a new name), merge a folder into the folder there, skip a file that differs, ask (the copy waits in state conflict for transfer-answer), or fail. One of `replace`, `keep-both`, `merge`, `skip`, `ask` or `fail`. |
 | `each` | string |  |  | In a folder copy into a folder that is there: what to do with each file that is there and differs. Omit to follow conflict, which for merge and replace is replace. One of `replace`, `keep-both`, `skip` or `ask`. |
-| `place` | string |  |  | auto reads dst as cp does: a folder that is there gets the copy inside it, and anything else is the new name. into needs dst to be a folder that is there. A dst that ends in / with auto is into. contents copies what a folder holds into dst, and a file as auto does. One of `auto`, `into` or `contents`. |
+| `place` | string |  |  | auto reads dst as cp does: a folder that is there gets the copy inside it, and anything else is the new name. With into, dst must be a folder. Set mkdir to create missing folders. A dst that ends in / with auto is into. contents copies what a folder holds into dst, and a file as auto does. One of `auto`, `into` or `contents`. |
+| `mkdir` | bool |  |  | Create missing destination folders before the copy. |
 | `perms` | bool |  | `true` | Give each file the original's permission bits. |
 | `times` | bool |  | `true` | Give each file the original's modification time. |
 | `compress` | bool |  | `true` | Compress the bytes on a link when they compress well. |
