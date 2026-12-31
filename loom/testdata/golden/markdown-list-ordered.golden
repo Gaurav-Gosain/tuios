@@ -1,0 +1,64 @@
+=== truecolor 32x6
+| 1. build                       |
+| 2. test, with enough words to  |
+|    wrap to a second row        |
+| 3. ship                        |
+| 10. ten                        |
+| 11. eleven                     |
+--- styles
+|abbacccccaaaaaaaaaaaaaaaaaaaaaaa|
+|abbacccccaccccaccccccacccccaccaa|
+|aaaaccccaccacaccccccacccaaaaaaaa|
+|abbaccccaaaaaaaaaaaaaaaaaaaaaaaa|
+|abbbacccaaaaaaaaaaaaaaaaaaaaaaaa|
+|abbbaccccccaaaaaaaaaaaaaaaaaaaaa|
+a: bg=panel
+b: fg={168 165 165 255} bg=panel
+c: fg=fg bg=panel
+=== 256 32x6
+| 1. build                       |
+| 2. test, with enough words to  |
+|    wrap to a second row        |
+| 3. ship                        |
+| 10. ten                        |
+| 11. eleven                     |
+--- styles
+|abbacccccaaaaaaaaaaaaaaaaaaaaaaa|
+|abbacccccaccccaccccccacccccaccaa|
+|aaaaccccaccacaccccccacccaaaaaaaa|
+|abbaccccaaaaaaaaaaaaaaaaaaaaaaaa|
+|abbbacccaaaaaaaaaaaaaaaaaaaaaaaa|
+|abbbaccccccaaaaaaaaaaaaaaaaaaaaa|
+a: bg=panel
+b: fg=248 bg=panel
+c: fg=fg bg=panel
+=== 16 32x6
+| 1. build                       |
+| 2. test, with enough words to  |
+|    wrap to a second row        |
+| 3. ship                        |
+| 10. ten                        |
+| 11. eleven                     |
+--- styles
+| aa                             |
+| aa                             |
+|                                |
+| aa                             |
+| aaa                            |
+| aaa                            |
+a: fg=mute
+=== ascii 32x6
+| 1. build                       |
+| 2. test, with enough words to  |
+|    wrap to a second row        |
+| 3. ship                        |
+| 10. ten                        |
+| 11. eleven                     |
+--- styles
+| aa                             |
+| aa                             |
+|                                |
+| aa                             |
+| aaa                            |
+| aaa                            |
+a: faint

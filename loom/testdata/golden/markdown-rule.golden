@@ -1,0 +1,56 @@
+=== truecolor 24x5
+| Above.                 |
+|                        |
+| ───────────────────────|
+|                        |
+| Below.                 |
+--- styles
+|abbbbbbaaaaaaaaaaaaaaaaa|
+|aaaaaaaaaaaaaaaaaaaaaaaa|
+|accccccccccccccccccccccc|
+|aaaaaaaaaaaaaaaaaaaaaaaa|
+|abbbbbbaaaaaaaaaaaaaaaaa|
+a: bg=panel
+b: fg=fg bg=panel
+c: fg={68 67 78 255} bg=panel
+=== 256 24x5
+| Above.                 |
+|                        |
+| ───────────────────────|
+|                        |
+| Below.                 |
+--- styles
+|abbbbbbaaaaaaaaaaaaaaaaa|
+|aaaaaaaaaaaaaaaaaaaaaaaa|
+|accccccccccccccccccccccc|
+|aaaaaaaaaaaaaaaaaaaaaaaa|
+|abbbbbbaaaaaaaaaaaaaaaaa|
+a: bg=panel
+b: fg=fg bg=panel
+c: fg=edge bg=panel
+=== 16 24x5
+| Above.                 |
+|                        |
+| ───────────────────────|
+|                        |
+| Below.                 |
+--- styles
+|                        |
+|                        |
+| aaaaaaaaaaaaaaaaaaaaaaa|
+|                        |
+|                        |
+a: fg=mute
+=== ascii 24x5
+| Above.                 |
+|                        |
+| ───────────────────────|
+|                        |
+| Below.                 |
+--- styles
+|                        |
+|                        |
+|                        |
+|                        |
+|                        |
+

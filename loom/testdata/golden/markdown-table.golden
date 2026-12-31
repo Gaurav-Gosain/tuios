@@ -1,0 +1,48 @@
+=== truecolor 40x4
+|   Name       State              Tests  |
+|   cell       done                 412  |
+|   loom       open                   7  |
+|                                        |
+--- styles
+|aaabbbbaaaaaaabbbbbaaaaaaaaaaaaaabbbbbaa|
+|aaaccccaaaaaaaccccaaaaaaaaaaaaaaaaacccaa|
+|aaaccccaaaaaaaccccaaaaaaaaaaaaaaaaaaacaa|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+a: bg=panel
+b: fg={168 165 165 255} bg=panel
+c: fg=fg bg=panel
+=== 256 40x4
+|   Name       State              Tests  |
+|   cell       done                 412  |
+|   loom       open                   7  |
+|                                        |
+--- styles
+|aaabbbbaaaaaaabbbbbaaaaaaaaaaaaaabbbbbaa|
+|aaaccccaaaaaaaccccaaaaaaaaaaaaaaaaacccaa|
+|aaaccccaaaaaaaccccaaaaaaaaaaaaaaaaaaacaa|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+a: bg=panel
+b: fg=248 bg=panel
+c: fg=fg bg=panel
+=== 16 40x4
+|   Name       State              Tests  |
+|   cell       done                 412  |
+|   loom       open                   7  |
+|                                        |
+--- styles
+|   aaaa       aaaaa              aaaaa  |
+|                                        |
+|                                        |
+|                                        |
+a: fg=mute
+=== ascii 40x4
+|   Name       State              Tests  |
+|   cell       done                 412  |
+|   loom       open                   7  |
+|                                        |
+--- styles
+| aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|                                        |
+|                                        |
+|                                        |
+a: faint

@@ -1,0 +1,50 @@
+=== truecolor 34x4
+| Run just check --changed first.  |
+|                                  |
+| A long go test ./internal/app    |
+| line wraps too.                  |
+--- styles
+|abbbaccccdcccccdcccccccccabbbbbbaa|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|ababbbbaccdccccdccccccccccccccaaaa|
+|abbbbabbbbbabbbbaaaaaaaaaaaaaaaaaa|
+a: bg=panel
+b: fg=fg bg=panel
+c: fg=fg bg=surface
+d: bg=surface
+=== 256 34x4
+| Run just check --changed first.  |
+|                                  |
+| A long go test ./internal/app    |
+| line wraps too.                  |
+--- styles
+|abbbaccccdcccccdcccccccccabbbbbbaa|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|ababbbbaccdccccdccccccccccccccaaaa|
+|abbbbabbbbbabbbbaaaaaaaaaaaaaaaaaa|
+a: bg=panel
+b: fg=fg bg=panel
+c: fg=fg bg=success-tint
+d: bg=success-tint
+=== 16 34x4
+| Run just check --changed first.  |
+|                                  |
+| A long go test ./internal/app    |
+| line wraps too.                  |
+--- styles
+|     aaaaaaaaaaaaaaaaaaaa         |
+|                                  |
+|        aaaaaaaaaaaaaaaaaaaaaa    |
+|                                  |
+a: reverse
+=== ascii 34x4
+| Run just check --changed first.  |
+|                                  |
+| A long go test ./internal/app    |
+| line wraps too.                  |
+--- styles
+|     aaaaaaaaaaaaaaaaaaaa         |
+|                                  |
+|        aaaaaaaaaaaaaaaaaaaaaa    |
+|                                  |
+a: reverse

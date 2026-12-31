@@ -1,0 +1,99 @@
+=== truecolor 40x8
+| Before.                                |
+|                                        |
+|  go                       wrap   copy  |
+|  func main() {                         |
+|      println("hi") // greet            |
+|  }                                     |
+|                                        |
+| After.                                 |
+--- styles
+|abbbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|acddcccccccccccccccccccccccddddcccddddcc|
+|aceeeecffffddcdccccccccccccccccccccccccc|
+|acccccfffffffdggggdchhihhhhhcccccccccccc|
+|acdccccccccccccccccccccccccccccccccccccc|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|abbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+a: bg=panel
+b: fg=fg bg=panel
+c: bg={34 33 43 255}
+d: fg={163 160 160 255} bg={34 33 43 255}
+e: fg={128 119 255 255} bg={34 33 43 255}
+f: fg=info bg={34 33 43 255}
+g: fg=success bg={34 33 43 255}
+h: fg={109 107 112 255} bg={34 33 43 255} italic
+i: bg={34 33 43 255} italic
+=== 256 40x8
+| Before.                                |
+|                                        |
+|  go                       wrap   copy  |
+|  func main() {                         |
+|      println("hi") // greet            |
+|  }                                     |
+|                                        |
+| After.                                 |
+--- styles
+|abbbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|acddcccccccccccccccccccccccddddcccddddcc|
+|aceeeecffffddcdccccccccccccccccccccccccc|
+|acccccfffffffdggggdchhihhhhhcccccccccccc|
+|acdccccccccccccccccccccccccccccccccccccc|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|abbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+a: bg=panel
+b: fg=fg bg=panel
+c: bg=235
+d: fg=248 bg=235
+e: fg=accent-bright bg=235
+f: fg=info bg=235
+g: fg=success bg=235
+h: fg=243 bg=235 italic
+i: bg=235 italic
+=== 16 40x8
+| Before.                                |
+|                                        |
+|  go                       wrap   copy  |
+|  func main() {                         |
+|      println("hi") // greet            |
+|  }                                     |
+|                                        |
+| After.                                 |
+--- styles
+|                                        |
+|                                        |
+|  aa                       aaaa   aaaa  |
+|  bbbb ccccaa a                         |
+|      cccccccadddda eefeeeee            |
+|  a                                     |
+|                                        |
+|                                        |
+a: fg=mute
+b: fg=accent-bright
+c: fg=info
+d: fg=2
+e: fg=mute italic
+f: italic
+=== ascii 40x8
+| Before.                                |
+|                                        |
+|  go                       wrap   copy  |
+|  func main() {                         |
+|      println("hi") // greet            |
+|  }                                     |
+|                                        |
+| After.                                 |
+--- styles
+|                                        |
+|                                        |
+| aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|           aaaa                         |
+|             abbbbaacccccccc            |
+|  a                                     |
+|                                        |
+|                                        |
+a: faint
+b: bold
+c: italic faint

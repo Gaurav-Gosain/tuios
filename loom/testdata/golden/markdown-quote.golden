@@ -1,0 +1,66 @@
+=== truecolor 36x6
+| │ A quote that is long enough to   |
+| │ wrap to a second row.            |
+|                                    |
+| │ │ Nested.                        |
+|                                    |
+| After.                             |
+--- styles
+|abacacccccaccccaccaccccaccccccaccaaa|
+|abaccccaccacaccccccaccccaaaaaaaaaaaa|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|ababacccccccaaaaaaaaaaaaaaaaaaaaaaaa|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|addddddaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+a: bg=panel
+b: fg={68 67 78 255} bg=panel
+c: fg={168 165 165 255} bg=panel
+d: fg=fg bg=panel
+=== 256 36x6
+| │ A quote that is long enough to   |
+| │ wrap to a second row.            |
+|                                    |
+| │ │ Nested.                        |
+|                                    |
+| After.                             |
+--- styles
+|abacacccccaccccaccaccccaccccccaccaaa|
+|abaccccaccacaccccccaccccaaaaaaaaaaaa|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|ababacccccccaaaaaaaaaaaaaaaaaaaaaaaa|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|addddddaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+a: bg=panel
+b: fg=edge bg=panel
+c: fg=248 bg=panel
+d: fg=fg bg=panel
+=== 16 36x6
+| │ A quote that is long enough to   |
+| │ wrap to a second row.            |
+|                                    |
+| │ │ Nested.                        |
+|                                    |
+| After.                             |
+--- styles
+| a a aaaaa aaaa aa aaaa aaaaaa aa   |
+| a aaaa aa a aaaaaa aaaa            |
+|                                    |
+| a a aaaaaaa                        |
+|                                    |
+|                                    |
+a: fg=mute
+=== ascii 36x6
+| │ A quote that is long enough to   |
+| │ wrap to a second row.            |
+|                                    |
+| │ │ Nested.                        |
+|                                    |
+| After.                             |
+--- styles
+|   aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa   |
+|   aaaaaaaaaaaaaaaaaaaaa            |
+|                                    |
+|     aaaaaaa                        |
+|                                    |
+|                                    |
+a: faint

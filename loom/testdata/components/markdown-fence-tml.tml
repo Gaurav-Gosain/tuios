@@ -1,0 +1,12 @@
+<!-- 40x5 -->
+<tml version="1">
+<markdown>
+Before.
+
+```tml
+&lt;tml version="1"&gt;&lt;stat label="Tests" value="412"/&gt;&lt;/tml&gt;
+```
+
+After.
+</markdown>
+</tml>

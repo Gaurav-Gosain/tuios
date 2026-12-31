@@ -1,0 +1,50 @@
+=== truecolor 40x4
+|                           wrap   copy  |
+|  no language                           |
+|    keeps  its   spaces                 |
+|  **and its stars**                     |
+--- styles
+|abbbbbbbbbbbbbbbbbbbbbbbbbbccccbbbccccbb|
+|abddbddddddddbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+|abbbdddddbbdddbbbddddddbbbbbbbbbbbbbbbbb|
+|abdddddbdddbdddddddbbbbbbbbbbbbbbbbbbbbb|
+a: bg=panel
+b: bg={34 33 43 255}
+c: fg={163 160 160 255} bg={34 33 43 255}
+d: fg=fg bg={34 33 43 255}
+=== 256 40x4
+|                           wrap   copy  |
+|  no language                           |
+|    keeps  its   spaces                 |
+|  **and its stars**                     |
+--- styles
+|abbbbbbbbbbbbbbbbbbbbbbbbbbccccbbbccccbb|
+|abddbddddddddbbbbbbbbbbbbbbbbbbbbbbbbbbb|
+|abbbdddddbbdddbbbddddddbbbbbbbbbbbbbbbbb|
+|abdddddbdddbdddddddbbbbbbbbbbbbbbbbbbbbb|
+a: bg=panel
+b: bg=235
+c: fg=248 bg=235
+d: fg=fg bg=235
+=== 16 40x4
+|                           wrap   copy  |
+|  no language                           |
+|    keeps  its   spaces                 |
+|  **and its stars**                     |
+--- styles
+|                           aaaa   aaaa  |
+|                                        |
+|                                        |
+|                                        |
+a: fg=mute
+=== ascii 40x4
+|                           wrap   copy  |
+|  no language                           |
+|    keeps  its   spaces                 |
+|  **and its stars**                     |
+--- styles
+| aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+|                                        |
+|                                        |
+|                                        |
+a: faint

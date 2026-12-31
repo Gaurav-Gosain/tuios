@@ -1,0 +1,8 @@
+<!-- 40x4 -->
+<tml version="1">
+<markdown>
+**bold**, *italic*, ***both*** and ~~struck~~
+
+A **bold run that is long enough to wrap** keeps its look on the next row.
+</markdown>
+</tml>

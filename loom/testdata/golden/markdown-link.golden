@@ -1,0 +1,35 @@
+=== truecolor 40x2
+| See the guide or                       |
+| https://example.com/faq now.           |
+--- styles
+|abbbacccdcccccabbaaaaaaaaaaaaaaaaaaaaaaa|
+|acccccccccccccccccccccccabbbbaaaaaaaaaaa|
+a: bg=panel
+b: fg=fg bg=panel
+c: fg={138 134 255 255} bg=panel underline
+d: bg=panel underline
+=== 256 40x2
+| See the guide or                       |
+| https://example.com/faq now.           |
+--- styles
+|abbbacccdcccccabbaaaaaaaaaaaaaaaaaaaaaaa|
+|acccccccccccccccccccccccabbbbaaaaaaaaaaa|
+a: bg=panel
+b: fg=fg bg=panel
+c: fg=141 bg=panel underline
+d: bg=panel underline
+=== 16 40x2
+| See the guide or                       |
+| https://example.com/faq now.           |
+--- styles
+|     aaabaaaaa                          |
+| aaaaaaaaaaaaaaaaaaaaaaa                |
+a: fg=accent-bright underline
+b: underline
+=== ascii 40x2
+| See the guide or                       |
+| https://example.com/faq now.           |
+--- styles
+|     aaaaaaaaa                          |
+| aaaaaaaaaaaaaaaaaaaaaaa                |
+a: underline
