@@ -1231,8 +1231,7 @@ func (m *OS) dispatchMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		return m, m.handleFrameShown()
 
 	case keyFrameDueMsg:
-		m.renderSkipped = !m.frameRate.keyWaiting
-		return m, nil
+		return m, m.handleKeyFrameDue()
 
 	case frameDueMsg:
 		m.frameRate.dueArmed = false

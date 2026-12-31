@@ -54,3 +54,38 @@ func TestReplyAfterTheKeyTimerIsDrawnAtOnce(t *testing.T) {
 		}
 	})
 }
+
+// TestBlockedReplyDrawsOneFrame has the key timer end while the terminal still
+// takes the last frame and the reply waits for it.
+func TestBlockedReplyDrawsOneFrame(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		b := make(blockedReplyWriter)
+		m, keyDue := keyTimedOS(t, b, 60)
+		before := m.tickStats.Composed
+		time.Sleep(time.Millisecond)
+		pressKey(m, 'a')
+		time.Sleep(time.Millisecond)
+		echoTo(m, "a")
+		m.Update(PTYDataMsg{})
+		keyFrame(m)
+		time.Sleep(keyFrameWait - time.Millisecond)
+		keyDue()
+		time.Sleep(11 * time.Millisecond)
+		if m.frameRate.dueArmed {
+			m.Update(frameDueMsg{})
+			keyFrame(m)
+		}
+		time.Sleep(10 * time.Millisecond)
+		close(b)
+		synctest.Wait()
+		if len(m.PTYDataChan) != 1 {
+			t.Fatal("the terminal took the frame and the client got no signal")
+		}
+		<-m.PTYDataChan
+		m.Update(PTYDataMsg{})
+		keyFrame(m)
+		if n := m.tickStats.Composed - before; n != 1 || m.Windows[0].HasNewOutput.Load() {
+			t.Fatalf("one reply drew %d frames, want 1", n)
+		}
+	})
+}

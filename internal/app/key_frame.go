@@ -27,6 +27,22 @@ func (m *OS) KeyWentToPane() {
 	w.ExpectReply(fr.replyUntil)
 }
 
+func (m *OS) replyPending() bool {
+	w := m.GetFocusedWindow()
+	return w != nil && w.HasNewOutput.Load()
+}
+
+func (m *OS) handleKeyFrameDue() tea.Cmd {
+	if !m.frameRate.keyWaiting || !m.replyPending() {
+		m.renderSkipped = !m.frameRate.keyWaiting
+		return nil
+	}
+	m.frameRate.keyWaiting = false
+	open, _, due := m.takePaneOutput(time.Now())
+	m.renderSkipped = !open
+	return due
+}
+
 func (m *OS) holdKeyFrame() {
 	fr := &m.frameRate
 	if !fr.paneKey {
