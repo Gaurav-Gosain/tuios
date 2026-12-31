@@ -41,7 +41,7 @@ func (m *OS) filesWriteRefusal(s *filesSide) string {
 	name, _ := m.filesMachineOf(s)
 	name = printableTitle(name)
 	if !s.access.files || len(s.access.roots) == 0 {
-		return name + " does not let this machine change files. On " + name + ", add \"files\" to allow for this machine in [hosts]."
+		return name + " does not allow file changes from this machine. Choose another machine."
 	}
 	return name + " lets you write only in " + strings.Join(s.access.roots, ", ") + "."
 }

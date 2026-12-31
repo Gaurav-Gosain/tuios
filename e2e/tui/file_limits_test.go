@@ -318,7 +318,7 @@ func TestALinkWriteLeavesFreeSpaceAndKeepsToItsCaps(t *testing.T) {
 	}
 	time.Sleep(200 * time.Millisecond)
 
-	parts := len(partsIn(t, farHome))
+	parts := len(partsIn(t, privateParts(remote)))
 	var partErr error
 	for i := range 80 {
 		id := "b" + strings.Repeat("0", 2-len(itoa(i))) + itoa(i)

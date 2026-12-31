@@ -562,6 +562,24 @@ func askConflicts(fl *follower, r *copyRow) bool {
 		return true
 	}
 	for _, c := range r.Conflicts {
+		if c.Protected {
+			action := "Write"
+			if c.Existing {
+				action = "Replace"
+			}
+			_, _ = fmt.Fprintf(os.Stderr, "%s the protected file %s on %s? [y/N] ", action, strconv.Quote(c.Path), machineName(r.Dst.Host))
+			k, err := readKey()
+			choice := "skip"
+			if err == nil && (k == 'y' || k == 'Y') {
+				choice = "replace"
+			}
+			_, _ = fmt.Fprintln(os.Stderr, choice)
+			if _, err := fl.ctl.Call("transfer-answer", map[string]any{"id": r.ID, "rel": c.Rel, "choice": choice}); err != nil {
+				return cancel(shown(err.Error()))
+			}
+			answered = true
+			continue
+		}
 		_, _ = fmt.Fprintf(os.Stderr, "%s is there on %s. %s\n", shown(c.Path), machineName(r.Dst.Host), compareText(c))
 		_, _ = fmt.Fprint(os.Stderr, "Replace it, keep both, or skip? [r/k/s, or R/K/S for all files] ")
 		var choice string

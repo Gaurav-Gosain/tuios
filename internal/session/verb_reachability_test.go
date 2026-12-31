@@ -48,6 +48,7 @@ var exampleOutcomes = map[string]exampleOutcome{
 	"set-task-stage#0":       {errCode: ErrVerbNoTask, why: "the fixture's session holds no task card"},
 	"list-dock-components#0": {errCode: ErrVerbNeedsClient, why: "the dock is drawn by a client"},
 	"daemon-upgrade#0":       {errCode: ErrVerbUpgradeRefused, why: "the fixture daemon has no tuios command line to exec"},
+	"trp-token-folders#0":    {errCode: ErrVerbInvalidParams, why: "the example token does not exist"},
 	"trp-token-revoke#0":     {errCode: ErrVerbInvalidParams, why: "the fixture holds no token with the id of the example"},
 	"request-access#0":       {errCode: ErrVerbForbidden, why: "the fixture's caller is not in a tuios pane"},
 	"read-agent#0":           {errCode: ErrVerbNoTranscript, why: "the fixture's pane runs no agent"},

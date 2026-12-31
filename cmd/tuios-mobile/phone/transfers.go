@@ -417,6 +417,15 @@ func (f *filing) needRow(r *copyRow, c files.Copy) {
 		r.Name = strconv.Itoa(c.ConflictCount) + " files of " + c.Name + " are on " + c.Machine() + " already"
 	} else if len(c.Conflicts) > 0 {
 		x := c.Conflicts[0]
+		if x.Protected {
+			r.Ask = "protected"
+			r.Name = "Write the protected file on " + c.Machine() + "?"
+			if x.Existing {
+				r.Name = "Replace the protected file on " + c.Machine() + "?"
+			}
+			r.Line = x.Path
+			return
+		}
 		age := func(size, ms int64) string {
 			if ms <= 0 {
 				return sizeWords(size)
@@ -648,6 +657,10 @@ func (a *App) needCard(r copyRow) {
 						a.FilesChanged()
 					}
 					switch r.Ask {
+					case "protected":
+						button("No", main, answer("skip"))
+						button("Yes", lookPlain, answer("replace"))
+						return
 					case "conflict":
 						button("Keep both", main, answer("keep-both"))
 						button("Replace", lookPlain, answer("replace"))

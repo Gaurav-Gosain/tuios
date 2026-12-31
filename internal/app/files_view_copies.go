@@ -492,12 +492,17 @@ func (m *OS) drawFilesCopyGroup(c *ckCanvas, pal *chromekit.Palette, g filesCopy
 		tail = []ckSeg{{t: strconv.Itoa(int(pct)) + "%", fg: pal.Warning}, {t: "  paused", fg: pal.FgDim}}
 	case "asks":
 		name := g.rows[0].Name
+		reason := " is there and is different"
 		for _, r := range g.rows {
 			if r.State == "conflict" {
 				name = r.Name
+				if len(r.Conflicts) > 0 && r.Conflicts[0].Protected {
+					reason = " needs your permission"
+					break
+				}
 			}
 		}
-		tail = []ckSeg{{t: printableTitle(name) + " is there and is different", fg: pal.Warning}}
+		tail = []ckSeg{{t: printableTitle(name) + reason, fg: pal.Warning}}
 	case "waiting":
 		tail = []ckSeg{{t: "Waiting to reconnect", fg: pal.Warning}}
 	case "queued":

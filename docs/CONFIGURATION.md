@@ -4511,7 +4511,7 @@ allow = ["list", "mail"]
 | `respond` | Answer for the person: prompts, held approvals, `ask-human` questions, and passing on held mail. A dismiss of a held approval or an `ask-human` question needs it too, because the dismiss ends the question. Also type into a pane that waits on a prompt, from a pane on the other machine. The person on the other machine, outside every pane, needs only `write` for that. |
 | `transcripts` | Read the conversation of an agent here, from the person's own client attached over the link. The client must send the nonce of its attach: an agent in a pane, a link the other machine did not vouch for, and a caller with no nonce are refused. `respond` includes it. |
 | `x11` | Show programs that run in its panes here on its own X display, when it sets `forward_x11`. Each X program then connects to the display of that machine. See [Show X11 programs from a host](#show-x11-programs-from-a-host). |
-| `files` | Read and write files here with the file verbs: a file's bytes, copies in and out (`transfer-start` on the other machine), new folders, moves and removes. It is apart from `write`, so you can stop one machine's copies and keep its typing. A write that arrives over the link lands only in the folders of `files_roots` (the receive folder unless you add more, see below), and the drop folder for dropped files, never in `~/.ssh`, `~/.gnupg`, credentials, shell start files, login items or tuios's own config, whatever `allow` and `files_roots` say. A read never returns keys or credentials. It also lets a window here that the other machine draws show kitty images that a program names by path (`kitten icat --transfer-mode=file`): this machine reads the file under the same read rules and `files_read_roots`, and sends the bytes. See [protocol.md](protocol.md#files-and-transfers). |
+| `files` | Read and write files here with the file verbs: a file's bytes, copies in and out (`transfer-start` on the other machine), new folders, moves and removes. It is apart from `write`, so you can stop one machine's copies and keep its typing. The receiving machine sets the write limits. See the file rules below. A read never returns keys or credentials. It also lets a window here that the other machine draws show kitty images that a program names by path (`kitten icat --transfer-mode=file`): this machine reads the file under the same read rules and `files_read_roots`, and sends the bytes. See [protocol.md](protocol.md#files-and-transfers). |
 
 With no table, a machine may `list`, `mail`, `open`, `write`, `files`,
 `transcripts` and `x11`. `respond` is opt-in. When you act on another machine
@@ -4542,26 +4542,41 @@ A table without `allow_with_key` works as before. In `[hosts."*"]` it has no
 effect, because a key belongs to one name. A new pairing of the machine removes
 it. An older tuios ignores it, so the machine then has less.
 
-**Where a link may write: `files_roots`.** A machine with `files` writes only
-under the folders `files_roots` names, plus the drop folder. Unset, it is one
-receive folder: `~/Downloads/tuios` on macOS and Windows, and
-`$XDG_DOWNLOAD_DIR/tuios` (or `~/Downloads/tuios`) on other systems. tuios
-makes it on first use. Widen it on purpose, per machine:
+**Where a link may write**
+
+The receiving machine checks each write. If you omit `files_roots`, the following rules apply.
+
+| Who starts the copy | Where files can go |
+|---|---|
+| You, on a trusted link with `files` and `write` | Folders your account can write, including `~/.config/nvim`. |
+| A pane or an unrecognized caller with `files` and either `write` or `open` | Your home folder, except hidden entries directly under it and Git control folders. |
+| A link with only `files` for file access | The receive folder at `~/Downloads/tuios`. |
+
+A project can contain hidden folders such as `.github`. Git hooks and configuration can run programs.
+A pane cannot write to `.git` with the default rules. The existing limits on pane grants still apply.
+
+Use Ctrl+B f to open Files. Press `\` to split the view.
+Open one machine on each side. Drag files onto a folder or press `c` to copy to the other side.
+For a protected file, use an interactive copy and confirm the path.
+The daemon keeps its private state and system paths off limits.
+
+If you omit the destination folder, a trusted link uses `~/Downloads`.
+On Linux, tuios uses the downloads folder from XDG.
+If macOS denies access, tuios tries the existing `tuios` folder inside Downloads.
+The reply gives the path. Existing downloads stay in place.
+
+Set `files_roots` to limit a machine. Use absolute paths or start each path with `~/`.
+The first folder receives copies without a destination. An empty list permits only drops.
+The deny list still applies to explicit folders. To restore the previous default, use this setting.
 
 ```toml
 [hosts.laptop]
-allow = ["list", "files"]
-files_roots = ["~/Downloads/tuios", "~/dev"]
+files_roots = ["~/Downloads/tuios"]
 ```
 
-A path is absolute or starts with `~`. `files_roots = ["~"]` lets the machine
-write anywhere in your home folder; the deny list below still holds inside
-every root, so even then it cannot touch `~/.ssh`, a shell start file, or the
-config folders of the agent harnesses tuios integrates (Claude Code, Codex,
-Gemini CLI, opencode, Cursor and the others), which name commands those tools
-run. A write outside the roots is refused, and the refusal says where writes
-may land and which setting to change. A reload that widens `files_roots`, like
-one that widens `allow`, waits for `tuios config apply`.
+Use `tuios config apply` to approve wider access.
+To pair a device for file transfers only, choose **Transfer files in selected folders**.
+A full pairing lets the person use the trusted link.
 
 **The mode of a file a link writes.** A file that another machine writes here
 gets the sender's permission bits under this machine's umask, as `cp` and

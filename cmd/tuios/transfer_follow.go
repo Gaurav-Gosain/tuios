@@ -374,6 +374,9 @@ func (f *follower) update(r *copyRow) {
 	} else {
 		r.progressAt = f.heard
 	}
+	if len(old.Conflicts) > 0 && old.Conflicts[0].Protected && (r.State != "conflict" || len(r.Conflicts) == 0 || r.Conflicts[0].Path != old.Conflicts[0].Path) {
+		delete(f.asked, r.ID+"\x00"+old.Conflicts[0].Rel)
+	}
 	f.rows[r.ID] = r
 	was := f.lastState[r.ID]
 	f.lastState[r.ID] = r.State
@@ -969,6 +972,16 @@ func copyFailText(r *copyRow) string {
 	}
 	switch r.Code {
 	case session.ErrVerbForbidden:
+		if r.Dst.Host != "" {
+			if _, rest, ok := strings.Cut(msg, " lets other machines write only to "); ok {
+				if folders, _, ok := strings.Cut(rest, ". To allow "); ok {
+					return "Choose a folder the receiver allows, such as " + folders + "."
+				}
+			}
+			if strings.HasSuffix(msg, "Choose a project folder.") || strings.HasSuffix(msg, "Drop the file on a pane.") {
+				return msg
+			}
+		}
 		if h := r.host(); h != "" && farRefusal(r.Error) {
 			return msg + "\nThat is the decision of the person who set up " + h + ". Ask them, or copy to a folder it allows."
 		}

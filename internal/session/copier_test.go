@@ -161,7 +161,7 @@ func TestCopierGoesOnAfterALostLink(t *testing.T) {
 	if row.State != "done" || row.ResumedFrom == 0 || !row.Verified {
 		t.Fatalf("ASSERTION: the upload did not go on from where it stopped: %+v", row)
 	}
-	there := filepath.Join(home, "Downloads", "tuios", "film.bin")
+	there := filepath.Join(home, "Downloads", "film.bin")
 	mustHold(t, there, data)
 
 	back := filepath.Join(mine, "back.bin")
@@ -220,14 +220,14 @@ func TestCopierPausesAndSurvivesARestart(t *testing.T) {
 	if r := copyState(t, c, row.ID, "done", "failed"); r.State != "done" || r.ResumedFrom == 0 {
 		t.Fatalf("ASSERTION: the copy did not go on after the restart: %+v", r)
 	}
-	dir := filepath.Join(home, "Downloads", "tuios")
+	dir := filepath.Join(home, "Downloads")
 	mustHold(t, filepath.Join(dir, "log.bin"), data)
 	if _, err := os.Stat(up); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("ASSERTION: a move left the original: %v", err)
 	}
 
 	randomFile(t, up, 24<<20)
-	row, err = c.Start(Endpoint{Path: up}, Endpoint{Host: "far", Path: "~/Downloads/tuios/other.bin"}, CopyOptions{})
+	row, err = c.Start(Endpoint{Path: up}, Endpoint{Host: "far", Path: "~/Downloads/other.bin"}, CopyOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -250,7 +250,7 @@ func TestCopierPausesAndSurvivesARestart(t *testing.T) {
 // a linked device write, reads a key, and sends a file that is there.
 //
 // The ways this can fail, written down first:
-//   - the copy lands outside files_roots;
+//   - the copy lands in a hidden folder;
 //   - the copy waits for ever in place of saying that the machine refused it;
 //   - a file that is there and differs is replaced without a question.
 func TestCopierKeepsToTheRulesOfTheMachine(t *testing.T) {
@@ -267,7 +267,7 @@ func TestCopierKeepsToTheRulesOfTheMachine(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, e := range [][2]Endpoint{
-		{{Path: note}, {Host: "far", Path: "~/note.txt"}},
+		{{Path: note}, {Host: "far", Path: "~/.config/note.txt"}},
 		{{Host: "far", Path: "~/.ssh/id_ed25519"}, {Path: filepath.Join(mine, "key")}},
 	} {
 		row, err := c.Start(e[0], e[1], CopyOptions{})
@@ -278,11 +278,11 @@ func TestCopierKeepsToTheRulesOfTheMachine(t *testing.T) {
 			t.Fatalf("ASSERTION: %v to %v was not refused: %+v", e[0], e[1], row)
 		}
 	}
-	if _, err := os.Stat(filepath.Join(home, "note.txt")); err == nil {
-		t.Fatal("ASSERTION: the copy landed outside files_roots")
+	if _, err := os.Stat(filepath.Join(home, ".config", "note.txt")); err == nil {
+		t.Fatal("ASSERTION: the copy landed in a hidden folder")
 	}
 
-	dir := filepath.Join(home, "Downloads", "tuios")
+	dir := filepath.Join(home, "Downloads")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}

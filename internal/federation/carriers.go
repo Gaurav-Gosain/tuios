@@ -178,7 +178,12 @@ func lanesFor(st PathStats) int {
 // falls back to the link, so a copy that asks for lanes never fails for
 // lack of one.
 func (m *Manager) OpenBulk(ctx context.Context, host string, lane int) (io.ReadWriteCloser, error) {
-	info := StreamOpen{Bulk: true}
+	return m.OpenBulkAs(ctx, host, lane, false)
+}
+
+// OpenBulkAs carries the same caller on every lane of a file transfer.
+func (m *Manager) OpenBulkAs(ctx context.Context, host string, lane int, human bool) (io.ReadWriteCloser, error) {
+	info := StreamOpen{Bulk: true, Human: human}
 	if lane <= 0 || lane >= bulkLanesMax {
 		return m.OpenConnectionAs(ctx, host, info)
 	}

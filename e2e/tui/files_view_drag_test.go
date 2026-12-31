@@ -1,9 +1,11 @@
 package tuie2e
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -34,7 +36,6 @@ func TestFilesViewDragAndDrop(t *testing.T) {
 	requireReal(t, "links a second daemon as a host")
 	base := t.TempDir()
 	remote := remoteMachine(t)
-	writeRemoteConfig(t, remote, relayFilesPolicy+`files_roots = ["~"]`+"\n")
 	ssh := writeFakeSSHTo(t, base, remote)
 	writeOneHostConfig(t, base, tuiosBin)
 	far := filepath.Join(remote, "HOME", "out", "inbox")
@@ -235,4 +236,249 @@ func TestFilesViewDragAndDrop(t *testing.T) {
 		t.Fatalf("the pane did not get the path: %v\n%s", err, term.Snapshot())
 	}
 	copiesFrame(t, term, "files-drag-pane")
+}
+
+func TestSplitFilesBetweenMachines(t *testing.T) {
+	requireReal(t, "uses separate daemons")
+	for _, both := range []bool{false, true} {
+		t.Run(map[bool]string{false: "local", true: "relay"}[both], func(t *testing.T) {
+			base := t.TempDir()
+			left, right := base, remoteMachine(t)
+			hosts := []string{"east"}
+			machines := map[string]string{"someone@eastbox": right}
+			leftName := "~/project"
+			if both {
+				left = remoteMachine(t)
+				hosts = append(hosts, "west")
+				machines["someone@westbox"] = left
+				leftName = "west:~/project"
+			}
+			writeMachinesConfig(t, base, hosts)
+			ssh := writeFakeSSHMulti(t, base, machines)
+			dirs := []string{filepath.Join(left, "HOME", "project"), filepath.Join(right, "HOME", ".config", "nvim")}
+			prefixes := []string{"one", "two"}
+			for i, dir := range dirs {
+				for _, sub := range []string{"target", prefixes[i] + "-tree"} {
+					if err := os.MkdirAll(filepath.Join(dir, sub), 0700); err != nil {
+						t.Fatal(err)
+					}
+				}
+				for _, suffix := range []string{"-tree/data", "-a", "-b", "-single", "-solo", "-keytree/data", "-c", "-d"} {
+					file := prefixes[i] + suffix
+					if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, file)), 0700); err != nil {
+						t.Fatal(err)
+					}
+					if err := os.WriteFile(filepath.Join(dir, file), []byte(file), 0600); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			downloads := filepath.Join(right, "HOME", "Downloads")
+			payload := bytes.Repeat([]byte("download"), 256<<10)
+			for path, data := range map[string][]byte{
+				filepath.Join(dirs[0], "send.bin"):        payload,
+				filepath.Join(dirs[0], "merge", "same"):   []byte("same"),
+				filepath.Join(dirs[0], "merge", "new"):    []byte("new"),
+				filepath.Join(downloads, "merge", "same"): []byte("same"),
+				filepath.Join(downloads, "merge", "keep"): []byte("keep"),
+			} {
+				if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(path, data, 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			hold := filepath.Join(base, "hold")
+			for _, remote := range machines {
+				if out, err := tuiosCLI(t, remote, "new", "far", "--detach"); err != nil {
+					t.Fatalf("%v %s", err, out)
+				}
+			}
+			term := startIn(t, base, startOpts{args: []string{"new", "hub"}, env: []string{"TUIOS_SSH=" + ssh, "TUIOS_TEST_KNOBS=transfer_hold=" + hold}, cols: 160, rows: 44})
+			waitBoot(t, term)
+			for _, host := range hosts {
+				waitForHostListing(t, base, func(s string) bool { return containsAll(s, host, "up") }, "waiting for "+host)
+			}
+			newWindow(t, term)
+			enterTerminalMode(t, term)
+			sendKeys(t, term, tuitest.Ctrl('b'), "f")
+			railLists(t, term, "open Files", []string{"Name"}, nil)
+			sendKeys(t, term, ":", leftName, tuitest.Enter)
+			railLists(t, term, "open project", []string{"one-single"}, nil)
+			sendKeys(t, term, "\\", ":", "east:~/.config/nvim", tuitest.Enter)
+			railLists(t, term, "split", []string{"one-single", "two-single"}, nil)
+			frame := func(name string) { copiesFrame(t, term, "split-"+filepath.Base(t.Name())+"-"+name) }
+			frame("before")
+			t.Cleanup(func() {
+				if t.Failed() {
+					t.Log(term.Snapshot())
+				}
+			})
+			pos := func(side int, word string) (int, int) {
+				t.Helper()
+				s := term.Screen()
+				for y := 2; y < 30; y++ {
+					line := s.Line(y)
+					if col := strings.Index(line, word); col >= 0 {
+						x := len([]rune(line[:col])) + 1
+						if (x > 80) == (side == 1) {
+							return x, y
+						}
+						if side == 1 {
+							if col := strings.LastIndex(line, word); col >= 0 && len([]rune(line[:col])) > 80 {
+								return len([]rune(line[:col])) + 1, y
+							}
+						}
+					}
+				}
+				t.Fatalf("missing %s on side %d\n%s", word, side, term.Snapshot())
+				return 0, 0
+			}
+			for i, prefix := range prefixes {
+				for _, item := range []struct {
+					suffix            string
+					keys, mark, under bool
+				}{
+					{"-single", false, false, true}, {"-a", false, true, false}, {"-tree", false, false, true},
+					{"-single", false, false, false}, {"-a", false, true, true}, {"-tree", false, false, false},
+					{"-solo", true, false, false}, {"-c", true, true, false}, {"-keytree", true, false, false},
+				} {
+					name := prefix + item.suffix
+					x, y := pos(i, name)
+					if item.mark || item.keys {
+						mouseClick(t, term, x, y, tuitest.MouseLeft, 0)
+					}
+					if item.mark {
+						sendKeys(t, term, "x", "x")
+						railLists(t, term, "mark", []string{"2 marked"}, nil)
+					}
+					dest := dirs[1-i]
+					if item.keys {
+						sendKeys(t, term, "c")
+					} else {
+						dx, dy := pos(1-i, "target")
+						if item.under {
+							dest = filepath.Join(dest, "target")
+						} else {
+							dy = 25
+						}
+						mousePress(t, term, x, y, tuitest.MouseLeft, 0)
+						mouseMotion(t, term, x+4, y, tuitest.MouseLeft, 0)
+						mouseMotion(t, term, dx, dy, tuitest.MouseLeft, 0)
+						mouseRelease(t, term, dx, dy, tuitest.MouseLeft, 0)
+					}
+					files := []string{name}
+					if item.mark {
+						files = append(files, prefix+map[string]string{"-a": "-b", "-c": "-d"}[item.suffix])
+					}
+					for _, file := range files {
+						if strings.HasSuffix(file, "tree") {
+							file += "/data"
+						}
+						filesWaitDisk(t, uiTimeout, "copy "+file+" to "+dest, func() bool {
+							data, _ := os.ReadFile(filepath.Join(dest, file))
+							return string(data) == file
+						})
+					}
+					if !item.under {
+						railLists(t, term, "refresh both sides", []string{name}, []string{"marked", "arriving"})
+					}
+					if item.under {
+						frame(name + "-target")
+					} else {
+						frame(name)
+					}
+				}
+			}
+			x, y := pos(1, "target")
+			mouseClick(t, term, x, y, tuitest.MouseLeft, 0)
+			sendKeys(t, term, ":", "east:~/Downloads", tuitest.Enter)
+			railLists(t, term, "open Downloads", []string{"~ › Downloads", "send.bin"}, nil)
+			drop := func(word string) {
+				sx, sy := pos(0, word)
+				mousePress(t, term, sx, sy, tuitest.MouseLeft, 0)
+				mouseMotion(t, term, sx+4, sy, tuitest.MouseLeft, 0)
+				mouseMotion(t, term, 120, 22, tuitest.MouseLeft, 0)
+				mouseRelease(t, term, 120, 22, tuitest.MouseLeft, 0)
+			}
+			frame("downloads")
+			if err := os.WriteFile(hold, nil, 0600); err != nil {
+				t.Fatal(err)
+			}
+			drop("send.bin")
+			moving := regexp.MustCompile(" [1-9][0-9]?%")
+			if err := term.WaitFor(func(sc tuitest.Screen) bool {
+				return containsAll(sc.Text(), "Copies", "1 running", "Downloads", "send.bin") && moving.MatchString(sc.Text())
+			}, uiTimeout); err != nil {
+				t.Fatal(err)
+			}
+			frame("progress")
+			if err := os.Remove(hold); err != nil {
+				t.Fatal(err)
+			}
+			filesWaitDisk(t, uiTimeout, "drop in Downloads", func() bool {
+				b, _ := os.ReadFile(filepath.Join(downloads, "send.bin"))
+				return bytes.Equal(b, payload)
+			})
+			drop("merge")
+			filesWaitDisk(t, uiTimeout, "merge in Downloads", func() bool {
+				for _, name := range []string{"same", "keep", "new"} {
+					b, _ := os.ReadFile(filepath.Join(downloads, "merge", name))
+					if string(b) != name {
+						return false
+					}
+				}
+				return true
+			})
+			railLists(t, term, "finish", []string{"20 done"}, []string{"arriving"})
+			frame("after")
+		})
+	}
+}
+
+func TestFileCopyNeedsConfirmation(t *testing.T) {
+	requireReal(t, "uses two private daemons")
+	base, remote := t.TempDir(), remoteMachine(t)
+	writeRemoteConfig(t, remote, "[hosts.\"*\"]\nallow = [\"list\",\"files\",\"write\"]\n")
+	home := xdgDir(remote, "HOME")
+	dir := filepath.Join(home, ".ssh")
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "example.txt")
+	src := filepath.Join(base, "example.txt")
+	if err := os.WriteFile(src, []byte("new"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("old"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	hubWithFileHost(t, base, remote, writeFakeSSHTo(t, base, remote))
+	c := dialFileVerbs(t, base)
+	for _, choice := range []string{"skip", "replace"} {
+		var r transferRow
+		c.must("transfer-start", map[string]any{"src": map[string]string{"path": src}, "dst": map[string]string{"host": "build", "path": "~/.ssh/example.txt"}, "conflict": "ask"}, &r)
+		filesWaitDisk(t, uiTimeout, "confirm the protected file", func() bool {
+			current := transferNow(t, base, r.ID)
+			if current.State == "failed" || current.State == "done" {
+				t.Fatalf("no question: %+v", current)
+			}
+			return current.State == "conflict"
+		})
+		if b, _ := os.ReadFile(path); string(b) != "old" {
+			t.Fatalf("wrote before confirmation: %q", b)
+		}
+		c.must("transfer-answer", map[string]any{"id": r.ID, "choice": choice, "rel": "example.txt"}, nil)
+		if row := waitTransferEnd(t, base, r.ID, uiTimeout); row.State != "done" {
+			t.Fatalf("%s: %+v", choice, row)
+		}
+		want := "old"
+		if choice == "replace" {
+			want = "new"
+		}
+		if b, _ := os.ReadFile(path); string(b) != want {
+			t.Fatalf("%s: got %q", choice, b)
+		}
+	}
 }

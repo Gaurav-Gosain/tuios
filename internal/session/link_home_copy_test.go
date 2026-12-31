@@ -36,9 +36,16 @@ func copyOneFile(d *Daemon, cs *connState, path, data string) *verbError {
 	}
 	near, far := net.Pipe()
 	cs.conn = near
-	go cs.takeover(bufio.NewReader(near))
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		cs.takeover(bufio.NewReader(near))
+	}()
 	go func() { _, _ = far.Write([]byte(data)) }()
-	if line, err := bufio.NewReader(far).ReadString('\n'); err != nil || strings.Contains(line, "error") {
+	line, err := bufio.NewReader(far).ReadString('\n')
+	_ = far.Close()
+	<-done
+	if err != nil || strings.Contains(line, "error") {
 		return newVerbError(ErrVerbInternal, line)
 	}
 	sum := sha256.Sum256([]byte(data))

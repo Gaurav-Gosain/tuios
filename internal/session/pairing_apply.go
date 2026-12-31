@@ -13,11 +13,12 @@ import (
 
 func (d *Daemon) verbApplyPairing(cs *connState, params json.RawMessage) (any, *verbError) {
 	var p struct {
-		Device string   `json:"device"`
-		Pair   string   `json:"pair"`
-		Allow  []string `json:"allow"`
-		Check  bool     `json:"check"`
-		Old    []string `json:"replaces"`
+		Device  string   `json:"device"`
+		Pair    string   `json:"pair"`
+		Allow   []string `json:"allow"`
+		Check   bool     `json:"check"`
+		Old     []string `json:"replaces"`
+		Folders []string `json:"files_roots"`
 	}
 	if verr := decodeParams(params, &p); verr != nil {
 		return nil, verr
@@ -52,7 +53,17 @@ func (d *Daemon) verbApplyPairing(cs *connState, params json.RawMessage) (any, *
 		waits := waiting[p.Device] || d.hostWaits(p.Device, hosts)
 		return pairingReply(p.Device, d.linkPoliciesInForce(), waits, waits || len(waiting) > 0 || d.configWaiting()), nil
 	}
-	waiting := d.narrowLinkPolicies(withPairing(cur, cfg.Hosts, p.Device, p.Pair, p.Allow, p.Old), cfg.Hosts)
+	accepted := withPairing(cur, cfg.Hosts, p.Device, p.Pair, p.Allow, p.Old)
+	if p.Folders != nil {
+		h := accepted[p.Device]
+		file := cfg.Hosts[p.Device]
+		if !slices.Equal(file.FilesRoots, p.Folders) || !slices.Equal(file.FilesReadRoots, p.Folders) {
+			return nil, newVerbError(ErrVerbForbidden, "The folders changed. Pair the device again.")
+		}
+		h.FilesRoots, h.FilesReadRoots = p.Folders, p.Folders
+		accepted[p.Device] = h
+	}
+	waiting := d.narrowLinkPolicies(accepted, cfg.Hosts)
 	hostsWait := d.reloadHosts(hosts)
 	d.hostsWaiting.Store(len(waiting) > 0 || hostsWait)
 	d.noteConfigWaiting()

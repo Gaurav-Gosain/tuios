@@ -279,8 +279,8 @@
     "p": "hosts.NAME.files_roots",
     "t": "list",
     "s": "hosts",
-    "d": "The folders the machine may write in, with the files capability. The receive folder is ~/Downloads/tuios, or $XDG_DOWNLOAD_DIR/tuios on Linux. An empty list allows only the drop folder.",
-    "df": "the receive folder"
+    "d": "Limit writes to these folders. An empty list allows only drops. Without this setting, access depends on the caller and the link permissions.",
+    "df": "not set"
   },
   {
     "p": "hosts.NAME.files_read_roots",

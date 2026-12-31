@@ -316,6 +316,17 @@ func narrowedLinkPolicies(cur linkPolicyTable, next map[string]config.HostConfig
 }
 
 func narrowFilesRoots(was, now config.LinkPolicy) (roots []string, widens bool) {
+	if was.FilesRoots == nil && now.FilesRoots == nil {
+		return nil, false
+	}
+	if homeFiles(was) && now.FilesRoots != nil {
+		if len(now.FilesRoots) == 0 || slices.Equal(linkRootPaths(was), linkRootPaths(now)) {
+			return now.FilesRoots, false
+		}
+	}
+	if homeFiles(now) && was.FilesRoots != nil {
+		return was.FilesRoots, true
+	}
 	a, b := linkRootPaths(was), linkRootPaths(now)
 	roots = []string{}
 	add := func(r string) {

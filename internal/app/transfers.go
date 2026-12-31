@@ -3,6 +3,7 @@ package app
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"sort"
 	"strings"
@@ -627,7 +628,20 @@ func (m *OS) transferCaller() inboxVerbCall {
 	if m.transfers.call != nil {
 		return m.transfers.call
 	}
-	return m.inboxCaller()
+	call := m.inboxCaller()
+	nonce := m.inboxNonce()
+	return func(verb string, params map[string]any, timeout time.Duration) (json.RawMessage, error) {
+		if verb != "transfer-start" {
+			return call(verb, params, timeout)
+		}
+		params["human_nonce"] = nonce
+		raw, err := call(verb, params, timeout)
+		if err != nil && strings.Contains(err.Error(), "verb transfer-start has no parameter human_nonce") {
+			delete(params, "human_nonce")
+			return call(verb, params, timeout)
+		}
+		return raw, err
+	}
 }
 
 func (m *OS) transferCallCmd(verb, name string, params map[string]any) tea.Cmd {
@@ -877,7 +891,11 @@ func (m *OS) TransfersAnswer() {
 		m.ShowNotification("The copy of "+printableTitle(row.Name)+" does not wait for an answer.", "info", m.Settings.NotificationDuration)
 		return
 	}
-	m.openCopyDialog(&copyDialog{kind: copyDialogConflict, row: row, rows: copyConflictChoices})
+	choices := copyConflictChoices
+	if row.Conflicts[0].Protected {
+		choices = []string{"No", "Yes"}
+	}
+	m.openCopyDialog(&copyDialog{kind: copyDialogConflict, row: row, rows: choices})
 }
 
 func (m *OS) transfersHostMark(host string) (pct int, ok bool) {

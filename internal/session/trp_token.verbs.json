@@ -12,7 +12,7 @@
       },
       {
         "name": "streams",
-        "description": "TRP streams the token may open: attach (a full client, needs admin), transfer (tuios cp over TRP, needs admin), forward (a port forward to the loopback of the server). Default: none."
+        "description": "Select attach, transfer or forward. Only attach needs admin when you specify ports for forward."
       },
       {
         "name": "session",
@@ -29,6 +29,10 @@
       {
         "name": "expires",
         "description": "How long the token works: 30m, 8h or 7d, from 1 minute to 30 days."
+      },
+      {
+        "name": "files_roots",
+        "description": "The folders for the transfer stream. The default is ~/Downloads/tuios."
       }
     ],
     "returns": [
@@ -91,6 +95,10 @@
       {
         "name": "expires",
         "description": "When the token stops working, RFC 3339 in UTC."
+      },
+      {
+        "name": "files_roots",
+        "description": "The folders for the transfer stream. The default is ~/Downloads/tuios."
       }
     ],
     "examples": [
@@ -168,6 +176,32 @@
     ],
     "examples": [
       "{\"id\":1,\"verb\":\"restrict-to-grants\",\"params\":{\"grants\":[\"read\"],\"session\":\"work\",\"label\":\"ci-reader\"}}"
+    ]
+  },
+  "trp-token-folders": {
+    "description": "Change the folders for the next file transfer with this token.",
+    "params": [
+      {
+        "name": "id",
+        "description": "The token ID from trp-token-list."
+      },
+      {
+        "name": "files_roots",
+        "description": "The folders for the transfer stream. The default is ~/Downloads/tuios."
+      }
+    ],
+    "returns": [
+      {
+        "name": "id",
+        "description": "The token ID from trp-token-list."
+      },
+      {
+        "name": "files_roots",
+        "description": "The folders for the transfer stream. The default is ~/Downloads/tuios."
+      }
+    ],
+    "examples": [
+      "{\"id\":1,\"verb\":\"trp-token-folders\",\"params\":{\"id\":\"mfrggzdfmztwq2lk\",\"files_roots\":[\"~/project\"]}}"
     ]
   }
 }

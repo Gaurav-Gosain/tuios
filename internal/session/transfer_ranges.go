@@ -291,7 +291,7 @@ func (e fileEnd) openReadRange(ctx context.Context, path string, off, length int
 	if e.local() {
 		return e.openRead(ctx, path, off, false)
 	}
-	c, err := e.d.dialHostLane(ctx, e.host, lane)
+	c, err := e.dialLane(ctx, lane)
 	if err != nil {
 		return nil, err
 	}
@@ -323,7 +323,7 @@ func (e fileEnd) openReadRange(ctx context.Context, path string, off, length int
 
 func (e fileEnd) openWriteRange(ctx context.Context, path, id string, off, length int64, lane int, compress bool, ack func(int64)) (io.WriteCloser, func() error, error) {
 	if !e.local() {
-		c, err := e.d.dialHostLane(ctx, e.host, lane)
+		c, err := e.dialLane(ctx, lane)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -341,7 +341,7 @@ func (e fileEnd) openWriteRange(ctx context.Context, path, id string, off, lengt
 		}
 		return c, e.writeReplies(ctx, c, ack, off+length), nil
 	}
-	fsys, err := e.writeFS(path, partPath(path, id))
+	fsys, err := e.copyFS(path, id)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -356,7 +356,7 @@ func (e fileEnd) openWriteRange(ctx context.Context, path, id string, off, lengt
 	if verr := e.d.heldAgainst(path, e.hold); verr != nil {
 		return nil, nil, callError(verr)
 	}
-	part := fsys.confine(partPath(path, id))
+	part := fsys.partName(path, id)
 	release, verr := e.d.claimLinkWrite(e.gate, fsys.confine(path), part, 0, length)
 	if verr != nil {
 		return nil, nil, callError(verr)

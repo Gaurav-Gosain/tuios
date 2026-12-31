@@ -72,7 +72,7 @@
   },
   {
     "n": "apply-pairing",
-    "p": "*device;*pair;*allow:[]string;check:bool=false;replaces:[]string",
+    "p": "*device;*pair;*allow:[]string;check:bool=false;replaces:[]string;files_roots:[]string",
     "r": "device;allow:[]string;waits:bool;still_waiting:bool"
   },
   {
@@ -285,7 +285,7 @@
   },
   {
     "n": "file-commit",
-    "p": "*path;sha256;conflict=fail{replace|keep-both|skip|fail};label;perm:int;mtime:int;part_id;hold",
+    "p": "*path;sha256;conflict=fail{replace|keep-both|skip|fail};label;perm:int;mtime:int;part_id;hold;confirmed",
     "r": "path;sha256;skipped:bool"
   },
   {
@@ -341,7 +341,7 @@
   {
     "n": "file-stat",
     "p": "*path;part:bool;part_id;relation_to;names:[]string;hold",
-    "r": "path;exists:bool;size:int;info:object;relation;infos:[]object;hold:object"
+    "r": "path;exists:bool;size:int;info:object;relation;infos:[]object;hold:object;protected"
   },
   {
     "n": "file-trash",
@@ -661,7 +661,7 @@
   },
   {
     "n": "open-file-stream",
-    "p": "*path;mode=read{read|write|range};offset:int=0;length:int;part_id;sum:bool;progress:bool;compress:any;hold",
+    "p": "*path;mode=read{read|write|range};offset:int=0;length:int;part_id;sum:bool;progress:bool;compress:any;hold;confirmed",
     "r": "size:int;mtime:int;compressed:bool;sum:bool;part_size:int;length:int",
     "s": "*"
   },
@@ -1358,7 +1358,7 @@
   },
   {
     "n": "transfer-start",
-    "p": "*src:object;*dst:object;move:bool;conflict=fail{replace|keep-both|merge|skip|ask|fail};each{replace|keep-both|skip|ask};place{auto|into|contents};mkdir:bool;perms:bool=true;times:bool=true;compress:bool=true;rate_limit:int=0;keep_from:bool=true;hold;src_hold",
+    "p": "*src:object;*dst:object;move:bool;conflict=fail{replace|keep-both|merge|skip|ask|fail};each{replace|keep-both|skip|ask};place{auto|into|contents};mkdir:bool;perms:bool=true;times:bool=true;compress:bool=true;rate_limit:int=0;keep_from:bool=true;hold;src_hold;human_nonce",
     "r": "id;state{queued|running|verifying|waiting|paused|conflict|done|failed|cancelled};size:int;done:int;wire:int;rate:float;eta_ms:int;resumed_from:int;verified:bool;final;same:int;conflicts_skipped:int;conflicts:[]object;error"
   },
   {
@@ -1367,8 +1367,13 @@
   },
   {
     "n": "trp-token-create",
-    "p": "label;grants:[]string@grant_accepted;streams:[]string{attach|transfer|forward};session;panes:[]string;ports:[]int;expires=1h",
-    "r": "token;scopes:[]string;running:bool;pin;port:int;id;label;grants:[]string;streams:[]string;session;session_id;panes:[]string;ports:[]int;created;expires"
+    "p": "label;grants:[]string@grant_accepted;streams:[]string{attach|transfer|forward};session;panes:[]string;ports:[]int;expires=1h;files_roots:[]string",
+    "r": "token;scopes:[]string;running:bool;pin;port:int;id;label;grants:[]string;streams:[]string;session;session_id;panes:[]string;ports:[]int;created;expires;files_roots:[]string"
+  },
+  {
+    "n": "trp-token-folders",
+    "p": "*id;*files_roots:[]string",
+    "r": "id;files_roots:[]string"
   },
   {
     "n": "trp-token-list",

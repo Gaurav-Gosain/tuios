@@ -232,10 +232,13 @@ var linkReadDenyOnlyHome = []string{
 }
 
 type fileFS struct {
-	root *os.Root
-	dir  string
-	link bool
-	rd   *realDirs
+	stage *os.Root
+	part  string
+	keep  bool
+	root  *os.Root
+	dir   string
+	link  bool
+	rd    *realDirs
 
 	denied func(path string, change bool) bool
 	held   *heldDir
@@ -293,6 +296,9 @@ func (f fileFS) look(path string, do func(dir *os.Root, base string) error) erro
 }
 
 func (f fileFS) in(path string, change bool, do func(dir *os.Root, base string) error) error {
+	if f.stage != nil && path == f.part {
+		return do(f.stage, filepath.Base(path))
+	}
 	r, err := f.rel(path)
 	if err != nil {
 		return err
@@ -443,6 +449,9 @@ func (f fileFS) MkdirAll(path string, perm os.FileMode) error {
 
 //go:noinline
 func (f fileFS) Close() {
+	if f.stage != nil {
+		_ = f.stage.Close()
+	}
 	if f.held != nil {
 		f.held.mu.Lock()
 		f.held.closeLocked()
@@ -541,6 +550,38 @@ func realParent(p string) string {
 	return filepath.Join(realPath(filepath.Clean(dir)), base)
 }
 
+func homeFiles(policy config.LinkPolicy) bool {
+	return policy.FilesRoots == nil && policy.Allows(config.LinkAllowFiles) && (policy.Allows(config.LinkAllowWrite) || policy.Allows(config.LinkAllowOpen))
+}
+
+func personalFiles(cs *connState, policy config.LinkPolicy) bool {
+	return cs != nil && cs.linkHuman && homeFiles(policy) && policy.Allows(config.LinkAllowWrite)
+}
+
+func homeHidden(p, home string) bool {
+	if home == "" {
+		return false
+	}
+	rel, ok := pathroot.Within(foldKey(home), foldKey(p))
+	if !ok || rel == "." {
+		return false
+	}
+	return strings.HasPrefix(rel, ".")
+}
+
+func gitControl(p string) bool {
+	for part := range strings.SplitSeq(foldKey(p), string(filepath.Separator)) {
+		if part == ".GIT" {
+			return true
+		}
+	}
+	return false
+}
+
+func volumeRoot(p string) string {
+	return filepath.VolumeName(p) + string(filepath.Separator)
+}
+
 func linkRootPaths(policy config.LinkPolicy) []string {
 	raw := policy.FilesRoots
 	if raw == nil {
@@ -577,7 +618,11 @@ func (d *Daemon) linkWriteRoots(policy config.LinkPolicy) (home string, roots []
 	if h, err := os.UserHomeDir(); err == nil {
 		home = realPath(filepath.Clean(h))
 	}
-	roots = append(roots, linkRootPaths(policy)...)
+	if homeFiles(policy) && home != "" {
+		roots = []string{home}
+	} else {
+		roots = append(roots, linkRootPaths(policy)...)
+	}
 	if drop, err := d.dropRoot(); err == nil {
 		roots = append(roots, realPath(drop))
 	}
@@ -762,7 +807,10 @@ func (d *Daemon) checkLinkRead(cs *connState, path string) *verbError {
 	lp := d.linkPrivateDirs()
 	policy := d.linkPolicy(cs)
 	if policy.FilesReadRoots != nil && plainLinkPath(path) {
-		_, writeRoots := d.linkWriteRoots(policy)
+		writeRoots := linkRootPaths(policy)
+		if drop, err := d.dropRoot(); err == nil {
+			writeRoots = append(writeRoots, realPath(drop))
+		}
 		roots := append(linkPathsOf(policy.FilesReadRoots), writeRoots...)
 		found := false
 		for _, r := range roots {
@@ -855,24 +903,12 @@ func (d *Daemon) linkWalkDenied(cs *connState) func(string) bool {
 }
 
 func (d *Daemon) linkReadRootsError(policy config.LinkPolicy, home, path string) *verbError {
-	here := d.hostedPaneHostName()
-	if here == "" {
-		here = "this machine"
+	roots := append(linkPathsOf(policy.FilesReadRoots), linkRootPaths(policy)...)
+	hint := "Ask the sender to share the file."
+	if len(roots) > 0 {
+		hint = "Choose " + echoName(tildePath(roots[0], home)) + " from files_read_roots or files_roots."
 	}
-	table := `[hosts."*"]`
-	if policy.Peer != "" {
-		table = "[hosts." + policy.Peer + "]"
-	}
-	shown := []string{}
-	for _, r := range linkPathsOf(policy.FilesReadRoots) {
-		shown = append(shown, tildePath(r, home))
-	}
-	where := "nothing but the folders it may write"
-	if len(shown) > 0 {
-		where = strings.Join(shown, ", ") + " and the folders it may write"
-	}
-	want := echoName(tildePath(path, home))
-	return verbErrDetail(ErrVerbForbidden, peerName(policy.Peer)+" cannot read "+want+". "+here+" lets other machines read only "+where+". To allow "+want+", add it to files_read_roots in "+table+" in the config on "+here+".", "Nothing was read.")
+	return newVerbError(ErrVerbForbidden, peerName(policy.Peer)+" cannot read "+echoName(tildePath(path, home))+". "+hint)
 }
 
 func (d *Daemon) linkWriteFS(cs *connState, paths ...string) (fileFS, *verbError) {
@@ -880,6 +916,31 @@ func (d *Daemon) linkWriteFS(cs *connState, paths ...string) (fileFS, *verbError
 }
 
 func (d *Daemon) linkWriteFSIn(cs *connState, rd *realDirs, paths ...string) (fileFS, *verbError) {
+	return d.openWriteRoots(cs, rd, "", paths...)
+}
+
+func (d *Daemon) protectedFile(cs *connState, path string) string {
+	if cs == nil || !cs.viaLink || !personalFiles(cs, d.linkPolicy(cs)) {
+		return ""
+	}
+	home, _ := os.UserHomeDir()
+	real := realParent(path)
+	lp := d.linkPrivateDirs()
+	if !plainLinkPath(real) || realPath(path) != real || denyUnder(real, lp.sock) && lp.sock != "" {
+		return ""
+	}
+	for _, dir := range append(tuiosOwnDirs(), linkDenyAbsolute...) {
+		if denyUnder(real, dir) {
+			return ""
+		}
+	}
+	if gitControl(real) || linkDenyKeys(real, realPath(home), lp).covers(real) {
+		return real
+	}
+	return ""
+}
+
+func (d *Daemon) openWriteRoots(cs *connState, rd *realDirs, confirmed string, paths ...string) (fileFS, *verbError) {
 	if cs == nil || !cs.viaLink {
 		return fileFS{}, nil
 	}
@@ -889,28 +950,40 @@ func (d *Daemon) linkWriteFSIn(cs *connState, rd *realDirs, paths ...string) (fi
 	if peer == "" {
 		peer = "A linked machine"
 	}
-	table := `[hosts."*"]`
-	if policy.Peer != "" {
-		table = "[hosts." + policy.Peer + "]"
+	personal := personalFiles(cs, policy)
+	if confirmed != "" && (!personal || len(paths) != 1 || d.protectedFile(cs, paths[0]) != confirmed) {
+		return fileFS{}, newVerbError(ErrVerbForbidden, "The protected path changed. Start the copy again.")
+	}
+	restricted := homeFiles(policy) && !personal
+	rawHome, _ := os.UserHomeDir()
+	hidden := func(p string) bool {
+		return restricted && (homeHidden(p, home) || homeHidden(p, rawHome) || gitControl(p))
 	}
 	lp := rd.privateDirs(d)
 	chosen := ""
 	for _, p := range paths {
 		real := rd.parent(p)
-		if !plainLinkPath(p) || linkDenied(real, home, lp) || linkDenied(rd.path(p), home, lp) || linkDenied(p, home, lp) {
-			LogBasic("Link %s (peer %q) refused a file write to %s: the path is in the deny list", cs.clientID, peer, p)
-			return fileFS{}, verbErrDetail(ErrVerbForbidden, peer+" cannot write "+echoName(tildePath(real, home))+" on this machine. tuios does not let a linked machine change keys, credentials, shell start files or the tuios config.", "Nothing was written. To change this file, copy it to this machine yourself, then move it into place.")
+		resolved := rd.path(p)
+		if !plainLinkPath(p) || !plainLinkPath(real) || hidden(p) || hidden(real) || hidden(resolved) || confirmed == "" && (personal && gitControl(real) || linkDenied(real, home, lp) || linkDenied(resolved, home, lp) || linkDenied(p, home, lp)) {
+			return fileFS{}, newVerbError(ErrVerbForbidden, peer+" cannot change the protected path "+echoName(tildePath(real, home))+". Choose a project folder.")
 		}
 		root := ""
-		for _, r := range roots {
-			if pathUnder(real, r) {
-				root = r
-				break
+		if personal {
+			root = volumeRoot(real)
+		} else {
+			for _, r := range roots {
+				if pathUnder(real, r) {
+					root = r
+					break
+				}
 			}
 		}
 		if root == "" {
-			LogBasic("Link %s (peer %q) refused a file write to %s: outside the write roots", cs.clientID, peer, p)
-			return fileFS{}, verbErrDetail(ErrVerbForbidden, peer+" cannot write "+echoName(tildePath(real, home))+". "+d.linkRootsMessage(home, linkRootPaths(policy), filepath.Dir(real), table), "Nothing was written.")
+			where := linkRootPaths(policy)
+			if restricted {
+				where = []string{home}
+			}
+			return fileFS{}, newVerbError(ErrVerbForbidden, peer+" cannot write "+echoName(tildePath(real, home))+". "+linkRootsMessage(home, where))
 		}
 		if drop, err := rd.dropRoot(d); err == nil && pathUnder(real, rd.dir(drop)) {
 			if rel, err := filepath.Rel(rd.dir(drop), real); err != nil || !strings.Contains(rel, string(filepath.Separator)) {
@@ -932,9 +1005,12 @@ func (d *Daemon) linkWriteFSIn(cs *connState, rd *realDirs, paths ...string) (fi
 	}
 	denied := func(path string, change bool) bool {
 		keys := linkDenyKeys(path, home, lp)
-		return keys.covers(path) || change && keys.holds(path)
+		if confirmed != "" {
+			return path != confirmed && (change || path != filepath.Dir(confirmed))
+		}
+		return hidden(path) || personal && gitControl(path) || keys.covers(path) || change && keys.holds(path)
 	}
-	return fileFS{root: r, dir: chosen, link: true, rd: rd, denied: denied, held: &heldDir{}}, nil
+	return fileFS{keep: restricted || !cs.linkHuman, root: r, dir: chosen, link: true, rd: rd, denied: denied, held: &heldDir{}}, nil
 }
 
 func openRealDir(dir string, create bool) (*os.Root, error) {
@@ -977,40 +1053,58 @@ func openedIs(r *os.Root, dir string) bool {
 }
 
 func (d *Daemon) receiveFolder(cs *connState) (string, *verbError) {
-	var roots []string
-	if cs != nil && cs.viaLink {
-		roots = linkRootPaths(d.linkPolicy(cs))
-	} else if def := config.DefaultFilesRoot(); def != "" {
-		roots = []string{def}
+	policy := config.DefaultLinkPolicy()
+	linked := cs != nil && cs.viaLink
+	if linked {
+		policy = d.linkPolicy(cs)
 	}
+	roots := linkRootPaths(policy)
 	if len(roots) == 0 {
-		return "", newVerbError(ErrVerbForbidden, "this machine has no folder that another machine may write to. Set files_roots in the config here.")
+		return "", newVerbError(ErrVerbForbidden, "This machine accepts only drops. Drop the file on a pane.")
 	}
-	return roots[0], nil
+	if !homeFiles(policy) {
+		return roots[0], nil
+	}
+	dir := filepath.Dir(config.DefaultFilesRoot())
+	if linked {
+		fsys, verr := d.linkWriteFS(cs, filepath.Join(dir, "tuios-download"))
+		if verr != nil {
+			return "", verr
+		}
+		defer fsys.Close()
+		if err := fsys.MkdirAll(fsys.confineDir(dir), 0755); err != nil && !errors.Is(err, fs.ErrPermission) {
+			return "", fileError("make the folder", dir, err)
+		}
+	} else if err := os.MkdirAll(dir, 0755); err != nil && !errors.Is(err, fs.ErrPermission) {
+		return "", fileError("make the folder", dir, err)
+	}
+	if runtime.GOOS == "darwin" && !canReceive(dir) {
+		return filepath.Join(dir, "tuios"), nil
+	}
+	return dir, nil
 }
 
-func (d *Daemon) linkRootsMessage(home string, roots []string, dir, table string) string {
-	here := d.hostedPaneHostName()
-	if here == "" {
-		here = "this machine"
+func canReceive(dir string) bool {
+	f, err := os.CreateTemp(dir, ".tuios-check-")
+	if err != nil {
+		return !errors.Is(err, fs.ErrPermission)
 	}
-	shown := make([]string, 0, len(roots))
-	for _, r := range roots {
-		shown = append(shown, tildePath(r, home))
+	_ = f.Close()
+	_ = os.Remove(f.Name())
+	return true
+}
+
+func linkRootsMessage(home string, roots []string) string {
+	if len(roots) == 0 {
+		return "Drop the file on a pane."
 	}
-	where := "nowhere but the drop folder"
-	switch len(shown) {
-	case 0:
-	case 1:
-		where = "only to " + shown[0]
-	default:
-		where = "only to " + strings.Join(shown[:len(shown)-1], ", ") + " and " + shown[len(shown)-1]
-	}
-	want := tildePath(dir, home)
-	return here + " lets other machines write " + where + ". To allow " + want + ", add it to files_roots in " + table + " in the config on " + here + "."
+	return "Choose " + echoName(tildePath(roots[0], home)) + " under this machine's files_roots."
 }
 
 func (f fileFS) confine(p string) string {
+	if f.stage != nil && p == f.part {
+		return p
+	}
 	if f.root == nil {
 		return p
 	}

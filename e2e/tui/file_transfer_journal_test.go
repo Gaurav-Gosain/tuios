@@ -15,6 +15,10 @@ import (
 	"time"
 )
 
+func privateParts(base string) string {
+	return filepath.Join(xdgDir(base, "XDG_STATE_HOME"), "tuios", "sessions", "transfers", "parts")
+}
+
 func partsIn(t *testing.T, dir string) []string {
 	t.Helper()
 	entries, err := os.ReadDir(dir)
@@ -83,8 +87,12 @@ func TestACopySurvivesADaemonRestart(t *testing.T) {
 	if err := os.MkdirAll(in, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	stale := filepath.Join(in, ".stale.bin.tuios-part-abcdef012345")
-	young := filepath.Join(in, ".young.bin.tuios-part-0123456789ab")
+	stage := privateParts(base)
+	if err := os.MkdirAll(stage, 0700); err != nil {
+		t.Fatal(err)
+	}
+	stale := filepath.Join(stage, ".stale.bin.tuios-part-abcdef012345")
+	young := filepath.Join(stage, ".young.bin.tuios-part-0123456789ab")
 	for _, p := range []string{stale, young} {
 		if err := os.WriteFile(p, []byte("part"), 0o600); err != nil {
 			t.Fatal(err)
@@ -136,7 +144,10 @@ func TestACopySurvivesADaemonRestart(t *testing.T) {
 	}
 	cutSlowLink(t, base)
 	t.Logf("killed the hub daemon at %d of %d bytes", atKill, size)
-	partAtKill := partsIn(t, in)
+	partAtKill := partsIn(t, stage)
+	if parts := partsIn(t, in); len(parts) != 0 {
+		t.Fatalf("parts beside the destination: %v", parts)
+	}
 	saved := savedRangeBytes(t, base, id, dst)
 
 	if out, err := tuiosCLIEnv(t, base, env, "new", "again", "--detach"); err != nil {
@@ -170,7 +181,7 @@ func TestACopySurvivesADaemonRestart(t *testing.T) {
 	if row.State == "done" {
 		got = fileSHA(t, dst)
 	}
-	left := partsIn(t, in)
+	left := partsIn(t, stage)
 	saveTransferArtifact(t, "transfer-restart", map[string]any{
 		"killed_at": atKill, "saved": saved, "size": size, "parts_at_kill": partAtKill, "parts_after": left,
 		"final": row, "sha256_want": want, "sha256_in_place": got, "timeline": timeline,
@@ -255,7 +266,9 @@ func TestTwoCopiesToOnePathKeepTheirParts(t *testing.T) {
 	var both []string
 	deadline := time.Now().Add(20 * time.Second)
 	for time.Now().Before(deadline) {
-		both = partsIn(t, real)
+		if _, err := os.Stat(privateParts(remote)); err == nil {
+			both = partsIn(t, privateParts(remote))
+		}
 		if len(both) == 2 {
 			break
 		}
@@ -267,7 +280,7 @@ func TestTwoCopiesToOnePathKeepTheirParts(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(real, "same.bin")); err == nil {
 		got = fileSHA(t, filepath.Join(real, "same.bin"))
 	}
-	left := partsIn(t, real)
+	left := append(partsIn(t, real), partsIn(t, privateParts(remote))...)
 	saveTransferArtifact(t, "two-copies-one-path", map[string]any{
 		"a": endA, "b": endB, "parts_in_flight": both, "parts_after": left,
 		"sha256_a": wantA, "sha256_b": wantB, "sha256_in_place": got, "busy": errString(busyErr),

@@ -393,6 +393,10 @@
       {
         "name": "src_hold",
         "description": "For a move from another machine than dst: the id of the hold on src, from hold-thing on the machine of src."
+      },
+      {
+        "name": "human_nonce",
+        "description": "An attached client sends its nonce for a copy that the person starts."
       }
     ],
     "returns": [

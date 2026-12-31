@@ -255,9 +255,18 @@ copy it once, and open a token to revoke it.
 
 A token names pane grants (`read`, `write`, `mail`, `fan`, `respond`,
 `files`, `task`, `admin`, as `tuios pane-grants` describes them) and TRP
-streams (`attach`, `transfer`, `forward`). `attach` and `transfer` reach
-past the grants, so they need `admin`, and a token with `admin` cannot be
-bound to a session. `--port` limits `forward` to some ports, at most 16.
+streams (`attach`, `transfer`, `forward`). `attach` needs `admin`.
+A transfer token can read and write only in the folders you select.
+The default for new and older tokens is `~/Downloads/tuios`.
+Choose **Which folders?** in the token settings, or use the commands below.
+
+```bash
+tuios server token create --stream transfer --files-roots '~/project'
+tuios server token list
+tuios server token folders ID --files-roots '~/project,~/Downloads'
+```
+
+A token with `admin` cannot bind to a session. `--port` limits `forward` to some ports, at most 16.
 Without `--port`, `forward` reaches every port of the loopback, as an SSH
 key does, so it needs `admin` too. Every other grant reaches the session of its holder, as
 for a pane, so it needs `--session`. A token that names nothing grants nothing, so tuios

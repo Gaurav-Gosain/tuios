@@ -19,6 +19,7 @@ const agentTokensPageTitle = "Agent tokens"
 const agentTokenFormTitle = "Make a token"
 
 type agentTokensState struct {
+	folders string
 	list    []agentTokenView
 	err     string
 	loading bool
@@ -31,18 +32,20 @@ type agentTokensState struct {
 }
 
 type agentTokenForm struct {
+	folders                                                string
 	label, grants, streams, ports, session, panes, expires string
 }
 
 type agentTokenView struct {
-	ID      string   `json:"id"`
-	Label   string   `json:"label"`
-	Grants  []string `json:"grants"`
-	Streams []string `json:"streams"`
-	Session string   `json:"session"`
-	Panes   []string `json:"panes"`
-	Ports   []int    `json:"ports"`
-	Expires string   `json:"expires"`
+	FilesRoots []string `json:"files_roots"`
+	ID         string   `json:"id"`
+	Label      string   `json:"label"`
+	Grants     []string `json:"grants"`
+	Streams    []string `json:"streams"`
+	Session    string   `json:"session"`
+	Panes      []string `json:"panes"`
+	Ports      []int    `json:"ports"`
+	Expires    string   `json:"expires"`
 }
 
 // AgentTokensMsg carries the agent tokens the daemon listed for the settings
@@ -55,9 +58,10 @@ type AgentTokensMsg struct {
 // AgentTokenMadeMsg carries a token the settings page made. Token is the
 // secret, shown once.
 type AgentTokenMadeMsg struct {
-	Token string
-	View  agentTokenView
-	Err   error
+	FoldersChanged bool
+	Token          string
+	View           agentTokenView
+	Err            error
 }
 
 // AgentTokenRevokedMsg says the settings page revoked a token, or why not.
@@ -141,6 +145,9 @@ func agentTokenStatusRow(label, desc string) settingItem {
 
 func agentTokenSummary(v agentTokenView) string {
 	parts := []string{"Grants: " + listOrNone(v.Grants, ", ") + ".", "Streams: " + listOrNone(v.Streams, ", ") + "."}
+	if len(v.FilesRoots) > 0 {
+		parts = append(parts, "Folders "+strings.Join(v.FilesRoots, ", ")+".")
+	}
 	if slices.Contains(v.Streams, "forward") {
 		parts = append(parts, "Ports: "+agentTokenPorts(v.Ports)+".")
 	}
@@ -210,6 +217,7 @@ func (m *OS) agentTokenItem(v agentTokenView) settingItem {
 		value:   func(*OS) string { return agentTokenExpiry(v.Expires) },
 		activate: func(m *OS) tea.Cmd {
 			m.agentTokens.confirm = ""
+			m.agentTokens.folders = strings.Join(v.FilesRoots, ", ")
 			m.pushSettingsPage(v.Label, func(m *OS) []settingItem { return m.agentTokenDetailRows(v) })
 			return nil
 		},
@@ -217,11 +225,36 @@ func (m *OS) agentTokenItem(v agentTokenView) settingItem {
 }
 
 func (m *OS) agentTokenDetailRows(v agentTokenView) []settingItem {
-	return []settingItem{
+	rows := []settingItem{
 		agentTokenStatusRow("Scope", agentTokenSummary(v)),
 		{Label: "Expires", Desc: "The token stops working at this time.", Control: controlStatus, value: func(*OS) string { return agentTokenExpiry(v.Expires) }},
-		m.agentTokenRevokeRow(v),
 	}
+	if len(v.FilesRoots) > 0 {
+		rows = append(rows, settingItem{Label: "Which folders?", Desc: "Separate folder paths with commas. Select Save folders to apply the change.", Control: controlString, value: func(m *OS) string { return m.agentTokens.folders }, setStr: func(m *OS, v string) { m.agentTokens.folders = v }},
+			settingItem{Label: "Save folders", Desc: "Use these folders for the next transfer.", Control: controlEnum, Options: []string{"save"}, value: func(*OS) string { return "save" }, activate: func(m *OS) tea.Cmd {
+				if m.agentTokens.busy {
+					return nil
+				}
+				m.agentTokens.busy = true
+				dirs := tokenFolders(m.agentTokens.folders)
+				call := m.inboxCaller()
+				return func() tea.Msg {
+					_, err := call("trp-token-folders", map[string]any{"id": v.ID, "files_roots": dirs}, 5*time.Second)
+					return AgentTokenMadeMsg{FoldersChanged: true, Err: err}
+				}
+			}})
+	}
+	return append(rows, m.agentTokenRevokeRow(v))
+}
+
+func tokenFolders(v string) []string {
+	var dirs []string
+	for dir := range strings.SplitSeq(v, ",") {
+		if dir = strings.TrimSpace(dir); dir != "" {
+			dirs = append(dirs, dir)
+		}
+	}
+	return dirs
 }
 
 func (m *OS) agentTokenRevokeRow(v agentTokenView) settingItem {
@@ -276,7 +309,8 @@ func (m *OS) agentTokenFormRows() []settingItem {
 	return []settingItem{
 		field("Label", "A name for the token, for you. At most 64 bytes.", "ci reader", func() string { return f.label }, func(v string) { f.label = v }),
 		field("Grants", "Pane grants, with commas: read, write, mail, fan, respond, files, task or admin. Every grant but admin needs a session.", "read,write", func() string { return f.grants }, func(v string) { f.grants = v }),
-		field("Streams", "TRP streams, with commas: attach, transfer or forward. attach and transfer need admin.", "none", func() string { return f.streams }, func(v string) { f.streams = v }),
+		field("Streams", "TRP streams, with commas: attach, transfer or forward. Only attach needs admin if you specify ports for forward.", "none", func() string { return f.streams }, func(v string) { f.streams = v }),
+		field("Which folders?", "For transfer, separate folder paths with commas. Leave this field empty for ~/Downloads/tuios.", "~/Downloads/tuios", func() string { return f.folders }, func(v string) { f.folders = v }),
 		field("Ports", "The only ports a forward may reach, with commas. Needs the stream forward. Empty for all ports, which needs admin.", "8080", func() string { return f.ports }, func(v string) { f.ports = v }),
 		field("Session", "The session the grants reach, by name. tuios keeps its id, so a rename changes nothing.", "work", func() string { return f.session }, func(v string) { f.session = v }),
 		field("Panes", "The only panes of the session the token may type into, with commas. Needs write.", "build", func() string { return f.panes }, func(v string) { f.panes = v }),
@@ -348,6 +382,9 @@ func (m *OS) makeAgentTokenCmd() tea.Cmd {
 	}
 	st.busy = true
 	params := map[string]any{"label": f.label, "grants": splitList(f.grants), "streams": splitList(f.streams), "expires": f.expires}
+	if dirs := tokenFolders(f.folders); len(dirs) > 0 {
+		params["files_roots"] = dirs
+	}
 	if len(ports) > 0 {
 		params["ports"] = ports
 	}
@@ -377,6 +414,17 @@ func (m *OS) makeAgentTokenCmd() tea.Cmd {
 func (m *OS) applyAgentTokenMade(msg AgentTokenMadeMsg) tea.Cmd {
 	st := &m.agentTokens
 	st.busy = false
+	if msg.FoldersChanged {
+		if msg.Err != nil {
+			m.ShowNotification(verbErrorSentence(msg.Err), "error", m.Settings.NotificationErrorDuration)
+			return nil
+		}
+		if n := len(m.settingsPages); n > 1 && m.settingsPages[n-2].title == agentTokensPageTitle {
+			m.popSettingsPage()
+		}
+		m.ShowNotification("Saved the folders.", "info", m.Settings.NotificationDuration)
+		return m.loadAgentTokensCmd()
+	}
 	if msg.Err != nil {
 		st.formErr = verbErrorSentence(msg.Err)
 		return nil

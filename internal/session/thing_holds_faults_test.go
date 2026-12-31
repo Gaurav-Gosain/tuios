@@ -161,12 +161,12 @@ func TestADamagedLogRefusesNoCopyOfAPersonWithoutHolds(t *testing.T) {
 }
 
 func TestKeepBothRespectsFinalName(t *testing.T) {
-	_, sp := startTestDaemon(t)
+	d, sp := startTestDaemon(t)
 	dir := t.TempDir()
 	target := putFile(t, filepath.Join(dir, "a.txt"))
 	next := filepath.Join(dir, "a 2.txt")
 	thingCaller{t, sp, "pane-one"}.mustHold("request-01", "file:"+next)
-	putFile(t, partPath(target, ""))
+	putFile(t, localCopyPart(t, d, target))
 	m := mover{t, sp}
 	resp := m.call("file-commit", map[string]any{"path": target, "conflict": "keep-both"})
 	mustBe(t, false, next)

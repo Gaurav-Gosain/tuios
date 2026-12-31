@@ -14,6 +14,7 @@ import (
 
 func trpTokenVerbs() map[string]verbEntry {
 	return buildVerbMap([]verbDef{
+		{name: "trp-token-folders", scope: scopeDeny, link: needRelay, handler: (*Daemon).verbTokenFolders},
 		{name: "trp-token-create", scope: scopeDeny, link: needRelay, handler: (*Daemon).verbTRPTokenCreate},
 		{name: "trp-token-list", scope: scopeDeny, link: needRelay, handler: (*Daemon).verbTRPTokenList},
 		{name: "restrict-to-grants", scope: scopeOpen, link: needNothing, handler: (*Daemon).verbRestrictToGrants,
@@ -44,16 +45,17 @@ func (d *Daemon) tokenCallerAllowed(cs *connState, verb string, want Grants) *ve
 }
 
 type tokenView struct {
-	ID        string   `json:"id"`
-	Label     string   `json:"label"`
-	Grants    []string `json:"grants"`
-	Streams   []string `json:"streams"`
-	Session   string   `json:"session,omitempty"`
-	SessionID string   `json:"session_id,omitempty"`
-	Panes     []string `json:"panes,omitempty"`
-	Ports     []int    `json:"ports,omitempty"`
-	Created   string   `json:"created"`
-	Expires   string   `json:"expires"`
+	FilesRoots []string `json:"files_roots,omitempty"`
+	ID         string   `json:"id"`
+	Label      string   `json:"label"`
+	Grants     []string `json:"grants"`
+	Streams    []string `json:"streams"`
+	Session    string   `json:"session,omitempty"`
+	SessionID  string   `json:"session_id,omitempty"`
+	Panes      []string `json:"panes,omitempty"`
+	Ports      []int    `json:"ports,omitempty"`
+	Created    string   `json:"created"`
+	Expires    string   `json:"expires"`
 }
 
 func (d *Daemon) viewToken(r trptoken.Record) tokenView {
@@ -61,6 +63,9 @@ func (d *Daemon) viewToken(r trptoken.Record) tokenView {
 		ID: r.ID, Label: r.Label, Grants: r.Grants, Streams: r.Streams,
 		Session: r.Session, SessionID: r.SessionID, Panes: r.Panes, Ports: r.Ports,
 		Created: r.Created.UTC().Format(time.RFC3339), Expires: r.Expires.UTC().Format(time.RFC3339),
+	}
+	if r.Has(trptoken.StreamTransfer) {
+		v.FilesRoots, _ = trptoken.FileFolders(r.FilesRoots)
 	}
 	if v.Grants == nil {
 		v.Grants = []string{}
@@ -76,13 +81,14 @@ func (d *Daemon) viewToken(r trptoken.Record) tokenView {
 
 func (d *Daemon) verbTRPTokenCreate(cs *connState, params json.RawMessage) (any, *verbError) {
 	var p struct {
-		Label   string   `json:"label"`
-		Grants  []string `json:"grants"`
-		Streams []string `json:"streams"`
-		Session string   `json:"session"`
-		Panes   []string `json:"panes"`
-		Ports   []int    `json:"ports"`
-		Expires string   `json:"expires"`
+		FilesRoots []string `json:"files_roots"`
+		Label      string   `json:"label"`
+		Grants     []string `json:"grants"`
+		Streams    []string `json:"streams"`
+		Session    string   `json:"session"`
+		Panes      []string `json:"panes"`
+		Ports      []int    `json:"ports"`
+		Expires    string   `json:"expires"`
 	}
 	if verr := decodeParams(params, &p); verr != nil {
 		return nil, verr
@@ -91,7 +97,7 @@ func (d *Daemon) verbTRPTokenCreate(cs *connState, params json.RawMessage) (any,
 	if err != nil {
 		return nil, invalidParam("expires", err.Error())
 	}
-	spec := trptoken.Spec{Label: p.Label, Grants: p.Grants, Streams: p.Streams, Ports: p.Ports, TTL: ttl}
+	spec := trptoken.Spec{FilesRoots: p.FilesRoots, Label: p.Label, Grants: p.Grants, Streams: p.Streams, Ports: p.Ports, TTL: ttl}
 	want, _ := config.CanonicalPaneGrants(p.Grants)
 	if verr := d.tokenCallerAllowed(cs, "trp-token-create", grantsFromNames(want)); verr != nil {
 		return nil, verr
@@ -131,6 +137,30 @@ func (d *Daemon) verbTRPTokenCreate(cs *connState, params json.RawMessage) (any,
 		res["running"], res["pin"], res["port"] = true, in.Pin, in.Port
 	}
 	return res, nil
+}
+
+func (d *Daemon) verbTokenFolders(cs *connState, params json.RawMessage) (any, *verbError) {
+	var p struct {
+		ID      string   `json:"id"`
+		Folders []string `json:"files_roots"`
+	}
+	if verr := decodeParams(params, &p); verr != nil {
+		return nil, verr
+	}
+	if verr := d.tokenCallerAllowed(cs, "trp-token-folders", GrantAdmin); verr != nil {
+		return nil, verr
+	}
+	if !d.mayActAsHuman(cs) {
+		return nil, newVerbError(ErrVerbForbidden, "Only the person can change folders. Open Agent tokens in Settings.")
+	}
+	if p.ID == "" || len(p.Folders) == 0 {
+		return nil, invalidParam("files_roots", "Choose a token and at least one folder.")
+	}
+	r, err := trptoken.Open().SetFolders(p.ID, p.Folders, time.Now())
+	if err != nil {
+		return nil, invalidParam("files_roots", err.Error())
+	}
+	return map[string]any{"id": r.ID, "files_roots": r.FilesRoots}, nil
 }
 
 func (d *Daemon) verbTRPTokenList(cs *connState, _ json.RawMessage) (any, *verbError) {

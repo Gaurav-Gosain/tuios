@@ -141,6 +141,7 @@ func sameFile(a, b string) bool {
 
 // Request is one pairing that the person accepted.
 type Request struct {
+	FilesRoots []string
 	ConfigPath string
 	KeysPath   string
 	// Device and Old are what Earlier returned.
@@ -217,7 +218,7 @@ func makePlan(req Request) (*plan, error) {
 	if err := hostsetup.CheckKeysWritable(req.KeysPath); err != nil {
 		return nil, errfmt.Errorf("cannot write %s: %w. tuios did not add the key and changed no file", req.KeysPath, err)
 	}
-	edit, err := config.PlanPairing(req.ConfigPath, req.Device, req.Old, limited(req), req.Allow, req.Pair)
+	edit, err := config.PlanPairingFolders(req.ConfigPath, req.Device, req.Old, limited(req), req.Allow, req.Pair, req.FilesRoots)
 	if errors.Is(err, config.ErrHostTableExists) {
 		return nil, errfmt.Errorf("the config got a [hosts.%s] table while tuios waited. tuios did not add the key and changed no file. Run tuios pair again with another name", req.Device)
 	}

@@ -175,3 +175,24 @@ func TestTargetPathRequiresFolderForTrailingSlash(t *testing.T) {
 		}
 	}
 }
+
+func TestReceiveFileKeepsBothNames(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "name.txt")
+	part := filepath.Join(dir, "part")
+	if err := os.WriteFile(path, []byte("before"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(part, []byte("after"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	final, err := publishCopy(part, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for file, want := range map[string]string{path: "before", final: "after"} {
+		if b, err := os.ReadFile(file); err != nil || string(b) != want {
+			t.Fatal(file, string(b), err)
+		}
+	}
+}

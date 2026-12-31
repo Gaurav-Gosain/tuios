@@ -13,6 +13,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -89,7 +90,18 @@ const restartedMark = " The bytes kept from the cut transfer were removed, so a 
 // the target; when it matches, no byte is sent. It returns when the receiver
 // says it wrote the whole file and the hash matches.
 func SendFile(ctx context.Context, st transport.Stream, id uint64, path, target string, progress Progress) (Result, error) {
-	res, err := sendFile(ctx, st, id, path, target, progress)
+	return sendFile(ctx, st, id, nil, path, target, progress)
+}
+
+// SendOpenFile sends a regular file opened inside a token's folder.
+func SendOpenFile(ctx context.Context, st transport.Stream, id uint64, f *os.File) (Result, error) {
+	return sendFile(ctx, st, id, f, f.Name(), "", nil)
+}
+
+func sendFile(ctx context.Context, st transport.Stream, id uint64, f *os.File, path, target string, progress Progress) (Result, error) {
+	stop := context.AfterFunc(ctx, func() { st.Abort(0) })
+	defer stop()
+	res, err := sendOpen(ctx, st, id, f, path, target, progress)
 	if err != nil {
 		st.Abort(0)
 	} else {
@@ -98,20 +110,25 @@ func SendFile(ctx context.Context, st transport.Stream, id uint64, path, target 
 	return res, err
 }
 
-func sendFile(ctx context.Context, st transport.Stream, id uint64, path, target string, progress Progress) (Result, error) {
-	stop := context.AfterFunc(ctx, func() { st.Abort(0) })
-	defer stop()
-	f, err := os.Open(path)
-	if err != nil {
-		return Result{}, err
+func sendOpen(ctx context.Context, st transport.Stream, id uint64, f *os.File, path, target string, progress Progress) (Result, error) {
+	scoped := f != nil
+	if !scoped {
+		var err error
+		f, err = os.Open(path)
+		if err != nil {
+			return Result{}, err
+		}
+		defer func() { _ = f.Close() }()
 	}
-	defer func() { _ = f.Close() }()
 	info, err := f.Stat()
 	if err != nil {
 		return Result{}, err
 	}
 	if !info.Mode().IsRegular() {
 		return Result{}, errfmt.Errorf("%s is not a regular file. TRP version 1 copies one file at a time", path)
+	}
+	if scoped && !ownedAlone(info) {
+		return Result{}, errors.New("Choose a regular file without hard links.")
 	}
 	res := Result{Size: info.Size()}
 	key, err := fileKey(f, info)
@@ -286,14 +303,19 @@ type Resolve func(offer *msg.TransferOffer) (string, error)
 // close its side, so a process that ends right after it does not cut that
 // frame off.
 func ReceiveFile(ctx context.Context, st transport.Stream, resolve Resolve, progress Progress) (Result, error) {
-	res, err := receiveFile(ctx, st, resolve, progress)
+	return ReceiveWithCommit(ctx, st, resolve, progress, nil)
+}
+
+// ReceiveWithCommit lets the receiver install a verified file before acknowledging it.
+func ReceiveWithCommit(ctx context.Context, st transport.Stream, resolve Resolve, progress Progress, commit func(string, string) error) (Result, error) {
+	res, err := receiveFile(ctx, st, resolve, progress, commit)
 	if err != nil {
 		_ = st.Close()
 	}
 	return res, err
 }
 
-func receiveFile(ctx context.Context, st transport.Stream, resolve Resolve, progress Progress) (Result, error) {
+func receiveFile(ctx context.Context, st transport.Stream, resolve Resolve, progress Progress, commit func(string, string) error) (Result, error) {
 	stop := context.AfterFunc(ctx, func() { st.Abort(0) })
 	defer stop()
 	w := frame.NewWriter(st)
@@ -443,7 +465,12 @@ func receiveFile(ctx context.Context, st transport.Stream, resolve Resolve, prog
 		mt := time.UnixMilli(offer.MtimeUnixMS)
 		_ = os.Chtimes(part.f.Name(), mt, mt)
 	}
-	if err := os.Rename(part.f.Name(), target); err != nil {
+	if commit == nil {
+		res.Path, err = publishCopy(part.f.Name(), target)
+	} else {
+		err = commit(part.f.Name(), target)
+	}
+	if err != nil {
 		return res, fail(w, offer.Transfer, err)
 	}
 	finished = true
@@ -454,6 +481,26 @@ func receiveFile(ctx context.Context, st transport.Stream, resolve Resolve, prog
 	_ = st.CloseWrite()
 	waitPeerClose(r, st)
 	return res, nil
+}
+
+func publishCopy(part, target string) (string, error) {
+	ext := filepath.Ext(target)
+	stem := strings.TrimSuffix(target, ext)
+	for i := 1; i <= 10000; i++ {
+		path := target
+		if i > 1 {
+			path = stem + " (" + strconv.Itoa(i) + ")" + ext
+		}
+		err := os.Link(part, path)
+		if errors.Is(err, fs.ErrExist) {
+			continue
+		}
+		if err != nil {
+			return "", err
+		}
+		return path, os.Remove(part)
+	}
+	return "", errors.New("Too many files have this name. Choose another name.")
 }
 
 const endWait = 5 * time.Second

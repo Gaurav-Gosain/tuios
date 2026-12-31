@@ -88,7 +88,7 @@ func (c *Copier) Start(src, dst Endpoint, o CopyOptions) (TransferRow, error) {
 	if dst.Path == "" {
 		o.Place = "into"
 	}
-	j, err := c.d.transfers.start(src, dst, transferOptions{Move: o.Move, Conflict: o.Conflict, Place: o.Place, Label: o.Label, NoPerms: true})
+	j, err := c.d.transfers.start(src, dst, transferOptions{Human: true, Move: o.Move, Conflict: o.Conflict, Place: o.Place, Label: o.Label, NoPerms: true})
 	if err != nil {
 		return TransferRow{}, callError(busyTransferError(err))
 	}
@@ -124,7 +124,9 @@ func (c *Copier) Answer(id, choice string) error {
 	if j == nil {
 		return errNoCopy
 	}
-	j.answer(nil, choice, true)
+	if verr := j.answer(nil, choice, true, true); verr != nil {
+		return callError(verr)
+	}
 	return nil
 }
 

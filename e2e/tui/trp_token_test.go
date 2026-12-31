@@ -20,7 +20,7 @@ var trpTokenText = regexp.MustCompile(`tt1_([a-z2-7]{16})_([a-z2-7]{52})`)
 // How it could pass wrongly, and what holds each case:
 //   - A token with no grant and no stream could be made and later grant
 //     something by accident: the refusal must name it (default deny).
-//   - attach and transfer reach past the grants: without admin they are
+//   - attach reaches past the grants: without admin they are
 //     refused, and admin cannot be bound to a session. A grant other than
 //     admin reaches the session of its holder, so it needs a session.
 //   - A pane could mint a token with more than it holds: a pane without admin
@@ -56,7 +56,7 @@ func TestTRPTokenStore(t *testing.T) {
 	}
 	refused("no grant and no stream", "grant nothing")
 	refused("attach without admin", "needs the admin grant", "--grants", "read", "--stream", "attach")
-	refused("transfer without admin", "needs the admin grant", "--grants", "write", "--stream", "transfer")
+	refused("write without a session", "give the token a session", "--grants", "write", "--stream", "transfer")
 	refused("admin bound to a session", "cannot be bound", "--grants", "admin", "--session", sess)
 	refused("panes without a session", "give the session too", "--grants", "write", "--pane", build)
 	refused("panes with only read", "write, fan or respond", "--grants", "read", "--session", sess, "--pane", build)

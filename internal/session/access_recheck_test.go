@@ -413,7 +413,7 @@ const verbsCheckedAgain = `
 	stop-recording stop-turn stream-pane subscribe swap-window switch-session take-hold time-marks tml-close tml-get
 	tml-input tml-list tml-open tml-patch tml-place tml-replace tml-validate transfer-answer transfer-cancel
 	transfer-clear transfer-list transfer-pause transfer-resume transfer-start trp-pin trp-token-create
-	trp-token-list trp-token-revoke trusted-repos unlock-worktree unsubscribe verify-fan wait-dir wait-for
+	trp-token-folders trp-token-list trp-token-revoke trusted-repos unlock-worktree unsubscribe verify-fan wait-dir wait-for
 	zoom-window
 `
 

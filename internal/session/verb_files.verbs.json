@@ -55,6 +55,10 @@
       {
         "name": "hold",
         "description": "The id of the hold this copy runs under, from hold-thing. When the hold has ended, or another caller holds the path, the copy is refused."
+      },
+      {
+        "name": "confirmed",
+        "description": "The protected destination that the person approved for this file. The receiver checks the path and the caller."
       }
     ],
     "returns": [
@@ -184,7 +188,7 @@
       },
       {
         "name": "receive",
-        "description": "Make the receive folder instead, and ignore path: where a copy from the caller lands when it names no folder. For a linked machine it is the first folder of its files_roots, else ~/Downloads/tuios."
+        "description": "Use the receive folder. The reply names the folder. A personal copy normally goes to Downloads."
       },
       {
         "name": "hold",
@@ -352,6 +356,10 @@
       {
         "name": "hold",
         "description": "With hold: number and label of the hold on the path. When the caller cannot change the path, code and message say why."
+      },
+      {
+        "name": "protected",
+        "description": "A person must confirm this destination before writing a file."
       }
     ],
     "examples": [
@@ -435,6 +443,10 @@
       {
         "name": "hold",
         "description": "write: as in file-commit."
+      },
+      {
+        "name": "confirmed",
+        "description": "The protected destination that the person approved for this file. The receiver checks the path and the caller."
       }
     ],
     "returns": [

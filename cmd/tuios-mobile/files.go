@@ -30,5 +30,6 @@ func (b *backend) dialFiles(ctx context.Context, machine string, bulk bool) (net
 	if err != nil {
 		return nil, err
 	}
-	return r.Transport().Open(ctx, dc.OpenOptions{Bulk: bulk})
+	transport := r.Transport()
+	return transport.Open(ctx, dc.OpenOptions{Bulk: bulk, Human: transport.Caps().Has(dc.CapHuman)})
 }

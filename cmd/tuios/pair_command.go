@@ -61,6 +61,7 @@ const (
 )
 
 type pairOptions struct {
+	folders        []string
 	name           string
 	machine        string
 	listen         string
@@ -102,6 +103,7 @@ func newPairCommand() *cobra.Command {
 	f.StringVar(&o.machine, "machine", "", "Name of this machine in the code, which the phone shows (default the tailnet name, or the host name)")
 	f.StringVar(&o.listen, "listen", "", "Address for the pairing listener, as HOST:PORT. Port 0 picks a free port")
 	f.StringVar(&o.authorizedKeys, "authorized-keys", "", "File to add the key to (default ~/.ssh/authorized_keys)")
+	f.StringSliceVar(&o.folders, "files-roots", nil, "Limit file transfers to these folders, separated by commas")
 	f.StringSliceVar(&o.allow, "allow", nil, "Capabilities for the new [hosts.DEVICE] table: list, mail, open, write, respond, files (default your answer, or list,mail without a question)")
 	f.BoolVar(&o.yes, "yes", false, "Accept the key without a question. Use it for tests only")
 	f.BoolVar(&o.listenAll, "listen-all", false, "Let the listener use every interface (0.0.0.0 or [::]) or a public address")
@@ -166,9 +168,15 @@ func runPair(ctx context.Context, o pairOptions, stdout, stderr io.Writer, stdin
 			return err
 		}
 	}
+	if o.folders != nil && len(o.allow) == 0 {
+		o.allow = []string{config.LinkAllowList, config.LinkAllowFiles}
+	}
 	allow, err := pairAllowList(o.allow)
 	if err != nil {
 		return err
+	}
+	if o.folders != nil && !slices.Contains(allow, config.LinkAllowFiles) {
+		return errors.New("The folder list needs file access. Add files to --allow.")
 	}
 	if len(allow) == 0 {
 		allow = slices.Clone(pairDefaultAllow)
@@ -320,10 +328,10 @@ func runPair(ctx context.Context, o pairOptions, stdout, stderr io.Writer, stdin
 	}
 
 	srv := &pairServer{
-		token:     tokenBytes,
-		deadline:  deadline,
-		name:      o.name,
-		allow:     allow,
+		token:    tokenBytes,
+		deadline: deadline,
+		name:     o.name,
+		folders:  o.folders, allow: allow,
 		keepAllow: len(o.allow) == 0,
 		config:    configPath,
 		ownNames:  ownNames,
@@ -729,6 +737,7 @@ func pairCheckCode(token []byte, key string) string {
 }
 
 type pairServer struct {
+	folders   []string
 	token     []byte
 	deadline  time.Time
 	name      string
@@ -1058,7 +1067,7 @@ func (s *pairServer) handle(r pairHTTP) (int, pairReply, *pairResult) {
 	pairID := rand.Text()
 	command := s.tuiosPath + " stdio-proxy --as " + device + " --pair " + pairID
 	wrote, err := pairing.Do(pairing.Request{
-		ConfigPath: s.config, KeysPath: s.keysPath, Device: device, Old: old, Allow: s.allow, Pair: pairID,
+		ConfigPath: s.config, KeysPath: s.keysPath, Device: device, Old: old, Allow: s.allow, Pair: pairID, FilesRoots: s.folders,
 		Line: `command="` + command + `",restrict ` + strings.TrimSpace(string(ssh.MarshalAuthorizedKey(pub))) + " " + hostsetup.PairTag(device),
 	})
 	if err != nil {
@@ -1071,7 +1080,7 @@ func (s *pairServer) handle(r pairHTTP) (int, pairReply, *pairResult) {
 		note += " " + strings.Join(wrote.Warnings, " ")
 	}
 
-	waits := applyPairing(device, pairID, old, s.allow, byPerson)
+	waits := applyPairing(device, pairID, old, s.allow, s.folders, byPerson)
 	if waits {
 		note += " " + configWaitsNote
 	}
@@ -1094,7 +1103,7 @@ func (s *pairServer) atTerminal() bool {
 	return ok && term.IsTerminal(int(f.Fd()))
 }
 
-func applyPairing(device, pairID string, old, allow []string, byPerson bool) (waits bool) {
+func applyPairing(device, pairID string, old, allow, folders []string, byPerson bool) (waits bool) {
 	client, err := dialVerb()
 	if err != nil {
 		diag, ok := errors.AsType[*diagnosticError](err)
@@ -1106,7 +1115,11 @@ func applyPairing(device, pairID string, old, allow []string, byPerson bool) (wa
 		checks = []bool{false, true}
 	}
 	for _, check := range checks {
-		raw, err := client.CallWithTimeout("apply-pairing", map[string]any{"device": device, "pair": pairID, "allow": allow, "check": check, "replaces": old}, 5*time.Second)
+		params := map[string]any{"device": device, "pair": pairID, "allow": allow, "check": check, "replaces": old}
+		if folders != nil {
+			params["files_roots"] = folders
+		}
+		raw, err := client.CallWithTimeout("apply-pairing", params, 5*time.Second)
 		if err != nil {
 			continue
 		}
@@ -1159,6 +1172,7 @@ var pairChoices = [][]string{
 	{config.LinkAllowList, config.LinkAllowMail, config.LinkAllowOpen, config.LinkAllowWrite, config.LinkAllowRespond, config.LinkAllowFiles, config.LinkAllowTranscripts},
 	{config.LinkAllowList, config.LinkAllowMail, config.LinkAllowRespond, config.LinkAllowTranscripts},
 	{config.LinkAllowList},
+	{config.LinkAllowList, config.LinkAllowFiles},
 }
 
 const pairChoiceText = `Compare the check code and the key with the phone.
@@ -1173,9 +1187,9 @@ What may %[1]s do on this machine?
   3  Only look
      It sees terminals and agents. It sends nothing.
 
-To change this later, edit allow in [hosts.%[2]s] in config.toml.
-Then run tuios config apply in a terminal outside tuios.
-Type 1, 2 or 3 to add %[1]s. Press Enter to refuse it: `
+  4  Transfer files in selected folders
+
+Type 1, 2, 3 or 4 to add %[1]s. Press Enter to refuse it: `
 
 func (s *pairServer) confirm(device, keyType, fp, check, from string, old []string, choose bool) (bool, string) {
 	was, ask := "", "Add this key?"
@@ -1189,28 +1203,57 @@ func (s *pairServer) confirm(device, keyType, fp, check, from string, old []stri
 		}
 	}
 	fmt.Fprintf(s.prompt, "\nA device asks to pair.\n  Name:  %s\n  Check: %s\n  Key:   %s %s\n  From:  %s\n", device, check, keyType, fp, from)
+	if s.folders != nil {
+		fmt.Fprintf(s.prompt, "  Folders: %s\n", strings.Join(s.folders, ", "))
+	}
 	if choose {
-		fmt.Fprintf(s.prompt, "%[3]s"+pairChoiceText, device, tomlHostKey(device), was)
+		fmt.Fprint(s.prompt, was)
+		fmt.Fprintf(s.prompt, pairChoiceText, device)
 	} else {
 		fmt.Fprintf(s.prompt, "  Allow: %s\n%sCompare the check code and the key with the phone. %s [y/N] ", strings.Join(s.allow, ", "), was, ask)
 	}
-	answer := make(chan string, 1)
+	type approval struct {
+		line    string
+		folders []string
+	}
+	answer := make(chan approval, 1)
 	go func() {
 		in := bufio.NewReader(s.stdin)
 		for {
 			line, err := in.ReadString('\n')
 			line = strings.ToLower(strings.TrimSpace(line))
-			if !choose || line == "" || err != nil || line == "1" || line == "2" || line == "3" {
-				answer <- line
+			if !choose || line == "" || err != nil || line == "1" || line == "2" || line == "3" || line == "4" {
+				var dirs []string
+				if choose && line == "4" && s.folders == nil {
+					fmt.Fprint(s.prompt, "Which folders? Separate paths with commas. Press Enter for ~/Downloads/tuios. ")
+					raw, err := in.ReadString('\n')
+					if err != nil {
+						answer <- approval{}
+						return
+					}
+					dirs = strings.Split(strings.TrimSpace(raw), ",")
+					if len(dirs) == 1 && dirs[0] == "" {
+						dirs[0] = "~/Downloads/tuios"
+					}
+					for i := range dirs {
+						dirs[i] = strings.TrimSpace(dirs[i])
+					}
+
+				}
+				answer <- approval{line, dirs}
 				return
 			}
-			fmt.Fprint(s.prompt, "Type 1, 2 or 3, or press Enter to refuse: ")
+			fmt.Fprint(s.prompt, "Type 1, 2, 3 or 4, or press Enter to refuse: ")
 		}
 	}()
 	timer := time.NewTimer(time.Until(s.deadline))
 	defer timer.Stop()
 	select {
-	case a := <-answer:
+	case choice := <-answer:
+		a := choice.line
+		if choice.folders != nil {
+			s.folders = choice.folders
+		}
 		if !s.atTerminal() {
 			fmt.Fprintln(s.prompt, a)
 		}

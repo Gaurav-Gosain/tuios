@@ -29,7 +29,7 @@ func (d *Daemon) mayBePane(cs *connState) bool {
 func changesAccess(verb string, params json.RawMessage) bool {
 	switch verb {
 	case "set-pane-grants", "set-lead-answers", "let-lead-answer", "remove-access",
-		"trp-token-create", "env-approve", "apply-config":
+		"trp-token-folders", "trp-token-create", "env-approve", "apply-config":
 		return true
 	case "trusted-repos", "set-task-dispatch", "set-option":
 	default:

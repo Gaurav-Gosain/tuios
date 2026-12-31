@@ -431,6 +431,9 @@ func (b *backend) Call(machine, verb string, params map[string]any, out any) err
 	if err != nil {
 		return err
 	}
+	if verb == "file-list" && r.Transport().Caps().Has(dc.CapHuman) {
+		return r.CallHuman(verb, params, out)
+	}
 	return r.Call(verb, params, out)
 }
 

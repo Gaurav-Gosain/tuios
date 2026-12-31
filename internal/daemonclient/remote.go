@@ -203,7 +203,9 @@ func (r *Remote) callHuman(verb string, params map[string]any, out any, before f
 		}
 		p := make(map[string]any, len(params)+1)
 		maps.Copy(p, params)
-		p["human_nonce"] = r.nonce
+		if verb != "file-list" {
+			p["human_nonce"] = r.nonce
+		}
 		if before != nil {
 			if err := before(r.human.Daemon()); err != nil {
 				return err

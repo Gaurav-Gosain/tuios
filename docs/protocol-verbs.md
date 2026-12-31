@@ -283,6 +283,7 @@ It also has more about the verbs that need it.
 - [`transfer-start`](#transfer-start)
 - [`trp-pin`](#trp-pin)
 - [`trp-token-create`](#trp-token-create)
+- [`trp-token-folders`](#trp-token-folders)
 - [`trp-token-list`](#trp-token-list)
 - [`trp-token-revoke`](#trp-token-revoke)
 - [`trusted-repos`](#trusted-repos)
@@ -661,6 +662,7 @@ Apply the [hosts] table that tuios pair wrote for one device, and nothing else i
 | `allow` | []string | yes |  | Capabilities the person accepted. |
 | `check` | bool |  | `false` | Give no machine a new right. Read the file now, as after a save, and say if a part of the table waits. A pane may ask this. |
 | `replaces` | []string |  |  | Earlier names of the same device. Their limits in force stay in force for it. |
+| `files_roots` | []string |  |  | The folders that the person selected for this pairing. |
 
 | Result field | Type | Description |
 |---|---|---|
@@ -1772,6 +1774,7 @@ Finish a copy written with open-file-stream: check the part's sha256 against the
 | `mtime` | int |  |  | The original's modification time, Unix ms, which the finished file gets. Omit to keep the time of the copy. |
 | `part_id` | string |  |  | The copy's part id, up to 32 hex digits: the part is .NAME.tuios-part-ID, so two copies to one path write two parts. Omit for .NAME.tuios-part. |
 | `hold` | string |  |  | The id of the hold this copy runs under, from hold-thing. When the hold has ended, or another caller holds the path, the copy is refused. |
+| `confirmed` | string |  |  | The protected destination that the person approved for this file. The receiver checks the path and the caller. |
 
 | Result field | Type | Description |
 |---|---|---|
@@ -1879,7 +1882,7 @@ Make a folder on this machine, with its parents.
 | Param | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `path` | string | yes |  | The folder. An absolute path, or one that starts with ~. |
-| `receive` | bool |  |  | Make the receive folder instead, and ignore path: where a copy from the caller lands when it names no folder. For a linked machine it is the first folder of its files_roots, else ~/Downloads/tuios. |
+| `receive` | bool |  |  | Use the receive folder. The reply names the folder. A personal copy normally goes to Downloads. |
 | `hold` | string |  |  | The id of a hold of the caller, from hold-thing. When it ended, or another caller holds the path, nothing changes. |
 
 | Result field | Type | Description |
@@ -2069,6 +2072,7 @@ Describe one path on this machine. With part, describe the part file a copy to t
 | `relation` | string | With relation_to: same when the two paths are one file, inside when path is in the folder relation_to, apart otherwise. |
 | `infos` | []object | With names: an info for each name that is there and that you may read, in the order of names. |
 | `hold` | object | With hold: number and label of the hold on the path. When the caller cannot change the path, code and message say why. |
+| `protected` | string | A person must confirm this destination before writing a file. |
 
 ```json
 {"id":1,"verb":"file-stat","params":{"path":"~/notes.md"}}
@@ -3650,6 +3654,7 @@ The connection stays open after the reply.
 | `progress` | bool |  |  | write: while the bytes land, one line {written} at most every 250 ms with the bytes written so far, before the last line. |
 | `compress` | any |  |  | read: "auto" lets this machine compress the bytes with flate when a sample of the file compresses well, and the reply says compressed. write: true when the caller sends the bytes as one flate stream. |
 | `hold` | string |  |  | write: as in file-commit. |
+| `confirmed` | string |  |  | The protected destination that the person approved for this file. The receiver checks the path and the caller. |
 
 | Result field | Type | Description |
 |---|---|---|
@@ -7327,6 +7332,7 @@ Copy a file or a folder between this machine and a host, or between two hosts. T
 | `keep_from` | bool |  | `true` | keep-both names a copy from another machine "name (from HOST).ext". false numbers it, "name 2.ext". |
 | `hold` | string |  |  | The id of the hold this copy runs under, from hold-thing on the machine of dst. When the hold has ended, or another caller holds the path, the copy is refused. A move between two holds is refused. |
 | `src_hold` | string |  |  | For a move from another machine than dst: the id of the hold on src, from hold-thing on the machine of src. |
+| `human_nonce` | string |  |  | An attached client sends its nonce for a copy that the person starts. |
 
 | Result field | Type | Description |
 |---|---|---|
@@ -7375,11 +7381,12 @@ Make an agent token for the TRP server of this machine. An agent or a script on 
 |---|---|---|---|---|
 | `label` | string |  |  | A name for the token, for the person, at most 64 bytes. Default: token and the start of its id. |
 | `grants` | []string |  |  | Pane grants: read, write, mail, fan, respond, files, task or admin. See tuios pane-grants for what each allows. admin cannot be bound to a session or to panes. One of `read`, `write`, `mail`, `fan`, `respond`, `files`, `task`, `admin` or `none`. |
-| `streams` | []string |  |  | TRP streams the token may open: attach (a full client, needs admin), transfer (tuios cp over TRP, needs admin), forward (a port forward to the loopback of the server). Default: none. One of `attach`, `transfer` or `forward`. |
+| `streams` | []string |  |  | Select attach, transfer or forward. Only attach needs admin when you specify ports for forward. One of `attach`, `transfer` or `forward`. |
 | `session` | string |  |  | Bind the grants to this session, by name or id. Every grant but admin needs it, as the grants of a pane reach the session of the pane. read also reaches its fan group. |
 | `panes` | []string |  |  | The only panes of the session the token may type into, by name, index or id. Needs session, and write, fan or respond. |
 | `ports` | []int |  |  | The only TCP ports a forward of the token may reach, at most 16. Needs the stream forward. Without ports, forward reaches every port of the loopback, so it needs admin. |
 | `expires` | string |  | `1h` | How long the token works: 30m, 8h or 7d, from 1 minute to 30 days. |
+| `files_roots` | []string |  |  | The folders for the transfer stream. The default is ~/Downloads/tuios. |
 
 | Result field | Type | Description |
 |---|---|---|
@@ -7398,9 +7405,28 @@ Make an agent token for the TRP server of this machine. An agent or a script on 
 | `ports` | []int | The only ports a forward of the token may reach. Absent for every port, which only a token with admin may have. |
 | `created` | string | When the token was made, RFC 3339 in UTC. |
 | `expires` | string | When the token stops working, RFC 3339 in UTC. |
+| `files_roots` | []string | The folders for the transfer stream. The default is ~/Downloads/tuios. |
 
 ```json
 {"id":1,"verb":"trp-token-create","params":{"label":"ci reader","grants":["read"],"session":"work","expires":"8h"}}
+```
+
+### `trp-token-folders`
+
+Change the folders for the next file transfer with this token.
+
+| Param | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `id` | string | yes |  | The token ID from trp-token-list. |
+| `files_roots` | []string | yes |  | The folders for the transfer stream. The default is ~/Downloads/tuios. |
+
+| Result field | Type | Description |
+|---|---|---|
+| `id` | string | The token ID from trp-token-list. |
+| `files_roots` | []string | The folders for the transfer stream. The default is ~/Downloads/tuios. |
+
+```json
+{"id":1,"verb":"trp-token-folders","params":{"id":"mfrggzdfmztwq2lk","files_roots":["~/project"]}}
 ```
 
 ### `trp-token-list`

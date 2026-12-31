@@ -413,7 +413,6 @@ func syncPending(batch []*treePending) {
 }
 
 func takeTreeFile(d *Daemon, acc access, rd *realDirs, p, partID string, hdr treeHeader, in *bufio.Reader, buf []byte) (treeAck, *treePending, error) {
-	part := partPath(p, partID)
 	var src io.Reader = in
 	var fr io.ReadCloser
 	if hdr.Z {
@@ -441,7 +440,7 @@ func takeTreeFile(d *Daemon, acc access, rd *realDirs, p, partID string, hdr tre
 		return drop(verr.Code, verr.Message)
 	}
 	cs := acc.cs
-	fsys, verr := d.accWriteFSIn(acc, rd, p, part)
+	fsys, verr := d.copyFS(acc, rd, p, partID)
 	if verr != nil {
 		return drop(verr.Code, verr.Message)
 	}
@@ -462,7 +461,7 @@ func takeTreeFile(d *Daemon, acc access, rd *realDirs, p, partID string, hdr tre
 		v := fileError("write", dir, err)
 		return drop(v.Code, v.Message)
 	}
-	confined := fsys.confine(part)
+	confined := fsys.partName(p, partID)
 	release, verr := d.claimLinkWriteIn(cs, rd, fsys.confine(p), confined, 0, hdr.Size, false)
 	if verr != nil {
 		return drop(verr.Code, verr.Message)
@@ -479,7 +478,7 @@ func takeTreeFile(d *Daemon, acc access, rd *realDirs, p, partID string, hdr tre
 	f, err := openPart(fsys, confined)
 	if err != nil {
 		fail()
-		v := fileError("write", part, err)
+		v := fileError("write", p, err)
 		return drop(v.Code, v.Message)
 	}
 	d.transfers.parts.note(filepath.Dir(confined))
@@ -487,7 +486,7 @@ func takeTreeFile(d *Daemon, acc access, rd *realDirs, p, partID string, hdr tre
 		if err := f.Truncate(0); err != nil {
 			_ = f.Close()
 			fail()
-			v := fileError("write", part, err)
+			v := fileError("write", p, err)
 			return drop(v.Code, v.Message)
 		}
 	}
@@ -583,7 +582,7 @@ func (d *Daemon) verbOpenTreeStream(cs *connState, params json.RawMessage) (any,
 		if p.PartID == "" {
 			return nil, invalidParam("part_id", "a tree write needs the copy's part id")
 		}
-		fsys, verr := d.linkWriteFS(cs, filepath.Join(root, ".tuios-tree"))
+		fsys, verr := d.linkWriteFS(cs, filepath.Join(root, "tuios-tree"))
 		if verr != nil {
 			return nil, verr
 		}
@@ -703,7 +702,7 @@ func (e fileEnd) openTreeRead(ctx context.Context, root string, compress bool) (
 			_ = recR.Close()
 		}}, nil
 	}
-	c, err := e.d.dialHostFiles(ctx, e.host, true)
+	c, err := e.dial(ctx, true)
 	if err != nil {
 		return nil, err
 	}
@@ -729,7 +728,7 @@ func (e fileEnd) openTreeWrite(ctx context.Context, root, partID string) (*treeC
 			_ = ackR.Close()
 		}}, nil
 	}
-	c, err := e.d.dialHostFiles(ctx, e.host, true)
+	c, err := e.dial(ctx, true)
 	if err != nil {
 		return nil, err
 	}

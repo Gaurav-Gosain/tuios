@@ -341,6 +341,10 @@
       {
         "name": "replaces",
         "description": "Earlier names of the same device. Their limits in force stay in force for it."
+      },
+      {
+        "name": "files_roots",
+        "description": "The folders that the person selected for this pairing."
       }
     ],
     "returns": [

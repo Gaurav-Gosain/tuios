@@ -21,3 +21,11 @@ func TestCopiesPanelKeepsBothHosts(t *testing.T) {
 		}
 	}
 }
+
+func TestCopyDialogProtectedPath(t *testing.T) {
+	row := session.TransferRow{Conflicts: []session.ConflictItem{{Path: "/work/a  b/file ", Protected: true, Existing: true}}}
+	lines := conflictLines(row)
+	if len(lines) < 2 || !strings.HasPrefix(lines[0], "Replace") || lines[1] != `"/work/a  b/file "` {
+		t.Fatalf("question: %q", lines)
+	}
+}

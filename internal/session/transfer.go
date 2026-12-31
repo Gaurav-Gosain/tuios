@@ -69,6 +69,7 @@ const (
 )
 
 type transferOptions struct {
+	Human             bool
 	Move              bool
 	Conflict          string
 	Each              string
@@ -127,6 +128,7 @@ type transferJob struct {
 	conflictsLeft    int
 	failedFiles      int
 	pending          []ConflictItem
+	protectedAnswer  string
 	answers          map[string]string
 	answerAll        string
 	answered         chan struct{}
@@ -153,7 +155,7 @@ func (j *transferJob) gate() *connState {
 	if j.opts.Link == nil {
 		return nil
 	}
-	return &connState{viaLink: true, linkPeer: j.opts.Link.Peer, linkKeyed: j.opts.Link.Keyed, clientID: "transfer " + j.id}
+	return &connState{viaLink: true, linkHuman: j.opts.Human, linkPeer: j.opts.Link.Peer, linkKeyed: j.opts.Link.Keyed, clientID: "transfer " + j.id}
 }
 
 func (m *transferManager) linkAllowed(j *transferJob) error {
@@ -213,7 +215,7 @@ func (m *transferManager) failRevoked() {
 }
 
 func (m *transferManager) end(j *transferJob, host string) fileEnd {
-	e := fileEnd{d: m.d, host: host, wire: &j.wire, ack: j.ack, hold: j.opts.Hold}
+	e := fileEnd{d: m.d, host: host, human: j.opts.Human, wire: &j.wire, ack: j.ack, hold: j.opts.Hold}
 	if host != j.dst.Host {
 		e.hold = j.opts.SrcHold
 	}
@@ -231,12 +233,14 @@ type rateSample struct {
 
 // ConflictItem is a file a copy found at its destination with other bytes.
 type ConflictItem struct {
-	Rel      string `json:"rel"`
-	Path     string `json:"path"`
-	SrcSize  int64  `json:"src_size"`
-	SrcMTime int64  `json:"src_mtime,omitempty"`
-	DstSize  int64  `json:"dst_size"`
-	DstMTime int64  `json:"dst_mtime,omitempty"`
+	Protected bool   `json:"protected,omitempty"`
+	Existing  bool   `json:"existing,omitempty"`
+	Rel       string `json:"rel"`
+	Path      string `json:"path"`
+	SrcSize   int64  `json:"src_size"`
+	SrcMTime  int64  `json:"src_mtime,omitempty"`
+	DstSize   int64  `json:"dst_size"`
+	DstMTime  int64  `json:"dst_mtime,omitempty"`
 }
 
 type transferManager struct {
@@ -709,7 +713,24 @@ func (m *transferManager) attemptFile(ctx context.Context, j *transferJob, src, 
 		policy = j.opts.Each
 	}
 	action := keepAction(policy)
-	if existing.exists {
+	if existing.protected != "" {
+		if !j.opts.Human || policy != "ask" || existing.isDir {
+			return permanent(ErrVerbForbidden, "This path is protected. Copy the file from Files and confirm the path.")
+		}
+		got, err := m.ask(ctx, j, []ConflictItem{{Rel: name, Path: existing.protected, Protected: true, Existing: existing.exists}})
+		if err != nil {
+			return err
+		}
+		if got[name] != "replace" {
+			j.set(func(j *transferJob) { j.conflictsSkipped = 1 })
+			return nil
+		}
+		dst.confirmed = existing.protected
+		action = "fail"
+		if existing.exists {
+			action = "replace"
+		}
+	} else if existing.exists {
 		if existing.isDir {
 			return permanent(ErrVerbFileExists, j.dst.Host+":"+target+" is a folder, so the file cannot go there")
 		}
@@ -771,7 +792,7 @@ func (m *transferManager) attemptFile(ctx context.Context, j *transferJob, src, 
 		perm: info.perm, mtime: info.mtime, srcMTime: info.mtime,
 	})
 	if err != nil {
-		if !existing.exists && !dst.local() && !j.opts.Mkdir && j.opts.Place != "into" {
+		if !existing.exists && !dst.local() && !j.opts.Mkdir && j.opts.Place != "into" && VerbErrCode(err) == ErrVerbNoFile {
 			dir := path.Dir(target)
 			if st, check := dst.stat(ctx, dir); check == nil && !st.exists {
 				return permanent(ErrVerbNoFile, missingCopyFolder(Endpoint{Host: j.dst.Host, Path: dir}.String()))
@@ -906,10 +927,10 @@ func (m *transferManager) attemptDir(ctx context.Context, j *transferJob, src, d
 	each := j.opts.Each
 	if each == "" {
 		switch j.opts.Conflict {
-		case "skip", "ask":
+		case "skip", "ask", "keep-both", "replace":
 			each = j.opts.Conflict
 		default:
-			each = "replace"
+			each = "keep-both"
 		}
 	}
 
@@ -1226,14 +1247,17 @@ func (m *transferManager) checkAhead(ctx context.Context, j *transferJob, src, d
 
 func (m *transferManager) ask(ctx context.Context, j *transferJob, items []ConflictItem) (map[string]string, error) {
 	out := make(map[string]string, len(items))
+	j.mu.Lock()
+	j.protectedAnswer = ""
 	for {
-		j.mu.Lock()
 		var pending []ConflictItem
 		for _, it := range items {
 			switch {
-			case j.answers[it.Rel] != "":
+			case it.Protected && j.protectedAnswer != "":
+				out[it.Rel], j.protectedAnswer = j.protectedAnswer, ""
+			case !it.Protected && j.answers[it.Rel] != "":
 				out[it.Rel] = j.answers[it.Rel]
-			case j.answerAll != "":
+			case !it.Protected && j.answerAll != "":
 				out[it.Rel] = j.answerAll
 			default:
 				pending = append(pending, it)
@@ -1264,6 +1288,7 @@ func (m *transferManager) ask(ctx context.Context, j *transferJob, items []Confl
 		}
 		select {
 		case <-j.answered:
+			j.mu.Lock()
 		case <-ctx.Done():
 			j.set(func(j *transferJob) {
 				if j.state == transferConflict {
@@ -1344,7 +1369,7 @@ type fileCopy struct {
 var emptySHA256 = func() string { s := sha256.Sum256(nil); return hex.EncodeToString(s[:]) }()
 
 func (m *transferManager) copyFile(ctx context.Context, j *transferJob, src, dst fileEnd, fc fileCopy) (string, bool, string, error) {
-	if m.rangesWanted(j, src, dst, fc) {
+	if dst.confirmed == "" && m.rangesWanted(j, src, dst, fc) {
 		got, skipped, sum, err := m.copyRanges(ctx, j, src, dst, fc)
 		if !errors.Is(err, errNoRanges) {
 			return got, skipped, sum, err
@@ -1886,13 +1911,26 @@ func (d *Daemon) checkTransferEnds(cs *connState, src, dst Endpoint, move bool) 
 		}
 	}
 	if dst.Host == "" {
-		fsys, verr := d.linkWriteFS(cs, dst.Path, partPath(dst.Path, ""))
+		fsys, verr := d.linkWriteFS(cs, dst.Path)
 		if verr != nil {
 			return verr
 		}
 		fsys.Close()
 	}
 	return nil
+}
+
+func (d *Daemon) fileCaller(cs *connState, nonce *string) bool {
+	if cs == nil || d.rig || !d.mayActAsHuman(cs) {
+		return false
+	}
+	if nonce != nil {
+		return d.humanNonceHeld(*nonce, cs)
+	}
+	if cs.viaLink {
+		return cs.linkHuman
+	}
+	return cs.peerPID > 0 && isLocalSocket(cs.conn)
 }
 
 func (d *Daemon) verbTransferStart(cs *connState, params json.RawMessage) (any, *verbError) {
@@ -1911,6 +1949,7 @@ func (d *Daemon) verbTransferStart(cs *connState, params json.RawMessage) (any, 
 		KeepSuffix *bool    `json:"keep_from"`
 		Hold       string   `json:"hold"`
 		SrcHold    string   `json:"src_hold"`
+		HumanNonce *string  `json:"human_nonce"`
 	}
 	if verr := decodeParams(params, &p); verr != nil {
 		return nil, verr
@@ -1968,6 +2007,15 @@ func (d *Daemon) verbTransferStart(cs *connState, params json.RawMessage) (any, 
 	}
 	if verr := d.transferGrantStart(cs, &p.Src, &p.Dst, &o); verr != nil {
 		return nil, verr
+	}
+	o.Human = d.fileCaller(cs, p.HumanNonce)
+	if !o.Human {
+		if o.Conflict == "replace" || o.Conflict == "ask" {
+			o.Conflict = "keep-both"
+		}
+		if o.Each == "replace" || o.Each == "ask" || o.Conflict == "merge" && o.Each == "" {
+			o.Each = "keep-both"
+		}
 	}
 	if verr := d.checkTransferEnds(cs, p.Src, p.Dst, p.Move); verr != nil {
 		return nil, verr
@@ -2098,20 +2146,34 @@ func (m *transferManager) control(j *transferJob, op string) {
 	m.note(j, false)
 }
 
-func (j *transferJob) answer(rels []string, choice string, all bool) {
+func (j *transferJob) answer(rels []string, choice string, all, human bool) *verbError {
 	j.mu.Lock()
-	if all {
-		j.answerAll = choice
+	defer j.mu.Unlock()
+	protected := len(j.pending) > 0 && j.pending[0].Protected
+	if (protected || choice == "replace") && (!human || !j.opts.Human) {
+		return newVerbError(ErrVerbForbidden, "Only the person can answer this question. Open Copies to review the file.")
 	}
-	for _, rel := range rels {
-		j.answers[rel] = choice
+	if protected {
+		rel := j.pending[0].Rel
+		if !all && (len(rels) != 1 || rels[0] != rel) {
+			return invalidParam("rel", "Select the protected file that waits for an answer.")
+		}
+		j.protectedAnswer = choice
+		j.pending = nil
+	} else {
+		if all {
+			j.answerAll = choice
+		}
+		for _, rel := range rels {
+			j.answers[rel] = choice
+		}
+		j.pending = sortx.DeleteFunc(slices.Clone(j.pending), func(it ConflictItem) bool { return all || j.answers[it.Rel] != "" })
 	}
-	j.pending = sortx.DeleteFunc(slices.Clone(j.pending), func(it ConflictItem) bool { return all || j.answers[it.Rel] != "" })
-	j.mu.Unlock()
 	select {
 	case j.answered <- struct{}{}:
 	default:
 	}
+	return nil
 }
 
 func transferControl(op string) verbHandler {
@@ -2157,7 +2219,9 @@ func (d *Daemon) verbTransferAnswer(cs *connState, params json.RawMessage) (any,
 	if verr != nil {
 		return nil, verr
 	}
-	j.answer(p.Rels, p.Choice, p.All)
+	if verr := j.answer(p.Rels, p.Choice, p.All, d.fileCaller(cs, nil)); verr != nil {
+		return nil, verr
+	}
 	LogBasic("Transfer %s: %s for %d files (all %v)", j.id, p.Choice, len(p.Rels), p.All)
 	return j.row(), nil
 }

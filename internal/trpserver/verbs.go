@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"strings"
 	"sync"
 	"time"
 
@@ -231,6 +232,8 @@ func (cs *clientSession) verb(lc *linkConn, v *msg.Verb) {
 	switch {
 	case cs.linkOnly:
 		res = &msg.VerbResult{Error: trplink.ReasonLinkOnly + ", so the server does not run verbs for it"}
+	case cs.token != nil && (strings.HasPrefix(v.Name, "file-") || strings.HasPrefix(v.Name, "transfer-") || v.Name == "drop-files" || v.Name == "open-tree-stream" || v.Name == "open-file-stream"):
+		res = &msg.VerbResult{Error: "This token uses the transfer stream. Use tuios cp with the token."}
 	case v.Name == "subscribe":
 		res = cs.subscribe(lc, v)
 	case v.Name == GetVerb && cs.token.streamRefusal(frame.FamilyTransfer) != "":

@@ -503,7 +503,7 @@ func TestATransferFromAHostResumesAfterTheLinkDrops(t *testing.T) {
 		t.Fatalf("no link to cut")
 	}
 	t.Logf("cut the link at %d of %d bytes", atCut, size)
-	parts, _ := filepath.Glob(filepath.Join(base, ".copy of big.bin.tuios-part-"+row.ID+"*"))
+	parts, _ := filepath.Glob(filepath.Join(privateParts(base), ".*.tuios-part-"+row.ID+"*"))
 	if len(parts) != 1 {
 		t.Fatalf("want one part file, found %v", parts)
 	}
@@ -555,7 +555,7 @@ func TestATransferFromAHostResumesAfterTheLinkDrops(t *testing.T) {
 	} else if !fi.ModTime().Equal(mtime) {
 		t.Fatalf("ASSERTION: the copy does not keep the original's modification time: %v, want %v", fi.ModTime().UTC(), mtime)
 	}
-	if left, _ := filepath.Glob(filepath.Join(base, ".copy of big.bin.tuios-part*")); len(left) > 0 {
+	if left := append(partsIn(t, base), partsIn(t, privateParts(base))...); len(left) > 0 {
 		t.Fatalf("ASSERTION: the part file was left behind: %v", left)
 	}
 }

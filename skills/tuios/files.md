@@ -24,10 +24,10 @@ Paths:
   machine. `local:PATH` is this machine too, for a path with a colon in it.
 - A relative path on a host is under its home folder: `build:logs` is
   `~/logs` on build.
-- `HOST:` alone is the host's receive folder: `~/Downloads/tuios`, or the
-  first folder of `files_roots` in the config on that host.
-- A host lets this machine write only in its `files_roots`. A copy to
-  `build:~/` works only when the person set `files_roots = ["~"]` there.
+- `HOST:` uses the first configured folder. The default for trusted links is Downloads.
+- A pane can write inside home on a link with `files` and either `open` or `write`.
+  Avoid hidden entries directly under home and Git control folders.
+  Explicit folders and pane grants can limit the copy further.
 
 Folders follow the rules of `cp`. A folder copies with all it holds, and `-r`
 changes nothing. A DST that is a folder, or ends in `/`, gets each SRC inside

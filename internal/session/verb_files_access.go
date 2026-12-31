@@ -28,7 +28,17 @@ func (d *Daemon) linkAccessOf(cs *connState, dir string) linkAccess {
 	home, _ := d.linkWriteRoots(policy)
 	a := linkAccess{Files: true}
 	real := realPath(dir)
-	denied := !plainLinkPath(dir) || linkDenied(real, home, d.linkPrivateDirs())
+	if homeFiles(policy) {
+		raw, _ := os.UserHomeDir()
+		a.Roots = []string{"~"}
+		a.Write = plainLinkPath(dir) && pathUnder(real, home) && !homeHidden(dir, raw) && !homeHidden(real, home) && !gitControl(real) && !gitControl(dir) && !linkDenyKeys(real, home, d.linkPrivateDirs()).covers(real)
+		if personalFiles(cs, policy) {
+			a.Roots = []string{volumeRoot(real)}
+			a.Write = plainLinkPath(dir)
+		}
+		return a
+	}
+	denied := !plainLinkPath(dir) || linkDenyKeys(real, home, d.linkPrivateDirs()).covers(real)
 	for _, r := range linkRootPaths(policy) {
 		a.Roots = append(a.Roots, tildePath(r, home))
 		if !denied && pathUnder(real, r) {

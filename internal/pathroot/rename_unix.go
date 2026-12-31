@@ -28,3 +28,21 @@ func RenameAcross(src *os.Root, a string, dst *os.Root, b string) error {
 	}
 	return nil
 }
+
+// PublishAcross installs a file only if the destination name is free.
+func PublishAcross(src *os.Root, a string, dst *os.Root, b string) error {
+	sf, err := src.Open(".")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = sf.Close() }()
+	df, err := dst.Open(".")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = df.Close() }()
+	if err := unix.Linkat(int(sf.Fd()), a, int(df.Fd()), b, 0); err != nil {
+		return err
+	}
+	return src.Remove(a)
+}

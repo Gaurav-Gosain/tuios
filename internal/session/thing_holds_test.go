@@ -251,8 +251,9 @@ func TestASilentHolderLosesItsHold(t *testing.T) {
 	result(t, one.renew("request-01", n1))
 	clock.add(119 * time.Second)
 	mustWaitThing(t, two.hold("request-02", true, repo), "pane-one", "a caller inside the ttl of the holder")
+	part := localCopyPart(t, d, target)
 	commit := func(content, pass string) map[string]any {
-		if err := os.WriteFile(partPath(target, ""), []byte(content), 0o600); err != nil {
+		if err := os.WriteFile(part, []byte(content), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		return callVerb(t, dialVerb(t, sp), "file-commit", map[string]any{"path": target, "conflict": "replace", "hold": pass})
@@ -271,7 +272,7 @@ func TestASilentHolderLosesItsHold(t *testing.T) {
 	if got, _ := os.ReadFile(target); string(got) != "in time" {
 		t.Errorf("ASSERTION: the file holds %q, want the bytes of the copy that was in time", got)
 	}
-	if _, err := os.Stat(partPath(target, "")); err == nil {
+	if _, err := os.Stat(part); err == nil {
 		t.Error("ASSERTION: a refused copy left its part file")
 	}
 	clock.add(3 * time.Minute)
@@ -439,4 +440,14 @@ func TestNoThingHeldCostsNothing(t *testing.T) {
 	n := one.mustHold("request-01", "file:"+path)
 	result(t, one.release("request-01", n))
 	check("after the last hold")
+}
+
+func localCopyPart(t *testing.T, d *Daemon, target string) string {
+	t.Helper()
+	fsys, err := d.copyFS(access{}, nil, target, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer fsys.Close()
+	return fsys.partName(target, "")
 }

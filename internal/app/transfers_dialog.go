@@ -8,10 +8,12 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"tuios.dev/cellstr"
 
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/composer"
@@ -33,7 +35,7 @@ const overlayKindTransfers = "transfers"
 
 const copyDialogWidth = 58
 
-const transferReceiveDir = "~/Downloads/tuios/"
+const transferReceiveDir = ""
 
 type copyDialogKind int
 
@@ -243,7 +245,11 @@ func (m *OS) CopyDialogActivate(idx int) tea.Cmd {
 			return nil
 		}
 		d.sent = true
-		params := map[string]any{"id": d.row.ID, "choice": copyConflictWire[idx]}
+		choice := copyConflictWire[idx]
+		if len(d.row.Conflicts) > 0 && d.row.Conflicts[0].Protected && idx == 1 {
+			choice = "replace"
+		}
+		params := map[string]any{"id": d.row.ID, "choice": choice}
 		if d.all || len(d.row.Conflicts) == 0 {
 			params["all"] = true
 		} else {
@@ -264,11 +270,7 @@ func (m *OS) CopyDialogActivate(idx int) tea.Cmd {
 		return nil
 	case copyDialogSendDir:
 		dir := strings.TrimSpace(d.input.String())
-		if dir == "" {
-			d.err = "Type a folder."
-			return nil
-		}
-		if !session.IsHostPath(dir) {
+		if dir != "" && !session.IsHostPath(dir) {
 			d.err = "Type a full path, or one that starts with ~."
 			return nil
 		}
@@ -346,8 +348,10 @@ func (m *OS) startSendCmd(src session.Endpoint, name, host, dir string) tea.Cmd 
 		"place":    "into",
 	}
 	return func() tea.Msg {
-		if _, err := onHost(host, "file-mkdir", map[string]any{"path": dir}); err != nil {
-			return transferCallMsg{Verb: "file-mkdir", Name: name, Err: err}
+		if dir != "" {
+			if _, err := onHost(host, "file-mkdir", map[string]any{"path": dir}); err != nil {
+				return transferCallMsg{Verb: "file-mkdir", Name: name, Err: err}
+			}
 		}
 		raw, err := call("transfer-start", params, transferCallTimeout)
 		msg := transferCallMsg{Verb: "transfer-start", Name: name, Err: err}
@@ -702,6 +706,9 @@ func (d *copyDialog) title() string {
 	case copyDialogCancel:
 		return "Cancel copy"
 	case copyDialogConflict:
+		if len(d.row.Conflicts) > 0 && d.row.Conflicts[0].Protected {
+			return "Protected file"
+		}
 		return "File is there"
 	case copyDialogSendHost:
 		return "Send to host"
@@ -731,7 +738,7 @@ func (d *copyDialog) lines() []string {
 		if d.sizeKnown {
 			what += " (" + units.Bytes(d.size) + ")"
 		}
-		lines := []string{"Send " + what + " to " + transferPlace(d.host) + ".", "Type the folder. tuios makes it when it is not there."}
+		lines := []string{"Send " + what + " to " + transferPlace(d.host) + ".", "Leave this blank for the receive folder, or type a folder path."}
 		if d.big {
 			lines = append(lines, "The file is large. The copy can take a long time. Cancel it in the transfers panel.")
 		}
@@ -756,6 +763,13 @@ func conflictLines(row session.TransferRow) []string {
 		return []string{"A file is there on " + transferPlace(row.Dst.Host) + "."}
 	}
 	c := row.Conflicts[0]
+	if c.Protected {
+		action := "Write"
+		if c.Existing {
+			action = "Replace"
+		}
+		return []string{action + " the protected file on " + transferPlace(row.Dst.Host) + "?", strconv.Quote(c.Path), "This file can run code or control access."}
+	}
 	name := printableTitle(path.Base(filepath.ToSlash(c.Rel)))
 	first := name + " is there on " + transferPlace(row.Dst.Host) + "."
 	var age string
@@ -798,7 +812,13 @@ func (m *OS) renderCopyDialog() (string, overlay.Geometry, []overlayRowHit) {
 
 	var body []string
 	for i, l := range d.lines() {
-		for _, wrapped := range wrapPlain(l, max(width-2, 1)) {
+		var lines []string
+		if i == 1 && d.kind == copyDialogConflict && len(d.row.Conflicts) > 0 && d.row.Conflicts[0].Protected {
+			lines = cellstr.Wrap(l, max(width-2, 1), cellstr.WrapOptions{Hard: true})
+		} else {
+			lines = wrapPlain(l, max(width-2, 1))
+		}
+		for _, wrapped := range lines {
 			ink := pal.FgDim
 			if i == 0 {
 				body = append(body, chromekit.Fill(overlay.PlainText(bg, " ")+
@@ -828,7 +848,7 @@ func (m *OS) renderCopyDialog() (string, overlay.Geometry, []overlayRowHit) {
 	case copyDialogCancel:
 		risky, hints = 1, answerHints("back")
 	case copyDialogConflict:
-		risky = slices.Index(copyConflictWire, "replace")
+		risky = len(d.rows) - 1
 		if d.rowCount() > len(d.rows) {
 			all := "[ ] Same answer for all files"
 			if d.all {

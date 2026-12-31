@@ -158,3 +158,30 @@ func TestSlowHostCopyReportsNoProgress(t *testing.T) {
 		}
 	}
 }
+
+func TestCopyRefusalFromOlderReceiver(t *testing.T) {
+	r := &copyRow{Dst: session.Endpoint{Host: "build"}, Code: session.ErrVerbForbidden, Error: "desk cannot write ~/dev/report. build lets other machines write only to ~/Downloads/tuios. To allow ~/dev, add it to files_roots in the config."}
+	if got := copyFailText(r); got != "Choose a folder the receiver allows, such as ~/Downloads/tuios." {
+		t.Fatal(got)
+	}
+	r.Error = "desk cannot change the protected path ~/.config. Choose a project folder."
+	if got := copyFailText(r); got != r.Error {
+		t.Fatal(got)
+	}
+}
+
+func TestCopyRefusalRetryAsksAgain(t *testing.T) {
+	f := newFollower(nil, outTerminal, false)
+	r := &copyRow{ID: "a", State: "conflict", Conflicts: []session.ConflictItem{{Protected: true, Rel: "x", Path: "/work/x"}}}
+	f.rows[r.ID] = r
+	key := "a\x00x"
+	f.asked[key] = true
+	f.update(r)
+	if !f.asked[key] {
+		t.Fatal("a duplicate update repeats the question")
+	}
+	f.update(&copyRow{ID: "a", State: "waiting"})
+	if f.asked[key] {
+		t.Fatal("a retry cannot ask for this file")
+	}
+}

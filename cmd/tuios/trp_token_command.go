@@ -17,20 +17,21 @@ import (
 )
 
 type trpTokenResult struct {
-	Token     string   `json:"token"`
-	ID        string   `json:"id"`
-	Label     string   `json:"label"`
-	Grants    []string `json:"grants"`
-	Streams   []string `json:"streams"`
-	Session   string   `json:"session"`
-	Panes     []string `json:"panes"`
-	Ports     []int    `json:"ports"`
-	Expires   string   `json:"expires"`
-	Running   bool     `json:"running"`
-	Pin       string   `json:"pin"`
-	Port      int      `json:"port"`
-	Scopes    []string `json:"scopes"`
-	SessionID string   `json:"session_id"`
+	FilesRoots []string `json:"files_roots"`
+	Token      string   `json:"token"`
+	ID         string   `json:"id"`
+	Label      string   `json:"label"`
+	Grants     []string `json:"grants"`
+	Streams    []string `json:"streams"`
+	Session    string   `json:"session"`
+	Panes      []string `json:"panes"`
+	Ports      []int    `json:"ports"`
+	Expires    string   `json:"expires"`
+	Running    bool     `json:"running"`
+	Pin        string   `json:"pin"`
+	Port       int      `json:"port"`
+	Scopes     []string `json:"scopes"`
+	SessionID  string   `json:"session_id"`
 }
 
 func newServerTokenCommand() *cobra.Command {
@@ -38,13 +39,13 @@ func newServerTokenCommand() *cobra.Command {
 		Use:   "token",
 		Short: "Make, list and revoke agent tokens for TRP (experimental)",
 	}
-	cmd.AddCommand(newServerTokenCreateCommand(), newServerTokenListCommand(), newServerTokenRevokeCommand())
+	cmd.AddCommand(newServerTokenFoldersCommand(), newServerTokenCreateCommand(), newServerTokenListCommand(), newServerTokenRevokeCommand())
 	return cmd
 }
 
 func newServerTokenCreateCommand() *cobra.Command {
 	var label, sessionName, expires string
-	var grants, streams, panes []string
+	var grants, streams, panes, folders []string
 	var ports []int
 	var jsonOutput bool
 	cmd := &cobra.Command{
@@ -53,6 +54,9 @@ func newServerTokenCreateCommand() *cobra.Command {
 		Args:  cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
 			params := map[string]any{"grants": grants, "streams": streams, "expires": expires}
+			if len(folders) > 0 {
+				params["files_roots"] = folders
+			}
 			if label != "" {
 				params["label"] = label
 			}
@@ -89,6 +93,7 @@ func newServerTokenCreateCommand() *cobra.Command {
 		},
 	}
 	f := cmd.Flags()
+	f.StringSliceVar(&folders, "files-roots", nil, "Folders for the transfer stream, separated by commas (default ~/Downloads/tuios)")
 	f.StringVar(&label, "label", "", "A name for the token")
 	f.StringSliceVar(&grants, "grants", nil, "Pane grants, comma separated: read, write, mail, fan, respond, files, task, admin")
 	f.StringSliceVar(&streams, "stream", nil, "TRP streams, comma separated: attach, transfer, forward")
@@ -110,6 +115,9 @@ func describeToken(t trpTokenResult) string {
 	fmt.Fprintf(&b, "Label:   %s\n", plainLine(t.Label))
 	fmt.Fprintf(&b, "Grants:  %s\n", grantList(t.Grants))
 	fmt.Fprintf(&b, "Streams: %s\n", tokenList(t.Streams))
+	if len(t.FilesRoots) > 0 {
+		fmt.Fprintln(&b, "Folders ", tokenList(t.FilesRoots))
+	}
 	if t.Session != "" {
 		fmt.Fprintf(&b, "Session: %s\n", plainLine(t.Session))
 	}
@@ -193,14 +201,14 @@ func newServerTokenListCommand() *cobra.Command {
 				return nil
 			}
 			w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
-			fmt.Fprintln(w, "ID\tLABEL\tGRANTS\tSTREAMS\tPORTS\tSESSION\tPANES\tEXPIRES")
+			fmt.Fprintln(w, "ID\tLABEL\tGRANTS\tSTREAMS\tPORTS\tSESSION\tPANES\tEXPIRES\tFOLDERS")
 			for _, t := range res.Tokens {
 				sess := t.Session
 				if sess == "" {
 					sess = "any"
 				}
-				fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", t.ID, plainLine(t.Label), tokenList(t.Grants), tokenList(t.Streams),
-					tokenPorts(t), plainLine(sess), tokenList(shortIDs(t.Panes)), localTime(t.Expires))
+				fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", t.ID, plainLine(t.Label), tokenList(t.Grants), tokenList(t.Streams),
+					tokenPorts(t), plainLine(sess), tokenList(shortIDs(t.Panes)), localTime(t.Expires), tokenList(t.FilesRoots))
 			}
 			return w.Flush()
 		},
@@ -228,5 +236,18 @@ func newServerTokenRevokeCommand() *cobra.Command {
 		},
 	}
 	addJSONFlag(cmd, &jsonOutput)
+	return cmd
+}
+
+func newServerTokenFoldersCommand() *cobra.Command {
+	var folders []string
+	cmd := &cobra.Command{Use: "folders ID", Short: "Change the folders for a transfer token", Args: cobra.ExactArgs(1), RunE: func(_ *cobra.Command, args []string) error {
+		_, err := localVerb("trp-token-folders", map[string]any{"id": args[0], "files_roots": folders}, 0, false)
+		if err == nil {
+			fmt.Println("Updated the folders for this token.")
+		}
+		return err
+	}}
+	cmd.Flags().StringSliceVar(&folders, "files-roots", nil, "Folders for the transfer stream, separated by commas")
 	return cmd
 }

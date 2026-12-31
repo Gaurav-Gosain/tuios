@@ -6874,7 +6874,8 @@ pairing takes the place of what is left.
 |------|--------------|
 | `--name DEVICE` | The device name. It replaces the name the phone sends. Use letters, digits, dot, dash and underscore |
 | `--machine NAME` | The machine name in the code. The phone shows it. The default is the tailnet name of this machine. Without a tailnet, it is the host name, up to the first dot |
-| `--allow LIST` | The `allow` list of the new `[hosts.DEVICE]` table. Without it, tuios asks you. With `--yes`, or without a terminal, the default is `list,mail`. `files` lets the device read and write files here; a write from it lands only under the device's `files_roots` (the receive folder `~/Downloads/tuios` unless you add more in `config.toml`) and never in keys, credentials or shell start files |
+| `--files-roots LIST` | Limit reads and writes to these folders. Separate folders with commas. |
+| `--allow LIST` | Select permissions for the device. With `--files-roots` alone, tuios selects `list,files`. Without either flag, tuios asks you or defaults to `list,mail` in unattended use. |
 | `--timeout D` | The time the code works. The default is 5 minutes. The maximum is 1 hour |
 | `--listen HOST:PORT` | Listen on this address. Port 0 picks a free port. Without it, tuios listens on each address in the code |
 | `--listen-all` | Let the listener use every interface, as `0.0.0.0` or `[::]` do, or a public address. tuios prints a warning for every interface |
@@ -7278,6 +7279,17 @@ default, at most 30 days. A token that names nothing is refused. The token is
 shown once. `tuios server token list` shows the tokens that have not expired,
 and `tuios server token revoke ID` ends one. See [TRP.md](TRP.md).
 
+For a transfer token, set `--files-roots` to a list of folders separated by commas.
+The default is `~/Downloads/tuios`. The list command shows the folders.
+
+### `tuios server token folders`
+
+Change the folders for a transfer token.
+
+```bash
+tuios server token folders ID --files-roots '~/project,~/Downloads'
+```
+
 ### `tuios connect`
 
 Attach to the daemon of another machine over TRP (experimental). See
@@ -7384,11 +7396,10 @@ this machine. A word before a colon that can be a host name, and is not the
 name of a host, is an error with exit code 2. The message suggests the
 nearest host name. Write such a path on this machine as `./a:b`.
 
-`HOST:` alone is the receive folder of the host: `~/Downloads/tuios`, or the
-first folder of `files_roots` in the config on that host. A host lets this
-machine write only in its `files_roots`. So a copy to `build:~/` needs
-`files_roots = ["~"]` in the config on build (see
-[CONFIGURATION.md](CONFIGURATION.md#what-another-machine-may-do-here)).
+`HOST:` uses the first configured folder on the host.
+A trusted link normally receives files in `~/Downloads`.
+A link with only `files` uses `~/Downloads/tuios`.
+See [file access](CONFIGURATION.md#what-another-machine-may-do-here).
 
 #### Files and folders
 

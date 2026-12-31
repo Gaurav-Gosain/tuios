@@ -70,6 +70,11 @@ func LockConfig(path string) (unlock func(), err error) { return lockConfig(path
 // the link policy matches them. Two tables in limited with other limits are
 // refused: the one table that stays would give one of the two devices more.
 func PlanPairing(path, device string, old, limited, allow []string, pair string) (PairingEdit, error) {
+	return PlanPairingFolders(path, device, old, limited, allow, pair, nil)
+}
+
+// PlanPairingFolders includes the folders chosen for file transfers in the same write.
+func PlanPairingFolders(path, device string, old, limited, allow []string, pair string, folders []string) (PairingEdit, error) {
 	if err := federation.ValidHostName(device); err != nil {
 		return PairingEdit{}, err
 	}
@@ -106,6 +111,20 @@ func PlanPairing(path, device string, old, limited, allow []string, pair string)
 			return PairingEdit{}, errfmt.Errorf("[hosts.%s] and [hosts.%s] in the config have different limits. Make them the same, or remove one of them", first, key)
 		}
 		first, limits = key, these
+	}
+	if folders != nil {
+		if limits == nil {
+			limits = map[string]any{}
+		}
+		values := make([]any, 0, len(folders))
+		for _, dir := range folders {
+			if !validFilesRoot(dir) {
+				return PairingEdit{}, errors.New("Use a full folder path or start it with ~/.")
+			}
+			values = append(values, dir)
+		}
+		limits["files_roots"] = values
+		limits["files_read_roots"] = values
 	}
 	p := pairingPlan{lc: lc, w: newLayerWriter(lc), data: make([][]byte, len(lc.Layers))}
 	for i, l := range lc.Layers {

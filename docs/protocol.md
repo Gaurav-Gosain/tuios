@@ -2100,7 +2100,7 @@ A pane attaches to the card it holds, and to the card it finished while that car
 
 ### Other machines
 
-[`list-hosts`](protocol-verbs.md#list-hosts), [`disconnect-host`](protocol-verbs.md#disconnect-host), [`connect-host`](protocol-verbs.md#connect-host), [`mute-host`](protocol-verbs.md#mute-host), [`list-host-sessions`](protocol-verbs.md#list-host-sessions), [`list-host-agents`](protocol-verbs.md#list-host-agents), [`open-host-connection`](protocol-verbs.md#open-host-connection), [`stream-pane`](protocol-verbs.md#stream-pane), [`report-viewer`](protocol-verbs.md#report-viewer), [`attach-presence`](protocol-verbs.md#attach-presence), [`register-push`](protocol-verbs.md#register-push), [`trp-pin`](protocol-verbs.md#trp-pin), [`trp-token-create`](protocol-verbs.md#trp-token-create), [`trp-token-list`](protocol-verbs.md#trp-token-list), [`trp-token-revoke`](protocol-verbs.md#trp-token-revoke), [`restrict-to-grants`](protocol-verbs.md#restrict-to-grants).
+[`list-hosts`](protocol-verbs.md#list-hosts), [`disconnect-host`](protocol-verbs.md#disconnect-host), [`connect-host`](protocol-verbs.md#connect-host), [`mute-host`](protocol-verbs.md#mute-host), [`list-host-sessions`](protocol-verbs.md#list-host-sessions), [`list-host-agents`](protocol-verbs.md#list-host-agents), [`open-host-connection`](protocol-verbs.md#open-host-connection), [`stream-pane`](protocol-verbs.md#stream-pane), [`report-viewer`](protocol-verbs.md#report-viewer), [`attach-presence`](protocol-verbs.md#attach-presence), [`register-push`](protocol-verbs.md#register-push), [`trp-pin`](protocol-verbs.md#trp-pin), [`trp-token-create`](protocol-verbs.md#trp-token-create), [`trp-token-folders`](protocol-verbs.md#trp-token-folders), [`trp-token-list`](protocol-verbs.md#trp-token-list), [`trp-token-revoke`](protocol-verbs.md#trp-token-revoke), [`restrict-to-grants`](protocol-verbs.md#restrict-to-grants).
 
 Rex servers: [`list-rex`](protocol-verbs.md#list-rex), [`rex-pane`](protocol-verbs.md#rex-pane), [`rex-show`](protocol-verbs.md#rex-show), [`rex-close`](protocol-verbs.md#rex-close). See [REX.md](REX.md).
 
@@ -8282,7 +8282,7 @@ this section is the contract around them.
 | `file-hash` | The sha256 of a file, of a range of it (`offset`, `length`), or of a copy's part (`part`, `part_id`). |
 | `file-walk` | Every file and folder under a folder, for a folder copy, at most 20000 entries. With `stream`, up to 1000000 entries, one JSON line each after the reply, then a last line `{end, bytes, skipped, skipped_count, denied}`, or `{end, code, error}`. Each entry has `rel` (slash separated), `size`, `dir`, `perm` and `mtime`. Links are not followed. A link, a named pipe, a socket and a device are not copied: `skipped` names the first 200 with `rel` and `kind`, and `skipped_count` counts all of them. Over a link, an entry in the read deny list is left out and not named. `denied` counts those entries, and a denied folder counts once. |
 | `file-find` | Finds files under a folder: by the words of `query` (`what` `name`), the files that changed last (`recent`), or what git status names (`changed`, with `git` on each entry). It looks for at most two seconds and at 200000 names, and `capped` says that it stopped. It leaves out `.git`, `node_modules` and, unless `hidden` is set, names that start with a dot. |
-| `file-mkdir` | Makes a folder and its parents. With `receive`, it ignores `path` and makes the receive folder: where a copy from the caller lands when it names no folder. For a linked machine that is the first folder of its `files_roots`, else `~/Downloads/tuios`. The reply's `path` names it. |
+| `file-mkdir` | Makes a folder and its parents. With `receive`, it ignores `path` and makes the receive folder: where a copy from the caller lands when it names no folder. The first explicit folder wins. The default is Downloads for broad links and Downloads/tuios for files alone. The reply's `path` names it. |
 | `file-rename` | Moves a path on one disk. It does not replace what is at `to` unless `replace` is set. Another disk answers `cross_device`. |
 | `file-remove` | Deletes a path. A folder that holds files needs `recursive`. The home folder and `/` are refused. |
 | `file-trash` | Moves paths to the trash of the machine. `trashed` names where each one went, for `file-untrash`. A machine with no trash answers `no_trash`. |
@@ -8321,15 +8321,17 @@ attempt resumes. Over a link these streams ride bulk lanes that wait behind
 every pane and keep to a credit window (see
 [ARCHITECTURE.md](ARCHITECTURE.md)).
 
-**Part files.** A write lands in a hidden part file beside the destination,
-owner only: `.NAME.tuios-part-ID`, where `ID` is the `part_id` the caller
-gives (up to 32 hex digits). A caller with no `part_id` writes
-`.NAME.tuios-part`. A part is opened without following a link, and the file
-opened must be the regular file at the part's name, so a link put there turns
-the copy into a failure, not a write to the link's target. `file-commit` sets
-the original's permission bits and modification time on the part, renames it
-into place, and syncs the folder. Over a link, the bits are masked by the
-daemon's umask and lose group and world write. The execute bits stay.
+**Part files**
+
+The receiver stores unfinished copies under its private transfer folder on the same volume.
+The part name includes the peer and destination in a digest.
+The `part_id` can have up to 32 hexadecimal digits.
+Drops, local pane grants and other volumes can use a hidden part beside the destination.
+The receiver checks for a regular file with one name.
+It sets the permissions and modification time before it publishes the verified copy.
+If another file takes the name, the receiver applies the conflict policy.
+Only an approved replacement can overwrite a file.
+The receiver applies its umask to remote writes and removes group and world write access.
 
 **Tree streams.** A folder copy sends each file of 8 MiB or less in one tree
 stream each way, with no round trip between files. A file sent by itself
@@ -8408,7 +8410,7 @@ in state `conflict`. At most 200 are listed at a time. Its row lists the files i
 `path`, `src_size`, `src_mtime`, `dst_size` and `dst_mtime`, and counts them in
 `conflict_count`. `transfer-answer` takes `id` and `choice` (`replace`,
 `keep-both` or `skip`) for one `rel`, several `rels`, or `all`. `all` holds
-for the files of the copy that come later too. The copy goes on when every file
+for later ordinary files in the same copy. A protected file needs a new answer for each attempt. The copy goes on when every file
 it waits on has an answer. A folder or a link where a file goes, and a file
 made at the destination during the copy, are never replaced: the row counts
 them in `conflicts_left`. Each file goes through its part, a sha256 of
@@ -8450,19 +8452,26 @@ one is listed as failed, and every other goes on from its parts. At start the
 daemon also removes, in each folder it wrote a part in, the parts older than
 seven days that no job of its own holds.
 
-**Writes over a link.** A file write that arrives over a link
-(`open-file-stream` write, `file-commit`, `file-mkdir`, `file-rename`,
-`file-remove`, `file-abort`) lands only under the write roots: the folders
-`files_roots` names for that machine, or one receive folder
-(`~/Downloads/tuios`, or `$XDG_DOWNLOAD_DIR/tuios` on Linux) when it names
-none, plus the drop folder. The check is on the real path, with links
-resolved, and the write itself goes through an `os.Root` at the root, so a
-link inside it cannot carry the write out. A write outside the roots is
-`forbidden`, and the refusal says where writes may land and which setting to
-change.
+**Writes over a link**
 
-Inside every root, a write into these places is refused whatever
-`files_roots` says, with case and Unicode width folded on every system (a
+The receiver enforces `files_roots` and allows the drop folder.
+An empty list permits only drops. With no list, a link with only `files` uses `~/Downloads/tuios`.
+A link with `files` and either `open` or `write` can write in home.
+It cannot change a hidden entry directly under home or a Git control folder.
+It keeps both copies when names conflict.
+
+For a person, the link must have `files` and `write`.
+The daemon checks the attach nonce or the local caller before it opens a human link.
+Without an explicit list, that link can write wherever the account can write.
+For a protected file, `file-stat` returns `protected` with the resolved path.
+After confirmation, `open-file-stream` and `file-commit` carry that path in `confirmed`.
+The receiver checks it again. System paths and daemon state stay protected.
+Older receivers enforce their own rules. A link without proof gets the limits for a program.
+
+A TRP transfer token uses its own `files_roots` for reads and writes.
+Use `trp-token-folders` to change the list. The default is `~/Downloads/tuios`.
+
+The daemon checks protected paths with case and Unicode width folded on every system (a
 Linux disk can ignore case too), with the dots and spaces that Windows drops
 at the end of a name dropped, and a write to a folder that *holds* one of them (a rename of
 `~/.config`, say) is refused too, so a link cannot carry a denied folder out

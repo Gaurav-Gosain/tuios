@@ -43,8 +43,7 @@ const (
 	// StreamAttach attaches a full tuios client: every pane of every session.
 	// It needs the admin grant.
 	StreamAttach = "attach"
-	// StreamTransfer copies files with tuios cp over TRP, to and from any
-	// path the user can reach. It needs the admin grant.
+	// StreamTransfer copies files under the folders of this token.
 	StreamTransfer = "transfer"
 	// StreamForward reaches a TCP port on the loopback of the server with
 	// tuios connect --forward. Ports limits it to some ports. With no
@@ -69,7 +68,8 @@ const (
 
 // Record is one token, as the file keeps it.
 type Record struct {
-	ID string `json:"id"`
+	FilesRoots []string `json:"files_roots,omitempty"`
+	ID         string   `json:"id"`
 	// Hash is the hex SHA-256 of the secret part of the token.
 	Hash  string `json:"hash"`
 	Label string `json:"label"`
@@ -122,12 +122,13 @@ func (r Record) Has(stream string) bool { return slices.Contains(r.Streams, stre
 
 // Spec is what a new token allows.
 type Spec struct {
-	Label     string
-	Grants    []string
-	Streams   []string
-	SessionID string
-	Session   string
-	Panes     []string
+	FilesRoots []string
+	Label      string
+	Grants     []string
+	Streams    []string
+	SessionID  string
+	Session    string
+	Panes      []string
 	// Ports limit the forward stream to these ports.
 	Ports []int
 	// TTL is how long the token lives. Zero is DefaultTTL.
@@ -168,10 +169,17 @@ func Validate(spec Spec) (Spec, error) {
 		return spec, ErrNoScope
 	}
 	admin := slices.Contains(grants, config.PaneGrantAdmin)
-	for _, s := range []string{StreamAttach, StreamTransfer} {
-		if slices.Contains(streams, s) && !admin {
-			return spec, errfmt.Errorf("the stream %s reaches past the grants, so it needs the admin grant", s)
+	if slices.Contains(streams, StreamAttach) && !admin {
+		return spec, errors.New("the stream attach reaches past the grants, so it needs the admin grant")
+	}
+	if slices.Contains(streams, StreamTransfer) {
+		roots, err := FileFolders(spec.FilesRoots)
+		if err != nil {
+			return spec, err
 		}
+		spec.FilesRoots = roots
+	} else if len(spec.FilesRoots) > 0 {
+		return spec, errors.New("Folders need the transfer stream. Select transfer.")
 	}
 	ports, err := validPorts(spec.Ports, slices.Contains(streams, StreamForward), admin)
 	if err != nil {
@@ -376,7 +384,7 @@ func (s *Store) Create(spec Spec, now time.Time) (string, Record, error) {
 	}
 	rec := Record{
 		ID: id, Hash: hashOf(secret), Label: label,
-		Grants: spec.Grants, Streams: spec.Streams,
+		Grants: spec.Grants, Streams: spec.Streams, FilesRoots: spec.FilesRoots,
 		SessionID: spec.SessionID, Session: spec.Session, Panes: slices.Clone(spec.Panes),
 		Ports:   slices.Clone(spec.Ports),
 		Created: now.UTC().Truncate(time.Second), Expires: now.Add(spec.TTL).UTC().Truncate(time.Second),
@@ -480,4 +488,44 @@ func (s *Store) Live(id string, now time.Time) (Record, error) {
 		return r, nil
 	}
 	return Record{}, ErrUnknown
+}
+
+// FileFolders checks the folders for a transfer stream, including older tokens.
+func FileFolders(in []string) ([]string, error) {
+	if len(in) == 0 {
+		return []string{"~/Downloads/tuios"}, nil
+	}
+	var out []string
+	for _, v := range in {
+		v = strings.TrimSpace(v)
+		if !(v == "~" || strings.HasPrefix(v, "~/") || filepath.IsAbs(v)) || strings.IndexFunc(v, unicode.IsControl) >= 0 || slices.Contains(strings.Split(filepath.ToSlash(v), "/"), "..") {
+			return nil, errors.New("Use a full folder path or start it with ~/ and omit ..")
+		}
+		if !slices.Contains(out, v) {
+			out = append(out, v)
+		}
+	}
+	return out, nil
+}
+
+// SetFolders changes the folders for subsequent transfers without changing the token.
+func (s *Store) SetFolders(id string, folders []string, now time.Time) (Record, error) {
+	roots, err := FileFolders(folders)
+	if err != nil {
+		return Record{}, err
+	}
+	writeMu.Lock()
+	defer writeMu.Unlock()
+	recs, err := s.load()
+	if err != nil {
+		return Record{}, err
+	}
+	next := live(recs, now)
+	for i, r := range next {
+		if r.ID == id && r.Has(StreamTransfer) {
+			next[i].FilesRoots = roots
+			return next[i], s.save(next)
+		}
+	}
+	return Record{}, errors.New("This token cannot transfer files. Select a live token with the transfer stream.")
 }

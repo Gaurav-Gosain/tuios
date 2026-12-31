@@ -22,13 +22,15 @@ import (
 )
 
 type fileEnd struct {
-	d    *Daemon
-	host string
-	wire *atomic.Int64
-	ack  func(int64)
-	gate *connState
-	acc  access
-	hold string
+	confirmed string
+	human     bool
+	d         *Daemon
+	host      string
+	wire      *atomic.Int64
+	ack       func(int64)
+	gate      *connState
+	acc       access
+	hold      string
 }
 
 func callError(verr *verbError) error {
@@ -45,6 +47,14 @@ func (e fileEnd) readable(path string) error {
 	return nil
 }
 
+func (e fileEnd) copyFS(path, id string) (fileFS, error) {
+	f, verr := e.d.copyFS(e.acc, nil, path, id)
+	if verr != nil {
+		return fileFS{}, callError(verr)
+	}
+	return f, nil
+}
+
 func (e fileEnd) writeFS(paths ...string) (fileFS, error) {
 	if e.acc == (access{}) {
 		return fileFS{}, nil
@@ -57,11 +67,12 @@ func (e fileEnd) writeFS(paths ...string) (fileFS, error) {
 }
 
 type statResult struct {
-	exists bool
-	isDir  bool
-	size   int64
-	perm   uint32
-	mtime  int64
+	protected string
+	exists    bool
+	isDir     bool
+	size      int64
+	perm      uint32
+	mtime     int64
 }
 
 func (e fileEnd) local() bool { return e.host == "" }
@@ -92,14 +103,15 @@ func (e fileEnd) stat(ctx context.Context, path string) (statResult, error) {
 		return statResult{exists: true, isDir: fi.IsDir(), size: fi.Size(), perm: uint32(fi.Mode().Perm()), mtime: fi.ModTime().UnixMilli()}, nil
 	}
 	var r struct {
-		Exists bool     `json:"exists"`
-		Size   int64    `json:"size"`
-		Info   FileInfo `json:"info"`
+		Protected string   `json:"protected"`
+		Exists    bool     `json:"exists"`
+		Size      int64    `json:"size"`
+		Info      FileInfo `json:"info"`
 	}
 	if err := e.call(ctx, "file-stat", map[string]any{"path": path}, &r); err != nil {
 		return statResult{}, err
 	}
-	return statResult{exists: r.Exists, isDir: r.Info.isDirLike(), size: r.Size, perm: r.Info.Perm, mtime: r.Info.MTime}, nil
+	return statResult{protected: r.Protected, exists: r.Exists, isDir: r.Info.isDirLike(), size: r.Size, perm: r.Info.Perm, mtime: r.Info.MTime}, nil
 }
 
 const (
@@ -161,12 +173,12 @@ func (e fileEnd) relation(ctx context.Context, src, target string) (rel string, 
 
 func (e fileEnd) partSize(ctx context.Context, path, id string) (int64, error) {
 	if e.local() {
-		fsys, err := e.writeFS(partPath(path, id))
+		fsys, err := e.copyFS(path, id)
 		if err != nil {
 			return 0, err
 		}
 		defer fsys.Close()
-		fi, err := fsys.Lstat(fsys.confine(partPath(path, id)))
+		fi, err := fsys.Lstat(fsys.partName(path, id))
 		if errors.Is(err, fs.ErrNotExist) {
 			return 0, nil
 		}
@@ -212,12 +224,12 @@ func (e fileEnd) hash(ctx context.Context, path string, off, length int64) (stri
 
 func (e fileEnd) partHash(ctx context.Context, path, id string, off, length int64) (string, error) {
 	if e.local() {
-		fsys, err := e.writeFS(partPath(path, id))
+		fsys, err := e.copyFS(path, id)
 		if err != nil {
 			return "", err
 		}
 		defer fsys.Close()
-		sum, _, err := hashRangeIn(ctx, fsys, fsys.confine(partPath(path, id)), off, length)
+		sum, _, err := hashRangeIn(ctx, fsys, fsys.partName(path, id), off, length)
 		return sum, err
 	}
 	params := map[string]any{"path": path, "offset": off, "part": true, "part_id": id, "length": length}
@@ -254,7 +266,7 @@ func (e fileEnd) openRead(ctx context.Context, path string, off int64, compress 
 		}
 		return &readStream{r: f, size: fi.Size(), mtime: fi.ModTime().UnixMilli(), trailer: func() (string, error) { return "", nil }, close: f.Close}, nil
 	}
-	c, err := e.d.dialHostFiles(ctx, e.host, true)
+	c, err := e.dial(ctx, true)
 	if err != nil {
 		return nil, err
 	}
@@ -316,7 +328,7 @@ func (e fileEnd) openRead(ctx context.Context, path string, off int64, compress 
 
 func (e fileEnd) openWrite(ctx context.Context, path, id string, off, length int64, compress bool) (io.WriteCloser, func() error, error) {
 	if e.local() {
-		fsys, err := e.writeFS(path, partPath(path, id))
+		fsys, err := e.copyFS(path, id)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -328,7 +340,7 @@ func (e fileEnd) openWrite(ctx context.Context, path, id string, off, length int
 		if verr := e.d.heldAgainst(path, e.hold); verr != nil {
 			return nil, nil, callError(verr)
 		}
-		part := fsys.confine(partPath(path, id))
+		part := fsys.partName(path, id)
 		release, verr := e.d.claimLinkWrite(e.gate, fsys.confine(path), part, off, length)
 		if verr != nil {
 			return nil, nil, callError(verr)
@@ -356,7 +368,7 @@ func (e fileEnd) openWrite(ctx context.Context, path, id string, off, length int
 			return w.Close()
 		}, nil
 	}
-	c, err := e.d.dialHostFiles(ctx, e.host, true)
+	c, err := e.dial(ctx, true)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -367,6 +379,9 @@ func (e fileEnd) openWrite(ctx context.Context, path, id string, off, length int
 	}
 	if compress {
 		params["compress"] = true
+	}
+	if e.confirmed != "" {
+		params["confirmed"] = e.confirmed
 	}
 	if _, err := c.call(ctx, "open-file-stream", params, 30*time.Second); err != nil {
 		_ = c.Close()
@@ -470,17 +485,17 @@ func writeReplyError(line []byte, host string, want int64) error {
 
 func (e fileEnd) commit(ctx context.Context, path, id, sum, conflict string, perm uint32, mtime int64, label, known string) (string, bool, error) {
 	if e.local() {
-		fsys, err := e.writeFS(path, partPath(path, id))
+		fsys, err := e.copyFS(path, id)
 		if err != nil {
 			return "", false, err
 		}
 		defer fsys.Close()
 		if known == "" {
-			known = e.d.transfers.sums.take(fsys, fsys.confine(partPath(path, id)))
+			known = e.d.transfers.sums.take(fsys, fsys.partName(path, id))
 		}
 		final, _, skipped, verr := commitPart(ctx, fsys, fsys.confine(path), id, sum, conflict, perm, mtime, commitOpts{known: known, label: label, held: e.d.heldCheck(path, e.hold)})
 		if e.gate != nil {
-			e.d.linkFiles.partDone(e.gate, fsys.confine(partPath(path, id)))
+			e.d.linkFiles.partDone(e.gate, fsys.partName(path, id))
 		}
 		if verr != nil {
 			return "", false, &VerbCallError{Code: verr.Code, Message: verr.Message}
@@ -504,20 +519,23 @@ func (e fileEnd) commit(ctx context.Context, path, id, sum, conflict string, per
 	if e.hold != "" {
 		params["hold"] = e.hold
 	}
+	if e.confirmed != "" {
+		params["confirmed"] = e.confirmed
+	}
 	err := e.callTimeout(ctx, "file-commit", params, &r, transferHashTimeout)
 	return r.Path, r.Skipped, err
 }
 
 func (e fileEnd) abort(ctx context.Context, path, id string) error {
 	if e.local() {
-		fsys, err := e.writeFS(partPath(path, id))
+		fsys, err := e.copyFS(path, id)
 		if err != nil {
 			return err
 		}
 		defer fsys.Close()
-		err = fsys.Remove(fsys.confine(partPath(path, id)))
+		err = fsys.Remove(fsys.partName(path, id))
 		if e.gate != nil {
-			e.d.linkFiles.partDone(e.gate, fsys.confine(partPath(path, id)))
+			e.d.linkFiles.partDone(e.gate, fsys.partName(path, id))
 		}
 		if errors.Is(err, fs.ErrNotExist) {
 			return nil
@@ -596,7 +614,7 @@ func (e fileEnd) walk(ctx context.Context, path string) (walkResult, error) {
 		}
 		return w, err
 	}
-	c, err := e.d.dialHostFiles(ctx, e.host, true)
+	c, err := e.dial(ctx, true)
 	if err != nil {
 		return walkResult{}, err
 	}
@@ -759,7 +777,7 @@ func (e fileEnd) call(ctx context.Context, verb string, params any, out any) err
 }
 
 func (e fileEnd) callTimeout(ctx context.Context, verb string, params any, out any, timeout time.Duration) error {
-	c, err := e.d.dialHostFiles(ctx, e.host, false)
+	c, err := e.dial(ctx, false)
 	if err != nil {
 		return err
 	}
@@ -810,6 +828,11 @@ func (c *countingReader) Read(p []byte) (int, error) {
 }
 
 func (d *Daemon) dialHostFiles(ctx context.Context, host string, bulk bool) (*hostFiles, error) {
+	return (fileEnd{d: d, host: host}).dial(ctx, bulk)
+}
+
+func (e fileEnd) dial(ctx context.Context, bulk bool) (*hostFiles, error) {
+	d, host := e.d, e.host
 	if d.dialFiles != nil {
 		octx, cancel := context.WithTimeout(ctx, 15*time.Second)
 		defer cancel()
@@ -820,7 +843,7 @@ func (d *Daemon) dialHostFiles(ctx context.Context, host string, bulk bool) (*ho
 	}
 	octx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	rw, err := d.federation.OpenConnectionAs(octx, host, federation.StreamOpen{Bulk: bulk})
+	rw, err := d.federation.OpenConnectionAs(octx, host, federation.StreamOpen{Bulk: bulk, Human: e.human})
 	if err != nil {
 		msg, code := federationErrorText(err)
 		return nil, &VerbCallError{Code: code, Message: msg}
@@ -828,13 +851,14 @@ func (d *Daemon) dialHostFiles(ctx context.Context, host string, bulk bool) (*ho
 	return &hostFiles{rw: rw, br: bufio.NewReaderSize(rw, 256<<10)}, nil
 }
 
-func (d *Daemon) dialHostLane(ctx context.Context, host string, lane int) (*hostFiles, error) {
+func (e fileEnd) dialLane(ctx context.Context, lane int) (*hostFiles, error) {
+	d, host := e.d, e.host
 	if lane == 0 || d.federation == nil {
-		return d.dialHostFiles(ctx, host, true)
+		return e.dial(ctx, true)
 	}
 	octx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	rw, err := d.federation.OpenBulk(octx, host, lane)
+	rw, err := d.federation.OpenBulkAs(octx, host, lane, e.human)
 	if err != nil {
 		msg, code := federationErrorText(err)
 		return nil, &VerbCallError{Code: code, Message: msg}
