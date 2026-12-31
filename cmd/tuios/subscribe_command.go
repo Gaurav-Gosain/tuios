@@ -153,6 +153,11 @@ func runSubscribe(opts subscribeOptions, out io.Writer) error {
 		return err
 	}
 
+	return t.readSubscription(opts, out, printer)
+}
+
+func (t *verbTarget) readSubscription(opts subscribeOptions, out io.Writer, printer *textPrinter) error {
+	text := printer != nil
 	states := map[string]bool{}
 	for _, s := range opts.states {
 		states[s] = true
@@ -186,7 +191,9 @@ func runSubscribe(opts subscribeOptions, out io.Writer) error {
 		_ = jsonx.Unmarshal(line, &ev)
 		if ev.Type == session.EventSubscriptionEnded {
 			if !text {
-				_, _ = fmt.Fprintln(out, jsonSafe(string(line)))
+				if _, err := fmt.Fprintln(out, jsonSafe(string(t.result(line)))); err != nil {
+					return err
+				}
 			}
 			return errors.New(plainLine(ev.Body))
 		}
