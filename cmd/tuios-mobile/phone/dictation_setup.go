@@ -59,7 +59,7 @@ func (a *App) setupSheet() {
 		}
 	})
 	a.sheet(st.options, "Dictation", .94, func() {
-		txt("Your speech stays on this device. TUIOS saves the draft without the audio.", font.Line, tone.Text)
+		txt("Your speech stays on this device. tuios saves the draft without the audio.", font.Line, tone.Text)
 		ui.DynamicOn(func() MicAccess {
 			a.on()
 			if st.checking {
@@ -88,7 +88,7 @@ func (a *App) setupSheet() {
 				if access == MicDenied {
 					txt("Microphone access is off. Allow access to dictate or type your reply.", font.Line, tone.Text2)
 				} else {
-					txt("Allow TUIOS to use the microphone while you dictate?", font.Name, tone.Text)
+					txt("Allow tuios to use the microphone while you dictate?", font.Name, tone.Text)
 				}
 				button("Allow microphone access", lookMain, func() { a.checkMic(true) })
 			}
