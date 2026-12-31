@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
+
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/federation"
 )
@@ -249,6 +251,22 @@ func TestSessionCyclingSkipsOtherMachines(t *testing.T) {
 	m := hostRailOS(t)
 	if got := m.railNeighbourSession(1); got != "" {
 		t.Errorf("ASSERTION: cycling reached %q, which is not a session on this machine", got)
+	}
+}
+
+func TestReplacingASwitchDiscardsInputForTheOldTarget(t *testing.T) {
+	m := cachedDownHostOS(t)
+	m.hostOpen = &hostOpenPending{host: "build", name: "api", gen: 1, dialing: true}
+	m.hostOpenGen = 1
+	m.beginSwitch("build", "api")
+	m.switchFrames.keys = append(m.switchFrames.keys, tea.KeyPressMsg{Code: 'x', Text: "x"})
+	m.openRemoteSession("stale", "old")
+	if m.switchFrames.queue {
+		t.Error("The previous switch still holds input while the new host is down.")
+	}
+	m.endSwitch(true)
+	if m.takeSwitchKeys() != nil {
+		t.Fatal("The new session received input for the cancelled switch.")
 	}
 }
 

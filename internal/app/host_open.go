@@ -72,6 +72,9 @@ func (m *OS) openRemoteSessionAt(host, sessionName string, workspace int, paneID
 }
 
 func (m *OS) cancelHostOpen() {
+	if m.hostOpen != nil {
+		m.endSwitch(false)
+	}
 	m.hostOpenGen++
 	m.hostOpen = nil
 }
@@ -84,7 +87,6 @@ func (m *OS) CancelHostOpen() tea.Cmd {
 		return nil
 	}
 	m.cancelHostOpen()
-	m.endSwitch(false)
 	m.ShowNotification("Stopped connecting to "+printableTitle(p.host)+".", "info", m.Settings.NotificationDuration)
 	return m.resumeAfterHostOpen()
 }
@@ -168,7 +170,6 @@ func (m *OS) advanceHostOpen() tea.Cmd {
 
 func (m *OS) endHostOpen(p *hostOpenPending, note string) tea.Cmd {
 	m.cancelHostOpen()
-	m.endSwitch(false)
 	m.ShowNotification(note, "warning", m.Settings.NotificationWarningDuration*2)
 	return m.resumeAfterHostOpen()
 }
