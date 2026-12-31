@@ -50,7 +50,7 @@ tuios.dev/sketch v0.4.1-0.20261231181713-968b1a0172f9 h1:PYC/CHqsIvUJh3if7tYPn4Y
 tuios.dev/sketch v0.4.1-0.20261231181713-968b1a0172f9/go.mod h1:U6Ek6RyoEgWEr1gDNnyMqZwbvSNFUhxutjtjGeBln1U=
 tuios.dev/tml v0.1.2-0.20261231053052-a73cb7edb7db h1:WtRR3xlll+PH2DjPdbLbHwapl7zufz95kHp+0gl8Cuo=
 tuios.dev/tml v0.1.2-0.20261231053052-a73cb7edb7db/go.mod h1:8F9rKdZTa4zslNLjGxEMDA+UUw3RODNSU/tbYDcSMdc=
-tuios.dev/ui v0.0.0-20261231215508-6967368e1529 h1:m/nLG1QeSquNdUa6aepPDPmPgny61V758pwI7Sz4mf8=
-tuios.dev/ui v0.0.0-20261231215508-6967368e1529/go.mod h1:ikzkzoVQOnEfVsVkHaa+mJtAxIzhd/eSlL+llQ1nGDU=
+tuios.dev/ui v0.0.0-20261231220545-4e88a0173072 h1:L5X305UiXdWrbI5G7RipCsf5oKzwjz9O7/9gHdKAJ14=
+tuios.dev/ui v0.0.0-20261231220545-4e88a0173072/go.mod h1:ikzkzoVQOnEfVsVkHaa+mJtAxIzhd/eSlL+llQ1nGDU=
 tuios.dev/ui/chart v0.0.0-20261231220208-5c36184c153c h1:mpJsOkRKqyxtoBR+Spnkf7lF5eC0QAHweWTtyqt3ZGo=
 tuios.dev/ui/chart v0.0.0-20261231220208-5c36184c153c/go.mod h1:A+on/yBS34Xs7tqI1cvTT/sH7NxRao1uj/NPnNYtWCA=
