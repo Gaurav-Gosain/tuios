@@ -1291,6 +1291,7 @@ func (s *spawnSheet) attemptAgent(i int) int {
 func (m *OS) spawnClose() {
 	ck := &m.Inbox.ck
 	if ck.spawn != nil {
+		ck.spawn.starting = false
 		if d := ck.spawnDraft; d == nil || !d.starting || !ck.spawn.task.Empty() {
 			ck.spawnDraft = ck.spawn
 		}
@@ -1446,8 +1447,8 @@ func (m *OS) spawnStartAs(nonce string) tea.Cmd {
 	}
 	m.Inbox.ck.spawnLast = s.agents[s.agent].id
 	m.spawnRememberFolder(s.folder)
-	s.starting, s.notice = true, ""
 	m.spawnClose()
+	s.starting, s.notice = true, ""
 	where := ""
 	if host != "" {
 		where = " on " + host
