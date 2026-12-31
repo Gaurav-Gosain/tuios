@@ -39,6 +39,14 @@ type VerbClient struct {
 // not see the failure.
 func (c *VerbClient) SetRedial(dial func() (*VerbClient, error)) { c.redial = dial }
 
+// OpenPeer opens an independent connection to the same daemon.
+func (c *VerbClient) OpenPeer() (*VerbClient, error) {
+	if c.redial == nil {
+		return nil, errors.New("no dialer for this connection")
+	}
+	return c.redial()
+}
+
 func (c *VerbClient) moveToNewConnection() bool {
 	if c.redial == nil {
 		return false

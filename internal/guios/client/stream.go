@@ -118,12 +118,82 @@ func AttachVia(d Dialer, id string) (*Stream, error) {
 	if window == sid {
 		window = ""
 	}
+	c.viewMu.Lock()
+	pending := c.opening[window]
+	delete(c.opening, window)
+	c.viewMu.Unlock()
+	if pending != nil {
+		if s := <-pending; s != nil {
+			if s.sid == sid && s.window == window {
+				c.addStream(s)
+				return s, nil
+			}
+			_ = s.Close()
+		}
+	}
+	vc, err := c.dial()
+	if err != nil {
+		return nil, err
+	}
+	s, err := c.attachPane(vc, sid, name, window)
+	if err == nil {
+		c.addStream(s)
+	}
+	return s, err
+}
+
+func (c *Client) preparePane(res createdSession, peer <-chan *session.VerbClient) {
+	if res.ID == "" || res.Window == "" {
+		go func() { _ = (<-peer).Close() }()
+		return
+	}
+	ready := make(chan *Stream)
+	c.viewMu.Lock()
+	if c.opening == nil {
+		c.opening = map[string]chan *Stream{}
+	}
+	c.opening[res.Window] = ready
+	c.viewMu.Unlock()
+	go func() {
+		defer close(ready)
+		defer func() {
+			c.viewMu.Lock()
+			if c.opening[res.Window] == ready {
+				delete(c.opening, res.Window)
+			}
+			c.viewMu.Unlock()
+		}()
+		vc := <-peer
+		if vc == nil {
+			return
+		}
+		select {
+		case <-c.closed:
+			_ = vc.Close()
+			return
+		default:
+		}
+		s, err := c.attachPane(vc, res.ID, res.Name, res.Window)
+		if err != nil {
+			return
+		}
+		select {
+		case ready <- s:
+			return
+		case <-c.closed:
+		case <-time.After(5 * time.Second):
+		}
+		_ = s.Close()
+	}()
+}
+
+func (c *Client) attachPane(vc *session.VerbClient, sid, name, window string) (*Stream, error) {
 	params := map[string]any{"session_id": sid, "session": name, "fit": true, "yield": true, "repaint_on_resize": true, "row_ids": true}
 	if window != "" {
 		params["window"] = window
 	}
-	ps, reply, renew, err := openPane(host, params)
-	debugf("attach %s %s: %v (%dx%d)", host, id, err, reply.Cols, reply.Rows)
+	ps, reply, renew, err := openPaneOn(vc, params)
+	debugf("attach %s %s: %v (%dx%d)", c.host, window, err, reply.Cols, reply.Rows)
 	if err != nil {
 		return nil, err
 	}
@@ -132,7 +202,6 @@ func AttachVia(d Dialer, id string) (*Stream, error) {
 	}
 	s := &Stream{ps: ps, c: c, session: name, sid: sid, window: reply.Window, params: params, closed: make(chan struct{}), Gone: make(chan struct{}), renew: renew}
 	s.activity.Store(reply.Activity)
-	c.addStream(s)
 	s.Welcome = proto.Welcome{Version: proto.Version, Cols: reply.Cols, Rows: reply.Rows}
 	return s, nil
 }
@@ -142,6 +211,10 @@ func openPane(host string, params map[string]any) (*session.PaneStream, session.
 	if err != nil {
 		return nil, session.PaneStreamReply{}, false, err
 	}
+	return openPaneOn(vc, params)
+}
+
+func openPaneOn(vc *session.VerbClient, params map[string]any) (*session.PaneStream, session.PaneStreamReply, bool, error) {
 	ps, reply, err := vc.OpenPaneStream(params)
 	renew := false
 	for range len(optionalPaneParams) {

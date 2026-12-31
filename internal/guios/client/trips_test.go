@@ -6,6 +6,7 @@ import (
 	"net"
 	"slices"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/daemonclient"
@@ -14,6 +15,7 @@ import (
 
 type tripConn struct {
 	net.Conn
+	release  chan struct{}
 	unplaced bool
 	replies  bytes.Buffer
 	trips    [][]string
@@ -24,7 +26,12 @@ type tripConn struct {
 func (c *tripConn) SetWriteDeadline(time.Time) error { return nil }
 func (c *tripConn) SetReadDeadline(time.Time) error  { return nil }
 func (c *tripConn) Close() error                     { return nil }
-func (c *tripConn) Read(p []byte) (int, error)       { return c.replies.Read(p) }
+func (c *tripConn) Read(p []byte) (int, error) {
+	if c.release != nil {
+		<-c.release
+	}
+	return c.replies.Read(p)
+}
 func (c *tripConn) Write(p []byte) (int, error) {
 	var verbs []string
 	for line := range bytes.Lines(p) {
@@ -42,6 +49,10 @@ func (c *tripConn) Write(p []byte) (int, error) {
 		verbs = append(verbs, req.Verb)
 		result := map[string]any{}
 		switch req.Verb {
+		case "new-session":
+			result["session"], result["session_id"], result["window_id"] = "Workbench", "s", "p"
+		case "stream-pane":
+			result["session_id"], result["window"] = "s", "p"
 		case "list-sessions":
 			result["sessions"] = []sessionRow{{ID: "s", Name: c.name}, {ID: "t", Name: "Quiet"}}
 		case "list-windows":
@@ -132,4 +143,31 @@ func TestWorkspacePublishesBeforePlacement(t *testing.T) {
 	if trips != 2 || len(conn.trips) != 3 || !slices.Equal(conn.trips[2], []string{"arrange"}) {
 		t.Fatalf("published after %d trips, expected two before placement: %v", trips, conn.trips)
 	}
+}
+
+func TestCreateRoundTrips(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		release := make(chan struct{})
+		control := &tripConn{release: release}
+		pane := &tripConn{release: release}
+		vc := daemonclient.New(control, nil)
+		vc.SetRedial(func() (*daemonclient.VerbClient, error) {
+			peer := daemonclient.New(pane, nil)
+			return peer, peer.Hello("test")
+		})
+		c := newClient(vc, "")
+		defer c.Close()
+		done := make(chan error, 1)
+		go func() { _, err := c.CreateID(proto.CreateParams{Name: "Workbench"}); done <- err }()
+		synctest.Wait()
+		parallel := len(control.trips) == 1 && control.trips[0][0] == "new-session" && len(pane.trips) == 1 && pane.trips[0][0] == "hello"
+		close(release)
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+		synctest.Wait()
+		if !parallel || len(pane.trips) != 2 || pane.trips[1][0] != "stream-pane" || len(control.trips) != 1 {
+			t.Fatalf("expected creation and hello together, then the pane before any refresh, got %v and %v", control.trips, pane.trips)
+		}
+	})
 }

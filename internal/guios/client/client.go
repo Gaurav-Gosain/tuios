@@ -85,6 +85,7 @@ type Client struct {
 	viewing string
 	focused map[string]string
 	streams map[*Stream]struct{}
+	opening map[string]chan *Stream
 }
 
 // Connect opens a control connection to this machine's daemon, starting it

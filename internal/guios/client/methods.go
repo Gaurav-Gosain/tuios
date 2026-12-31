@@ -483,34 +483,51 @@ func (c *Client) worktreeBase(p proto.CreateParams) (string, error) {
 }
 
 func (c *Client) create(p proto.CreateParams) (proto.Session, error) {
-	name, id, err := c.createIdentity(p)
+	res, err := c.createIdentity(p)
 	if err != nil {
 		return proto.Session{}, err
 	}
-	return c.sessionNamed(name, id)
+	return c.sessionNamed(res.Name, res.ID)
 }
 
 // CreateID returns the daemon's session ID without waiting for the next full snapshot.
 func (c *Client) CreateID(p proto.CreateParams) (string, error) {
-	name, id, err := c.createIdentity(p)
+	var peer chan *session.VerbClient
+	if p.Worktree == "" {
+		peer = make(chan *session.VerbClient, 1)
+		go func() {
+			vc, _ := c.vc.OpenPeer()
+			peer <- vc
+		}()
+	}
+	res, err := c.createIdentity(p)
+	if peer != nil {
+		c.preparePane(res, peer)
+	}
 	if err != nil {
 		return "", err
 	}
-	c.st.request(name, true, nil)
-	if id == "" {
-		s, err := c.sessionNamed(name, id)
+	c.st.request(res.Name, true, nil)
+	if res.ID == "" {
+		s, err := c.sessionNamed(res.Name, res.ID)
 		return s.ID, err
 	}
-	return id, nil
+	return res.ID, nil
 }
 
-func (c *Client) createIdentity(p proto.CreateParams) (string, string, error) {
+type createdSession struct {
+	Name   string `json:"session"`
+	ID     string `json:"session_id"`
+	Window string `json:"window_id"`
+}
+
+func (c *Client) createIdentity(p proto.CreateParams) (createdSession, error) {
 	params := map[string]any{"window": true}
 	verb := "new-session"
 	if p.Worktree != "" {
 		base, err := c.worktreeBase(p)
 		if err != nil {
-			return "", "", err
+			return createdSession{}, err
 		}
 		verb = "new-worktree"
 		params = map[string]any{"repo": p.Dir, "branch": p.Worktree, "base": base}
@@ -533,17 +550,14 @@ func (c *Client) createIdentity(p proto.CreateParams) (string, string, error) {
 	}
 	raw, err := c.verb(verb, params)
 	if err != nil {
-		return "", "", err
+		return createdSession{}, err
 	}
-	var res struct {
-		Name string `json:"session"`
-		ID   string `json:"session_id"`
-	}
+	var res createdSession
 	_ = jsonx.Unmarshal(raw, &res)
 	if space := c.spaceOf(p.Project); space != "" && space != defaultProject {
 		_, _ = c.verb("set-session-space", map[string]any{"session": res.Name, "space": space})
 	}
-	return res.Name, res.ID, nil
+	return res, nil
 }
 
 func (c *Client) split(p proto.CreateParams) (proto.Session, error) {
