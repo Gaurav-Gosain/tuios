@@ -53,7 +53,7 @@ func newRelayCommand() *cobra.Command {
 		},
 	}
 	f := cmd.Flags()
-	f.StringVar(&o.listen, "listen", "", "Address to listen on, such as :443")
+	f.StringVar(&o.listen, "listen", "", "Address to listen on, such as :443, or systemd to take the socket of a systemd socket unit")
 	f.StringVar(&o.url, "url", "", "Public URL of the relay (default https://HOST:PORT/tuios/relay from --listen)")
 	f.StringVar(&o.allowNodes, "allow-nodes", "", "File of the node ids of your machines, one on each line")
 	f.StringVar(&o.cert, "cert", "", "TLS certificate file, with --key")
@@ -106,13 +106,38 @@ func proxyNets(o relayOptions) ([]netip.Prefix, error) {
 }
 
 func listenRelay(o relayOptions) (net.Listener, error) {
-	ln, err := net.Listen("tcp", o.listen)
+	ln, err := openRelaySocket(o.listen)
 	if err != nil {
 		return nil, errfmt.Errorf("cannot listen on %s: %w", o.listen, err)
 	}
 	if o.behindProxy && len(o.proxyFrom) == 0 && !ln.Addr().(*net.TCPAddr).IP.IsLoopback() {
 		_ = ln.Close()
 		return nil, errfmt.Errorf("%s is open to other machines, and --behind-proxy serves without TLS. Listen on 127.0.0.1, or name the network of the proxy with --proxy-from", o.listen)
+	}
+	return ln, nil
+}
+
+const (
+	listenSystemd   = "systemd"
+	systemdSocketFD = 3
+)
+
+func openRelaySocket(listen string) (net.Listener, error) {
+	if listen != listenSystemd {
+		return net.Listen("tcp", listen)
+	}
+	if os.Getenv("LISTEN_PID") != strconv.Itoa(os.Getpid()) || os.Getenv("LISTEN_FDS") != "1" {
+		return nil, errors.New("systemd gave no socket. Start the relay from a service that has one socket unit")
+	}
+	f := os.NewFile(systemdSocketFD, listenSystemd)
+	defer func() { _ = f.Close() }()
+	ln, err := net.FileListener(f)
+	if err != nil {
+		return nil, err
+	}
+	if _, ok := ln.Addr().(*net.TCPAddr); !ok {
+		_ = ln.Close()
+		return nil, errors.New("the socket from systemd is not a TCP socket")
 	}
 	return ln, nil
 }

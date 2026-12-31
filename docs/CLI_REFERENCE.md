@@ -7278,7 +7278,7 @@ tuios relay id
 ```
 
 **Flags:**
-- `--listen <addr>`: Address to listen on, such as `:443`. Without it, the command does not start
+- `--listen <addr>`: Address to listen on, such as `:443`. Without it, the command does not start. `systemd` takes the socket of a systemd socket unit
 - `--url <url>`: Public URL of the relay. The default is `https://HOST:PORT/tuios/relay` from `--listen`
 - `--allow-nodes <file>`: File of the node ids of your machines, one on each line. Without it, no machine can use the relay
 - `--cert <file>`, `--key <file>`: TLS certificate and key. Without them, the relay makes a key in the state folder and prints its pin
