@@ -306,7 +306,10 @@ func TestStage4Gap4PopupAndTMLSurface(t *testing.T) {
 	saveStage4Shot(t, tt, "popup-tml-dark.png")
 
 	if err := tt.Click("Approve release"); err != nil {
-		t.Fatalf("click Approve release button inside TML popup: %v", err)
+		rBtn, okBtn := tt.Find("Approve release")
+		rPop, okPop := tt.Find("Popup Approval Inspector")
+		rSurf, okSurf := tt.Find("Surface")
+		t.Fatalf("click Approve release: %v (btn=%+v/%v pop=%+v/%v surf=%+v/%v anim=%v)", err, rBtn, okBtn, rPop, okPop, rSurf, okSurf, tt.Animating())
 	}
 
 	var got openRes

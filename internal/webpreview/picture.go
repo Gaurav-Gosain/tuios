@@ -3,13 +3,14 @@ package webpreview
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"net"
 	"net/http"
 	"net/netip"
 	"net/url"
 	"time"
+
+	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 )
 
 const mostPicture = 16 << 20
@@ -92,7 +93,7 @@ func Picture(ctx context.Context, address string) ([]byte, error) {
 	}
 	defer func() { _ = got.Body.Close() }()
 	if got.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("the site answers %s", got.Status)
+		return nil, errfmt.Errorf("the site answers %s", got.Status)
 	}
 	data, err := io.ReadAll(io.LimitReader(got.Body, mostPicture+1))
 	if err == nil && len(data) > mostPicture {

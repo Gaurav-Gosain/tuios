@@ -1,6 +1,6 @@
 // Package scrollback provides a modal scrollback browser that fetches full
-// terminal history from the daemon via capture-pane, filters lines live, and
-// copies output to the clipboard.
+// terminal history from the daemon via capture-pane, highlights search hits in
+// place across thousands of rows, and copies output to the clipboard.
 package scrollback
 
 import (
@@ -30,16 +30,20 @@ type Line struct {
 
 // Browser holds the live state of the scrollback modal.
 type Browser struct {
-	o       Options
-	ctx     *ui.Context
-	Open    *ui.Signal[bool]
-	Title   *ui.Signal[string]
-	Session *ui.Signal[string]
-	Pane    *ui.Signal[string]
-	Query   *ui.Signal[string]
-	Lines   *ui.Signal[[]Line]
-	Loading *ui.Signal[bool]
-	Err     *ui.Signal[string]
+	o           Options
+	ctx         *ui.Context
+	Open        *ui.Signal[bool]
+	Title       *ui.Signal[string]
+	Session     *ui.Signal[string]
+	Pane        *ui.Signal[string]
+	Query       *ui.Signal[string]
+	MatchesOnly *ui.Signal[bool]
+	ActiveHit   *ui.Signal[int]
+	Lines       *ui.Signal[[]Line]
+	Loading     *ui.Signal[bool]
+	Err         *ui.Signal[string]
+	listEl      *ui.ListElement[int, int]
+	pendingRow  int
 }
 
 // New creates a closed scrollback browser.
@@ -48,15 +52,18 @@ func New(o Options) *Browser {
 		o.Mono = "JetBrainsMono Nerd Font Mono"
 	}
 	return &Browser{
-		o:       o,
-		Open:    ui.NewSignal(false),
-		Title:   ui.NewSignal(""),
-		Session: ui.NewSignal(""),
-		Pane:    ui.NewSignal(""),
-		Query:   ui.NewSignal(""),
-		Lines:   ui.NewSignalFunc[[]Line](nil, func(a, b []Line) bool { return false }),
-		Loading: ui.NewSignal(false),
-		Err:     ui.NewSignal(""),
+		o:           o,
+		Open:        ui.NewSignal(false),
+		Title:       ui.NewSignal(""),
+		Session:     ui.NewSignal(""),
+		Pane:        ui.NewSignal(""),
+		Query:       ui.NewSignal(""),
+		MatchesOnly: ui.NewSignal(false),
+		ActiveHit:   ui.NewSignal(0),
+		Lines:       ui.NewSignalFunc[[]Line](nil, func(a, b []Line) bool { return false }),
+		Loading:     ui.NewSignal(false),
+		Err:         ui.NewSignal(""),
+		pendingRow:  -1,
 	}
 }
 
@@ -70,6 +77,8 @@ func (b *Browser) Show(session, pane, title string) {
 	b.Pane.Set(pane)
 	b.Title.Set(title)
 	b.Query.Set("")
+	b.MatchesOnly.Set(false)
+	b.ActiveHit.Set(0)
 	b.Open.Set(true)
 	b.Reload()
 }
@@ -160,7 +169,69 @@ func (b *Browser) Filtered() []Line {
 	return out
 }
 
-// FilteredText joins all currently visible lines with newlines.
+// HitCount counts total substring occurrences of Query across all lines.
+func (b *Browser) HitCount() int {
+	q := strings.ToLower(strings.TrimSpace(b.Query.Get()))
+	if q == "" {
+		return 0
+	}
+	total := 0
+	for _, l := range b.Lines.Get() {
+		total += strings.Count(strings.ToLower(l.Text), q)
+	}
+	return total
+}
+
+// HitRowIndices returns the 0-based indices into Lines that contain Query.
+func (b *Browser) HitRowIndices() []int {
+	q := strings.ToLower(strings.TrimSpace(b.Query.Get()))
+	if q == "" {
+		return nil
+	}
+	var idx []int
+	for i, l := range b.Lines.Get() {
+		if strings.Contains(strings.ToLower(l.Text), q) {
+			idx = append(idx, i)
+		}
+	}
+	return idx
+}
+
+// StepHit moves the active hit cursor forward or backward and scrolls to it.
+func (b *Browser) StepHit(delta int) {
+	hits := b.HitRowIndices()
+	if len(hits) == 0 {
+		return
+	}
+	cur := b.ActiveHit.Peek()
+	next := (cur + delta) % len(hits)
+	if next < 0 {
+		next += len(hits)
+	}
+	b.ActiveHit.Set(next)
+	b.scrollToRow(hits[next])
+}
+
+// JumpToFirstHit scrolls the virtualized list so the first hit is in view.
+func (b *Browser) JumpToFirstHit() {
+	hits := b.HitRowIndices()
+	if len(hits) == 0 {
+		return
+	}
+	b.ActiveHit.Set(0)
+	b.scrollToRow(hits[0])
+}
+
+func (b *Browser) scrollToRow(row int) {
+	if b.listEl == nil {
+		b.pendingRow = row
+		return
+	}
+	b.pendingRow = -1
+	b.listEl.ScrollTo(row, s.Center)
+}
+
+// FilteredText joins all currently matching lines with newlines.
 func (b *Browser) FilteredText() string {
 	lines := b.Filtered()
 	parts := make([]string, len(lines))
@@ -168,6 +239,54 @@ func (b *Browser) FilteredText() string {
 		parts[i] = l.Text
 	}
 	return strings.Join(parts, "\n")
+}
+
+// HighlightSpans splits text into spans marking every case-insensitive match
+// of query in place.
+func HighlightSpans(text, query string, active bool) []ui.Span {
+	q := strings.ToLower(strings.TrimSpace(query))
+	if q == "" {
+		return []ui.Span{{Text: text, Style: s.Of(s.TextColor(theme.Text()))}}
+	}
+	lower := strings.ToLower(text)
+	if !strings.Contains(lower, q) {
+		return []ui.Span{{Text: text, Style: s.Of(s.TextColor(theme.Text2()))}}
+	}
+	hitBg := theme.NeedSoft()
+	hitFg := theme.Need()
+	if active {
+		hitBg = theme.Accent()
+		hitFg = theme.AccentInk()
+	}
+	plain := s.Of(s.TextColor(theme.Text()))
+	hit := s.Of(s.Background(hitBg), s.TextColor(hitFg), s.FontWeight(s.Semibold))
+	var spans []ui.Span
+	pos := 0
+	for {
+		idx := strings.Index(lower[pos:], q)
+		if idx < 0 {
+			if pos < len(text) {
+				spans = append(spans, ui.Span{Text: text[pos:], Style: plain})
+			}
+			break
+		}
+		if idx > 0 {
+			spans = append(spans, ui.Span{Text: text[pos : pos+idx], Style: plain})
+		}
+		end := pos + idx + len(q)
+		if end > len(text) {
+			end = len(text)
+		}
+		spans = append(spans, ui.Span{
+			Text:  text[pos+idx : end],
+			Style: hit,
+		})
+		pos = end
+		if pos >= len(text) {
+			break
+		}
+	}
+	return spans
 }
 
 // View renders the scrollback overlay when open.
@@ -184,7 +303,7 @@ func (b *Browser) View() {
 				return false
 			}).
 			Children(func() {
-				ui.Column().Style(s.Width(s.Percent(84)), s.Height(s.Percent(82)), s.MaxWidth(1160), s.MaxHeight(780),
+				ui.Column().Style(s.Width(s.Percent(86)), s.Height(s.Percent(84)), s.MaxWidth(1200), s.MaxHeight(800),
 					s.Radius(theme.PaneRadius), s.Background(theme.Pane), s.BorderWidth(1), s.BorderColor(theme.Line2),
 					s.Overflow(s.Clip)).Label("Scrollback browser").Children(func() {
 					b.header()
@@ -195,7 +314,7 @@ func (b *Browser) View() {
 }
 
 func (b *Browser) header() {
-	ui.Row().Style(s.Direction(s.Horizontal), s.Height(46), s.Padding(0, 14), s.Gap(8), s.Align(s.Center),
+	ui.Row().Style(s.Direction(s.Horizontal), s.Height(48), s.Padding(0, 14), s.Gap(8), s.Align(s.Center),
 		s.Background(theme.PaneHdr), s.BorderWidth(0, 0, 1, 0), s.BorderColor(theme.Line), s.NoShrink(true)).Children(func() {
 		ui.Text(func() string {
 			t := b.Title.Get()
@@ -209,13 +328,41 @@ func (b *Browser) header() {
 				s.Background(theme.Well), s.BorderWidth(1), s.BorderColor(theme.Line2),
 				s.FontSize(12.5), s.TextColor(theme.Text))
 		ui.Text(func() string {
-			all := b.Lines.Get()
-			vis := b.Filtered()
+			all := len(b.Lines.Get())
 			if strings.TrimSpace(b.Query.Get()) == "" {
-				return fmt.Sprintf("%d lines", len(all))
+				return fmt.Sprintf("%d lines", all)
 			}
-			return fmt.Sprintf("%d / %d", len(vis), len(all))
-		}).Style(s.FontSize(12), s.TextColor(theme.Text3), s.NoShrink(true))
+			hits := b.HitCount()
+			if hits == 0 {
+				return fmt.Sprintf("0 hits · %d lines", all)
+			}
+			ai := b.ActiveHit.Get()
+			if ai < 0 || ai >= hits {
+				return fmt.Sprintf("%d hits · %d lines", hits, all)
+			}
+			return fmt.Sprintf("%d / %d hits · %d lines", ai+1, hits, all)
+		}).Style(s.FontSize(12), s.FontFeatures("tnum"), s.TextColor(theme.Text3), s.NoShrink(true))
+		ui.Show(func() bool { return strings.TrimSpace(b.Query.Get()) != "" }, func() {
+			ui.ButtonBase().Style(btnStyle, s.Background(theme.Fill), s.BorderColor(theme.Line2), s.TextColor(theme.Text)).
+				Label("Previous hit").OnClick(func() { b.StepHit(-1) }).
+				Children(func() { ui.Text("Prev") })
+			ui.ButtonBase().Style(btnStyle, s.Background(theme.Fill), s.BorderColor(theme.Line2), s.TextColor(theme.Text)).
+				Label("Next hit").OnClick(func() { b.StepHit(1) }).
+				Children(func() { ui.Text("Next") })
+			ui.ButtonBase().Style(btnStyle, s.Background(func() s.Color {
+				if b.MatchesOnly.Get() {
+					return theme.AccentSoft()
+				}
+				return theme.Fill()
+			}), s.BorderColor(theme.Line2), s.TextColor(func() s.Color {
+				if b.MatchesOnly.Get() {
+					return theme.AccentText()
+				}
+				return theme.Text()
+			})).Label("Toggle matches only").
+				OnClick(func() { b.MatchesOnly.Set(!b.MatchesOnly.Peek()) }).
+				Children(func() { ui.Text("Matches only") })
+		})
 		ui.ButtonBase().Style(btnStyle, s.Background(theme.Fill), s.BorderColor(theme.Line2), s.TextColor(theme.Text)).
 			Label("Copy scrollback").
 			OnClick(func() {
@@ -237,7 +384,7 @@ func (b *Browser) header() {
 }
 
 func (b *Browser) body() {
-	ui.ScrollView().Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0), s.Background(theme.Well)).Children(func() {
+	ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0), s.Background(theme.Well)).Children(func() {
 		ui.Dynamic(func() {
 			if b.Loading.Get() {
 				ui.Column().Style(s.Padding(28), s.Align(s.Center), s.Gap(8)).Children(func() {
@@ -250,21 +397,53 @@ func (b *Browser) body() {
 				ui.Text(errMsg).Style(s.Padding(20), s.FontSize(13), s.TextColor(theme.Err))
 				return
 			}
-			vis := b.Filtered()
-			if len(vis) == 0 {
+			q := strings.TrimSpace(b.Query.Get())
+			only := b.MatchesOnly.Get()
+			rows := b.Lines.Get()
+			if only && q != "" {
+				rows = b.Filtered()
+			}
+			if len(rows) == 0 {
 				ui.Text("No matching scrollback lines.").Style(s.Padding(24), s.FontSize(13), s.TextColor(theme.Text3))
 				return
 			}
-			ui.Column().Style(s.Padding(10, 14), s.Gap(1), s.Width(s.Fill)).Children(func() {
-				for _, ln := range vis {
-					ui.Row().Style(s.Direction(s.Horizontal), s.Gap(10), s.Width(s.Fill), s.Align(s.Start)).Children(func() {
-						ui.Text(strconv.Itoa(ln.Num)).Style(s.Width(44), s.Font(b.o.Mono), s.FontSize(11.5),
-							s.TextColor(theme.Text4), s.NoShrink(true))
-						ui.Text(ln.Text).Style(s.Font(b.o.Mono), s.FontSize(12), s.LineHeight(1.4),
-							s.TextColor(theme.Text), s.Grow(1), s.MinWidth(0))
-					})
+			hits := b.HitRowIndices()
+			activeLineNum := -1
+			if ai := b.ActiveHit.Get(); ai >= 0 && ai < len(hits) {
+				all := b.Lines.Peek()
+				if hits[ai] < len(all) {
+					activeLineNum = all[hits[ai]].Num
 				}
-			})
+			}
+			idxs := make([]int, len(rows))
+			for i := range idxs {
+				idxs[i] = i
+			}
+			rowsSig := ui.NewSignalFunc(idxs, func(a, b []int) bool { return false })
+			b.listEl = ui.List(rowsSig, func(i int) int { return rows[i].Num }, func(i int, _ ui.ListRow) {
+				ln := rows[i]
+				isActive := ln.Num == activeLineNum
+				rowBg := func() s.Color {
+					if isActive {
+						return theme.NavActive()
+					}
+					return s.Transparent
+				}
+				ui.Row().Style(s.Direction(s.Horizontal), s.Gap(12), s.Padding(0, 14), s.Width(s.Fill),
+					s.Align(s.Center), s.Background(rowBg)).Children(func() {
+					ui.Text(strconv.Itoa(ln.Num)).Style(s.Width(48), s.Font(b.o.Mono), s.FontSize(11.5),
+						s.FontFeatures("tnum"), s.TextAlign(s.End), s.TextColor(theme.Text4), s.NoShrink(true))
+					ui.Spans(func() []ui.Span { return HighlightSpans(ln.Text, q, isActive) }).
+						Style(s.Font(b.o.Mono), s.FontSize(12), s.SingleLine(true), s.Grow(1), s.MinWidth(0))
+				})
+			}).RowHeight(21)
+			b.listEl.Label("Scrollback lines").
+				Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0), s.Padding(8, 0))
+			if b.pendingRow >= 0 && b.pendingRow < len(rows) {
+				target := b.pendingRow
+				b.pendingRow = -1
+				b.listEl.ScrollTo(target, s.Center)
+			}
 		})
 	})
 }

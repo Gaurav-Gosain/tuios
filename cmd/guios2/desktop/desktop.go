@@ -110,7 +110,6 @@ func BuildMenu(reg *actions.Registry) MenuSpec {
 				Items: []MenuItem{
 					item("pane.split.right", "Split right"),
 					item("pane.split.down", "Split down"),
-					item("pane.browser", "New browser pane"),
 					sep,
 					item("pane.zoom", "Zoom pane"),
 					item("pane.next", "Next pane"),

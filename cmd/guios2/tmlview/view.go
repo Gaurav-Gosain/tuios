@@ -13,7 +13,6 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/theme"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
-	"tuios.dev/loom"
 	"tuios.dev/plot"
 	"tuios.dev/tml"
 )
@@ -62,7 +61,7 @@ type View struct {
 	c         *ui.Context
 	doc       *tml.Node
 	store     *tml.Store
-	lv        *loom.View
+	lv        *viewState
 	version   uint64
 	loading   bool
 	rev       *ui.Signal[int]
@@ -89,7 +88,7 @@ func New(o Options) *View {
 	if o.Toast == nil {
 		o.Toast = func(string) {}
 	}
-	return &View{o: o, lv: loom.NewView(), rev: ui.NewSignal(0), err: ui.NewSignal(""), title: ui.NewSignal(""), closed: ui.NewSignal(false),
+	return &View{o: o, lv: newViewState(), rev: ui.NewSignal(0), err: ui.NewSignal(""), title: ui.NewSignal(""), closed: ui.NewSignal(false),
 		ask: ui.NewSignal[*ask](nil), confirmed: map[string]bool{}, tmpl: map[string]*tml.Template{}, expr: map[string]*tml.Expr{},
 		acts: map[string][]tml.Action{}, text: map[string]*ui.Signal[string]{}, toasts: map[string]time.Time{}, medias: map[string]*media{}}
 }
@@ -157,11 +156,12 @@ func (v *View) Event(ch *proto.TMLChange) {
 }
 
 type frame struct {
-	rev, cols, rows int
-	err             string
-	closed, dark    bool
-	hue             float32
-	ask             *ask
+	rev          int
+	band         string
+	err          string
+	closed, dark bool
+	hue          float32
+	ask          *ask
 }
 
 func band(cols float64) string {
@@ -182,7 +182,11 @@ func (v *View) View() ui.Element {
 	sc.Label("Surface").Children(func() {
 		ui.DynamicOn(func() frame {
 			z := size.Get()
-			return frame{v.rev.Get(), int(z.Width / cellW), int(z.Height / cellH), v.err.Get(), v.closed.Get(), v.c.Theme().Dark, theme.Hue.Get(), v.ask.Get()}
+			cols := int(z.Width / cellW)
+			if cols <= 0 {
+				cols = 94
+			}
+			return frame{v.rev.Get(), band(float64(cols)), v.err.Get(), v.closed.Get(), v.c.Theme().Dark, theme.Hue.Get(), v.ask.Get()}
 		}, func(k frame) {
 			ui.Column().Style(s.Width(s.Fill), s.Padding(10, 14, 14, 14), s.Gap(cellH/2)).Children(func() {
 				switch {
@@ -194,11 +198,18 @@ func (v *View) View() ui.Element {
 					ui.Spinner()
 				default:
 					v.askBar()
-					cols := float64(k.cols)
+					z := size.Peek()
+					cols, rows := float64(int(z.Width/cellW)), float64(int(z.Height/cellH))
+					if cols <= 0 {
+						cols = 94
+					}
+					if rows <= 0 {
+						rows = 20
+					}
 					r := &draw{v: v}
 					r.vars = map[string]any{
 						"state": v.store.State(),
-						"view":  map[string]any{"width": cols, "height": float64(k.rows), "band": band(cols), "placement": v.o.Placement},
+						"view":  map[string]any{"width": cols, "height": rows, "band": k.band, "placement": v.o.Placement},
 					}
 					r.children(v.doc, "", r.vars)
 				}

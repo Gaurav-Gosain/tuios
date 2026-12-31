@@ -11,12 +11,15 @@ import (
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/desktop"
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/files"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/look"
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/navigator"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/scrollback"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/slot"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/theme"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/tmlview"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/tray"
+	"github.com/Gaurav-Gosain/tuios/internal/guios/git"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
 )
 
@@ -150,8 +153,8 @@ func (a *app) popupOverlay() {
 				panelW, panelH := s.Width(s.Percent(78)), s.Height(s.Percent(76))
 				maxW, maxH := s.MaxWidth(1080), s.MaxHeight(720)
 				if pop.surface != "" {
-					panelW, panelH = s.Width(s.Percent(58)), s.Height(s.Percent(48))
-					maxW, maxH = s.MaxWidth(720), s.MaxHeight(420)
+					panelW, panelH = s.Width(680), s.Height(400)
+					maxW, maxH = s.MaxWidth(760), s.MaxHeight(480)
 				}
 				ui.Column().Style(panelW, panelH, maxW, maxH,
 					s.Radius(theme.PaneRadius), s.Background(theme.Pane), s.BorderWidth(1), s.BorderColor(theme.Line2),
@@ -177,6 +180,89 @@ func (a *app) popupOverlay() {
 					}
 				})
 			})
+	})
+}
+
+func (a *app) openNavigator(scope string) {
+	if a.nv == nil {
+		a.nv = navigator.New(a.st, navigator.Options{
+			Preview: a.navigatorPreview,
+		})
+	}
+	a.navMounted.Set(true)
+	a.nv.Open(scope)
+}
+
+func (a *app) navigatorPreview(sessID, paneID string) {
+	key := sessID + "/" + paneID
+	a.mu.Lock()
+	sig := a.navCaptures[key]
+	if sig == nil {
+		sig = ui.NewSignal("")
+		a.navCaptures[key] = sig
+	}
+	a.mu.Unlock()
+	if sig.Peek() == "" {
+		ctx := a.uiCtx
+		a.st.Capture(sessID, paneID, 0, 200, func(raw json.RawMessage, err error) {
+			if err != nil {
+				return
+			}
+			lines := scrollback.ParseLines(raw)
+			if len(lines) > 28 {
+				lines = lines[len(lines)-28:]
+			}
+			parts := make([]string, len(lines))
+			for i, l := range lines {
+				parts[i] = l.Text
+			}
+			text := strings.TrimSpace(strings.Join(parts, "\n"))
+			if text == "" {
+				text = "(empty pane)"
+			}
+			apply := func() { sig.Set(text) }
+			if ctx != nil {
+				ctx.Post(apply)
+				return
+			}
+			apply()
+		})
+	}
+	mono := a.pr.Settings.Peek().FontFamily
+	if mono == "" {
+		mono = "JetBrainsMono Nerd Font Mono"
+	}
+	ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(theme.Well)).Children(func() {
+		if p := a.st.Pane(paneID); p != nil {
+			d := p.Data.Peek()
+			meta := d.Process
+			if d.Dir != "" {
+				if meta != "" {
+					meta += " · "
+				}
+				meta += proto.ShortDir(d.Dir)
+			}
+			if meta != "" {
+				ui.Row().Style(s.Direction(s.Horizontal), s.Padding(7, 12), s.Align(s.Center), s.Background(theme.PaneHdr),
+					s.BorderWidth(0, 0, 1, 0), s.BorderColor(theme.Line), s.NoShrink(true)).Children(func() {
+					ui.Text(meta).Style(s.FontSize(11.5), s.FontWeight(s.Medium), s.TextColor(theme.Text3), s.SingleLine(true), s.Ellipsis("…"))
+				})
+			}
+		}
+		ui.ScrollView().Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0)).Children(func() {
+			ui.Dynamic(func() {
+				text := sig.Get()
+				if text == "" {
+					ui.Text("Capturing pane…").Style(s.Padding(12, 14), s.Font(mono), s.FontSize(11.5), s.TextColor(theme.Text4))
+					return
+				}
+				ui.Column().Style(s.Padding(10, 12), s.Gap(2), s.Width(s.Fill)).Children(func() {
+					for _, ln := range strings.Split(text, "\n") {
+						ui.Text(ln).Style(s.Font(mono), s.FontSize(11.5), s.LineHeight(1.38), s.TextColor(theme.Text2), s.SingleLine(true), s.Ellipsis("…"))
+					}
+				})
+			})
+		})
 	})
 }
 
@@ -301,36 +387,60 @@ func (a *app) openQuickLook(filePath string) {
 	a.lookPanel.Open(filePath)
 }
 
-func (a *app) saveFile(host, filePath, content string) error {
+func (a *app) saveFile(host, filePath, baseHash, content string, force bool) (string, string, error) {
 	if filePath == "" {
-		return errors.New("no file path is set")
+		return "", "", errors.New("no file path is set")
 	}
 	if host != "" {
 		r := a.ag.Remote(host)
 		if r == nil {
-			return errors.New("remote machine is not connected")
+			return "", "", errors.New("remote machine is not connected")
 		}
-		return r.Call("file-write", map[string]any{
+		if !force && baseHash != "" {
+			var cur struct {
+				Content string `json:"content"`
+			}
+			if err := r.Call("file-read", map[string]any{"path": filePath}, &cur); err == nil {
+				if raw, derr := base64.StdEncoding.DecodeString(cur.Content); derr == nil && git.Hash(raw) != baseHash {
+					return "", string(raw), files.ErrFileChanged
+				}
+			}
+		}
+		if err := r.Call("file-write", map[string]any{
 			"path":    filePath,
 			"content": base64.StdEncoding.EncodeToString([]byte(content)),
-		}, nil)
+		}, nil); err != nil {
+			return "", "", err
+		}
+		return git.Hash([]byte(content)), "", nil
 	}
 	a.mu.Lock()
 	cl := a.localClient
 	a.mu.Unlock()
 	if cl == nil {
-		return errNoDaemon
+		return "", "", errNoDaemon
 	}
-	return cl.Call("fs.write", proto.FSWriteParams{
+	var newHash string
+	err := cl.Call("fs.write", proto.FSWriteParams{
 		Path:  filePath,
+		Hash:  baseHash,
 		Text:  content,
-		Force: true,
-	}, nil)
+		Force: force || baseHash == "",
+	}, &newHash)
+	if err != nil {
+		if errors.Is(err, git.ErrChanged) || strings.Contains(err.Error(), git.ErrChanged.Error()) {
+			var cur proto.FSRead
+			_ = cl.Call("fs.read", proto.FSReadParams{Path: filePath, Max: 4 << 20}, &cur)
+			return "", string(cur.Data), files.ErrFileChanged
+		}
+		return "", "", err
+	}
+	if newHash == "" {
+		newHash = git.Hash([]byte(content))
+	}
+	return newHash, "", nil
 }
 
-// InstallDesktop wires the OS menu bar, system tray, and native notification
-// click/action callbacks onto plat. main() passes desktop.MyGo{}; headless
-// tests pass &desktop.Fake{}.
 func (a *app) InstallDesktop(plat desktop.Platform) {
 	if plat == nil {
 		return

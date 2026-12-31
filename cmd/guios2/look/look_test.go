@@ -277,7 +277,7 @@ func TestOpensEachKind(t *testing.T) {
 		if !tt.HasText(c.shows) {
 			t.Errorf("%s: does not show %q: %q", c.file, c.shows, tt.Texts())
 		}
-		if l := p.cur.Peek(); c.file == "main.go" && (l.text == nil || !strings.Contains(l.text.st.Buffer.String(), "hello")) {
+		if l := p.cur.Peek(); c.file == "main.go" && (l.text == nil || !strings.Contains(l.text.src, "hello")) {
 			t.Error("the text view does not hold the file")
 		}
 	}

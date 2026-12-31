@@ -24,21 +24,28 @@ type Artifact struct {
 	Open    bool            `json:"open"`
 	Reason  string          `json:"reason"`
 	Value   json.RawMessage `json:"value"`
+	Doc     json.RawMessage `json:"doc"`
 	Path    string          `json:"path"`
 	Format  string          `json:"format"`
 }
 
 // HumanMail is one message addressed to the human in a session's mailbox.
 type HumanMail struct {
-	ID        uint64 `json:"id"`
-	Host      string `json:"-"`
-	Session   string `json:"-"`
-	From      string `json:"from"`
-	FromLabel string `json:"from_label"`
-	Subject   string `json:"subject"`
-	Text      string `json:"text"`
-	SentAt    int64  `json:"sent_at"`
-	ReadAt    int64  `json:"read_at"`
+	ID        uint64      `json:"id"`
+	Host      string      `json:"-"`
+	Machine   string      `json:"-"`
+	Session   string      `json:"-"`
+	From      string      `json:"from"`
+	FromLabel string      `json:"from_label"`
+	To        string      `json:"to"`
+	ToLabel   string      `json:"to_label"`
+	ReplyTo   uint64      `json:"reply_to"`
+	Thread    uint64      `json:"thread"`
+	Subject   string      `json:"subject"`
+	Text      string      `json:"text"`
+	SentAt    int64       `json:"sent_at"`
+	ReadAt    int64       `json:"read_at"`
+	Replies   []HumanMail `json:"-"`
 }
 
 // OpenViewMode switches the Agents workspace between "list", "board", "mail",
@@ -173,17 +180,17 @@ func (c *Controller) LoadArtifacts(r Row) {
 }
 
 // LoadHumanMail reads unread and recent messages addressed to human across all
-// connected sessions on local and linked machines.
+// connected sessions on local and linked machines, attaching human replies.
 func (c *Controller) LoadHumanMail() {
 	rows := c.Rows.Peek()
-	type target struct{ host, sess string }
-	seen := map[target]bool{}
+	type target struct{ host, machine, sess string }
+	seen := map[[2]string]bool{}
 	var targets []target
 	for _, r := range rows {
-		t := target{r.Host, r.Session}
-		if r.Session != "" && !seen[t] {
-			seen[t] = true
-			targets = append(targets, t)
+		key := [2]string{r.Host, r.Session}
+		if r.Session != "" && !seen[key] {
+			seen[key] = true
+			targets = append(targets, target{host: r.Host, machine: r.Machine, sess: r.Session})
 		}
 	}
 	c.MailLoading.Set(true)
@@ -200,16 +207,44 @@ func (c *Controller) LoadHumanMail() {
 			}
 			if err := rem.Call("read-agent-messages", map[string]any{
 				"session": t.sess,
-				"to":      "human",
 				"peek":    true,
 			}, &out); err != nil {
 				continue
 			}
+			var inbox []HumanMail
+			byID := map[uint64]int{}
+			var replies []HumanMail
 			for _, m := range out.Messages {
 				m.Host = t.host
+				m.Machine = t.machine
 				m.Session = t.sess
-				all = append(all, m)
+				if m.To == "human" {
+					byID[m.ID] = len(inbox)
+					inbox = append(inbox, m)
+				} else if m.From == "human" {
+					replies = append(replies, m)
+				}
 			}
+			for _, rep := range replies {
+				if rep.ReplyTo != 0 {
+					if idx, ok := byID[rep.ReplyTo]; ok {
+						inbox[idx].Replies = append(inbox[idx].Replies, rep)
+						continue
+					}
+				}
+				matched := false
+				for i := len(inbox) - 1; i >= 0; i-- {
+					if (rep.Thread != 0 && inbox[i].Thread == rep.Thread) || inbox[i].From == rep.To {
+						inbox[i].Replies = append(inbox[i].Replies, rep)
+						matched = true
+						break
+					}
+				}
+				if !matched && len(inbox) > 0 {
+					inbox[len(inbox)-1].Replies = append(inbox[len(inbox)-1].Replies, rep)
+				}
+			}
+			all = append(all, inbox...)
 		}
 		c.post(func() {
 			c.MailLoading.Set(false)
@@ -220,6 +255,11 @@ func (c *Controller) LoadHumanMail() {
 
 // SendHumanMailReply sends a reply to a mail sender through send-agent-message.
 func (c *Controller) SendHumanMailReply(host, sess, to, body string) {
+	c.SendHumanMailReplyTo(host, sess, to, 0, body)
+}
+
+// SendHumanMailReplyTo sends a threaded reply to a specific mail message ID.
+func (c *Controller) SendHumanMailReplyTo(host, sess, to string, replyTo uint64, body string) {
 	body = strings.TrimSpace(body)
 	if body == "" || sess == "" {
 		return
@@ -237,6 +277,9 @@ func (c *Controller) SendHumanMailReply(host, sess, to, body string) {
 		}
 		if to != "" {
 			params["to"] = to
+		}
+		if replyTo != 0 {
+			params["reply_to"] = replyTo
 		}
 		err := rem.CallHuman("send-agent-message", params, nil)
 		c.post(func() {
@@ -283,10 +326,13 @@ func (c *Controller) boardView() {
 						}
 					}
 					ui.Column().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Height(s.Fill), s.Radius(10),
-						s.Background(theme.Well), s.BorderWidth(1), s.BorderColor(theme.Line), s.Padding(12), s.Gap(8)).Children(func() {
-						ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(6)).Children(func() {
-							ui.Text(grp.title).Style(s.FontSize(13), s.FontWeight(s.Semibold), s.TextColor(grp.col), s.Grow(1))
-							ui.Text(strconv.Itoa(len(items))).Style(s.FontSize(12), s.TextColor(theme.Text3))
+						s.Background(theme.Well), s.BorderWidth(1), s.BorderColor(theme.Line), s.Padding(12), s.Gap(10)).Children(func() {
+						ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8), s.NoShrink(true)).Children(func() {
+							ui.Box().Style(s.Width(7), s.Height(7), s.Radius(3.5), s.Background(grp.col))
+							ui.Text(grp.title).Style(s.FontSize(13), s.FontWeight(s.Semibold), s.TextColor(theme.Text), s.Grow(1))
+							ui.Row().Style(s.Padding(1, 7), s.Radius(99), s.Background(theme.Fill)).Children(func() {
+								ui.Text(strconv.Itoa(len(items))).Style(s.FontSize(11.5), s.FontWeight(s.Medium), s.FontFeatures("tnum"), s.TextColor(theme.Text2))
+							})
 						})
 						ui.ScrollView().Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0)).Children(func() {
 							if len(items) == 0 {
@@ -296,18 +342,34 @@ func (c *Controller) boardView() {
 							ui.Column().Style(s.Gap(8), s.Width(s.Fill)).Children(func() {
 								for _, item := range items {
 									r := item
-									ui.Column().Style(s.Padding(10, 12), s.Gap(4), s.Radius(9), s.Background(theme.Pane),
-										s.BorderWidth(1), s.BorderColor(theme.Line), s.Cursor(s.CursorPointer)).
+									ui.Row().Style(s.Direction(s.Horizontal), s.Radius(9), s.Background(theme.Pane),
+										s.BorderWidth(1), s.BorderColor(theme.Line), s.Overflow(s.Clip), s.Cursor(s.CursorPointer)).
 										Role(ui.RoleButton).Label("Board card " + r.Name).
 										OnClick(func() {
 											c.Select(r.Key)
 											c.ViewMode.Set("list")
 										}).Children(func() {
-										ui.Text(r.Name).Style(s.FontSize(13), s.FontWeight(s.Semibold), s.TextColor(theme.Text), s.SingleLine(true), s.Ellipsis("…"))
-										ui.Text(r.Session+" · "+r.Machine).Style(s.FontSize(11.5), s.TextColor(theme.Text3), s.SingleLine(true), s.Ellipsis("…"))
-										if r.Preview != "" {
-											ui.Text(r.Preview).Style(s.FontSize(12), s.TextColor(theme.Text2), s.MaxLines(2), s.Ellipsis("…"))
+										if grp.group == appui.GroupNeeds {
+											ui.Box().Style(s.Width(3), s.Height(s.Fill), s.Background(theme.Need), s.NoShrink(true))
 										}
+										ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Padding(10, 12), s.Gap(5)).Children(func() {
+											ui.Row().Style(s.Direction(s.Horizontal), s.Gap(6), s.Align(s.Center)).Children(func() {
+												ui.Text(r.Name).Style(s.FontSize(13), s.FontWeight(s.Semibold), s.TextColor(theme.Text), s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"))
+												if r.Machine != "" {
+													machBg, machFg := theme.Fill, theme.Text3
+													if r.Host != "" {
+														machBg, machFg = theme.AccentSoft, theme.AccentText
+													}
+													ui.Row().Style(s.Padding(1, 6), s.Radius(4), s.Background(machBg), s.NoShrink(true)).Children(func() {
+														ui.Text(r.Machine).Style(s.FontSize(10.5), s.FontWeight(s.Medium), s.TextColor(machFg), s.SingleLine(true))
+													})
+												}
+											})
+											ui.Text(r.Session).Style(s.FontSize(11.5), s.TextColor(theme.Text3), s.SingleLine(true), s.Ellipsis("…"))
+											if r.Preview != "" {
+												ui.Text(r.Preview).Style(s.FontSize(12), s.LineHeight(1.38), s.TextColor(theme.Text2), s.MaxLines(2), s.Ellipsis("…"))
+											}
+										})
 									})
 								}
 							})
@@ -351,37 +413,74 @@ func (c *Controller) mailView() {
 					})
 					return
 				}
-				ui.Column().Style(s.Padding(16, 20), s.Gap(10), s.Width(s.Fill)).Children(func() {
+				ui.Column().Style(s.Padding(18, 24), s.Gap(12), s.Width(s.Fill)).Children(func() {
 					for _, m := range msgs {
 						msg := m
-						ui.Column().Style(s.Padding(12, 14), s.Gap(6), s.Radius(10), s.Background(theme.Well),
+						draft := ui.NewSignal("")
+						ui.Column().Style(s.Padding(14, 16), s.Gap(8), s.Radius(10), s.Background(theme.Well),
 							s.BorderWidth(1), s.BorderColor(theme.Line)).Children(func() {
 							sender := msg.FromLabel
 							if sender == "" {
 								sender = msg.From
 							}
 							ui.Row().Style(s.Direction(s.Horizontal), s.Gap(8), s.Align(s.Center)).Children(func() {
-								ui.Text(sender).Style(s.FontSize(13), s.FontWeight(s.Semibold), s.TextColor(theme.Text))
-								ui.Text(msg.Session).Style(s.FontSize(12), s.TextColor(theme.Text3))
+								ui.Text(sender).Style(s.FontSize(13.5), s.FontWeight(s.Semibold), s.TextColor(theme.Text))
+								meta := msg.Session
+								if msg.Machine != "" {
+									meta = msg.Session + " · " + msg.Machine
+								}
+								ui.Text(meta).Style(s.FontSize(12), s.TextColor(theme.Text3))
 								ui.Box().Style(s.Grow(1))
+								if len(msg.Replies) > 0 {
+									ui.Row().Style(s.Padding(2, 8), s.Radius(99), s.Background(theme.OkSoft)).Children(func() {
+										ui.Text("Replied").Style(s.FontSize(11), s.FontWeight(s.Medium), s.TextColor(theme.Ok))
+									})
+								} else {
+									ui.Row().Style(s.Padding(2, 8), s.Radius(99), s.Background(theme.NeedSoft)).Children(func() {
+										ui.Text("Awaiting reply").Style(s.FontSize(11), s.FontWeight(s.Medium), s.TextColor(theme.Need))
+									})
+								}
 								if ts := formatClock(msg.SentAt); ts != "" {
-									ui.Text(ts).Style(s.FontSize(12), s.TextColor(theme.Text4))
+									ui.Text(ts).Style(s.FontSize(12), s.FontFeatures("tnum"), s.TextColor(theme.Text4))
 								}
 							})
 							if msg.Subject != "" {
-								ui.Text(msg.Subject).Style(s.FontSize(13), s.FontWeight(s.Medium), s.TextColor(theme.AccentText))
+								ui.Text(msg.Subject).Style(s.FontSize(13.5), s.FontWeight(s.Medium), s.TextColor(theme.AccentText))
 							}
-							ui.Text(msg.Text).Style(s.FontSize(13), s.LineHeight(1.45), s.TextColor(theme.Text2))
-							ui.Row().Style(s.Direction(s.Horizontal), s.Gap(8), s.Align(s.Center)).Children(func() {
-								ui.TextInputBase(c.MailReply).
-									Placeholder("Reply to "+msg.From+"…").
-									Style(s.Grow(1), s.MinWidth(0), s.Padding(5, 8), s.Radius(6),
+							ui.Text(msg.Text).Style(s.FontSize(13), s.LineHeight(1.48), s.TextColor(theme.Text2))
+							for _, rep := range msg.Replies {
+								r := rep
+								ui.Row().Style(s.Direction(s.Horizontal), s.Margin(4, 0, 0, 10), s.Radius(8), s.Overflow(s.Clip),
+									s.Background(theme.Pane), s.BorderWidth(1), s.BorderColor(theme.Line)).Children(func() {
+									ui.Box().Style(s.Width(3), s.Height(s.Fill), s.Background(theme.Accent), s.NoShrink(true))
+									ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Padding(8, 12), s.Gap(4)).Children(func() {
+										ui.Row().Style(s.Direction(s.Horizontal), s.Gap(8), s.Align(s.Center)).Children(func() {
+											ui.Text("You").Style(s.FontSize(12), s.FontWeight(s.Semibold), s.TextColor(theme.AccentText))
+											ui.Text("replied").Style(s.FontSize(11.5), s.TextColor(theme.Text3))
+											ui.Box().Style(s.Grow(1))
+											if ts := formatClock(r.SentAt); ts != "" {
+												ui.Text(ts).Style(s.FontSize(11.5), s.FontFeatures("tnum"), s.TextColor(theme.Text4))
+											}
+										})
+										ui.Text(r.Text).Style(s.FontSize(12.5), s.LineHeight(1.45), s.TextColor(theme.Text))
+									})
+								})
+							}
+							ui.Row().Style(s.Direction(s.Horizontal), s.Gap(8), s.Align(s.Center), s.Margin(4, 0, 0, 0)).Children(func() {
+								ui.TextInputBase(draft).
+									Placeholder("Reply to "+sender+"…").
+									Style(s.Grow(1), s.MinWidth(0), s.Padding(6, 10), s.Radius(7),
 										s.Background(theme.Pane), s.BorderWidth(1), s.BorderColor(theme.Line2),
 										s.FontSize(12.5), s.TextColor(theme.Text))
 								ui.ButtonBase().Style(newBtn, s.Background(theme.Fill), s.BorderColor(theme.Line2), s.TextColor(theme.AccentText)).
 									Label("Reply mail " + msg.From).
 									OnClick(func() {
-										c.SendHumanMailReply(msg.Host, msg.Session, msg.From, c.MailReply.Peek())
+										body := strings.TrimSpace(draft.Peek())
+										if body == "" {
+											body = strings.TrimSpace(c.MailReply.Peek())
+										}
+										c.SendHumanMailReplyTo(msg.Host, msg.Session, msg.From, msg.ID, body)
+										draft.Set("")
 									}).
 									Children(func() { ui.Text("Reply") })
 							})
@@ -472,32 +571,99 @@ func (c *Controller) artifactsArea(r Row) {
 				})
 				return
 			}
-			ui.Column().Style(s.Padding(20, 28), s.Gap(10), s.Width(s.Fill)).Children(func() {
+			ui.Column().Style(s.Padding(20, 28), s.Gap(12), s.Width(s.Fill)).Children(func() {
 				for _, art := range arts {
 					a := art
 					title := a.Title
 					if title == "" {
 						title = a.Kind
 					}
-					ui.Column().Style(s.Padding(12, 14), s.Gap(5), s.Radius(10), s.Background(theme.Well),
+					kindLabel := "Artifact"
+					switch a.Kind {
+					case "tml":
+						kindLabel = "Interactive surface"
+					case "screenshot":
+						kindLabel = "Screenshot"
+					default:
+						if a.Kind != "" {
+							kindLabel = a.Kind
+						}
+					}
+					stateLabel := "Completed"
+					stateBg, stateFg := theme.Fill, theme.Text3
+					if a.Open {
+						stateLabel = "Open"
+						stateBg, stateFg = theme.OkSoft, theme.Ok
+					} else if a.Reason != "" && a.Reason != "program" {
+						stateLabel = "Closed · " + a.Reason
+					}
+					tsSec := a.At
+					if tsSec > 1e12 {
+						tsSec /= 1e9
+					}
+					summary := extractArtifactSummary(a.Doc)
+					ui.Column().Style(s.Padding(14, 16), s.Gap(7), s.Radius(10), s.Background(theme.Well),
 						s.BorderWidth(1), s.BorderColor(theme.Line)).Children(func() {
 						ui.Row().Style(s.Direction(s.Horizontal), s.Gap(8), s.Align(s.Center)).Children(func() {
-							ui.Text(title).Style(s.FontSize(13.5), s.FontWeight(s.Semibold), s.TextColor(theme.Text), s.Grow(1))
-							ui.Text(a.Kind).Style(s.FontSize(11.5), s.FontWeight(s.Medium), s.TextColor(theme.AccentText))
+							ui.Text(title).Style(s.FontSize(14), s.FontWeight(s.Semibold), s.TextColor(theme.Text), s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"))
+							ui.Row().Style(s.Padding(2, 8), s.Radius(99), s.Background(theme.AccentSoft)).Children(func() {
+								ui.Text(kindLabel).Style(s.FontSize(11), s.FontWeight(s.Medium), s.TextColor(theme.AccentText))
+							})
+							ui.Row().Style(s.Padding(2, 8), s.Radius(99), s.Background(stateBg)).Children(func() {
+								ui.Text(stateLabel).Style(s.FontSize(11), s.FontWeight(s.Medium), s.TextColor(stateFg))
+							})
+							if ts := formatClock(tsSec); ts != "" {
+								ui.Text(ts).Style(s.FontSize(11.5), s.FontFeatures("tnum"), s.TextColor(theme.Text4))
+							}
 						})
+						if summary != "" {
+							ui.Text(summary).Style(s.FontSize(13), s.LineHeight(1.45), s.TextColor(theme.Text2))
+						}
+						if a.Surface != "" {
+							ui.Text("Surface "+a.Surface).Style(s.Font(c.MonoFont), s.FontSize(11.5), s.TextColor(theme.Text4))
+						}
 						if a.Path != "" {
-							ui.Text(a.Path).Style(s.Font(c.MonoFont), s.FontSize(12), s.TextColor(theme.Text3))
+							meta := a.Path
+							if a.Format != "" {
+								meta += " (" + a.Format + ")"
+							}
+							ui.Text(meta).Style(s.Font(c.MonoFont), s.FontSize(12), s.TextColor(theme.Text3))
 						}
 						if len(a.Value) > 0 && string(a.Value) != "null" {
-							val := string(a.Value)
+							val := strings.Trim(string(a.Value), `"`)
 							if len(val) > 300 {
 								val = val[:300] + "…"
 							}
-							ui.Text(val).Style(s.Font(c.MonoFont), s.FontSize(12), s.TextColor(theme.Text2))
+							ui.Row().Style(s.Direction(s.Horizontal), s.Gap(8), s.Align(s.Center), s.Padding(7, 10), s.Radius(7), s.Background(theme.Pane), s.BorderWidth(1), s.BorderColor(theme.Line)).Children(func() {
+								ui.Text("Result").Style(s.FontSize(11.5), s.FontWeight(s.Semibold), s.TextColor(theme.Text3), s.NoShrink(true))
+								ui.Text(val).Style(s.Font(c.MonoFont), s.FontSize(12), s.TextColor(theme.Text), s.Grow(1), s.MinWidth(0))
+							})
 						}
 					})
 				}
 			})
 		})
 	})
+}
+
+func extractArtifactSummary(raw json.RawMessage) string {
+	if len(raw) == 0 {
+		return ""
+	}
+	var node struct {
+		Text     string            `json:"text"`
+		Children []json.RawMessage `json:"children"`
+	}
+	if err := json.Unmarshal(raw, &node); err != nil {
+		return ""
+	}
+	if t := strings.TrimSpace(node.Text); t != "" {
+		return t
+	}
+	for _, ch := range node.Children {
+		if s := extractArtifactSummary(ch); s != "" {
+			return s
+		}
+	}
+	return ""
 }

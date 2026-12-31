@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"image"
-	"image/color"
 	_ "image/gif"
 	_ "image/jpeg"
 	_ "image/png"
@@ -13,9 +12,6 @@ import (
 
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
-	"tuios.dev/plot"
-	"tuios.dev/sketch"
-	"tuios.dev/sketch/raster"
 	"tuios.dev/tml"
 	"tuios.dev/ui/imagedecode"
 
@@ -23,8 +19,7 @@ import (
 )
 
 const (
-	imagePixels  = 4096 * 4096
-	mermaidScale = 2
+	imagePixels = 4096 * 4096
 )
 
 type media struct {
@@ -134,61 +129,9 @@ func mediaNote(alt, why string) {
 
 func (r *draw) mermaid(n *tml.Node) {
 	src := strings.TrimSpace(r.raw(n))
-	m := r.v.media("mmd", src)
-	dark := r.v.c != nil && r.v.c.Theme().Dark
-	if m.err != "" {
-		ui.Column().Style(s.Gap(6), s.Width(s.Fill)).Children(func() {
-			ui.Text("guios cannot draw this diagram: "+m.err).Style(s.FontSize(fsSmall), s.TextColor(theme.Need))
-			ui.Text(src).Style(s.Font(r.v.o.Mono), s.FontSize(fsCode), s.TextColor(theme.Text3))
-		})
-		return
-	}
-	if (m.bm == nil || m.dark != dark) && !m.busy {
-		m.dark = dark
-		th := r.sketchTheme()
-		r.v.decode(m, func() (*ui.Bitmap, float32, float32, string) { return drawMermaid(src, th) })
-	}
-	if m.bm == nil {
-		ui.Box().Style(s.Width(s.Fill), s.Height(cellH*4))
-		return
-	}
-	ui.Column().Style(s.Width(s.Fill), s.Align(s.Center)).Children(func() {
-		ui.Image(m.bm).Fit(ui.Contain).Label("Diagram").Style(s.MaxWidth(m.w), s.Width(s.Fill), s.AspectRatio(m.w/m.h))
+	ui.Column().Style(s.Gap(6), s.Width(s.Fill), s.Padding(10, 12), s.Radius(8),
+		s.Background(theme.Well), s.BorderWidth(1), s.BorderColor(theme.Line)).Label("Diagram").Children(func() {
+		ui.Text("Mermaid diagram").Style(s.FontSize(fsSmall), s.FontWeight(s.Semibold), s.TextColor(theme.Text3))
+		ui.Text(src).Style(s.Font(r.v.o.Mono), s.FontSize(fsCode), s.TextColor(theme.Text2))
 	})
-}
-
-func drawMermaid(src string, th *sketch.Theme) (*ui.Bitmap, float32, float32, string) {
-	out, err := sketch.Render(src, sketch.RenderOptions{Theme: th})
-	if err != nil {
-		return nil, 0, 0, oneLine(err.Error())
-	}
-	img, err := raster.Draw(out.Data, raster.Options{Scale: mermaidScale * fsBody / 16, Theme: th, Readable: true, MaxPixels: 16_000_000})
-	if err != nil {
-		return nil, 0, 0, oneLine(err.Error())
-	}
-	k := float32(fsBody) / 16
-	return ui.NewBitmap(img), float32(out.Width) * k, float32(out.Height) * k, ""
-}
-
-func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
-
-func (r *draw) sketchTheme() *sketch.Theme {
-	nc := func(c s.Color) color.Color { return color.NRGBA{R: c.R, G: c.G, B: c.B, A: c.A} }
-	card, text, accent := theme.Fill(), theme.Text(), theme.Accent()
-	t := &sketch.Theme{
-		Bg:         nc(card),
-		Fg:         nc(text),
-		Muted:      nc(theme.Text3()),
-		Line:       nc(theme.Text3()),
-		Surface:    nc(card.Mix(text, 0.06).Mix(accent, 0.04)),
-		SurfaceAlt: nc(card.Mix(text, 0.11)),
-		Border:     nc(card.Mix(text, 0.24)),
-		Accent:     nc(accent),
-		Critical:   nc(theme.Err()),
-		Radius:     6,
-	}
-	for i := range t.Series {
-		t.Series[i] = nc(r.chartColor(plot.SeriesRole(i), theme.Accent))
-	}
-	return t
 }

@@ -1,18 +1,27 @@
 package look
 
 import (
+	"strconv"
 	"strings"
 
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
-	"github.com/Gaurav-Gosain/mygo/v2/ui/editor"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/theme"
+	"github.com/Gaurav-Gosain/tuios/internal/diffview"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/preview"
 )
 
+type textLine struct {
+	n     int
+	text  string
+	spans []diffview.Span
+}
+
 type textView struct {
-	st    *editor.State
+	src   string
+	rows  []textLine
+	mono  string
 	err   *ui.Signal[string]
 	ready *ui.Signal[bool]
 }
@@ -40,18 +49,18 @@ func (l *Look) textBody() {
 		case 1:
 			Failed(t.err.Peek())
 		default:
-			c := ui.Current()
-			ui.Watch(func() [2]any { return [2]any{c.Theme().Dark, theme.Hue.Get()} }, func(k, _ [2]any) {
-				th := editor.DefaultTheme(c.Theme())
-				light, dark := theme.Palettes(k[1].(float32))
-				th.Background = light.Pane
-				if k[0].(bool) {
-					th.Background = dark.Pane
-				}
-				t.st.Theme = th
-				t.st.Refresh()
-			})
-			editor.View(t.st).Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0))
+			idxs := make([]int, len(t.rows))
+			for i := range idxs {
+				idxs[i] = i
+			}
+			sig := ui.NewSignalFunc(idxs, func(a, b []int) bool { return false })
+			ui.List(sig, func(i int) int { return i + 1 }, func(i int, _ ui.ListRow) {
+				r := t.rows[i]
+				ui.Row().Style(s.Direction(s.Horizontal), s.Gap(12), s.Padding(0, 14), s.Width(s.Fill), s.Align(s.Center)).Children(func() {
+					ui.Text(strconv.Itoa(r.n)).Style(s.Width(40), s.Font(t.mono), s.FontSize(11.5), s.TextColor(theme.Text4), s.TextAlign(s.End), s.NoShrink(true))
+					ui.Spans(func() []ui.Span { return theme.CodeSpans(r.text, r.spans) }).Style(s.Font(t.mono), s.FontSize(12), s.SingleLine(true), s.Grow(1), s.MinWidth(0))
+				})
+			}).RowHeight(21).Label("Code editor").Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0), s.Padding(10, 0), s.Background(theme.Pane))
 		}
 	})
 }
@@ -60,9 +69,9 @@ func (l *Look) textState() *textView {
 	if l.text != nil {
 		return l.text
 	}
-	t := &textView{err: ui.NewSignal(""), ready: ui.NewSignal(false)}
+	t := &textView{mono: l.o.Mono, err: ui.NewSignal(""), ready: ui.NewSignal(false)}
 	l.text = t
-	c, ctx, path, name, mono := ui.Current(), l.ctx, l.Path, l.Name, l.o.Mono
+	c, ctx, path, name := ui.Current(), l.ctx, l.Path, l.Name
 	go func() {
 		data, err := readCapped(path, editMax)
 		if ctx.Err() != nil {
@@ -73,14 +82,23 @@ func (l *Look) textState() *textView {
 			return
 		}
 		src := strings.ToValidUTF8(string(data), "\uFFFD")
-		lang := editor.LanguageForText(name, src)
+		src = strings.ReplaceAll(src, "\r\n", "\n")
+		lines := strings.Split(src, "\n")
+		toks := diffview.Highlight(name, lines)
+		rows := make([]textLine, len(lines))
+		for i, ln := range lines {
+			var sp []diffview.Span
+			if i < len(toks) {
+				sp = toks[i]
+			}
+			rows[i] = textLine{n: i + 1, text: ln, spans: sp}
+		}
 		c.Post(func() {
 			if ctx.Err() != nil {
 				return
 			}
-			buf := editor.NewBuffer(src)
-			buf.SetLanguage(lang)
-			t.st = &editor.State{Buffer: buf, ReadOnly: true, Font: editor.Font{Family: mono, Size: 12}}
+			t.src = src
+			t.rows = rows
 			t.ready.Set(true)
 		})
 	}()

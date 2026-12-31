@@ -12,7 +12,6 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/theme"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
-	"tuios.dev/loom"
 	"tuios.dev/tml"
 )
 
@@ -50,7 +49,7 @@ func (r *draw) run(acts []tml.Action, ptr string, vars map[string]any, event map
 	if event != nil {
 		extra["event"] = event
 	}
-	res, err := loom.RunActions(r.v.doc, r.v.store, r.v.lv, ptr, acts, &tml.Env{Vars: scope(vars, extra)})
+	res, err := runActions(r.v.doc, r.v.store, r.v.lv, ptr, acts, &tml.Env{Vars: scope(vars, extra)})
 	if err != nil {
 		r.v.o.Toast(err.Error())
 	}
@@ -79,7 +78,7 @@ func (r *draw) fieldValue(n *tml.Node, ptr string, vars map[string]any) any {
 }
 
 func (r *draw) setField(n *tml.Node, ptr string, vars map[string]any, value any) {
-	res := loom.Result{View: true}
+	res := actionResult{View: true}
 	if p := n.AttrString("bind"); p != "" {
 		ch, err := r.v.store.Set(p, value)
 		if err != nil {
@@ -91,7 +90,7 @@ func (r *draw) setField(n *tml.Node, ptr string, vars map[string]any, value any)
 		r.v.lv.Text[fieldKey(n, ptr)] = tml.Stringify(value)
 	}
 	if acts := r.actions(n, "on-change"); len(acts) > 0 {
-		r2, err := loom.RunActions(r.v.doc, r.v.store, r.v.lv, ptr, acts, &tml.Env{Vars: scope(vars, map[string]any{"event": map[string]any{"value": value}})})
+		r2, err := runActions(r.v.doc, r.v.store, r.v.lv, ptr, acts, &tml.Env{Vars: scope(vars, map[string]any{"event": map[string]any{"value": value}})})
 		if err != nil {
 			r.v.o.Toast(err.Error())
 		}
@@ -339,7 +338,7 @@ func options(opts []any) (ids, labels []string) {
 	return ids, labels
 }
 
-func (v *View) result(res loom.Result) {
+func (v *View) result(res actionResult) {
 	if len(res.Changed) > 0 {
 		v.bump()
 	}

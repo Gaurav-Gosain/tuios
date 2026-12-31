@@ -9,7 +9,6 @@ import (
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/theme"
-	"tuios.dev/loom"
 	"tuios.dev/tml"
 )
 
@@ -113,20 +112,20 @@ func (r *draw) table(n *tml.Node, ptr string, vars map[string]any) {
 	}
 	rows := r.data(n, "rows", vars)
 	if filter, ok := r.v.lv.Filter[key]; ok {
-		rows = loom.FilterRows(rows, filter)
+		rows = filterRows(rows, filter)
 	} else if raw := n.AttrString("filter"); raw != "" {
 		expr, err := tml.ParseBinding(raw)
 		if err != nil {
 			expr = nil
 		}
-		rows = loom.FilterBoundRows(rows, expr, &tml.Env{Vars: vars})
+		rows = filterBoundRows(rows, expr, &tml.Env{Vars: vars})
 	}
 	spec, ok := r.v.lv.Sort[key]
 	if !ok {
-		spec, _ = loom.ParseSort(n.AttrString("sort"))
+		spec, _ = parseSort(n.AttrString("sort"))
 	}
 	if spec.Field != "" {
-		rows = loom.SortRows(rows, spec)
+		rows = sortRows(rows, spec)
 	}
 	sel := n.AttrString("select")
 	selectable := sel == "single" || sel == "multi"
@@ -174,7 +173,7 @@ func (r *draw) table(n *tml.Node, ptr string, vars map[string]any) {
 				h := ui.Text(title).Style(s.FontSize(fsSmall), s.FontWeight(s.Semibold), s.TextColor(theme.Text3), cellLook(col))
 				if col.sortable {
 					h.Style(s.Cursor(s.CursorPointer)).Label("Sort by " + col.title).OnClick(func() {
-						next := loom.SortSpec{Field: col.field}
+						next := sortSpec{Field: col.field}
 						if spec.Field == col.field && !spec.Desc {
 							next.Desc = true
 						}
@@ -289,7 +288,7 @@ func (r *draw) tabs(n *tml.Node, ptr string, vars map[string]any) {
 					continue
 				}
 				t.OnClick(func() {
-					res := loom.Result{View: true}
+					res := actionResult{View: true}
 					if statePath != "" {
 						if ch, err := r.v.store.Set(statePath, ids[i]); err == nil {
 							res.Changed = ch
@@ -299,7 +298,7 @@ func (r *draw) tabs(n *tml.Node, ptr string, vars map[string]any) {
 						r.v.bump()
 					}
 					if acts := r.actions(n, "on-change"); len(acts) > 0 {
-						r2, _ := loom.RunActions(r.v.doc, r.v.store, r.v.lv, ptr, acts, &tml.Env{Vars: scope(vars, map[string]any{"event": map[string]any{"value": ids[i]}})})
+						r2, _ := runActions(r.v.doc, r.v.store, r.v.lv, ptr, acts, &tml.Env{Vars: scope(vars, map[string]any{"event": map[string]any{"value": ids[i]}})})
 						res.Changed = append(res.Changed, r2.Changed...)
 						res.Effects = append(res.Effects, r2.Effects...)
 					}

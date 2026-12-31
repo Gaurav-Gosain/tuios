@@ -2,8 +2,14 @@ package scrollback
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
+
+	s "github.com/Gaurav-Gosain/mygo/v2/style"
+	"github.com/Gaurav-Gosain/mygo/v2/ui"
+
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/theme"
 )
 
 func TestParseAndFilterLines(t *testing.T) {
@@ -38,5 +44,61 @@ func TestParseAndFilterLines(t *testing.T) {
 	b.Close()
 	if b.Open.Peek() {
 		t.Fatalf("expected browser to close")
+	}
+}
+
+func TestScrollback5000Rows40HitsInPlace(t *testing.T) {
+	var sb strings.Builder
+	for i := 1; i <= 5000; i++ {
+		if i%125 == 0 {
+			fmt.Fprintf(&sb, "14:%02d:%02d WARN tile-worker ERR_TIMEOUT upstream=juniper-lab tile=12/%d/8\n", (i/60)%60, i%60, i)
+		} else {
+			fmt.Fprintf(&sb, "14:%02d:%02d INFO tile-worker GET /tiles/12/%d/8.png 200 4ms cache=hit\n", (i/60)%60, i%60, i)
+		}
+	}
+	payload, err := json.Marshal(map[string]any{
+		"type":    "pane_content",
+		"content": sb.String(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := New(Options{
+		Capture: func(session, pane string, commands, lines int, done func(json.RawMessage, error)) {
+			done(payload, nil)
+		},
+	})
+	tt := ui.NewTesterWith(func() {
+		theme.Apply()
+		ui.Current().Root().Style(s.Background(theme.Base), s.TextColor(theme.Text))
+		b.View()
+	}, 1180, 820, ui.TesterOptions{Dark: true})
+	t.Cleanup(tt.Close)
+
+	b.Show("rillmap", "tile-worker", "tile-worker")
+	b.Query.Set("ERR_TIMEOUT")
+	b.JumpToFirstHit()
+	tt.Frame()
+
+	if len(b.Lines.Peek()) != 5000 {
+		t.Fatalf("expected 5000 lines, got %d", len(b.Lines.Peek()))
+	}
+	if hits := b.HitCount(); hits != 40 {
+		t.Fatalf("expected 40 hits across 5000 lines, got %d", hits)
+	}
+	if b.MatchesOnly.Peek() {
+		t.Fatal("expected MatchesOnly false by default so all 5000 rows remain visible")
+	}
+	if !tt.HasText("1 / 40 hits · 5000 lines") {
+		t.Fatalf("expected hit and line counter in header, texts: %q", tt.Texts())
+	}
+	spans := HighlightSpans("14:02:05 WARN tile-worker ERR_TIMEOUT upstream=juniper-lab", "ERR_TIMEOUT", true)
+	if len(spans) != 3 || spans[1].Text != "ERR_TIMEOUT" {
+		t.Fatalf("expected 3 spans with in-place hit span, got %+v", spans)
+	}
+	b.StepHit(1)
+	tt.Frame()
+	if b.ActiveHit.Peek() != 1 || !tt.HasText("2 / 40 hits · 5000 lines") {
+		t.Fatalf("expected ActiveHit 1 after StepHit(1), got %d", b.ActiveHit.Peek())
 	}
 }

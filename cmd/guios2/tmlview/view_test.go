@@ -298,7 +298,7 @@ func TestMediaDraws(t *testing.T) {
 	tt, v, _ := tester(t, f, true, 700, 600)
 	defer tt.Close()
 	done := func() bool {
-		if len(v.medias) < 3 {
+		if len(v.medias) < 2 {
 			return false
 		}
 		for _, m := range v.medias {
@@ -318,8 +318,8 @@ func TestMediaDraws(t *testing.T) {
 			errs++
 		}
 	}
-	if bms != 2 || errs != 1 || !tt.HasText("guios cannot read this image.") {
-		t.Fatalf("%d pictures and %d errors, want 2 and 1: %q", bms, errs, tt.Texts())
+	if bms != 1 || errs != 1 || !tt.HasText("guios cannot read this image.") || !tt.HasText("Mermaid diagram") {
+		t.Fatalf("%d pictures and %d errors, want 1 and 1: %q", bms, errs, tt.Texts())
 	}
 }
 

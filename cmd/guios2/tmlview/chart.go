@@ -10,7 +10,6 @@ import (
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/theme"
-	"tuios.dev/loom"
 	"tuios.dev/plot"
 	"tuios.dev/tml"
 )
@@ -125,9 +124,9 @@ func (r *draw) chart(n *tml.Node, ptr string, vars map[string]any) {
 	switch n.Type {
 	case "bar":
 		data := r.data(n, "data", vars)
-		vals := loom.ChartValues(data, n.AttrString("y"))
-		labels := loom.ChartLabels(data, n.AttrString("x"))
-		roles, keys := loom.ChartRowRoles(data)
+		vals := chartValues(data, n.AttrString("y"))
+		labels := chartLabels(data, n.AttrString("x"))
+		roles, keys := chartRowRoles(data)
 		legend = keys
 		horiz := n.AttrString("dir") == "h"
 		if horiz {
@@ -143,7 +142,7 @@ func (r *draw) chart(n *tml.Node, ptr string, vars map[string]any) {
 		}
 		for i, f := range fields {
 			f = strings.TrimSpace(f)
-			sr := plot.Series{Name: f, Values: loom.ChartValues(data, f), Role: plot.SeriesRole(i)}
+			sr := plot.Series{Name: f, Values: chartValues(data, f), Role: plot.SeriesRole(i)}
 			if i == 0 && role != "" {
 				sr.Role = role
 			}
@@ -154,22 +153,22 @@ func (r *draw) chart(n *tml.Node, ptr string, vars map[string]any) {
 				legend = append(legend, plot.LegendItem{Label: sr.Name, Role: sr.Role})
 			}
 		}
-		labels := loom.ChartLabels(data, n.AttrString("x"))
+		labels := chartLabels(data, n.AttrString("x"))
 		axis := n.Type == "area" || r.truthyAttr(n, "axis", vars)
 		body = func(e ui.Element) { r.lineChart(e, series, labels, n.Type == "area", axis) }
 	case "histogram":
-		vals := loom.ChartValues(r.data(n, "values", vars), "")
+		vals := chartValues(r.data(n, "values", vars), "")
 		bins := int(r.num(n, "bins", vars, 0))
 		rows = 5
 		body = func(e ui.Element) { r.histogram(e, vals, bins, role) }
 	case "heatmap":
-		grid, rowL, colL := loom.ChartGrid(r.data(n, "data", vars), n.AttrString("x"), n.AttrString("y"), n.AttrString("v"))
+		grid, rowL, colL := chartGrid(r.data(n, "data", vars), n.AttrString("x"), n.AttrString("y"), n.AttrString("v"))
 		rows = len(rowL) + 2
 		body = func(e ui.Element) { r.heatmap(e, grid, rowL, colL) }
 	case "pie":
 		data := r.data(n, "data", vars)
-		vals := loom.ChartValues(data, n.AttrString("v"))
-		labels := loom.ChartLabels(data, n.AttrString("label"))
+		vals := chartValues(data, n.AttrString("v"))
+		labels := chartLabels(data, n.AttrString("label"))
 		rows = 7
 		body = func(e ui.Element) { r.pie(e, vals, labels, n.AttrString("style") == "donut") }
 	}
@@ -627,7 +626,7 @@ func arc(cx, cy, rad, inner float32, a0, a1 float64) *ui.Path {
 }
 
 func (r *draw) sparkline(n *tml.Node, vars map[string]any, title string, role plot.Role) {
-	vals := loom.ChartValues(r.data(n, "values", vars), "")
+	vals := chartValues(r.data(n, "values", vars), "")
 	last := ""
 	for _, v := range slices.Backward(vals) {
 		if finite(v) {
@@ -704,8 +703,8 @@ func (r *draw) gauge(n *tml.Node, vars map[string]any, title string, role plot.R
 
 func (r *draw) worldMap(n *tml.Node, ptr string, vars map[string]any, title string) {
 	data := r.data(n, "data", vars)
-	vals := loom.ChartValues(data, n.AttrString("y"))
-	keys := loom.ChartLabels(data, n.AttrString("x"))
+	vals := chartValues(data, n.AttrString("y"))
+	keys := chartLabels(data, n.AttrString("x"))
 	codes := map[string]float64{}
 	for i, k := range keys {
 		code := strings.ToUpper(strings.TrimSpace(k))

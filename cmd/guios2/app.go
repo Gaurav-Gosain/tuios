@@ -82,6 +82,7 @@ type app struct {
 	sb             *sidebar.Sidebar
 	sh             *shell.Shell
 	nv             *navigator.Navigator
+	navMounted     *ui.Signal[bool]
 	panes          *term.Panes
 	router         *keys.Router
 	ch             *chrome
@@ -95,6 +96,7 @@ type app struct {
 	mu           sync.Mutex
 	localClient  *client.Client
 	previewKey   []byte
+	navCaptures  map[string]*ui.Signal[string]
 	tmlViews     map[string]*tmlview.View
 	workingSince map[string]time.Time
 	finishedSeen map[string]bool
@@ -133,8 +135,10 @@ func newApp(opts appOptions) *app {
 		mode:           ui.NewSignal(""),
 		lookMounted:    ui.NewSignal(false),
 		scrollMounted:  ui.NewSignal(false),
+		navMounted:     ui.NewSignal(false),
 		ended:          ui.NewSignalFunc[[]proto.Conversation](nil, func(a, b []proto.Conversation) bool { return false }),
 		localName:      localName,
+		navCaptures:    map[string]*ui.Signal[string]{},
 		tmlViews:       map[string]*tmlview.View{},
 		workingSince:   map[string]time.Time{},
 		finishedSeen:   map[string]bool{},
@@ -313,7 +317,6 @@ func newApp(opts appOptions) *app {
 		StageActions: true,
 	})
 
-	a.nv = navigator.New(a.st, navigator.Options{})
 	a.router = keys.New(cfg, keys.Options{Send: func(id string, b []byte) { a.panes.Send(id, b) }, Notify: notify})
 	keys.StoreActions(a.router, a.st)
 	a.panes = term.NewPanes(client.Local{}, pr.Settings.Peek(), a.router)
@@ -389,7 +392,7 @@ func newApp(opts appOptions) *app {
 	a.ch = newChrome(a.st, a.sh, pr, cfg)
 	a.ch.reg.Handle(func() { quit() }, "app.quit")
 	a.ch.reg.Handle(func() { a.closeTopPopup() }, "popup.close")
-	a.ch.reg.Handle(func() { a.nv.Open("") }, "navigator.open")
+	a.ch.reg.Handle(func() { a.openNavigator("") }, "navigator.open")
 	a.ch.reg.Handle(func() { a.openScrollback() }, "scrollback.open")
 	a.ch.reg.Handle(func() { a.loadEnded() }, "conversation.resume")
 	a.ch.reg.Handle(func() {
@@ -399,6 +402,31 @@ func newApp(opts appOptions) *app {
 			a.openMode("agents")
 		}
 	}, "agents.toggle")
+	a.ch.reg.Handle(func() { a.openMode("agents") }, "agent_reply", "prefix_inbox")
+	a.ch.reg.Handle(func() {
+		a.openMode("agents")
+		a.ag.OpenViewMode("mail")
+	}, "open_mailbox", "prefix_mail")
+	a.ch.reg.Handle(func() {
+		a.openMode("agents")
+		a.ag.OpenViewMode("list")
+		a.ag.ActiveTab.Set("artifacts")
+		if row, ok := a.ag.SelectedRow(); ok {
+			a.ag.LoadArtifacts(row)
+		}
+	}, "agents.artifacts", "inbox_artifact")
+	a.ch.reg.Handle(func() {
+		if row, ok := a.ag.SelectedRow(); ok {
+			a.ag.SnoozeRow(row.Key, 15*time.Minute)
+		}
+	}, "agent_snooze")
+	a.ch.reg.Handle(func() { a.ag.MarkAllDoneRead() }, "inbox_mark_all")
+	a.ch.reg.Handle(func() { a.ch.openSettings("hosts") }, "host.add", "add_machine")
+	a.ch.reg.Handle(func() { a.ch.openSettings("appearance") }, "theme.pick", "theme_picker")
+	a.ch.reg.Handle(func() { a.ch.start.OpenHelp() }, "gui_keys", "prefix_help", "prefix_keybinds")
+	a.ch.reg.Handle(func() { a.ch.openSettings("") }, "prefix_settings")
+	a.ch.reg.Handle(func() { a.ch.openSettings("agents") }, "prefix_agents_settings")
+	a.ch.reg.Handle(func() { a.ch.palette.Show() }, "prefix_command_palette")
 	a.ch.reg.Handle(func() {
 		if a.mode.Peek() == "files" {
 			a.openMode("")
@@ -456,7 +484,11 @@ func (a *app) View() {
 	})
 	a.sh.View()
 	a.popupOverlay()
-	a.nv.View()
+	ui.Show(a.navMounted.Get, func() {
+		if a.nv != nil {
+			a.nv.View()
+		}
+	})
 	ui.Show(a.scrollMounted.Get, func() {
 		if a.scrollBrowser != nil {
 			a.scrollBrowser.View()

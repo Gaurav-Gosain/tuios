@@ -19,6 +19,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/store"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/theme"
 	"github.com/Gaurav-Gosain/tuios/internal/diffview"
+	"github.com/Gaurav-Gosain/tuios/internal/guios/git"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/preview"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
 )
@@ -39,7 +40,7 @@ type ScreenOptions struct {
 	MonoFont     string
 	OnBack       func()
 	OnOpenInPane func(host, filePath string) error
-	OnSaveFile   func(host, filePath, content string) error
+	OnSaveFile   func(host, filePath, baseHash, content string, force bool) (newHash string, diskText string, err error)
 	OnQuickLook  func(filePath string)
 	OnCopy       func(fromHost, srcPath, toHost string)
 	Notify       func(text string)
@@ -53,6 +54,7 @@ type previewData struct {
 	err     string
 	kind    preview.Kind
 	size    int
+	hash    string
 	text    string
 	lines   []string
 	spans   [][]diffview.Span
@@ -75,12 +77,20 @@ type Screen struct {
 	Status    *ui.Signal[string]
 	StatusErr *ui.Signal[bool]
 
-	opts    ScreenOptions
-	ctx     *ui.Context
-	preview *ui.Signal[previewData]
-	tree    *Tree
-	fsProxy *proxyFS
-	loadSeq int
+	opts             ScreenOptions
+	ctx              *ui.Context
+	preview          *ui.Signal[previewData]
+	editOrig         *ui.Signal[string]
+	editBaseHash     string
+	undoStack        []string
+	undoLast         string
+	undoRev          *ui.Signal[int]
+	discardPending   *ui.Signal[discardAction]
+	conflictDisk     *ui.Signal[string]
+	conflictShowBoth *ui.Signal[bool]
+	tree             *Tree
+	fsProxy          *proxyFS
+	loadSeq          int
 }
 
 type proxyFS struct {
@@ -111,10 +121,15 @@ func NewScreen(opts ScreenOptions) *Screen {
 		MDSource:  ui.NewSignal(false),
 		Editing:   ui.NewSignal(false),
 		EditText:  ui.NewSignal(""),
-		Status:    ui.NewSignal(""),
-		StatusErr: ui.NewSignal(false),
-		opts:      opts,
-		preview:   ui.NewSignalFunc(previewData{}, func(a, b previewData) bool { return false }),
+		Status:           ui.NewSignal(""),
+		StatusErr:        ui.NewSignal(false),
+		opts:             opts,
+		preview:          ui.NewSignalFunc(previewData{}, func(a, b previewData) bool { return false }),
+		editOrig:         ui.NewSignal(""),
+		undoRev:          ui.NewSignal(0),
+		discardPending:   ui.NewSignal(discardAction{}),
+		conflictDisk:     ui.NewSignal(""),
+		conflictShowBoth: ui.NewSignal(false),
 	}
 	sc.fsProxy = &proxyFS{current: func() FS {
 		if m, ok := sc.activeMachine(); ok {
@@ -181,6 +196,15 @@ func (sc *Screen) SelectMachine(host string) {
 	if sc.Active.Peek() == host {
 		return
 	}
+	if sc.IsDirty() {
+		sc.discardPending.Set(discardAction{kind: "machine", arg: host})
+		return
+	}
+	sc.selectMachineNow(host)
+}
+
+func (sc *Screen) selectMachineNow(host string) {
+	sc.clearEditorState()
 	sc.Active.Set(host)
 	sc.Selected.Set("")
 	sc.MDSource.Set(false)
@@ -208,14 +232,24 @@ func (sc *Screen) CycleMachine() {
 
 // OpenFile loads and previews path from the currently active machine.
 func (sc *Screen) OpenFile(filePath string) {
+	if filePath == "" {
+		return
+	}
+	if sc.IsDirty() && filePath != sc.Selected.Peek() {
+		sc.discardPending.Set(discardAction{kind: "open", arg: filePath})
+		return
+	}
+	sc.openFileNow(filePath)
+}
+
+func (sc *Screen) openFileNow(filePath string) {
 	m, ok := sc.activeMachine()
 	if !ok || filePath == "" {
 		return
 	}
+	sc.clearEditorState()
 	sc.Selected.Set(filePath)
 	sc.MDSource.Set(false)
-	sc.Editing.Set(false)
-	sc.EditText.Set("")
 	sc.Status.Set("")
 	sc.StatusErr.Set(false)
 	sc.loadSeq++
@@ -254,7 +288,7 @@ func decodePreview(host, filePath, name string, data []byte, err error) previewD
 	if err != nil {
 		return previewData{host: host, path: filePath, name: name, err: err.Error()}
 	}
-	pd := previewData{host: host, path: filePath, name: name, size: len(data)}
+	pd := previewData{host: host, path: filePath, name: name, size: len(data), hash: git.Hash(data)}
 	pd.kind = preview.Detect(name, data)
 	if pd.kind == preview.Image {
 		if img, _, decErr := image.Decode(bytes.NewReader(data)); decErr == nil {
@@ -382,10 +416,7 @@ func (sc *Screen) TopBar(st *store.Store) {
 		return ""
 	}
 	back := func() {
-		sc.Open.Set(false)
-		if sc.opts.OnBack != nil {
-			sc.opts.OnBack()
-		}
+		sc.RequestBack()
 	}
 	ui.Row().Style(scTopBar).DragWindow().Children(func() {
 		ui.Row().Style(scCrumb).Role(ui.RoleButton).Label("Show panes").OnClick(back).Children(func() {
@@ -418,10 +449,7 @@ func (sc *Screen) View() {
 		}
 		switch ev.Key {
 		case ui.KeyEscape:
-			sc.Open.Set(false)
-			if sc.opts.OnBack != nil {
-				sc.opts.OnBack()
-			}
+			sc.RequestBack()
 			return true
 		case ui.KeyM:
 			sc.CycleMachine()
@@ -560,9 +588,22 @@ func (sc *Screen) previewHeader(pd previewData) {
 	ui.Row().Style(scPrevHead, s.Background(theme.PaneHdr), s.BorderColor(theme.Line)).Children(func() {
 		ui.Icon(icFile).Style(s.Width(16), s.Height(16), s.TextColor(theme.Text3), s.NoShrink(true))
 		ui.Text(pd.name).Style(scPrevName, s.TextColor(theme.Text))
-		if pd.size > 0 {
-			ui.Text(formatBytes(pd.size)).Style(scPrevMeta, s.TextColor(theme.Text3))
-		}
+		ui.Show(sc.Dirty, func() {
+			ui.Row().Style(s.Direction(s.Horizontal), s.Gap(5), s.Padding(2, 8), s.Radius(99), s.Align(s.Center),
+				s.Background(theme.NeedSoft), s.BorderWidth(1), s.BorderColor(theme.Need), s.NoShrink(true)).Children(func() {
+				ui.Box().Style(s.Width(6), s.Height(6), s.Radius(3), s.Background(theme.Need))
+				ui.Text("Unsaved").Style(s.FontSize(11.5), s.FontWeight(s.Medium), s.TextColor(theme.Need))
+			})
+		})
+		ui.Text(func() string {
+			if sc.Editing.Get() {
+				return formatBytes(len(sc.EditText.Get()))
+			}
+			if pd.size > 0 {
+				return formatBytes(pd.size)
+			}
+			return ""
+		}).Style(scPrevMeta, s.TextColor(theme.Text3))
 		if pd.host != "" {
 			ui.Text(pd.host).Style(scPrevMeta, s.TextColor(theme.AccentText))
 		}
@@ -576,26 +617,34 @@ func (sc *Screen) previewHeader(pd previewData) {
 				Label(label).OnClick(func() { sc.MDSource.Set(!sc.MDSource.Peek()) }).
 				Children(func() { ui.Text(label) })
 		}
-		if sc.opts.OnQuickLook != nil && pd.host == "" && !pd.loading && pd.err == "" {
+		if sc.opts.OnQuickLook != nil && pd.host == "" && !pd.loading && pd.err == "" && !sc.Editing.Get() {
 			ui.ButtonBase().Style(scActBtn, s.Background(theme.Fill), s.BorderColor(theme.Line), s.TextColor(theme.Text)).
 				Label("Quick Look").OnClick(func() { sc.opts.OnQuickLook(pd.path) }).
 				Children(func() { ui.Text("Quick Look") })
 		}
 		if sc.opts.OnSaveFile != nil && !pd.loading && pd.err == "" && pd.kind != preview.Image && pd.kind != preview.Binary {
 			if sc.Editing.Get() {
+				ui.ButtonBase().Style(scActBtn, s.Background(theme.Fill), s.BorderColor(theme.Line), s.TextColor(func() s.Color {
+					if sc.CanUndo() {
+						return theme.Text()
+					}
+					return theme.Text4()
+				})).Disabled(func() bool { return !sc.CanUndo() }).
+					Label("Undo edit").OnClick(sc.Undo).
+					Children(func() { ui.Text("Undo") })
 				ui.ButtonBase().Style(scActBtn, s.Background(theme.Fill), s.BorderColor(theme.Line), s.TextColor(theme.Text2)).
-					Label("Cancel edit").OnClick(func() { sc.Editing.Set(false) }).
+					Label("Cancel edit").OnClick(sc.RequestCancel).
 					Children(func() { ui.Text("Cancel") })
 				ui.ButtonBase().Style(scActBtn, s.Background(theme.Accent), s.BorderColor(s.Transparent), s.TextColor(theme.AccentInk)).
-					Label("Save file").OnClick(sc.saveEditedFile).
+					Label("Save file").OnClick(func() { sc.saveEditedFile(false) }).
 					Children(func() { ui.Text("Save") })
 			} else {
 				ui.ButtonBase().Style(scActBtn, s.Background(theme.Fill), s.BorderColor(theme.Line), s.TextColor(theme.Text)).
-					Label("Edit file").OnClick(func() { sc.StartEdit() }).
+					Label("Edit file").OnClick(sc.StartEdit).
 					Children(func() { ui.Text("Edit") })
 			}
 		}
-		if other, ok := sc.otherMachine(pd.host); ok && !pd.loading && pd.err == "" {
+		if other, ok := sc.otherMachine(pd.host); ok && !pd.loading && pd.err == "" && !sc.Editing.Get() {
 			destLabel := other.Label
 			if destLabel == "" {
 				destLabel = other.Host
@@ -609,10 +658,15 @@ func (sc *Screen) previewHeader(pd previewData) {
 				})
 		}
 		if sc.opts.OnOpenInPane != nil {
-			ui.ButtonBase().Style(scActBtn, s.Background(theme.Accent), s.BorderColor(s.Transparent), s.TextColor(theme.AccentInk)).
+			editing := sc.Editing.Get()
+			bg, bd, fg := theme.Accent, func() s.Color { return s.Transparent }, theme.AccentInk
+			if editing {
+				bg, bd, fg = theme.Fill, theme.Line, theme.Text
+			}
+			ui.ButtonBase().Style(scActBtn, s.Background(bg), s.BorderColor(bd), s.TextColor(fg)).
 				Label("Open in pane").OnClick(sc.openSelectedInPane).
 				Children(func() {
-					ui.Icon(icTerm).Style(s.Width(14), s.Height(14), s.TextColor(theme.AccentInk))
+					ui.Icon(icTerm).Style(s.Width(14), s.Height(14), s.TextColor(fg))
 					ui.Text("Open in pane")
 				})
 		}
@@ -626,62 +680,6 @@ func (sc *Screen) otherMachine(cur string) (MachineSource, bool) {
 		}
 	}
 	return MachineSource{}, false
-}
-
-func (sc *Screen) StartEdit() {
-	pd := sc.preview.Peek()
-	if pd.path == "" || pd.kind == preview.Image || pd.kind == preview.Binary {
-		return
-	}
-	sc.EditText.Set(pd.text)
-	sc.Editing.Set(true)
-	sc.Status.Set("")
-}
-
-func (sc *Screen) saveEditedFile() {
-	pd := sc.preview.Peek()
-	if pd.path == "" || sc.opts.OnSaveFile == nil {
-		return
-	}
-	content := sc.EditText.Peek()
-	fn := sc.opts.OnSaveFile
-	c := sc.ctx
-	finish := func(err error) {
-		if err != nil {
-			sc.StatusErr.Set(true)
-			msg := "Could not save " + pd.name + ": " + err.Error()
-			sc.Status.Set(msg)
-			if sc.opts.Notify != nil {
-				sc.opts.Notify(msg)
-			}
-			return
-		}
-		sc.Editing.Set(false)
-		sc.OpenFile(pd.path)
-		sc.StatusErr.Set(false)
-		msg := "Saved " + pd.name + "."
-		sc.Status.Set(msg)
-		if sc.opts.Notify != nil {
-			sc.opts.Notify(msg)
-		}
-	}
-	if c == nil {
-		finish(fn(pd.host, pd.path, content))
-		return
-	}
-	go func() {
-		err := fn(pd.host, pd.path, content)
-		c.Post(func() { finish(err) })
-	}()
-}
-
-func (sc *Screen) editorBody(pd previewData) {
-	ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0), s.Padding(14)).Children(func() {
-		ta := ui.TextAreaBase(sc.EditText)
-		ta.Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.Padding(12), s.Radius(8), s.BorderWidth(1),
-			s.Background(theme.Well), s.BorderColor(theme.Line), s.Font(sc.opts.MonoFont), s.FontSize(13),
-			s.TextColor(theme.Text)).Label("Inline file editor").AutoFocus().FocusRing(false)
-	})
 }
 
 func (sc *Screen) imageBody(pd previewData) {
@@ -714,30 +712,25 @@ func (sc *Screen) markdownBody(pd previewData) {
 	})
 }
 
-type textLine struct {
-	n     int
-	text  string
-	spans []diffview.Span
-}
-
 func (sc *Screen) textBody(pd previewData) {
 	if len(pd.lines) == 0 {
 		message("Empty file", pd.name+" has no content.")
 		return
 	}
-	rows := make([]textLine, len(pd.lines))
-	for i, l := range pd.lines {
+	idxs := make([]int, len(pd.lines))
+	for i := range idxs {
+		idxs[i] = i
+	}
+	sig := ui.NewSignalFunc(idxs, func(a, b []int) bool { return false })
+	ui.List(sig, func(i int) int { return i + 1 }, func(i int, _ ui.ListRow) {
 		var sp []diffview.Span
 		if i < len(pd.spans) {
 			sp = pd.spans[i]
 		}
-		rows[i] = textLine{n: i + 1, text: l, spans: sp}
-	}
-	sig := ui.NewSignalFunc(rows, func(a, b []textLine) bool { return false })
-	ui.List(sig, func(r textLine) int { return r.n }, func(r textLine, _ ui.ListRow) {
+		ln := pd.lines[i]
 		ui.Row().Style(scCodeRow).Children(func() {
-			ui.Text(strconv.Itoa(r.n)).Style(scLineNum, s.Font(sc.opts.MonoFont), s.TextColor(theme.Text3))
-			ui.Spans(theme.CodeSpans(r.text, r.spans)).Style(scLineTxt, s.Font(sc.opts.MonoFont))
+			ui.Text(strconv.Itoa(i+1)).Style(scLineNum, s.Font(sc.opts.MonoFont), s.TextColor(theme.Text3))
+			ui.Spans(func() []ui.Span { return theme.CodeSpans(ln, sp) }).Style(scLineTxt, s.Font(sc.opts.MonoFont))
 		})
 	}).RowHeight(22).Label("File preview").Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0), s.Padding(12, 0))
 }
