@@ -337,6 +337,9 @@ func (m *OS) HandleFilesList(msg filesListMsg) tea.Cmd {
 	if s.Dir == "" {
 		s.Dir = s.want
 	}
+	if c := e.change; c.side == s.id && c.host == m.filesHostOf(s) && c.dir == s.Dir && c.lostTarget(s.fileListing) {
+		e.change = filesChange{}
+	}
 	if msg.home != "" {
 		s.home = msg.home
 	}

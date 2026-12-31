@@ -42,6 +42,23 @@ func filesTargetDirs(entries []fileEntry) map[string]bool {
 	return dirs
 }
 
+func (c filesChange) lostTarget(list fileListing) bool {
+	if list.Err != "" || len(c.isDir) == 0 {
+		return false
+	}
+	left := maps.Clone(c.isDir)
+	for _, en := range list.Entries {
+		if dir, ok := left[en.Name]; ok && dir != en.Dir {
+			return true
+		}
+		delete(left, en.Name)
+		if len(left) == 0 {
+			return false
+		}
+	}
+	return !list.Capped
+}
+
 func (m *OS) filesStartChange(prompt filesPrompt, input string, entries []fileEntry) {
 	e, s := &m.explorer, m.filesCur()
 	e.prompt, e.input = prompt, input
