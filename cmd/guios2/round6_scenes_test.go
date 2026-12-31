@@ -284,13 +284,14 @@ func TestRound6MorningTenScenes(t *testing.T) {
 	if err := tt.Click("Review agent changes"); err != nil {
 		t.Fatalf("scene 7 click Review from gpu-01 agent: %v", err)
 	}
-	tt.Frame()
 	rv := a.Review()
+	stageWaitUntil(t, tt, 2*time.Second, "the remote review request to finish", func() bool {
+		return !rv.Loading.Peek()
+	})
 	if rv.Host.Peek() != "gpu-01" {
 		t.Fatalf("scene 7: Review host=%q, want gpu-01", rv.Host.Peek())
 	}
 	rv.Branch.Set("feat/fp16-eval")
-	rv.Loading.Set(false)
 	rv.ErrText.Set("")
 	rv.Diff.Set(&review.Diff{
 		Base: "HEAD",
