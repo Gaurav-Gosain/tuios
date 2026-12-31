@@ -424,6 +424,7 @@ func (m *OS) quickLookRowTarget(row sidebarNavRow) (quickLookTarget, bool) {
 func (m *OS) quickLookShow(t quickLookTarget) tea.Cmd {
 	ql := &m.quickLook
 	if ql.target != t {
+		m.QuickLookCopyEnd()
 		m.quickLookDropPages()
 		ql.quickLookZoomReset()
 		ql.view, ql.viewScroll, ql.details, ql.column, ql.mdOpen = "", 0, nil, 0, false
