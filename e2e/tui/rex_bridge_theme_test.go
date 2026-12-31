@@ -308,4 +308,18 @@ func TestRexBridgeTheme(t *testing.T) {
 	}
 	wantImports("a Rex app that opens later imports tuios-catppuccin_mocha", "tuios-catppuccin_mocha")
 	record("catppuccin_mocha, late app")
+	t.Run("second app", func(t *testing.T) {
+		other := startFakeRexApp(t, sock)
+		if _, err := other.ctl.Call("session.attach", map[string]string{"session_id": work.Results[0].Target.Session}); err != nil {
+			t.Fatal(err)
+		}
+		waitTextOf(t, "the second app imports the active theme", uiTimeout*3, func() string {
+			return strings.Join(other.got(), " ")
+		}, func(s string) bool {
+			return filepath.Base(s) == "tuios-catppuccin_mocha" && len(other.got()) == 1
+		})
+		if got := app.got(); len(got) != 1 {
+			t.Fatalf("The first app got %d imports. Expected one.", len(got))
+		}
+	})
 }
