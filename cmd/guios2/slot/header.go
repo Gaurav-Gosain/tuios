@@ -135,26 +135,12 @@ func paneSubtitle(p Pane) string {
 		return locales.StatusFailed()
 	}
 	proc := sigGet(p.Process)
-	lowProc := strings.ToLower(proc)
-	switch {
-	case strings.Contains(lowProc, "server") || strings.Contains(lowProc, "serve") || strings.Contains(lowProc, "4040"):
-		return "4040"
-	case strings.Contains(lowProc, "watch") || lowProc == "tests":
-		return "watch"
-	}
-	titleStr := sigPeek(p.Title)
-	lowTitle := strings.ToLower(titleStr)
-	switch {
-	case strings.Contains(lowTitle, "server") || strings.Contains(lowTitle, "serve"):
-		return "4040"
-	case lowTitle == "tests":
-		return "watch"
-	}
+	titleStr := sigGet(p.Title)
 	d := sigPeek(p.Data)
 	if proc != "" && !proto.IsShellName(proc) && !strings.EqualFold(proc, titleStr) && proc != "sleep" {
 		return proc
 	}
-	if d.Shell != "" && strings.EqualFold(lowTitle, "shell") && !strings.EqualFold(d.Shell, titleStr) {
+	if d.Shell != "" && strings.EqualFold(titleStr, "shell") && !strings.EqualFold(d.Shell, titleStr) {
 		return d.Shell
 	}
 	dirStr := sigGet(p.Dir)
@@ -230,7 +216,8 @@ func fullHeader(p Pane, multi ui.Reader[bool]) {
 				}
 				return theme.Text()
 			}))
-			ui.Text(func() string { return paneSubtitle(p) }).Style(dir, s.TextColor(func() s.Color {
+			subtitle := ui.NewMemo(func() string { return paneSubtitle(p) })
+			ui.Text(subtitle).Style(dir, s.TextColor(func() s.Color {
 				switch effectiveStatus(p) {
 				case proto.Working:
 					return theme.AccentText()

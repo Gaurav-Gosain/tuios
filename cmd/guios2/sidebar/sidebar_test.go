@@ -447,3 +447,13 @@ func TestGlyphCellsFollowTheSplitTree(t *testing.T) {
 		t.Errorf("a zoomed pane does not fill the glyph: %v", z)
 	}
 }
+
+func TestPaneNamesDoNotInventProcesses(t *testing.T) {
+	tt, st, _, _ := setup(t, 1)
+	st.Pane("a").Title.Set("Server")
+	st.Pane("b").Title.Set("Tests")
+	tt.Frame()
+	if tt.HasText("4040") || tt.HasText("watch") {
+		t.Fatalf("a pane name added a port or process: %q", tt.Texts())
+	}
+}

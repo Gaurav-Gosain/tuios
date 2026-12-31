@@ -58,7 +58,9 @@ func TestPaneSubtitle(t *testing.T) {
 		}
 	}
 	check("p1", "zsh")
-	check("p2", "4040")
+	check("p2", "")
+	st.Pane("p2").Process.Set("python")
+	check("p2", "python")
 	check("p3", "…/internal/tiles")
 }
 
