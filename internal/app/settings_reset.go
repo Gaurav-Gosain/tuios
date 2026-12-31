@@ -88,16 +88,26 @@ func (m *OS) settingsDefaultNote(item *settingItem) string {
 }
 
 func (m *OS) settingsRecord(item *settingItem, change func()) {
-	if !item.derived || item.Path == "" {
+	entry := settingsUndoEntry{path: item.Path, label: item.Label}
+	switch {
+	case item.undo != nil:
+		before, set := config.FileKeyText(m.UserConfig, item.Path), m.fileKeySet(item.Path)
+		entry.restore = item.undo(m)
+		change()
+		if set == m.fileKeySet(item.Path) && before == config.FileKeyText(m.UserConfig, item.Path) {
+			return
+		}
+	case item.derived && item.Path != "":
+		entry.before = m.optionValue(item.Path)
+		change()
+		if m.optionValue(item.Path) == entry.before {
+			return
+		}
+	default:
 		change()
 		return
 	}
-	before := m.optionValue(item.Path)
-	change()
-	if m.optionValue(item.Path) == before {
-		return
-	}
-	m.settingsUndo = append(m.settingsUndo, settingsUndoEntry{path: item.Path, label: item.Label, before: before})
+	m.settingsUndo = append(m.settingsUndo, entry)
 	if len(m.settingsUndo) > settingsUndoLimit {
 		m.settingsUndo = m.settingsUndo[len(m.settingsUndo)-settingsUndoLimit:]
 	}
