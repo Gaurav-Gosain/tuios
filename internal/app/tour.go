@@ -157,14 +157,14 @@ func (m *OS) StartTour(id string) tea.Cmd {
 	return cmd
 }
 
-const tourTooSmall = "The window is too small for a tour. Make it larger and try again."
+var tourTooSmall = "The window is too small for a tour. Make it larger and try again."
 
 func (m *OS) startTour(id string) (tea.Cmd, error) {
 	def := tour.Find(id)
 	view := kit.Tour{ID: hit.Key("tour"), Name: "tour"}
 	switch {
 	case def == nil:
-		return nil, errors.New(fmt.Sprintf(tourUnknown, id))
+		return nil, fmt.Errorf(tourUnknown, id)
 	case !view.Fits(m.GetRenderWidth(), m.GetRenderHeight()):
 		return nil, errors.New(tourTooSmall)
 	case !m.tourIf(def.Needs):
@@ -831,7 +831,7 @@ const TourKey = "?"
 
 const tourHint = "tour"
 
-const tourUnknown = "There is no tour with the name %s. Run tuios tour for a list."
+var tourUnknown = "There is no tour with the name %s. Run tuios tour for a list."
 
 // TourHere is the id of the tour of the page under the help, or of the section
 // the help shows. It is empty when that has no tour.
