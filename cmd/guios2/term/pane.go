@@ -40,6 +40,7 @@ const (
 // and the stream.
 type Pane struct {
 	ID string
+	host string
 
 	State *ui.Signal[State]
 	Err   *ui.Signal[string]

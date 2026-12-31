@@ -28,6 +28,8 @@ type Panes struct {
 	// shows.
 	Hooks Hooks
 
+	Host func(id string) string
+
 	// Gone reports whether the pane id has left the daemon. A slot that
 	// ends for a gone pane frees the pane. Nil keeps every pane.
 	Gone func(id string) bool
@@ -49,7 +51,16 @@ func (ps *Panes) SetOptionAsAlt(enabled bool) {
 func (ps *Panes) Pane(id string) *Pane {
 	p := ps.m[id]
 	if p == nil {
-		p = New(id, ps.dial, ps.set)
+		dial := ps.dial
+		if ps.Host != nil {
+			if host := ps.Host(id); host != "" {
+				dial = client.Host(host)
+			}
+		}
+		p = New(id, dial, ps.set)
+		if host, ok := dial.(client.Host); ok {
+			p.host = string(host)
+		}
 		p.light, p.dark = ps.light, ps.dark
 		p.Keys = ps.keys
 		p.hooks = &ps.Hooks
@@ -73,6 +84,15 @@ func (ps *Panes) Forget(id string) {
 	if p := ps.m[id]; p != nil {
 		p.Close()
 		delete(ps.m, id)
+	}
+}
+
+// ForgetHost releases streams on a dropped link, including hidden panes.
+func (ps *Panes) ForgetHost(host string) {
+	for id, p := range ps.m {
+		if p.host == host {
+			ps.Forget(id)
+		}
 	}
 }
 

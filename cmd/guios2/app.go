@@ -390,6 +390,12 @@ func newApp(opts appOptions) *app {
 	a.router = keys.New(cfg, keys.Options{Send: func(id string, b []byte) { a.panes.Send(id, b) }, Notify: notify})
 	keys.StoreActions(a.router, a.st)
 	a.panes = term.NewPanes(client.Local{}, pr.Settings.Peek(), a.router)
+	a.panes.Host = func(id string) string {
+		if p := a.st.Pane(id); p != nil {
+			return p.Host
+		}
+		return ""
+	}
 	a.panes.Gone = func(id string) bool { return a.st.Pane(id) == nil }
 	a.router.Handle(func(act keys.Action) {
 		sess := a.st.Session(a.st.Selected.Peek())
@@ -1064,6 +1070,7 @@ func (a *app) syncRemoteHostStores() {
 		_ = rc.Close()
 	}
 	for _, h := range dropNames {
+		a.panes.ForgetHost(h)
 		a.st.RemoveHost(h)
 	}
 	for _, host := range needDial {

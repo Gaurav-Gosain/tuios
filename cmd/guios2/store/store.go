@@ -437,5 +437,5 @@ func (st *Store) reportView() {
 		return
 	}
 	st.viewSent = &id
-	st.sendThen("view", proto.ViewParams{ID: id}, nil)
+	st.sendTo(id, "view", proto.ViewParams{ID: id}, nil)
 }

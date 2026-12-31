@@ -15,7 +15,7 @@ func (st *Store) Rename(id, name string, done func(error)) {
 		return
 	}
 	s.Name.Set(name)
-	st.sendThen("rename", proto.RenameParams{ID: id, Name: name}, done)
+	st.sendTo(id, "rename", proto.RenameParams{ID: id, Name: name}, done)
 }
 
 // CloseSession ends the session id and its panes. When the stage shows
@@ -38,12 +38,12 @@ func (st *Store) CloseSession(id string) {
 			st.Select(next)
 		}
 	}
-	st.sendThen("close", proto.CloseParams{ID: id}, nil)
+	st.sendTo(id, "close", proto.CloseParams{ID: id}, nil)
 }
 
 // RestartSession starts an ended session's program again.
 func (st *Store) RestartSession(id string) {
-	st.sendThen("restart", proto.IDParams{ID: id}, nil)
+	st.sendTo(id, "restart", proto.IDParams{ID: id}, nil)
 }
 
 // SetSessionAccent sets the colour of the session id: a terminal colour
@@ -54,7 +54,7 @@ func (st *Store) SetSessionAccent(id, accent string) {
 		return
 	}
 	s.Accent.Set(accent)
-	st.sendThen("verb", proto.VerbParams{Verb: "set-session-accent", Session: id, Args: map[string]any{"accent": accent}}, nil)
+	st.sendTo(id, "verb", proto.VerbParams{Verb: "set-session-accent", Session: id, Args: map[string]any{"accent": accent}}, nil)
 }
 
 // NewSession starts a session after the session after, in its project,
@@ -81,7 +81,7 @@ func (st *Store) RenameWorkspace(session string, n int, name string, done func(e
 		}
 		s.Workspaces.Set(ws)
 	}
-	st.sendThen("workspace.rename", proto.NameWorkspaceParams{Session: session, Workspace: n, Name: name}, done)
+	st.sendTo(session, "workspace.rename", proto.NameWorkspaceParams{Session: session, Workspace: n, Name: name}, done)
 }
 
 // RestorePane brings a minimized pane back to its session's layout.
@@ -124,13 +124,13 @@ func (st *Store) showCreated(ids []string) {
 
 // RestartPane starts the program of a pane again.
 func (st *Store) RestartPane(pane string, done func(error)) {
-	st.sendThen("restart", proto.IDParams{ID: pane}, done)
+	st.sendTo(pane, "restart", proto.IDParams{ID: pane}, done)
 }
 
 // Verb runs a verb of the tuios daemon on a session (an id, "" for none).
 // done hears the answer on another goroutine, and may be nil.
 func (st *Store) Verb(session, verb string, args map[string]any, done func(error)) {
-	st.sendThen("verb", proto.VerbParams{Verb: verb, Session: session, Args: args}, done)
+	st.sendTo(session, "verb", proto.VerbParams{Verb: verb, Session: session, Args: args}, done)
 }
 
 // VerbRaw runs a daemon verb and returns its JSON response asynchronously.
@@ -158,20 +158,16 @@ func (st *Store) Shutdown(done func(error)) { st.sendThen("shutdown", nil, done)
 
 func (st *Store) cmdForSession(sessionID string) Commander {
 	if s := st.sessions[sessionID]; s != nil && s.Host != "" {
-		if c := st.hostCmd[s.Host]; c != nil {
-			return c
-		}
+		return st.hostCmd[s.Host]
 	}
 	return st.cmd
 }
 
-func (st *Store) sendForHost(host, method string, params any, done func(error)) {
-	c := st.cmd
-	if host != "" {
-		if hc := st.hostCmd[host]; hc != nil {
-			c = hc
-		}
+func (st *Store) sendTo(id, method string, params any, done func(error)) {
+	if p := st.panes[id]; p != nil {
+		id = p.Session
 	}
+	c := st.cmdForSession(id)
 	if c == nil {
 		if done != nil {
 			done(errNotConnected)
@@ -182,5 +178,5 @@ func (st *Store) sendForHost(host, method string, params any, done func(error)) 
 }
 
 func (st *Store) sendThen(method string, params any, done func(error)) {
-	st.sendForHost("", method, params, done)
+	st.sendTo("", method, params, done)
 }

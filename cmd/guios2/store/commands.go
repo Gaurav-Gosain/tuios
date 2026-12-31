@@ -22,22 +22,22 @@ func (st *Store) FocusPane(session, pane string) {
 	if s := st.sessions[session]; s != nil {
 		s.Focus.Set(pane)
 	}
-	st.sendThen("focus", proto.FocusParams{Session: session, Pane: pane}, nil)
+	st.sendTo(session, "focus", proto.FocusParams{Session: session, Pane: pane}, nil)
 }
 
 // Zoom has the pane fill the stage, or its tile again when it does.
 func (st *Store) Zoom(session, pane string) {
-	st.sendThen("zoom", proto.FocusParams{Session: session, Pane: pane}, nil)
+	st.sendTo(session, "zoom", proto.FocusParams{Session: session, Pane: pane}, nil)
 }
 
 // ShowWorkspace shows the workspace n of a session.
 func (st *Store) ShowWorkspace(session string, n int) {
-	st.sendThen("workspace", proto.WorkspaceParams{Session: session, Workspace: n}, nil)
+	st.sendTo(session, "workspace", proto.WorkspaceParams{Session: session, Workspace: n}, nil)
 }
 
 // Arrange runs a layout op of the daemon (proto.ArrangeParams names them).
 func (st *Store) Arrange(p proto.ArrangeParams) {
-	st.sendThen("arrange", p, nil)
+	st.sendTo(p.Session, "arrange", p, nil)
 }
 
 // DragSplit moves the split at path of a session's tree to ratio while a
@@ -81,13 +81,13 @@ func (st *Store) Split(session, pane, direction string) {
 	if at == "" {
 		at = session
 	}
-	st.sendThen("split", proto.CreateParams{Split: at, Direction: direction}, nil)
+	st.sendTo(session, "split", proto.CreateParams{Split: at, Direction: direction}, nil)
 }
 
 // SplitWith creates a pane using explicit CreateParams (such as root splits,
 // browser panes, or reopening a closed pane).
 func (st *Store) SplitWith(p proto.CreateParams, done func(error)) {
-	st.sendThen("split", p, done)
+	st.sendTo(p.Split, "split", p, done)
 }
 
 // ClosePane closes a pane and ends its program, remembering its folder and URL
@@ -104,7 +104,7 @@ func (st *Store) ClosePane(pane string) {
 			URL:   d.URL,
 		}
 	}
-	st.sendThen("pane.close", proto.IDParams{ID: pane}, nil)
+	st.sendTo(pane, "pane.close", proto.IDParams{ID: pane}, nil)
 }
 
 // LastClosedPane returns the most recently closed pane parameters for session.
@@ -235,7 +235,7 @@ func (st *Store) MoveSessionProject(session, project string, done func(error)) {
 	if s := st.sessions[session]; s != nil {
 		s.Project.Set(project)
 	}
-	st.sendThen("move", proto.MoveParams{ID: session, Project: project, Index: -1}, done)
+	st.sendTo(session, "move", proto.MoveParams{ID: session, Project: project, Index: -1}, done)
 }
 
 // RenameProject renames a project/space across its sessions.
@@ -246,14 +246,14 @@ func (st *Store) RenameProject(project, name string, done func(error)) {
 // PasteBuffer pastes the newest paste buffer of session into pane. done
 // hears the daemon's answer on another goroutine, and may be nil.
 func (st *Store) PasteBuffer(session, pane string, done func(error)) {
-	st.sendThen("verb", proto.VerbParams{Verb: "paste-buffer", Session: session, Args: map[string]any{"window": pane}}, done)
+	st.sendTo(session, "verb", proto.VerbParams{Verb: "paste-buffer", Session: session, Args: map[string]any{"window": pane}}, done)
 }
 
 // Capture reads the text of pane with the commands the shell marked
 // (verb capture-pane), the last commands of them and lines of text. done
 // hears the daemon's answer on another goroutine.
 func (st *Store) Capture(session, pane string, commands, lines int, done func(raw json.RawMessage, err error)) {
-	c, ok := st.cmd.(interface {
+	c, ok := st.cmdForSession(session).(interface {
 		Call(method string, params, out any) error
 	})
 	if !ok {
@@ -271,21 +271,21 @@ func (st *Store) Capture(session, pane string, commands, lines int, done func(ra
 // SetBuffer keeps text as the newest paste buffer of session.
 func (st *Store) SetBuffer(session, text string) {
 	if text != "" {
-		st.sendThen("verb", proto.VerbParams{Verb: "set-buffer", Session: session, Args: map[string]any{"data": text}}, nil)
+		st.sendTo(session, "verb", proto.VerbParams{Verb: "set-buffer", Session: session, Args: map[string]any{"data": text}}, nil)
 	}
 }
 
 // MovePane moves a pane of a session to the workspace n.
 func (st *Store) MovePane(session, pane string, n int) {
-	st.sendThen("workspace", proto.WorkspaceParams{Session: session, Pane: pane, Workspace: n}, nil)
+	st.sendTo(session, "workspace", proto.WorkspaceParams{Session: session, Pane: pane, Workspace: n}, nil)
 }
 
 // MovePaneAndFollow moves the pane and selects its destination workspace.
 func (st *Store) MovePaneAndFollow(session, pane string, n int) {
-	st.sendThen("workspace", proto.WorkspaceParams{Session: session, Pane: pane, Workspace: n, Follow: true}, nil)
+	st.sendTo(session, "workspace", proto.WorkspaceParams{Session: session, Pane: pane, Workspace: n, Follow: true}, nil)
 }
 
 // SetPage tells the daemon the page a browser pane shows.
 func (st *Store) SetPage(pane, url, title string) {
-	st.sendThen("pane.page", proto.PageParams{ID: pane, URL: url, Title: title}, nil)
+	st.sendTo(pane, "pane.page", proto.PageParams{ID: pane, URL: url, Title: title}, nil)
 }
