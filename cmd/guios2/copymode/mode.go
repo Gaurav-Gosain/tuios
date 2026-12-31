@@ -5,7 +5,6 @@
 package copymode
 
 import (
-	"regexp"
 	"strconv"
 	"strings"
 	"unicode"
@@ -14,6 +13,8 @@ import (
 	"github.com/Gaurav-Gosain/mygo/v2/plugins/terminal"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
+	"github.com/Gaurav-Gosain/tuios/internal/config"
+	"github.com/Gaurav-Gosain/tuios/internal/hints"
 )
 
 type visual int
@@ -53,17 +54,19 @@ type hint struct {
 // Mode is copy mode on one pane. It changes only through Key, Text and
 // Point, on the UI goroutine.
 type Mode struct {
-	rows   [][]rune
-	wraps  []bool
-	hist   []byte
-	cols   int
-	styles [][]cellStyle
-	dark   bool
-	cy, cx int
-	top    int
-	shown  int
-	visual visual
-	ay, ax int
+	// HintConfig selects the patterns and alphabet for this pane.
+	HintConfig config.HintsConfig
+	rows       [][]rune
+	wraps      []bool
+	hist       []byte
+	cols       int
+	styles     [][]cellStyle
+	dark       bool
+	cy, cx     int
+	top        int
+	shown      int
+	visual     visual
+	ay, ax     int
 
 	count   int
 	pending string
@@ -84,10 +87,6 @@ type Mode struct {
 	// it to in the copy mode table. Nil keeps every key.
 	Translate func(k string) (string, bool)
 }
-
-var hintPattern = regexp.MustCompile(`https?://[^\s'"<>()]+|(?:~|\.{1,2})?/[\w.@%+-]+(?:/[\w.@%+-]*)*|\b[0-9a-f]{7,40}\b|\b\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?\b`)
-
-const hintLabels = "asdfghjklqwertyuiopzxcvbnm"
 
 // New returns copy mode on a pane cols wide. hist is the pane's history
 // with its colours, as Terminal.History gives it. With no history, text is
@@ -129,32 +128,26 @@ func (m *Mode) restyle(th *terminal.Theme, dark bool) {
 func (m *Mode) Hints() bool { return m.hintsFrom(max(0, len(m.rows)-m.shown)) }
 
 func (m *Mode) hintsFrom(first int) bool {
-	var hints []hint
+	builtins, _ := hints.ParseBuiltins(m.HintConfig.Builtins)
+	matcher, _ := hints.New(builtins, m.HintConfig.Patterns)
+	var found []hint
 	for y := first; y < min(first+m.shown, len(m.rows)); y++ {
 		row := string(m.rows[y])
-		for _, r := range hintPattern.FindAllStringIndex(row, -1) {
-			text := row[r[0]:r[1]]
-			if len(text) < 3 {
-				continue
-			}
-			x := utf8.RuneCountInString(row[:r[0]])
-			hints = append(hints, hint{y: y, x: x, n: utf8.RuneCountInString(text), text: text})
+		for _, r := range matcher.Find(row) {
+			text := row[r.Start:r.End]
+			x := utf8.RuneCountInString(row[:r.Start])
+			found = append(found, hint{y: y, x: x, n: utf8.RuneCountInString(text), text: text})
 		}
 	}
-	if len(hints) == 0 {
+	if len(found) == 0 {
 		return false
 	}
-	two := len(hints) > len(hintLabels)
-	for i := range hints {
-		if two {
-			hints[i].label = string(hintLabels[i/len(hintLabels)%len(hintLabels)]) + string(hintLabels[i%len(hintLabels)])
-		} else {
-			hints[i].label = string(hintLabels[i])
-		}
+	for i, label := range hints.Labels(len(found), m.HintConfig.Alphabet) {
+		found[i].label = label
 	}
-	m.hints, m.typed, m.hintAction = hints, "", HintCopy
+	m.hints, m.typed, m.hintAction = found, "", HintCopy
 	m.top = first
-	m.message = locales.CopyModeHintsHint()
+	m.message = "Type a label to copy. Use Ctrl with the label to open."
 	return true
 }
 

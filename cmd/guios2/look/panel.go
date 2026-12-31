@@ -12,10 +12,12 @@ import (
 // Panel shows one Look at a time in a card beside the panes, as quick look.
 // Make it once and put its View in the window's root.
 type Panel struct {
-	c    *ui.Context
-	o    Options
-	cur  *ui.Signal[*Look]
-	full *ui.Signal[bool]
+	// OnClose returns focus to the view that opened the panel.
+	OnClose func()
+	c       *ui.Context
+	o       Options
+	cur     *ui.Signal[*Look]
+	full    *ui.Signal[bool]
 }
 
 // NewPanel makes a quick look panel.
@@ -42,6 +44,9 @@ func (p *Panel) Close() {
 	}
 	p.cur.Set(nil)
 	p.full.Set(false)
+	if p.OnClose != nil {
+		p.OnClose()
+	}
 }
 
 // ToggleFull lets the panel fill the stage, or puts it back beside the

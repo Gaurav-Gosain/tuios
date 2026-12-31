@@ -2,7 +2,6 @@ package term
 
 import (
 	"math"
-	"strings"
 	"unicode/utf8"
 
 	"github.com/Gaurav-Gosain/mygo/v2/plugins/terminal"
@@ -11,6 +10,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/copymode"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/inbox"
+	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/pastequote"
 )
 
@@ -24,6 +24,8 @@ const (
 
 // Hooks are what panes ask of the app. Each may be nil.
 type Hooks struct {
+	// Hints reads the current label and opening preferences.
+	Hints func() config.HintsConfig
 	// Notify shows a short message.
 	Notify func(text string)
 	// Buffer keeps text copied in a pane as the newest paste buffer.
@@ -67,6 +69,9 @@ func (p *Pane) Copy(kind string) bool {
 	m := copymode.New(t.History(), t.Text(), cols)
 	if p.hooks != nil {
 		m.Translate = p.hooks.Translate
+		if p.hooks.Hints != nil {
+			m.HintConfig = p.hooks.Hints()
+		}
 	}
 	m.SetShown(p.copyRows(t))
 	switch kind {
@@ -130,15 +135,16 @@ func (p *Pane) copyEffect(c *ui.Context, t *terminal.Terminal, e copymode.Effect
 		t.Paste(e.Hint)
 		p.notify(locales.HintTyped(utf8.RuneCountInString(e.Hint)))
 	case copymode.HintOpen:
-		switch {
-		case !p.set.HintsOpen:
+		enabled := p.set.HintsOpen
+		if p.hooks != nil && p.hooks.Hints != nil {
+			enabled = p.hooks.Hints().OpenEnabled()
+		}
+		if !enabled {
 			p.notify(locales.HintOpenOff())
-		case strings.Contains(e.Hint, "://"):
+			return
+		}
+		if !p.openLink(e.Hint) {
 			c.OpenURL(e.Hint)
-		case strings.Contains(e.Hint, "/"):
-			p.notify(locales.HintNoFile(e.Hint))
-		default:
-			p.notify(locales.HintNotOpenable())
 		}
 	}
 }

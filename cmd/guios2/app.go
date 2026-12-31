@@ -441,6 +441,8 @@ func newApp(opts appOptions) *app {
 		}
 	}, "toggle_multifocus_active", "toggle_multifocus_all", "clear_multifocus")
 	a.panes.Hooks.Notify = notify
+	a.panes.Hooks.Open = a.openOutputPath
+	a.panes.Hooks.Hints = func() config.HintsConfig { return a.cfg.Hints }
 	a.panes.Hooks.Dialect = func(id string) pastequote.Dialect {
 		if p := a.st.Pane(id); p != nil {
 			d := p.Data.Peek()

@@ -125,7 +125,9 @@ func View(m *Mode, look Look, rows func() int, done func(Effect)) ui.Element {
 					ui.Text(m.message).Style(note)
 				}
 				ui.Spacer()
-				ui.Text(locales.CopyModeWhere(m.cy+1, len(m.rows), m.cx+1)).Style(where)
+				if m.hints == nil {
+					ui.Text(locales.CopyModeWhere(m.cy+1, len(m.rows), m.cx+1)).Style(where)
+				}
 			})
 		})
 	})
