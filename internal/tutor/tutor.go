@@ -175,7 +175,7 @@ func Run(opts Options) error {
 	}, func(msg tea.Msg) { go prog.Send(msg) })
 	switch {
 	case nested:
-		m.scr = scrNested
+		m.scr, m.track = scrNested, first
 	case first != nil:
 		m.scr = scrLesson
 	default:

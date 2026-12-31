@@ -42,7 +42,7 @@ func (m *Model) View() tea.View {
 			"You are inside tuios. The outer tuios takes ctrl+b.",
 			"Press ctrl+b then enter to give every key to the tutor.",
 			"F12 gives the keys back.",
-		}, []row{{label: "Start", do: func() tea.Cmd { m.scr, m.sel = scrMenu, 0; return nil }}}, "enter start    q leave")
+		}, []row{{label: "Start", do: m.startAfterIntro}}, "enter start    q leave")
 	case scrMenu:
 		s := m.styles()
 		lines := []string{

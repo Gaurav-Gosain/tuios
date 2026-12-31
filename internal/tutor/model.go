@@ -192,7 +192,7 @@ func (m *Model) onKey(k tea.KeyPressMsg) (bool, tea.Cmd) {
 	case scrNested:
 		switch key {
 		case "enter", "space":
-			m.scr, m.sel = scrMenu, 0
+			return true, m.startAfterIntro()
 		case "q", "ctrl+c", "esc":
 			return true, m.leave()
 		}
@@ -217,6 +217,14 @@ func (m *Model) onKey(k tea.KeyPressMsg) (bool, tea.Cmd) {
 		}
 	}
 	return false, nil
+}
+
+func (m *Model) startAfterIntro() tea.Cmd {
+	if m.track != nil {
+		return m.start(m.track)
+	}
+	m.scr, m.sel = scrMenu, 0
+	return nil
 }
 
 func (m *Model) onMenuKey(key string) tea.Cmd {
