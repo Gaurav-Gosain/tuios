@@ -22,7 +22,8 @@ func FileKeyValue(cfg *UserConfig, path string) (reflect.Value, bool) {
 }
 
 // FileKeyIsSet reports whether config.toml gives the key at path a value: a
-// pointer that is not nil, or a value that is not the zero value.
+// pointer that is not nil, a nonzero value, or a seeded SSH count. An
+// explicit zero disables the limit. Missing counts have nonzero defaults.
 func FileKeyIsSet(cfg *UserConfig, path string) bool {
 	v, ok := fileKeyRaw(cfg, path)
 	if !ok {
@@ -31,7 +32,7 @@ func FileKeyIsSet(cfg *UserConfig, path string) bool {
 	if v.Kind() == reflect.Pointer || v.Kind() == reflect.Interface {
 		return !v.IsNil()
 	}
-	return !v.IsZero()
+	return !v.IsZero() || path == "ssh.max_sessions" || path == "ssh.max_handshakes"
 }
 
 func fileKeyRaw(cfg *UserConfig, path string) (reflect.Value, bool) {
