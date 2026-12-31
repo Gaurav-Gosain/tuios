@@ -78,8 +78,11 @@ func (m *OS) columnsToAdopt(cols map[int][]session.SerializedScrollColumn) map[i
 		if mine != m.colsSeen[ws] && mine != key {
 			continue
 		}
-		out[ws] = c
 		m.colsSeen[ws] = key
+		if mine == key {
+			continue
+		}
+		out[ws] = c
 	}
 	return out
 }
