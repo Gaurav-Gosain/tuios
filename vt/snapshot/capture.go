@@ -73,6 +73,9 @@ func capture(t vt.Terminal, width, height, maxScrollback, have int, haveEnd int6
 		state.ScrollbackBase, state.ScrollbackNumbered = base, true
 		state.ScrollbackEpoch = t.ScrollbackEpoch()
 		if base > 0 {
+			if vt.Backend == "ghostty" && state.ScrollbackEpoch != 0 {
+				haveEnd = 0
+			}
 			have = 0
 			if held := haveEnd - base; haveEnd > 0 && held <= int64(state.ScrollbackLen) {
 				have = max(int(held)-height, 0)

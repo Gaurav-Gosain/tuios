@@ -79,7 +79,7 @@ func (p *HistoryPage) Lines(t vt.Terminal, fn func(number int64, line uv.Line, w
 
 // AppendTo primes a fresh terminal with the page's rows past skip, before
 // Apply restores the screen and the most recent rows. A write flushes the
-// pending restore on unnumbered backends before the next page replaces its
+// pending restore on the library backend before the next page replaces its
 // wrap flags. It also bounds the number of decoded rows held at once.
 func (p *HistoryPage) AppendTo(t vt.Terminal, skip int) error {
 	n := p.Len()
@@ -92,7 +92,7 @@ func (p *HistoryPage) AppendTo(t vt.Terminal, skip int) error {
 	}
 	t.RestoreSoftWraps(nil, wrapFlags(p.Wraps, n)[skip:])
 	t.RestorePads(nil, wrapFlags(p.Pads, n)[skip:])
-	if _, numbered := t.ScrollbackBase(); !numbered {
+	if _, direct := t.(*vt.Emulator); !direct {
 		if _, err := t.Write(nil); err != nil {
 			return fmt.Errorf("flushing history: %w", err)
 		}

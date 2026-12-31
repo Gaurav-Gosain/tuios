@@ -184,3 +184,21 @@ func TestSnapshotCarriesHistoryNumbers(t *testing.T) {
 		t.Fatalf("a page of lines the source never held has %d lines", page.Len())
 	}
 }
+
+func TestHistoryPagesKeepEarlierWraps(t *testing.T) {
+	src := vt.NewWithScrollback(5, 3, 20)
+	dst := vt.NewWithScrollback(5, 3, 20)
+	defer src.Close()
+	defer dst.Close()
+	_, _ = src.Write([]byte("abcdef\r\ng\r\nh\r\ni\r\nj\r\n"))
+	for _, from := range []int{0, 2} {
+		page, finish := CaptureHistoryRange(src, from, from+2)
+		finish()
+		if err := page.AppendTo(dst, 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if wrapped, known := dst.ScrollbackSoftWrapped(0); !known || !wrapped {
+		t.Fatal("the second page lost the first page's wrap")
+	}
+}

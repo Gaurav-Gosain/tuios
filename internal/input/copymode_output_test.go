@@ -68,9 +68,6 @@ func TestSelectionAcrossScreenSwitch(t *testing.T) {
 
 func TestCopyBusyEnterNumberedRows(t *testing.T) {
 	w := newCopyModeWindow(t, "busy")
-	if _, numbered := w.Terminal.ScrollbackBase(); !numbered {
-		t.Skip("this terminal does not number its history rows")
-	}
 	w.SetScrollbackMaxLines(500)
 	w.WriteOutput([]byte(daemonLines(0, 750)))
 	from := w.ScrollbackLen() + w.Terminal.Height() - 1 - (750 - 430)

@@ -186,3 +186,44 @@ func TestHandoffHistoryHeadroom(t *testing.T) {
 		t.Fatalf("available %d bytes", left)
 	}
 }
+
+func TestHandoffHistoryNumbersAcrossBackends(t *testing.T) {
+	for _, route := range []string{"selected to selected", "selected to Go", "Go to selected"} {
+		t.Run(route, func(t *testing.T) {
+			makeTerm := func(pure bool) vt.Terminal {
+				if pure {
+					e := vt.NewEmulator(30, 4)
+					e.SetScrollbackMaxLines(1800)
+					return e
+				}
+				return vt.NewWithScrollback(30, 4, 1800)
+			}
+			src, dst := makeTerm(route == "Go to selected"), makeTerm(route == "selected to Go")
+			defer src.Close()
+			defer dst.Close()
+			store := testHistoryStore(t)
+			p := &PTY{terminal: src, marks: vt.NewSemanticMarkerList(100)}
+			defer p.kittyReplay.close()
+			_, _ = src.Write([]byte(strings.Repeat("old\r\n", 2300)))
+			old := store.stage(p)
+			_, _ = src.Write([]byte("new\r\n\x1b[?1049hALT"))
+			rec := handoffPane{Width: 30, Height: 4}
+			rec.State, rec.Live = p.handoffCapture()
+			rec.History = store.finish(p, old)
+			var got handoffPane
+			transferExitRecord(t, rec, &got)
+			got.restoreHistory(store.file, dst, 1800, time.Now().Add(time.Minute))
+			got.applyState(dst)
+			if !dst.IsAltScreen() || dst.ScrollbackLen() != 1800 {
+				t.Fatalf("alternate %v, history %d", dst.IsAltScreen(), dst.ScrollbackLen())
+			}
+			for _, term := range []vt.Terminal{src, dst} {
+				_, _ = term.Write([]byte("\x1b[?1049l\r\n\r\n\r\n"))
+				base, ok := term.ScrollbackBase()
+				if !ok || base != 501 || strings.TrimSpace(term.ScrollbackLine(1799).String()) != "new" {
+					t.Fatalf("base %d, numbered %v, last row %q", base, ok, term.ScrollbackLine(1799).String())
+				}
+			}
+		})
+	}
+}

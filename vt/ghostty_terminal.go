@@ -54,6 +54,8 @@ type GhosttyTerminal struct {
 	scrollCache        map[int]uv.Line
 	scrollCacheGen     uint64
 	mainSbLen          int
+	historyBase        int64
+	historyEpoch       uint64
 	historyStart       int
 	historyAnchor      *gh.TrackedGridRef
 	historyFirst       *gh.TrackedGridRef
@@ -140,6 +142,12 @@ func ghosttyHistoryBytes(lines int) uint {
 	return uint(lines)*rowBudget + pageReserve
 }
 
+func ghosttyHistoryBatch(lines, width, capacity int) int {
+	const bytesPerCell = 16
+	rows := int(ghosttyHistoryBytes(lines) / uint(max(width, 1)) / bytesPerCell)
+	return max(1, min(rows, capacity)/6)
+}
+
 func ghosttyHistoryCapacity(lines, width int) int {
 	const pageCells = 1 << 16
 	step := 1 << (bits.Len(uint(max(1, width))) - 1)
@@ -170,7 +178,7 @@ func newGhosttyTerminal(w, h, maxLines int) *GhosttyTerminal {
 		cellW:           defaultCellWidth,
 		cellH:           defaultCellHeight,
 		scrollbackMax:   maxLines,
-		historyBatch:    capacity / 6,
+		historyBatch:    ghosttyHistoryBatch(maxLines, w, capacity),
 		historyCapacity: capacity,
 		styleCache:      make(map[uint32]uv.Style),
 		scrollCache:     make(map[int]uv.Line),
@@ -471,13 +479,21 @@ func (t *GhosttyTerminal) Resize(width, height int) {
 	}
 	t.flushRestoreLocked()
 	marks, refs := t.trackMarksLocked()
-	main := (t.mainSbLen > 0 || t.historyStart > 0) && !t.activeAltLiveLocked()
+	main := !t.activeAltLiveLocked()
+	cursor := t.mainCursorNumberLocked()
+
 	t.releaseAnchorLocked()
 	if main {
 		t.trackHistoryStartLocked()
 	}
 	restrict := t.historyStart > 0 && (!main || width != t.width || height > t.height+t.mainSbLen)
 	if restrict {
+		if main && width == t.width && t.mainSbLen > 0 {
+			prev := gh.Point{Tag: gh.PointTagHistory, Y: uint32(t.historyStart - 1)}
+			if !ghosttyRowWrap(t.term, prev) {
+				_ = t.term.Resize(clampU16(width), clampU16(t.height+t.mainSbLen), uint32(t.cellW), uint32(t.cellH))
+			}
+		}
 		_ = t.term.SetResizePullScrollback(false)
 	}
 	if width != t.width {
@@ -491,7 +507,10 @@ func (t *GhosttyTerminal) Resize(width, height int) {
 	}
 	if main {
 		t.updateHistoryLocked()
+	} else {
+		t.updateHiddenHistoryLocked()
 	}
+	t.renumberLocked(t.historyBase + cursor - t.mainCursorNumberLocked())
 	t.placeMarksLocked(marks, refs)
 	t.bufs[0].Resize(width, height)
 	if t.bufs[1] != nil {
@@ -503,6 +522,15 @@ func (t *GhosttyTerminal) Resize(width, height int) {
 	q := t.takeQueue()
 	t.mu.Unlock()
 	t.drain(q)
+}
+
+func (t *GhosttyTerminal) mainCursorNumberLocked() int64 {
+	top := t.historyBase + int64(t.mainSbLen)
+	if src := t.historySourceLocked(); src != nil {
+		y, _ := src.CursorY()
+		return top + int64(y)
+	}
+	return top
 }
 
 func (t *GhosttyTerminal) trackMarksLocked() ([]SemanticMarker, []*gh.TrackedGridRef) {

@@ -55,7 +55,7 @@ func TestGhosttyScrollbackTextMatchesTheLines(t *testing.T) {
 	for i := range n {
 		want = append(want, g.readHistoryLineLocked(g.term, i).String())
 	}
-	_, ok := g.historyTextLocked(g.term, n)
+	_, ok := g.historyTextLocked(g.term, 0, n)
 	g.mu.Unlock()
 	if !ok {
 		t.Fatalf("the library's text of %d history lines was not used", n)
