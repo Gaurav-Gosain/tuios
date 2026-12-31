@@ -47,7 +47,16 @@ func newTMLShowCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "show FILE",
 		Short: "Show a TML document as a popup or a pane",
-		Args:  cobra.ExactArgs(1),
+		Args: cobra.MatchAll(cobra.ExactArgs(1), func(_ *cobra.Command, _ []string) error {
+			const maxWait = (1<<63 - 1 - 10*time.Second) / time.Millisecond
+			if o.timeout < 0 || int64(o.timeout) > int64(maxWait) {
+				return errfmt.Errorf("invalid timeout. Give --timeout a value from 0 to %d milliseconds", int64(maxWait))
+			}
+			if o.timeout != 0 && !o.wait {
+				return errfmt.Errorf("--timeout needs --wait. Add --wait or omit --timeout")
+			}
+			return nil
+		}),
 		RunE: func(_ *cobra.Command, args []string) error {
 			return runTMLShow(args[0], o, os.Stdin, os.Stdout)
 		},
@@ -60,7 +69,7 @@ func newTMLShowCommand() *cobra.Command {
 	cmd.Flags().StringVar(&o.height, "height", "", "Popup height in cells or percent (default: 60%)")
 	cmd.Flags().IntVar(&o.workspace, "workspace", 0, "Workspace to open it on (default: the current one)")
 	cmd.Flags().BoolVar(&o.wait, "wait", false, "Wait for the surface to close. With --json, check reason before you use value")
-	cmd.Flags().IntVar(&o.timeout, "timeout", 0, "Set the wait in milliseconds. If you omit --timeout or set it to zero, the client waits up to 24 hours")
+	cmd.Flags().IntVar(&o.timeout, "timeout", 0, "With --wait, set the time in milliseconds. The default and zero mean up to 24 hours")
 	addJSONFlag(cmd, &o.jsonOut)
 	cmd.Flags().BoolVar(&o.events, "events", false, "Print the surface's events as JSON lines until it closes")
 	cmd.MarkFlagsMutuallyExclusive("popup", "pane")
