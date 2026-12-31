@@ -382,7 +382,14 @@ func readRows(name string) ([]byte, error) {
 		return nil, err
 	}
 	defer func() { _ = f.Close() }()
-	return io.ReadAll(io.LimitReader(f, rows.MaxBytes+1))
+	data, err := io.ReadAll(io.LimitReader(f, rows.MaxBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(data) > rows.MaxBytes {
+		return nil, fmt.Errorf("the file is larger than %d bytes. Use a smaller file", rows.MaxBytes)
+	}
+	return data, nil
 }
 
 func fileName(title string) string {
