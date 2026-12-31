@@ -154,7 +154,6 @@ github.com/fsnotify/fsnotify/...
 tuios.dev/sketch/raster
 github.com/Gaurav-Gosain/tuios/internal/review
 github.com/Gaurav-Gosain/tuios/internal/gitstate
-charm.land/lipgloss/v2/table
 
 # Accessibility announcements, font parsing, image decoding and mosaics, and
 # SSH/QUIC handshake or setup code. Per-packet QUIC and TRP streams stay
