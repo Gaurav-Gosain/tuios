@@ -380,6 +380,9 @@ func (m *OS) hostLinkNote() string {
 		if m.AttachedHost == "" && !since.IsZero() && time.Since(since) >= hostDropNoticeGrace {
 			return " Reconnecting "
 		}
+		if m.hostOpen == nil && m.attachedLinkResuming() {
+			return " Reconnecting to " + printableTitle(m.AttachedHost) + " "
+		}
 		return m.hostOpenNote()
 	}
 	name := r.host

@@ -165,7 +165,7 @@ func (m *OS) federationRefreshPlan() (after time.Duration, refresh bool) {
 	if m.federationPushed && m.AttachedHost == "" {
 		return hostRefreshPushed, true
 	}
-	if m.SidebarActive() || m.gotoPicker.open {
+	if m.SidebarActive() || m.gotoPicker.open || m.attachedLinkResuming() {
 		return hostRefreshActive, true
 	}
 	return hostRefreshIdle, true
@@ -600,7 +600,15 @@ func (m *OS) sidebarRowIndent() int {
 	return 0
 }
 
+func (m *OS) attachedLinkResuming() bool {
+	return m.AttachedHost != "" && m.hostStatusByName(m.AttachedHost) == string(federation.StatusReconnecting)
+}
+
 func (m *OS) attachedMachineHeader(name string, rows []sessiontree.Node) sessiontree.Node {
+	status := federation.StatusUp
+	if m.attachedLinkResuming() {
+		status = federation.StatusReconnecting
+	}
 	count := 0
 	for _, n := range rows {
 		if n.Kind == sessiontree.KindSession {
@@ -612,7 +620,7 @@ func (m *OS) attachedMachineHeader(name string, rows []sessiontree.Node) session
 		ID:          hostNodeID(name),
 		Title:       name,
 		Host:        name,
-		HostStatus:  string(federation.StatusUp),
+		HostStatus:  string(status),
 		WindowCount: count,
 	}
 }
