@@ -237,12 +237,15 @@ func (m *OS) quickLookFolderClick(x, y int) (tea.Cmd, bool) {
 
 func (m *OS) quickLookDirStatsRead() tea.Cmd {
 	ql := &m.quickLook
-	if !ql.quickLookOnFolder() || ql.dirStatOut {
+	if !ql.quickLookOnFolder() {
 		return nil
 	}
 	r := ql.res
 	if ql.dirStatsFor != r {
 		ql.dirStats, ql.dirStatsFor, ql.dirStatFailed = nil, r, false
+	}
+	if ql.dirStatOut {
+		return nil
 	}
 	innerW, bodyH := m.quickLookSize()
 	if ql.dirStatFailed || innerW < quickLookDirColsMin {
