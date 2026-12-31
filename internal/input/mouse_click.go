@@ -141,6 +141,13 @@ func handleMouseClick(msg tea.MouseClickMsg, o *app.OS) (*app.OS, tea.Cmd) {
 		o.RefoldAgentsAfterClickAway()
 	}
 
+	if msg.Button == tea.MouseLeft {
+		if action := o.WelcomeActionAt(X, Y); action != "" {
+			_, cmd := RunActionByName(action, o)
+			return o, cmd
+		}
+	}
+
 	if o.InDockBand(Y) {
 		if msg.Button == tea.MouseRight {
 			o.OpenContextMenu(X, Y)

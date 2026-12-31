@@ -113,3 +113,40 @@ func TestPaneTypingHintWithSimpleDock(t *testing.T) {
 		t.Errorf("the reminder survived first entry: %q", got)
 	}
 }
+
+func TestWelcomeSimpleHintClicks(t *testing.T) {
+	for _, size := range [][2]int{{80, 24}, {120, 30}} {
+		m := newNarrowOS(t, size[0], size[1])
+		m.Settings.Simple = true
+		m.Settings.NoWindowMode = true
+		m.renderOverlays()
+		reserve := m.viewReserve()
+		for label, action := range map[string]string{"new terminal": "new_window", "help": "toggle_help", "settings": "open_settings"} {
+			found := false
+			for row, line := range strings.Split(ansi.Strip(m.welcome.box), "\n") {
+				before, _, ok := strings.Cut(line, label)
+				if !ok {
+					continue
+				}
+				found = true
+				x, y := reserve.Left+ansi.StringWidth(before), reserve.Top+row
+				for _, col := range []int{x - 3, x, x + len(label) - 1} {
+					if got := m.WelcomeActionAt(col, y); got != action {
+						t.Errorf("%v %s at %d,%d gives %q", size, label, col, y, got)
+					}
+				}
+				if m.WelcomeActionAt(x+len(label), y) != "" {
+					t.Errorf("click after %s runs an action", label)
+				}
+				m.welcomeAsk = true
+				if m.WelcomeActionAt(x, y) != "" {
+					t.Error("a previous hint covers the welcome question")
+				}
+				m.welcomeAsk = false
+			}
+			if !found {
+				t.Errorf("missing %s at %v", label, size)
+			}
+		}
+	}
+}

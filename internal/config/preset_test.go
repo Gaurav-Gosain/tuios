@@ -207,3 +207,20 @@ func TestI3TerminalPreset(t *testing.T) {
 		t.Fatalf("missing direct key: %v", err)
 	}
 }
+
+func TestTmuxRestoreKeysFollowTheMenu(t *testing.T) {
+	cfg := presetConfig(t, "tmux", "leader_key = \"ctrl+a\"\nwindow_mode = false\n")
+	check := func(want string) {
+		t.Helper()
+		got := PressesByAction(NewKeybindRegistry(cfg))["restore_all"]
+		if !slices.Contains(got, want) || slices.Contains(got, "ctrl+a m M") {
+			t.Errorf("restore_all keys = %v, want %q without the mark key", got, want)
+		}
+	}
+	check("ctrl+a ctrl+t m M")
+	cfg.Keybindings.PrefixMode["prefix_tuios"] = []string{"f8"}
+	cfg.Keybindings.TuiosPrefix["prefix_minimize"] = []string{"f9"}
+	check("ctrl+a f8 f9 M")
+	cfg.Keybindings.PrefixMode["prefix_minimize"] = []string{"f7"}
+	check("ctrl+a f7 M")
+}
