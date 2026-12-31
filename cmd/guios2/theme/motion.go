@@ -28,7 +28,7 @@ func Motion(tr *ui.Transition) s.Attr {
 // MotionListMove returns the shared list reorder animation, or a zero duration
 // animation when reduced motion is enabled.
 func MotionListMove() ui.Animation {
-	if c := ui.Current(); c != nil && c.Preferences().ReduceMotion {
+	if c := ui.Current(); c != nil && ui.Untrack(func() bool { return c.Preferences().ReduceMotion }) {
 		return ui.Animation{Duration: time.Nanosecond}
 	}
 	return ui.Animation{Duration: MotionBase, Ease: ui.EaseOut}
@@ -93,20 +93,19 @@ func MotionToastStyle() s.Attr {
 }
 
 // MotionWorkspaceStyle animates switching workspaces horizontally in the stage.
+// It slides without full-stage opacity compositing so software-rendered
+// workspace switches stay within a 16 ms frame budget.
 func MotionWorkspaceStyle(forward bool) s.Attr {
-	enterX, exitX := float32(22), float32(-16)
+	enterX := float32(22)
 	if !forward {
-		enterX, exitX = -22, 16
+		enterX = -22
 	}
 	return s.Of(
 		Motion(&ui.Transition{
-			Animation:    ui.Animation{Duration: MotionBase, Ease: ui.EaseOut},
-			ExitDuration: MotionFast,
-			Opacity:      true,
-			Pose:         true,
+			Animation: ui.Animation{Duration: MotionBase, Ease: ui.EaseOut},
+			Pose:      true,
 		}),
-		s.Enter(s.Opacity(0), s.X(enterX)),
-		s.Exit(s.Opacity(0), s.X(exitX)),
+		s.Enter(s.X(enterX)),
 	)
 }
 
@@ -114,17 +113,27 @@ func MotionWorkspaceStyle(forward bool) s.Attr {
 // without re-laying out terminal content on every frame, while tracking 1:1
 // during active split-bar drags.
 func MotionPaneStyle(dragging func() bool) s.Attr {
+	return motionPaneStyle(dragging, true)
+}
+
+// MotionPaneSteadyStyle matches MotionPaneStyle for panes already present on a
+// workspace switch, omitting the split-enter opacity and scale layer.
+func MotionPaneSteadyStyle(dragging func() bool) s.Attr {
+	return motionPaneStyle(dragging, false)
+}
+
+func motionPaneStyle(dragging func() bool, enter bool) s.Attr {
 	c := ui.Current()
 	tr := &ui.Transition{
 		Animation:    ui.Animation{Duration: MotionBase, Ease: ui.EaseOut},
 		ExitDuration: MotionFast,
-		Opacity:      true,
+		Opacity:      enter,
 		Pose:         true,
 		Position:     true,
 		Size:         true,
 		Colors:       true,
 	}
-	return s.Of(
+	attrs := []s.Attr{
 		ui.Animate(tr),
 		s.When(func() bool {
 			if c.Preferences().ReduceMotion {
@@ -132,9 +141,11 @@ func MotionPaneStyle(dragging func() bool) s.Attr {
 			}
 			return dragging != nil && dragging()
 		}, ui.Animate(nil)),
-		s.Enter(s.Opacity(0), s.Scale(0.96)),
-		s.Exit(s.Opacity(0), s.Scale(0.96)),
-	)
+	}
+	if enter {
+		attrs = append(attrs, s.Enter(s.Opacity(0), s.Scale(0.96)), s.Exit(s.Opacity(0), s.Scale(0.96)))
+	}
+	return s.Of(attrs...)
 }
 
 // MotionSidebarStyle animates the sidebar width folding and unfolding.

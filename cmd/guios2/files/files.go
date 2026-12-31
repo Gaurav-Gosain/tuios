@@ -409,7 +409,7 @@ func (t *Tree) row(it item, _ ui.ListRow) {
 		return
 	}
 	r.Tooltip(it.rel).ContextMenu(func(m *ui.Menu) { t.menu(m, it) })
-	r.Drag(FileDrag{Host: t.o.Host(), Path: it.path, Name: it.Name, Dir: it.Dir})
+	r.Drag(FileDrag{Host: ui.Untrack(t.o.Host), Path: it.path, Name: it.Name, Dir: it.Dir})
 	if it.Ignored {
 		r.Style(s.Opacity(0.55))
 	}

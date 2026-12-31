@@ -94,9 +94,16 @@ func sessionStage(st *store.Store, sess *store.Session, size func() ui.Size, ani
 	if animateWS {
 		motion = theme.MotionWorkspaceStyle(forward)
 	}
+	initialPanes := make(map[string]bool)
+	if animateWS {
+		for _, id := range sess.Panes.Peek() {
+			initialPanes[id] = true
+		}
+	}
 	ui.Box().Style(stageStyle, motion).Children(func() {
 		ui.For(sess.Panes, func(id string) string { return id }, func(id string) {
-			paneSlot(st, sess, id, res, labels)
+			paneSlot(st, sess, id, res, labels, !initialPanes[id])
+			delete(initialPanes, id)
 		})
 		ui.For(paths, func(p string) string { return p }, func(path string) {
 			splitBar(st, sess, path, res)
@@ -107,7 +114,7 @@ func sessionStage(st *store.Store, sess *store.Session, size func() ui.Size, ani
 	})
 }
 
-func paneSlot(st *store.Store, sess *store.Session, id string, res *ui.Memo[layout.Result], labels func() bool) {
+func paneSlot(st *store.Store, sess *store.Session, id string, res *ui.Memo[layout.Result], labels func() bool, animateEnter bool) {
 	p := st.Pane(id)
 	if p == nil {
 		return
@@ -128,8 +135,12 @@ func paneSlot(st *store.Store, sess *store.Session, id string, res *ui.Memo[layo
 	})
 	z := ui.NewMemo(func() int { return slices.Index(res.Get().Order, id) + 1 })
 	focused := ui.NewMemo(func() bool { return sess.Focus.Get() == id })
+	paneMotion := theme.MotionPaneSteadyStyle(func() bool { return st.IsDragging(sess.ID) })
+	if animateEnter {
+		paneMotion = theme.MotionPaneStyle(func() bool { return st.IsDragging(sess.ID) })
+	}
 	ui.Column().Style(paneBox,
-		theme.MotionPaneStyle(func() bool { return st.IsDragging(sess.ID) }),
+		paneMotion,
 		s.Left(func() float32 { return rect.Get().X }),
 		s.Top(func() float32 { return rect.Get().Y }),
 		s.Width(func() float32 { return rect.Get().W }),

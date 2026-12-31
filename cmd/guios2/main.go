@@ -61,7 +61,6 @@ func main() {
 		}
 	})
 	mygo.App.WhenReady(func() {
-		a.InstallDesktop(desktop.MyGo{})
 		a.win = mygo.NewWindow(mygo.WindowOptions{
 			Title:         "guios",
 			Width:         1440,
@@ -73,7 +72,9 @@ func main() {
 				a.pr.Apply()
 				menu.Apply()
 				a.View()
-				connect(ui.Current(), a)
+				c := ui.Current()
+				connect(c, a)
+				c.Post(func() { a.InstallDesktop(desktop.MyGo{}) })
 			}),
 		})
 	})

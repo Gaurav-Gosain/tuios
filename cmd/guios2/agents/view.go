@@ -521,7 +521,7 @@ func (c *Controller) detailColumn() {
 		}
 		ui.Column().Style(detailPane, s.Background(theme.Pane), s.BorderColor(theme.Line)).Children(func() {
 			ui.DynamicOn(c.Selected.Get, func(string) {
-				row, ok := c.SelectedRow()
+				row, ok := c.selectedRowPeek()
 				if !ok {
 					ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(8)).Children(func() {
 						ui.Icon(icSparkle).Style(s.Width(28), s.Height(28), s.TextColor(theme.Text4))

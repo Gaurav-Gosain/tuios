@@ -67,7 +67,7 @@ func (sb *Sidebar) dockCells() {
 	}
 	key := ui.NewMemo(func() string { return dockKey(dockComponents(sb.o.Dock())) })
 	ui.DynamicOn(key.Get, func(string) {
-		comps := dockComponents(sb.o.Dock())
+		comps := dockComponents(ui.Untrack(sb.o.Dock))
 		if len(comps) == 0 {
 			return
 		}
