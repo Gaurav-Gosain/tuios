@@ -7,6 +7,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/sessiontree"
 )
@@ -63,6 +64,7 @@ type railView struct {
 // tuios client would act on goes to opt.Host.
 func NewRailView(m *OS, client *session.TUIClient, opt RailOptions) tea.Model {
 	m.Settings.SidebarEnabled = true
+	m.Settings.SidebarFolderClick = config.SidebarFolderClickNavigate
 	m.railHost = opt.Host
 	if m.railHost == nil {
 		m.railHost = railNoHost{}
