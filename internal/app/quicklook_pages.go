@@ -45,6 +45,13 @@ func (m *OS) quickLookPageTo(page int) bool {
 	}
 	if want := max(min(page, ql.res.pages), 1); want != ql.pageWant {
 		m.quickLookZoomFit()
+		if ql.res.kind == "pdf" {
+			ql.details = nil
+			switch ql.view {
+			case quickLookViewWords, quickLookViewDiff, quickLookViewDetails:
+				ql.quickLookSetView(quickLookViewMain)
+			}
+		}
 	}
 	ql.pageWant = max(min(page, ql.res.pages), 1)
 	ql.status = ""

@@ -56,7 +56,10 @@ type quickLookDetails struct {
 	failed                   string
 }
 
-type quickLookDetailsMsg struct{ details *quickLookDetails }
+type quickLookDetailsMsg struct {
+	details *quickLookDetails
+	page    int
+}
 
 func quickLookIsCSV(name string) (rune, bool) {
 	switch strings.ToLower(filepath.Ext(name)) {
@@ -277,7 +280,7 @@ func (m *OS) quickLookReadDetails() tea.Cmd {
 		ctx, cancel := context.WithTimeout(context.Background(), quickLookTimeout)
 		defer cancel()
 		raw, err := quickLookWantReply(ctx, call, t, want)
-		return quickLookDetailsMsg{details: quickLookDecodeDetails(t, raw, err, ascii)}
+		return quickLookDetailsMsg{details: quickLookDecodeDetails(t, raw, err, ascii), page: want.Page}
 	}
 }
 
@@ -326,7 +329,7 @@ func (m *OS) applyQuickLookDetails(msg quickLookDetailsMsg) {
 	ql := &m.quickLook
 	ql.detailsOut = false
 	d := msg.details
-	if !ql.open || d.target != ql.target {
+	if !ql.open || d.target != ql.target || ql.res == nil || (ql.res.kind == "pdf" && msg.page != ql.pageWant) {
 		return
 	}
 	ql.details = d
