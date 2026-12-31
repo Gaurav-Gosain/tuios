@@ -290,10 +290,11 @@ type Window struct {
 	NotifyFunc        func(title, body string) // Callback for guest desktop notifications (OSC 9/777/99)
 	BellFunc          func()                   // Callback for guest bell (BEL)
 	CwdFunc           func(cwd string)         // Callback for the shell's working directory changing (OSC 7)
-	NvimNavFunc       func(direction string)   // Callback for nvim navigation requests (OSC 7777)
-	NvimNavStateFunc  func(active bool)        // Callback for nvim navigation state (OSC 7777)
-	NvimNavResetFunc  func()                   // Callback when the alternate screen exits
-	DnDFunc           func(dnd.Command)        // Callback for a drag and drop message (OSC 72)
+	earlyCwd          string
+	NvimNavFunc       func(direction string) // Callback for nvim navigation requests (OSC 7777)
+	NvimNavStateFunc  func(active bool)      // Callback for nvim navigation state (OSC 7777)
+	NvimNavResetFunc  func()                 // Callback when the alternate screen exits
+	DnDFunc           func(dnd.Command)      // Callback for a drag and drop message (OSC 72)
 	outputQ           *ring.Queue[outputChunk]
 	outputDone        chan struct{}
 	suppressCallbacks atomic.Bool
@@ -740,6 +741,8 @@ func newWindowBase(id, title string, x, y, width, height, z int, ptyDataChan cha
 		WorkingDirectory: func(cwd string) {
 			if window.CwdFunc != nil {
 				window.CwdFunc(cwd)
+			} else {
+				window.earlyCwd = cwd
 			}
 		},
 		PrivateOSC: func(cmd int, data []byte) {
@@ -1036,4 +1039,16 @@ func (w *Window) LastFrame(dim int) (content string, cols, rows int, ok bool) {
 		return "", 0, 0, false
 	}
 	return f.content, f.cols, f.rows, true
+}
+
+// WatchCwd sets the callback for the working directory of the shell. A folder
+// that the shell announced before the call reaches the callback at once.
+func (w *Window) WatchCwd(fn func(cwd string)) {
+	w.LockIO()
+	defer w.UnlockIO()
+	w.CwdFunc = fn
+	if w.earlyCwd != "" {
+		fn(w.earlyCwd)
+		w.earlyCwd = ""
+	}
 }

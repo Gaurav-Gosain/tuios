@@ -67,14 +67,12 @@ func (m *OS) setupCwdWatch(window *terminal.Window) {
 	}
 	ch := m.ensureCwdChangeChan()
 	id := window.ID
-	window.LockIO()
-	window.CwdFunc = func(cwd string) {
+	window.WatchCwd(func(cwd string) {
 		select {
 		case ch <- CwdChangedMsg{WindowID: id, Cwd: cwd}:
 		default:
 		}
-	}
-	window.UnlockIO()
+	})
 }
 
 func (m *OS) tapeAutorunMode() string {
