@@ -121,9 +121,9 @@ func foldBarStatus(items []attentionRow, agents []agentRow) barStatus {
 				Name: plainLine(it.Name), Summary: plainLine(it.Summary), Since: it.Since,
 			})
 		case session.AttentionMail, session.AttentionHeldMail:
-			st.Mail++
+			st.Mail += max(1, it.Count)
 		case session.AttentionFinished:
-			st.Review++
+			st.Review += max(1, it.Count)
 		}
 	}
 	sort.SliceStable(st.Rows, func(i, j int) bool { return st.Rows[i].Since < st.Rows[j].Since })
