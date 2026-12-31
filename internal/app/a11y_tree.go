@@ -170,7 +170,12 @@ func (m *OS) a11yFrameName() string {
 }
 
 func (m *OS) a11yPaneName(w *terminal.Window) (name, path string) {
-	path = w.CWD()
+	if m.paneIsLocal(w) && !w.ProcessElsewhere() {
+		path = w.CWD()
+	}
+	if path == "" {
+		path = w.Cwd
+	}
 	if path == "" {
 		path = a11yTitlePath(w.Title())
 	}
