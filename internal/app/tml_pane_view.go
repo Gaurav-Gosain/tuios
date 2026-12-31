@@ -13,6 +13,7 @@ import (
 	"tuios.dev/loom"
 	"tuios.dev/tml"
 
+	"github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
@@ -170,6 +171,8 @@ func (t *TMLPaneView) update(msg tea.Msg) tea.Cmd {
 			v.acked = msg.version
 		}
 		switch {
+		case daemonclient.VerbReplyLost(msg.err):
+			t.note = "No reply. Check the result before you try again."
 		case msg.err != nil:
 			t.note = "The surface could not send what you did: " + msg.err.Error()
 		case msg.failed != "":

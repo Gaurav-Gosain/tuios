@@ -137,6 +137,9 @@ func (c *tmlPaneConn) call(verb string, params map[string]any, timeout time.Dura
 		}
 		_ = c.client.Close()
 		c.client = nil
+		if verb == "tml-input" && !session.VerbNotSent(err) {
+			return nil, err
+		}
 	}
 	return nil, err
 }
