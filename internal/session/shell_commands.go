@@ -6,7 +6,6 @@ import (
 	"sync"
 	"time"
 
-	uv "github.com/charmbracelet/ultraviolet"
 	"tuios.dev/cellstr"
 	"tuios.dev/vt"
 )
@@ -451,7 +450,12 @@ func readTerminalLines(term vt.Terminal, c, d vt.SemanticMarker) ([]string, bool
 		lines = append(lines, strings.TrimRight(line, " "))
 	}
 	if from < sbLen {
-		term.ScrollbackRows(from, min(to+1, sbLen), func(abs int, line uv.Line) bool {
+		term.ScrollbackText(from, min(to+1, sbLen), func(abs, _ int, cells []vt.TextCell) bool {
+			var line strings.Builder
+			line.Grow(len(cells))
+			for _, cell := range cells {
+				line.Write(cell.Content)
+			}
 			add(abs, vt.StripSixelMarkers(line.String()))
 			return true
 		})
