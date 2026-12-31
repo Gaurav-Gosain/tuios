@@ -132,7 +132,7 @@ func (m *OS) applyQuickLookFilm(msg quickLookFilmMsg) tea.Cmd {
 	if !ql.open {
 		return nil
 	}
-	if msg.target != ql.target {
+	if msg.target != ql.target || ql.res == nil {
 		return m.quickLookShow(ql.target)
 	}
 	r := ql.res
