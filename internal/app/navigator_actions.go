@@ -233,6 +233,9 @@ func (m *OS) NavigatorCloseSelected() tea.Cmd {
 		return m.OpenSessionClose()
 	case r.Kind == navRowSession && m.navOnAttachedMachine(s):
 		return m.OpenSessionCloseFor(s.Name)
+	case r.Kind == navRowSession && m.navigator.loading:
+		m.ShowNotification("The navigator is reading the panes. Wait for the list and try again.", "info", m.Settings.NotificationDuration)
+		return nil
 	case r.Kind == navRowWorkspace && s.Current:
 		if len(m.workspacePanes(r.Workspace)) == 0 {
 			return nil
