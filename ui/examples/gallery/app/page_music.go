@@ -123,15 +123,17 @@ func (d *musicDemo) skip(n int) {
 }
 
 func (d *musicDemo) Update(ev ui.Event) ui.Action {
-	if a := d.volume.Update(ev); a.Used() {
-		return ui.Action{Kind: ui.Handled}
-	}
-	if a := d.scrub.Update(ev); a.Used() {
-		if a.Kind == ui.Change {
-			d.pos = time.Duration(d.scrub.Value * float64(d.track().secs) * float64(time.Second))
-			d.at = d.now
+	if !ev.Is("left", "right", "up", "down") {
+		if a := d.volume.Update(ev); a.Used() {
+			return ui.Action{Kind: ui.Handled}
 		}
-		return ui.Action{Kind: ui.Handled}
+		if a := d.scrub.Update(ev); a.Used() {
+			if a.Kind == ui.Change {
+				d.pos = time.Duration(d.scrub.Value * float64(d.track().secs) * float64(time.Second))
+				d.at = d.now
+			}
+			return ui.Action{Kind: ui.Handled}
+		}
 	}
 	if ev.Kind == ui.MouseEvent {
 		return d.mouse(ev.Mouse)
