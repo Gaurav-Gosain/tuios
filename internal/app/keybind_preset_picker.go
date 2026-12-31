@@ -46,6 +46,9 @@ func (m *OS) OpenKeybindPresets() {
 	if s := m.presetSuggestion(); s.preset != "" {
 		p.list.Cursor = max(slices.Index(names, s.preset), 0)
 		p.leader = s.leader
+		if s.preset == "tmux" && s.leader != "" {
+			p.leaders[p.list.Cursor] = s.leader
+		}
 	}
 }
 

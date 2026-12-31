@@ -13,6 +13,12 @@ state, beside the pane that started it.
 The shim is off until you run it, and it changes nothing outside the command
 it starts.
 
+## Your tmux keys
+
+Local setup for the [tmux preset](KEYBINDINGS.md) reads only the prefix from `~/.tmux.conf` or `~/.config/tmux/tmux.conf`.
+It skips custom bindings, other settings and plugins.
+The shim handles commands independently of the preset.
+
 ## Claude Code agent teams
 
 In a tuios pane:
