@@ -90,8 +90,6 @@ func (a *App) endTyping(stop func()) {
 }
 
 type slide struct {
-	// The system can animate the inset itself or send the whole change at once.
-	// In both cases on stays true until panes can take their final size.
 	tracksInset bool
 	on          *ui.Signal[bool]
 	tall        *ui.Animated
