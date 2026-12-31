@@ -160,7 +160,7 @@ func TestAPaneGetsWhatItsOpenerHoldsAtItsBirth(t *testing.T) {
 			ended <- verr
 		}()
 		eventually(t, verb+" comes to the start of its pane", 20*time.Second*testDeadlineScale, func() bool { return coming() > n })
-		d.giveRights(worker, &left)
+		d.manager.grants.set(worker, &left)
 		d.birthMu.Unlock()
 		verr := <-ended
 		made := 0
@@ -197,7 +197,7 @@ func TestAPaneGetsWhatItsOpenerHoldsAtItsBirth(t *testing.T) {
 		ended <- verr
 	}()
 	eventually(t, "the pane in another folder comes to its start", 20*time.Second*testDeadlineScale, func() bool { return coming() > n })
-	d.giveRights(worker, &left)
+	d.manager.grants.set(worker, &left)
 	d.birthMu.Unlock()
 	if verr := <-ended; verr == nil || !strings.Contains(verr.Message, "outside the folder") || len(allWindows(d)) != before {
 		t.Errorf("a pane whose opener lost admin started in another folder: %v", verr)
