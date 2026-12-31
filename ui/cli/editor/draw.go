@@ -160,6 +160,11 @@ func (e *Editor) hit(r cell.Rect, id string, tile int, do func()) {
 func (e *Editor) drawTop() {
 	p, g, h := &e.p, e.geo, e.p.h
 	x := g.pad + 2
+	if e.naming() {
+		x += p.text(x, g.top, "App name", h.ink, true) + 2
+		p.field(e.typing.f, x, g.top, g.w-g.pad-x-2)
+		return
+	}
 	right := g.w - g.pad
 	compact := e.opt.Make != nil && g.w < 57
 	if e.opt.Make != nil {
@@ -200,7 +205,19 @@ func (e *Editor) drawTop() {
 		steps = nil
 	}
 	room := mid - x - len(state) - 4 - 8*len(steps)
-	x += p.text(x, g.top, cut(e.title(), room), h.ink, true) + 2
+	label := cut(e.title(), room)
+	if e.mode == building && e.side == nil && !e.wish.look {
+		r := cell.Rect{X: x, Y: g.top, W: ui.Width(label), H: 1}
+		e.hit(r, "title", -1, e.renameApp)
+		if inRect(r, e.mx, e.my) {
+			p.over(x, g.top, label, h.on, h.green, true)
+		} else {
+			p.text(x, g.top, label, h.ink, true)
+		}
+	} else {
+		p.text(x, g.top, label, h.ink, true)
+	}
+	x += ui.Width(label) + 2
 	if e.saved || e.opt.Save != nil {
 		p.text(x, g.top, state, ink, false)
 	}
@@ -859,6 +876,9 @@ func (e *Editor) drawHints() {
 }
 
 func (e *Editor) typeHints() []string {
+	if e.naming() {
+		return []string{"Enter", "to save the name", "Esc", "to cancel"}
+	}
 	from, to := e.typing.f.marked()
 	s, ok := e.spotNow()
 	num := ok && s.num
@@ -879,6 +899,9 @@ func (e *Editor) typeHints() []string {
 }
 
 func (e *Editor) mainHints() []string {
+	if t := e.targetAt(e.mx, e.my); t != nil && t.id == "title" {
+		return []string{"Click", "to rename your app"}
+	}
 	keys := []string{"Click", "a part to choose it", "Tab", "for the parts", "F4", "for the buttons", "F5", "to try it", "F6", "to make your app", "Ctrl+Z", "to undo", "Ctrl+C", "to leave", "F2", "for day or night"}
 	switch narrow := e.geo.w < 130; {
 	case e.sel != "" && narrow:
