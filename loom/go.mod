@@ -12,9 +12,9 @@ require (
 	tuios.dev/plot v0.2.3-0.20261227004708-8739b3d31c81
 	tuios.dev/shot v0.2.2-0.20261231123644-5890ac8cb3b8
 	tuios.dev/sketch v0.4.1-0.20261231123644-5890ac8cb3b8
-	tuios.dev/tml v0.1.2-0.20261231135055-84c92b4984c6
-	tuios.dev/ui v0.0.0-20261231135055-84c92b4984c6
-	tuios.dev/ui/chart v0.0.0-20261231135223-8c5b9e637eca
+	tuios.dev/tml v0.1.2-0.20261231145504-c5093e6a9dd3
+	tuios.dev/ui v0.0.0-20261231145504-c5093e6a9dd3
+	tuios.dev/ui/chart v0.0.0-20261231145547-5fe530c77ab9
 )
 
 require (
