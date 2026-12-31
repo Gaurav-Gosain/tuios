@@ -250,7 +250,10 @@ func (a *App) itemHead(to Route, q *asked) {
 		}
 		return strings.Join(parts, " · ")
 	}
-	row(s.Gap(4), s.MinHeight(64), s.NoShrink(true), s.Padding(6, 8, 6, 8)).Children(func() {
+	small := func() bool {
+		return !q.worker && a.scale() >= hugeText && fewLetters(a.width(), a.scale()) && !a.keyboardUp()
+	}
+	row(s.Gap(4), s.MinHeight(64), s.NoShrink(true), s.Padding(6, 8, 6, 8), s.Wrap(small)).Children(func() {
 		ui.Show(func() bool { return !a.hasList() }, func() {
 			tap("Back", func() { a.back() }).Style(s.Size(s.Px(48)), s.Radius(24), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 				Icon("chevron-left", 22, tone.Text)
@@ -260,11 +263,19 @@ func (a *App) itemHead(to Route, q *asked) {
 			ui.DynamicOn(func() headTile { r := q.row(); return headTile{r.Harness(), lampOf(r.Row), a.pageTone()} }, func(h headTile) { tile(h.harness, 32, h.state, h.under).Style(a.arrives(to, headIcon)) })
 			column(s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(func() {
 				name := txt(who, font.Header, tone.Text).Role(ui.RoleHeading).Style(a.arrives(to, headName), s.SingleLine(true)).TruncateMiddle()
-				place := txt(where, font.Line, tone.Text2).Style(s.SingleLine(true), tabular)
+				normal, compact := textSize(font.Header), textSize(font.Line)
+				name.Style(s.FontSize(func() float32 {
+					if small() {
+						return compact()
+					}
+					return normal()
+				}))
 				if q.worker {
 					name.Style(s.SingleLine(false))
-					place.Style(s.SingleLine(false))
 				}
+				ui.Show(func() bool { return !small() }, func() {
+					txt(where, font.Line, tone.Text2).Style(s.SingleLine(!q.worker), tabular)
+				})
 			})
 		})
 		ui.Show(func() bool { r := q.row(); return r.Window() != "" && (r.Item == nil || r.Item.Host == "") }, func() {
@@ -277,6 +288,9 @@ func (a *App) itemHead(to Route, q *asked) {
 				out = append(out, choice{icon: "terminal", label: "Open the terminal", run: func() { a.Open(pageOf(routePane, r), a.isWide()) }})
 				return append(out, a.agentChoices(pageOf(routeTalk, r))...)
 			})
+		})
+		ui.Show(small, func() {
+			txt(where, font.Small, tone.Text2).Style(s.Basis(s.Percent(100)), s.TextAlign(s.Center), s.MaxLines(2), tabular)
 		})
 	})
 }
