@@ -20,19 +20,19 @@ func (s *Session) paneHasFocus(windowID string) bool {
 	return s.state != nil && s.state.FocusedWindowID == windowID
 }
 
-func (s *Session) focusedPTY() *PTY {
+func (s *Session) focusedPTY() (*PTY, string) {
 	s.stateMu.RLock()
-	id := ""
+	id, window := "", ""
 	if s.state != nil {
 		if w, ok := findWindowState(s.state, s.state.FocusedWindowID); ok {
-			id = w.PTYID
+			id, window = w.PTYID, w.ID
 		}
 	}
 	s.stateMu.RUnlock()
 	if id == "" {
-		return nil
+		return nil, ""
 	}
-	return s.GetPTY(id)
+	return s.GetPTY(id), window
 }
 
 func (p *PTY) noteFocusReporting(on bool) {
@@ -49,9 +49,6 @@ func (p *PTY) noteFocusReporting(on bool) {
 }
 
 func (d *Daemon) sessionShown(sessionID string) bool {
-	if s := d.manager.GetSessionByID(sessionID); s != nil && s.viewerFocusOn("") {
-		return true
-	}
 	d.clientsMu.RLock()
 	defer d.clientsMu.RUnlock()
 	for _, cs := range d.clients {

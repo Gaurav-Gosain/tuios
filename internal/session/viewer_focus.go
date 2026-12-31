@@ -2,9 +2,26 @@ package session
 
 import "slices"
 
-func (d *Daemon) setViewerFocus(s *Session, holder, window string) {
+func (d *Daemon) moveViewerFocus(src, dst *Session, window string) {
 	d.hostFocusMu.Lock()
 	defer d.hostFocusMu.Unlock()
+	src.viewers.mu.Lock()
+	defer src.viewers.mu.Unlock()
+	dst.viewers.mu.Lock()
+	defer dst.viewers.mu.Unlock()
+	for holder, pane := range src.viewers.focus {
+		if pane != window {
+			continue
+		}
+		if dst.viewers.focus == nil {
+			dst.viewers.focus = make(map[string]string)
+		}
+		dst.viewers.focus[holder] = window
+		delete(src.viewers.focus, holder)
+	}
+}
+
+func (d *Daemon) setViewerFocusLocked(s *Session, holder, window string) {
 	s.viewers.mu.Lock()
 	old := s.viewers.focus[holder]
 	s.viewers.mu.Unlock()

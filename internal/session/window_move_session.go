@@ -387,6 +387,7 @@ func (d *Daemon) moveWindowToSession(src, dst *Session, windowID string, workspa
 		return WindowState{}, err
 	}
 
+	d.moveViewerFocus(src, dst, windowID)
 	if tiledPane(&win) {
 		d.layoutAfterMove(src, t.win.Workspace)
 		d.layoutAfterMove(dst, workspace)
