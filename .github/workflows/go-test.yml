@@ -103,6 +103,11 @@ jobs:
       - name: Build
         run: go build ./... ./progstatus/... ./vt/... ./swatch/... ./shot/... ./tml/... ./plot/... ./loom/... ./sketch/... ./acp/... ./harness/... ./nitpick/... ./progresume/... ./trp/... ./glint/... ./cell/... ./cellstr/... ./ui/...
 
+      # The daemon and the client on a virtual clock. Three runs try more orders of
+      # the events that fall on the same instant.
+      - name: Test on a virtual clock
+        run: go test -tags sim -count=3 ./internal/simworld/
+
       - name: Example tapes validate
         # Every example under examples/ is held to the parser the release
         # ships. A tape the parser grew stricter about fails here, in the
