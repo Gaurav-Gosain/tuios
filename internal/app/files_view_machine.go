@@ -107,6 +107,7 @@ func (m *OS) filesShowMachine(s *filesSide, host string) tea.Cmd {
 	}
 	s.host, s.home = host, ""
 	s.fileListing = fileListing{}
+	s.landed, s.settle = nil, 0
 	s.infos, s.rows = nil, nil
 	s.order, s.folded = nil, nil
 	s.cursor, s.scroll = 0, 0
