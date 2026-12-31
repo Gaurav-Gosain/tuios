@@ -257,6 +257,9 @@ func (d *settingsDemo) Update(ev ui.Event) ui.Action {
 	if s := d.open(); s != nil {
 		return d.changed(s.Update(ev))
 	}
+	if d.group == 0 && d.cur == 0 && ev.Is("j", "k") {
+		return d.changed(d.name.Update(ev))
+	}
 	if ev.Kind == ui.MouseEvent && ev.Mouse.Action == ui.Press {
 		m := ev.Mouse
 		for i, r := range d.nav {
