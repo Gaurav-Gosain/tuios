@@ -114,7 +114,7 @@ func (k *KeybindingsConfig) FreeKey(key string) []Removal {
 // StillHeldBy names every reason the key does not reach the pane's program
 // after the config has stopped claiming it, or nil when nothing holds it.
 //
-// Two things survive FreeKey. The leader is keybindings.leader_key rather than
+// Commands and user actions keep their own keys. The leader is keybindings.leader_key rather than
 // an entry in a section, so it is moved rather than unbound. The built-in
 // terminal-mode keys are literals in the input path with no config entry at
 // all. Saying so is the difference between "freed" and "the config no longer
@@ -122,7 +122,18 @@ func (k *KeybindingsConfig) FreeKey(key string) []Removal {
 func (r *KeybindRegistry) StillHeldBy(key string) []string {
 	var out []string
 	for _, s := range r.TerminalModeSwallowed() {
-		if lookupForm(s.Key) != lookupForm(key) || s.Origin != "built-in" {
+		if lookupForm(s.Key) != lookupForm(key) {
+			continue
+		}
+		switch s.Origin {
+		case SectionAction:
+			out = append(out, s.Action+" uses it. Change its key in [[actions]]")
+			continue
+		case SectionCommand:
+			out = append(out, s.Action+" uses it. Change its key in [[keybindings.command]]")
+			continue
+		case "built-in":
+		default:
 			continue
 		}
 		if s.Action == "leader" {

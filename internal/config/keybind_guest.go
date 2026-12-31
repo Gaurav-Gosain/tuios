@@ -88,6 +88,12 @@ func (r *KeybindRegistry) TerminalModeSwallowed() []Swallow {
 		}
 	}
 
+	for _, e := range r.config.keyedEntries() {
+		if e.section == SectionGlobal && r.Action(TableGlobal, lookupForm(e.key)) == e.action {
+			add(e.key, e.action, e.desc, e.report)
+		}
+	}
+
 	for _, name := range []string{
 		SectionWindowManagement, SectionWorkspaces, SectionLayout,
 		SectionModeControl, SectionSystem, SectionNavigation,

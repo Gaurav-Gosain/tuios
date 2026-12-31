@@ -83,7 +83,7 @@ func keybindsFree(key string) error {
 			fmt.Printf("  %-28s [keybindings.%s]%s\n", r.Action, r.Section, unboundNote(r))
 		}
 	} else {
-		fmt.Printf("No action was bound to %s.\n", key)
+		fmt.Printf("The command removed no binding for %s.\n", key)
 	}
 
 	registry.Reload(cfg)

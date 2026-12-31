@@ -241,3 +241,38 @@ func TestCommandNameFallback(t *testing.T) {
 		t.Fatalf("names = %q, %q, want one stable cmd- name", a, b)
 	}
 }
+
+func TestKeyedEntriesKeepGlobalKeysFromThePane(t *testing.T) {
+	cfg := loadTOML(t, `[[actions]]
+name = "another"
+action = "new_window"
+key = "f12"
+
+[[keybindings.command]]
+name = "clock"
+key = "opt+f11"
+command = "date"
+
+[[actions]]
+name = "prefix-only"
+action = "new_window"
+key = "prefix+f10"
+`)
+	r := NewKeybindRegistry(cfg)
+	for key, action := range map[string]string{"f12": "user:another", "alt+f11": "command:clock"} {
+		cfg.Keybindings.FreeKey(key)
+		r.Reload(cfg)
+		if got := r.Action(TableGlobal, key); got != action {
+			t.Fatalf("global %s = %q", key, got)
+		}
+		if fate := r.Fate(key, PaneFacts{}); !fate.SwallowedInTerminal || fate.Free {
+			t.Errorf("fate = %+v", fate)
+		}
+		if held := r.StillHeldBy(key); len(held) != 1 || !strings.Contains(held[0], action) {
+			t.Errorf("%s held by %v", key, held)
+		}
+	}
+	if r.Fate("f10", PaneFacts{}).SwallowedInTerminal || len(r.StillHeldBy("f10")) != 0 {
+		t.Error("a prefix key must reach the pane without the leader")
+	}
+}
