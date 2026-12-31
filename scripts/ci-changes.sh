@@ -118,6 +118,8 @@ while IFS= read -r p; do
 	# card's move, its types and refusals, the automatic moves, and the
 	# differential test.
 	case $p in internal/session/task_move.go | internal/session/task.go | internal/session/task_auto.go | internal/session/task_move_spec_test.go) f[spec]=1 ;; esac
+	# The Lean model of the places of the TRP door, and the Go code it describes.
+	case $p in trp/transport/gate.go | trp/transport/gate_spec_test.go) f[spec]=1 ;; esac
 	# The Lean model of the pane grants and verb scopes, and the Go code it
 	# describes. spec/grants/go-files.sh derives the list from what the
 	# differential test reaches, and the spec job checks it is current.
