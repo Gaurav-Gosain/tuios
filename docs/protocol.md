@@ -9832,8 +9832,9 @@ Conditions:
   file that is replaced or cut short is read again from its start. The result
   carries `path`, `existed` (whether the file was there when the wait began)
   and with `pattern` `line`, the first 200 bytes of the line that matched. A
-  file wait reads the file: a pane needs the `files` grant, a restricted
-  connection may not make it, and over a link the link needs `files` and
+  file wait reads the file: a pane needs the `files` grant and a path in its
+  own folder, or the `admin` grant. A restricted connection may not make it,
+  and over a link the link needs `files` and
   the path keeps to the link's read roots and deny list.
 
 Request:

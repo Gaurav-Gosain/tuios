@@ -2930,7 +2930,7 @@ It needs the same grant as `file`.
 | `command-finished` | A shell that marks its commands with OSC 133 finished one. With `--window`, that pane's next command, or with `--command-seq N` the first once the pane has finished more than N (already true if it happened before the wait). Without a window, any pane in the session. Prints the exit code |
 | `hold-released` | No one holds the hold named after the condition: `tuios wait-for hold-released NAME`. It matches at once when the hold is free. See [`tuios hold`](#tuios-hold) |
 | `pid` | The process named after the condition exited: `tuios wait-for pid PID`. It matches at once when no process has the pid. Any process you can see counts, not only a child of your shell. Linux, macOS, the BSDs and Windows tell tuios when the process exits. Other platforms check once a second |
-| `file` | The file named after the condition exists: `tuios wait-for file PATH`. With `--pattern`, a line of it matches, the line it ends in so far included. A relative path is from the current folder. The folder of the file may not exist yet. From a pane it needs the `files` grant |
+| `file` | The file named after the condition exists: `tuios wait-for file PATH`. With `--pattern`, a line of it matches, the line it ends in so far included. A relative path is from the current folder. The folder of the file may not exist yet. From a pane it needs the `files` grant and a file in the folder of the pane. The `admin` grant reaches every file |
 
 **Flags:**
 - `-s, --session <name>`: Target session (default: this pane's session, else the most recently active)

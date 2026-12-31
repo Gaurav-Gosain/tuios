@@ -7758,7 +7758,7 @@
       },
       {
         "name": "path",
-        "description": "The file to wait for, an absolute path, required by file or file-changed. It matches when the file exists, and with pattern when a line of it matches. A folder on the way to it may not exist yet. A pane needs the files grant, a restricted connection may not wait on a file, and over a link the link needs files and the path keeps to its read rules."
+        "description": "The file to wait for, an absolute path, required by file or file-changed. It matches when the file exists, and with pattern when a line of it matches. A folder on the way to it may not exist yet. A pane needs the files grant and the path is inside its folder, or it needs admin. A restricted connection may not wait on a file, and over a link the link needs files and the path keeps to its read rules."
       },
       {
         "name": "conditions",
