@@ -77,7 +77,7 @@ func main() {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !bytes.Contains(read(t, filepath.Join(out, "cmd", "tuios", "main.go")), []byte("defer unlock()")) {
+	if !bytes.Contains(read(t, filepath.Join(out, "cmd", "tuios", "main.go.src")), []byte("defer unlock()")) {
 		t.Fatal("missing rewrite")
 	}
 	bin := filepath.Join(root, "panic.exe")
@@ -264,7 +264,7 @@ func main() {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rewritten := read(t, filepath.Join(outDir, "cmd", "tuios", "main.go"))
+	rewritten := read(t, filepath.Join(outDir, "cmd", "tuios", "main.go.src"))
 	if !bytes.Contains(rewritten, []byte("close_1 := a.Close; defer close_1()")) {
 		t.Fatalf("missing close_1 rewrite:\n%s", rewritten)
 	}

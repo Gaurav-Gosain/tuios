@@ -50,7 +50,7 @@ func generate(root, out string) (string, error) {
 		if err != nil {
 			return err
 		}
-		replace[path] = filepath.Join(out, rel)
+		replace[path] = filepath.Join(out, rel+".src")
 		return write(replace[path], dst)
 	}
 	for _, dir := range []string{"cmd/tuios", "internal", "pkg", "trp", "vt", "loom", "sketch", "ui", "harness", "shot", "skills", "glint", "plot"} {
