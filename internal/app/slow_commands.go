@@ -47,7 +47,7 @@ func (m *OS) slowCommandToast(it session.AttentionItem) {
 		return
 	}
 	sev := "success"
-	if strings.Contains(it.Summary, session.SlowCommandFailed) {
+	if strings.LastIndex(it.Summary, session.SlowCommandFailed) > strings.LastIndex(it.Summary, session.SlowCommandFinished) {
 		sev = "warning"
 	}
 	m.ShowNotificationFrom(printableTitle(it.Summary), sev, m.Settings.NotificationDuration,

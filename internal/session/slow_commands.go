@@ -93,7 +93,7 @@ func (d *Daemon) noteSlowCommand(s *Session, ev SessionEvent) {
 		Window:    row.Window,
 		Workspace: w.Workspace,
 		Name:      row.Name,
-		Summary:   attentionText(SlowCommandText(row.Cmdline, row.DurationMS, row.ExitCode), attentionMaxSummary),
+		Summary:   SlowCommandText(row.Cmdline, row.DurationMS, row.ExitCode),
 	})
 }
 
@@ -101,14 +101,18 @@ func (d *Daemon) noteSlowCommand(s *Session, ev SessionEvent) {
 // status other than 0.
 const SlowCommandFailed = " failed after "
 
+// SlowCommandFinished precedes the duration when the shell reports no failure.
+const SlowCommandFinished = " finished in "
+
 // SlowCommandText says how a slow command ended, as a toast and the Inbox
 // show it: "make finished in 1m 12s", or "make failed after 40s, exit 2".
 func SlowCommandText(cmdline string, ms int64, exit *int) string {
 	took := units.Duration(time.Duration(ms) * time.Millisecond)
+	status := SlowCommandFinished + took
 	if exit != nil && *exit != 0 {
-		return cmdline + SlowCommandFailed + took + ", exit " + strconv.Itoa(*exit)
+		status = SlowCommandFailed + took + ", exit " + strconv.Itoa(*exit)
 	}
-	return cmdline + " finished in " + took
+	return attentionText(cmdline, attentionMaxSummary-len(status)) + status
 }
 
 func (a *attentionStore) openCommand(it AttentionItem) {
