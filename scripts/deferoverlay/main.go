@@ -66,8 +66,6 @@ func generate(root, out string) (string, error) {
 	return path, write(path, data)
 }
 
-// Concurrent builds may read the same overlay. Publish complete files only,
-// and leave unchanged files alone on a warm build.
 func write(path string, data []byte) error {
 	if prev, err := os.ReadFile(path); err == nil && bytes.Equal(prev, data) {
 		return nil
@@ -158,7 +156,6 @@ func rewrite(path string, src []byte) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// Allow only a name followed by selectors, with no calls or indexing.
 func selector(e ast.Expr) (root, text string) {
 	switch x := e.(type) {
 	case *ast.Ident:
@@ -170,8 +167,6 @@ func selector(e ast.Expr) (root, text string) {
 	return "", ""
 }
 
-// Count bindings conservatively across the whole function, including closures.
-// A new declaration must not hide a name or invalidate a forward goto.
 func names(fn *ast.FuncDecl) (map[string]bool, map[string]int) {
 	used := make(map[string]bool)
 	defs := make(map[string]int)
