@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unsafe"
 )
 
 func withLogFile(t *testing.T) string {
@@ -285,5 +286,41 @@ func TestDaemonLogOverflowAndExit(t *testing.T) {
 			t.Fatalf("missing or out of order: %s", msg)
 		}
 		got = rest
+	}
+}
+
+func TestDaemonLogSinkIdleSizeBounded(t *testing.T) {
+	if got := unsafe.Sizeof(daemonLogSink{}); got > 512 {
+		t.Fatalf("sizeof(daemonLogSink) = %d, want <= 512", got)
+	}
+	var q logFIFO
+	for i := range 200 {
+		q.push(daemonLine{order: uint64(i + 1)})
+	}
+	for i := range 200 {
+		if got := q.pop().order; got != uint64(i+1) {
+			t.Fatalf("pop order = %d, want %d", got, i+1)
+		}
+	}
+	if len(q.lines) != 0 {
+		t.Fatalf("drained logFIFO retained %d slots, want 0", len(q.lines))
+	}
+}
+
+func TestLogFIFOResizeAfterWrap(t *testing.T) {
+	var q logFIFO
+	for i := range 16 {
+		q.push(daemonLine{order: uint64(i)})
+	}
+	for range 7 {
+		q.pop()
+	}
+	for i := 16; i < 130; i++ {
+		q.push(daemonLine{order: uint64(i)})
+	}
+	for i := 7; i < 130; i++ {
+		if got := q.pop().order; got != uint64(i) {
+			t.Fatalf("got %d, want %d", got, i)
+		}
 	}
 }

@@ -77,11 +77,19 @@ func (s *daemonLogSink) enqueue(line daemonLine) {
 }
 
 type logFIFO struct {
-	lines       [daemonLogCapacity]daemonLine
+	lines       []daemonLine
 	head, count int
 }
 
 func (q *logFIFO) push(line daemonLine) {
+	if q.count == len(q.lines) {
+		nextCap := min(max(len(q.lines)*2, 16), daemonLogCapacity)
+		next := make([]daemonLine, nextCap)
+		first := copy(next, q.lines[q.head:])
+		copy(next[first:], q.lines[:q.head])
+		q.lines = next
+		q.head = 0
+	}
 	q.lines[(q.head+q.count)%len(q.lines)] = line
 	q.count++
 }
@@ -95,6 +103,12 @@ func (q *logFIFO) pop() daemonLine {
 	q.lines[q.head] = daemonLine{}
 	q.head = (q.head + 1) % len(q.lines)
 	q.count--
+	if q.count == 0 {
+		q.head = 0
+		if len(q.lines) > 64 {
+			q.lines = nil
+		}
+	}
 	return line
 }
 
