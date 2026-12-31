@@ -264,7 +264,8 @@ func (d *Daemon) verbGetWindow(cs *connState, params json.RawMessage) (any, *ver
 			TapeArgs:    []string{state.Windows[idx].ID},
 		}, routedVerbTimeout)
 		if err == nil && res.Success && res.Data != nil {
-			data := maps.Clone(res.Data)
+			data := windowStateToData(state, idx)
+			maps.Copy(data, res.Data)
 			data["type"] = "window"
 			d.addForeground(cs, sess, &state.Windows[idx], data)
 			return data, nil
