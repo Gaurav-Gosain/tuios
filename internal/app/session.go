@@ -1433,7 +1433,7 @@ func (m *OS) primePaneFromDaemon(window *terminal.Window) {
 
 	window.DrainPendingOutput()
 
-	state, err := m.DaemonClient.GetTerminalState(window.PTYID, m.SnapshotScrollback, m.snapshotHave(window))
+	state, err := m.DaemonClient.GetTerminalStateSince(window.PTYID, m.SnapshotScrollback, m.snapshotHave(window), m.snapshotHaveEnd(window))
 	if err != nil || state == nil {
 		m.subscribeToPTY(window, 0)
 		return
@@ -1442,7 +1442,7 @@ func (m *OS) primePaneFromDaemon(window *terminal.Window) {
 	if state.Width != window.ContentWidth() || state.Height != window.ContentHeight() {
 		window.SeedAnnouncedSize(state.Width, state.Height)
 		window.Resize(window.Width, window.Height)
-		if fresh, err := m.DaemonClient.GetTerminalState(window.PTYID, m.SnapshotScrollback, m.snapshotHave(window)); err == nil && fresh != nil {
+		if fresh, err := m.DaemonClient.GetTerminalStateSince(window.PTYID, m.SnapshotScrollback, m.snapshotHave(window), m.snapshotHaveEnd(window)); err == nil && fresh != nil {
 			state = fresh
 		}
 	}

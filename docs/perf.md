@@ -7999,3 +7999,26 @@ holds a sixel image keeps the old path, because the save leaves images blank.
 
 The file format does not change. `TestHistoryStateMatchesTheCellPath` compares
 both paths over 150 random panes.
+
+## 2026-12 a pane that comes back asks only for the lines it missed
+
+A client drops the stream of a pane on a workspace that is not on screen. When
+the pane comes back, the client asks for its state and says how many history
+rows it holds. A full history drops old lines, so a count does not say which
+rows are missing. The daemon then sent the last 1,000 rows of each pane at each
+switch, and the client skipped the ones it held.
+
+The request now also carries `have_end`, one past the number of the newest line
+that the client holds. The daemon sends the lines after it and one screen
+height before it. A client that grows takes lines back from its history before
+it applies the state, and the extra lines cover that. The daemon sends the
+whole window when it does not hold that line number, and to an older client.
+
+| Workspace switch, 6 panes with full histories, three alternating pairs | Before | After |
+|---|---|---|
+| Daemon output for each switch | 209, 217, 190 KB | 28.7, 28.4, 27.8 KB |
+| Daemon CPU for each switch | 4.0, 4.7, 4.9 ms | 2.3, 3.0, 3.2 ms |
+| Client CPU for each switch | 10.3, 11.1, 12.4 ms | 6.2, 9.6, 9.7 ms |
+
+`TestASnapshotSinceALineGivesTheSamePane` compares both snapshots over 400
+random panes with clears, resizes and missed output.

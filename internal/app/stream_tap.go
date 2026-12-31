@@ -55,6 +55,13 @@ func (m *OS) snapshotHave(w *terminal.Window) int {
 	return w.ScrollbackLenSync()
 }
 
+func (m *OS) snapshotHaveEnd(w *terminal.Window) int64 {
+	if m.streamTap != nil {
+		return 0
+	}
+	return w.HistoryEndSync()
+}
+
 // ResyncPaneStreams primes every streamed pane again from a fresh snapshot,
 // for a tap whose renderer lost part of the stream (tuios gui-bridge drops
 // pane output when its renderer stops reading). Each pane is unsubscribed,

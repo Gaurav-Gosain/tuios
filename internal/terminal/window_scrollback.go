@@ -34,6 +34,24 @@ func (w *Window) ScrollbackLenSync() int {
 	return n
 }
 
+// HistoryEndSync is one past the number of the newest history line the
+// window's emulator holds, for session.GetTerminalStatePayload.HaveEnd. It is
+// zero when the emulator holds none, does not number them, or is busy.
+func (w *Window) HistoryEndSync() int64 {
+	if !w.ioMu.TryRLock() {
+		return 0
+	}
+	defer w.ioMu.RUnlock()
+	if w.Terminal == nil || w.Terminal.ScrollbackLen() == 0 {
+		return 0
+	}
+	base, ok := w.Terminal.ScrollbackBase()
+	if !ok {
+		return 0
+	}
+	return base + int64(w.Terminal.ScrollbackLen())
+}
+
 // ScrollbackLen returns the number of lines in the scrollback buffer.
 func (w *Window) ScrollbackLen() int {
 	if w.Terminal == nil {

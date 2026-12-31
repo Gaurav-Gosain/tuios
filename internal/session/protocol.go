@@ -1042,6 +1042,12 @@ type GetTerminalStatePayload struct {
 	// which is what the caller already handles, so the two directions of
 	// version skew are both safe.
 	HaveScrollback int `json:"have_scrollback,omitempty"`
+	// HaveEnd is one past the number of the newest scrollback row the caller's
+	// emulator holds, as TerminalState.ScrollbackBase numbers them. It tells a
+	// daemon whose history dropped lines which rows are missing, where a count
+	// cannot. Zero means the caller does not know. A daemon that predates the
+	// field sends the whole window, and the caller skips the rows it holds.
+	HaveEnd int64 `json:"have_end,omitempty"`
 	// Packed asks for the cells in their packed form (TerminalState.Styles and
 	// the Packed fields) instead of as [][]CellState. A daemon that predates
 	// the field ignores it and sends cells, which every client reads.

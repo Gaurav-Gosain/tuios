@@ -47,12 +47,12 @@ func (m *OS) startPanePrime(window *terminal.Window) {
 func (m *OS) fetchPanePrime(window *terminal.Window, resized bool, fallback *session.TerminalState) {
 	client, ch := m.DaemonClient, m.panePrimes.ch
 	ptyID, windowID := window.PTYID, window.ID
-	scrollback, have := m.SnapshotScrollback, m.snapshotHave(window)
+	scrollback, have, end := m.SnapshotScrollback, m.snapshotHave(window), m.snapshotHaveEnd(window)
 	go func() {
 		if !resized {
 			holdPanePrimeForTest()
 		}
-		st, err := client.GetTerminalState(ptyID, scrollback, have)
+		st, err := client.GetTerminalStateSince(ptyID, scrollback, have, end)
 		ch <- panePrimedMsg{client: client, windowID: windowID, ptyID: ptyID, state: st, err: err, resized: resized, fallback: fallback}
 	}()
 }

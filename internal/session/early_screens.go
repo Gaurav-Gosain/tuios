@@ -32,7 +32,7 @@ func (s *Session) visibleScreens() *visibleScreenBatch {
 		if pty == nil {
 			continue
 		}
-		st, _ := pty.terminalStatePacked(-1, 0, false)
+		st, _ := pty.terminalStatePacked(-1, 0, 0, false)
 		if st == nil {
 			continue
 		}

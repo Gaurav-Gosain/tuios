@@ -4564,25 +4564,25 @@ func (p *PTY) terminalState(maxScrollback, have int, graphics bool) (*TerminalSt
 // few bytes a cell and not for the packing: 1000 rows of a 207-column pane
 // held it for about 50 ms.
 func (p *PTY) GetTerminalStatePacked(maxScrollback, have int) *TerminalState {
-	state, _ := p.terminalStatePacked(maxScrollback, have, false)
+	state, _ := p.terminalStatePacked(maxScrollback, have, 0, false)
 	return state
 }
 
-func (p *PTY) captureTerminalStatePacked(maxScrollback, have int, graphics bool) (*TerminalState, func(), paneGraphics) {
+func (p *PTY) captureTerminalStatePacked(maxScrollback, have int, haveEnd int64, graphics bool) (*TerminalState, func(), paneGraphics) {
 	p.terminalMu.RLock()
 	if p.terminal == nil {
 		p.terminalMu.RUnlock()
 		return nil, func() {}, paneGraphics{}
 	}
-	state, finish := snapshot.CapturePacked(p.terminal, p.terminal.Width(), p.terminal.Height(), maxScrollback, have)
+	state, finish := snapshot.CapturePackedSince(p.terminal, p.terminal.Width(), p.terminal.Height(), maxScrollback, have, haveEnd)
 	state.Seq = p.vtSeq
 	gfx := p.graphicsLocked(nil, graphics)
 	p.terminalMu.RUnlock()
 	return state, finish, gfx
 }
 
-func (p *PTY) terminalStatePacked(maxScrollback, have int, graphics bool) (*TerminalState, paneGraphics) {
-	return finishPacked(p.captureTerminalStatePacked(maxScrollback, have, graphics))
+func (p *PTY) terminalStatePacked(maxScrollback, have int, haveEnd int64, graphics bool) (*TerminalState, paneGraphics) {
+	return finishPacked(p.captureTerminalStatePacked(maxScrollback, have, haveEnd, graphics))
 }
 
 func finishPacked(state *TerminalState, finish func(), gfx paneGraphics) (*TerminalState, paneGraphics) {

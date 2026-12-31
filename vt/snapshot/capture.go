@@ -27,7 +27,7 @@ const DefaultScrollback = 1000
 // backend that does not number its history cannot say that it dropped lines.
 // ScrollbackLen in the state is always the true length.
 func Capture(t vt.Terminal, width, height, maxScrollback, have int) *State {
-	state, finish := capture(t, width, height, maxScrollback, have, false)
+	state, finish := capture(t, width, height, maxScrollback, have, 0, false)
 	finish()
 	return state
 }
@@ -39,10 +39,20 @@ func Capture(t vt.Terminal, width, height, maxScrollback, have int) *State {
 // caller can release the emulator's lock before it calls finish. The state is
 // complete only once finish has run.
 func CapturePacked(t vt.Terminal, width, height, maxScrollback, have int) (*State, func()) {
-	return capture(t, width, height, maxScrollback, have, true)
+	return capture(t, width, height, maxScrollback, have, 0, true)
 }
 
-func capture(t vt.Terminal, width, height, maxScrollback, have int, packed bool) (*State, func()) {
+// CapturePackedSince is CapturePacked for a receiver that says where its
+// history ends: end is one past the number of its newest line, as
+// vt.Terminal.ScrollbackBase numbers them. A history that dropped lines then
+// carries only the lines past end, and a screen height of lines before it,
+// because a receiver that grows to this size first takes lines back from its
+// history. An end this history does not hold is ignored, and so is zero.
+func CapturePackedSince(t vt.Terminal, width, height, maxScrollback, have int, end int64) (*State, func()) {
+	return capture(t, width, height, maxScrollback, have, end, true)
+}
+
+func capture(t vt.Terminal, width, height, maxScrollback, have int, haveEnd int64, packed bool) (*State, func()) {
 	state := &State{
 		Width:                width,
 		Height:               height,
@@ -64,6 +74,9 @@ func capture(t vt.Terminal, width, height, maxScrollback, have int, packed bool)
 		state.ScrollbackEpoch = t.ScrollbackEpoch()
 		if base > 0 {
 			have = 0
+			if held := haveEnd - base; haveEnd > 0 && held <= int64(state.ScrollbackLen) {
+				have = max(int(held)-height, 0)
+			}
 		}
 	}
 

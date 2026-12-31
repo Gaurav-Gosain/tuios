@@ -1701,7 +1701,14 @@ func (c *TUIClient) KillSessionByName(name string) error {
 // use: an emulator that survived keeps its own history and merges just what
 // scrolled off while it was away. Pass zero for a fresh emulator.
 func (c *TUIClient) GetTerminalState(ptyID string, maxScrollback, have int) (*TerminalState, error) {
-	state, _, _, err := c.getTerminalState(ptyID, maxScrollback, have, false)
+	return c.GetTerminalStateSince(ptyID, maxScrollback, have, 0)
+}
+
+// GetTerminalStateSince is GetTerminalState for an emulator that also knows
+// the number of its history lines: end is one past its newest one, or zero.
+// See GetTerminalStatePayload.HaveEnd.
+func (c *TUIClient) GetTerminalStateSince(ptyID string, maxScrollback, have int, end int64) (*TerminalState, error) {
+	state, _, _, err := c.getTerminalState(ptyID, maxScrollback, have, end, false)
 	return state, err
 }
 
@@ -1711,15 +1718,16 @@ func (c *TUIClient) GetTerminalState(ptyID string, maxScrollback, have int) (*Te
 // marker cells of the state carry the daemon's ids for the images in sixels
 // (RemapSixelMarkers).
 func (c *TUIClient) GetTerminalStateWithGraphics(ptyID string, maxScrollback, have int) (*TerminalState, []KittyReplay, []SixelReplay, error) {
-	return c.getTerminalState(ptyID, maxScrollback, have, true)
+	return c.getTerminalState(ptyID, maxScrollback, have, 0, true)
 }
 
-func (c *TUIClient) getTerminalState(ptyID string, maxScrollback, have int, graphics bool) (*TerminalState, []KittyReplay, []SixelReplay, error) {
+func (c *TUIClient) getTerminalState(ptyID string, maxScrollback, have int, end int64, graphics bool) (*TerminalState, []KittyReplay, []SixelReplay, error) {
 	msg, err := NewMessage(MsgGetTerminalState, &GetTerminalStatePayload{
 		PTYID:              ptyID,
 		IncludeScrollback:  maxScrollback >= 0,
 		MaxScrollbackLines: max(maxScrollback, 0),
 		HaveScrollback:     max(have, 0),
+		HaveEnd:            max(end, 0),
 		Packed:             true,
 		Graphics:           graphics,
 	})

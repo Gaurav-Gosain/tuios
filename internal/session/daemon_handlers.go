@@ -943,7 +943,7 @@ func captureStateReply(pty *PTY, asked GetTerminalStatePayload, maxScrollback in
 	if !asked.Packed {
 		return func() (*Message, error) { return terminalStateReply(pty, asked, maxScrollback) }
 	}
-	state, finish, graphics := pty.captureTerminalStatePacked(maxScrollback, asked.HaveScrollback, asked.Graphics)
+	state, finish, graphics := pty.captureTerminalStatePacked(maxScrollback, asked.HaveScrollback, asked.HaveEnd, asked.Graphics)
 	return func() (*Message, error) {
 		return stateReply(pty, asked, func() (*TerminalState, paneGraphics) { return finishPacked(state, finish, graphics) })
 	}
@@ -957,7 +957,7 @@ func terminalStateReply(pty *PTY, asked GetTerminalStatePayload, maxScrollback i
 
 func (p *PTY) readState(asked GetTerminalStatePayload, maxScrollback int, graphics bool) (*TerminalState, paneGraphics) {
 	if asked.Packed {
-		return p.terminalStatePacked(maxScrollback, asked.HaveScrollback, graphics)
+		return p.terminalStatePacked(maxScrollback, asked.HaveScrollback, asked.HaveEnd, graphics)
 	}
 	return p.terminalState(maxScrollback, asked.HaveScrollback, graphics)
 }
