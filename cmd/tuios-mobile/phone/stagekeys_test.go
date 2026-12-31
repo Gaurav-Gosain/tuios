@@ -293,3 +293,28 @@ func TestTrayAboveKeyboard(t *testing.T) {
 		t.Fatalf("the layer at %g is below the keys at %g", top, b.keysTop())
 	}
 }
+
+func TestOpenBeforePaneListArrives(t *testing.T) {
+	for _, w := range []float32{393, 1024} {
+		b := inShells("one", "two")
+		b.ws[0].Workspace, b.ws[1].Workspace = 1, 2
+		a, tt := openWith(t, b, onePane("one"), nil, w, 820, 1)
+		st := a.stageOf(onePane("one"))
+		st.busy, st.loaded = true, true
+		st.ws = slices.Clone(b.ws)
+		r := onePane("new")
+		r.Window = "new"
+		a.Open(r, true)
+		frames(tt)
+		if tt.HasText("Workspace 0") {
+			t.Error("the page shows an unknown workspace as Workspace 0")
+		}
+		tt.Key(ui.Ctrl, ui.KeyD)
+		if p := b.panes["one"]; p != nil && p.got != "" {
+			t.Errorf("at width %.0f, the previous pane received %q", w, p.got)
+		}
+		if p := b.panes["new"]; p == nil || p.got != "\x04" {
+			t.Errorf("at width %.0f, the new pane did not receive Ctrl+D", w)
+		}
+	}
+}

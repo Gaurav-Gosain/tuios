@@ -14,6 +14,7 @@ import (
 
 type paneState struct {
 	grow, look, roomy    bool
+	rtl                  []rtlSpan
 	keyText              string
 	panX                 float32
 	cursorX, cursorY     int

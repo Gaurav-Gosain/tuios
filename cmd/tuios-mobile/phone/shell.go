@@ -36,9 +36,7 @@ func (a *App) shell() {
 			ui.Show(a.showsTabs, a.tabBar)
 		})
 	})
-	if !a.terminalsOnly() {
-		a.warmFonts()
-	}
+	a.warmFonts()
 	a.liftOver()
 	a.menuPart()
 	ui.Show(func() bool {
@@ -281,7 +279,7 @@ func (a *App) tabBar() {
 				}
 			})
 		})
-		ui.Show(a.canStart, func() {
+		ui.Show(a.showNew, func() {
 			a.newButton().Style(s.Direction(s.Horizontal), s.MinHeight(60), s.PaddingX(16), s.Gap(8), s.Radius(20), s.Align(s.Center), raisedStyle, s.Pressed(s.Background(tone.Raised))).Children(func() {
 				Icon("plus", 20, tone.Accent)
 				ui.Show(named, func() { txt("New", font.Button, tone.Text) })
@@ -329,14 +327,27 @@ func (a *App) warmFonts() {
 			sz := ui.Untrack(textSize(f))
 			return s.Of(s.Font(MonoFont), s.FontSize(sz), s.LineHeight(f.Line/f.Size), s.FontWeight(f.Weight))
 		}
+		const base = "cv11, ss01"
 		if a.Settings().ChooseMode {
 			return []warmItem{
+				{draw: uiFace(font.Line, 0, base)},
+				{draw: uiFace(font.Name, 0, base)},
+				{draw: uiFace(font.Name, 500, base)},
+				{icons: []warmIcon{{"terminal", 22}, {"keyboard", 20}, {"chevron-left", 22}, {"chevron-right", 18}}},
 				{draw: s.Of(monoWarm(font.Line), s.FontWeight(600)), words: []string{"tuios pair"}},
 				{draw: monoWarm(font.Line)},
-				{draw: uiFace(font.Header, 0, "cv11, ss01")},
+				{draw: uiFace(font.Header, 0, base)},
 			}
 		}
-		const base = "cv11, ss01"
+		if a.terminalsOnly() {
+			return []warmItem{
+				{draw: faceAt(10), words: []string{probe}},
+				{draw: uiFace(font.Small, 0, base)},
+				{draw: uiFace(font.Line, 0, base)},
+				{draw: uiFace(font.Header, 0, base)},
+				{icons: []warmIcon{{"ellipsis", 22}, {"keyboard", 20}, {"search", 22}, {"plus", 22}, {"chevron-down", 16}, {"terminal", 22}, {"maximize-2", 20}}},
+			}
+		}
 		const tab = "cv11, ss01, tnum"
 		return []warmItem{
 			{draw: s.Of(uiFace(font.Title, 0, base), s.LetterSpacing(-0.6)), words: []string{questionCount(1), questionCount(2), "34567890 asks"}},
@@ -435,7 +446,7 @@ func (a *App) newNamed() func() bool {
 
 func (a *App) newButton() ui.Element {
 	if a.terminalsOnly() {
-		return tap("New terminal", func() { a.newProject("") })
+		return tap("New terminal", func() { a.newProject("") }).Disabled(func() bool { return !a.canStart() })
 	}
 	named := a.newNamed()
 	face := func() {
@@ -479,7 +490,7 @@ func (a *App) tabButton(t Tab) ui.Element {
 
 func (a *App) rail() {
 	column(s.Width(railWidth), s.NoShrink(true), s.PaddingTop(20), s.Gap(4), s.Align(s.Center)).Children(func() {
-		ui.Show(a.canStart, func() {
+		ui.Show(a.showNew, func() {
 			a.newButton().Style(s.Direction(s.Vertical), s.Gap(6), s.Width(72), s.Align(s.Center), s.Radius(20), s.Padding(4, 0, 6, 0)).Children(func() {
 				ui.Box().Style(s.Size(s.Px(54)), s.Radius(19), raisedStyle, s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 					Icon("plus", 24, tone.Accent)
@@ -499,10 +510,20 @@ func (a *App) rail() {
 	})
 }
 
+func (a *App) showNew() bool {
+	a.on()
+	if a.terminalsOnly() {
+		return slices.ContainsFunc(a.snap.Machines, func(m Machine) bool {
+			return len(m.State.Sessions) > 0 || m.Name == a.known.last.Machine && a.known.last.Session != "" && (!m.Up() || !m.State.Fresh())
+		})
+	}
+	return a.canStart()
+}
+
 func (a *App) canStart() bool {
 	a.on()
 	if a.terminalsOnly() {
-		return slices.ContainsFunc(a.snap.Machines, func(m Machine) bool { return m.Up() }) && slices.ContainsFunc(a.snap.Machines, func(m Machine) bool { return len(m.State.Sessions) > 0 })
+		return slices.ContainsFunc(a.snap.Machines, func(m Machine) bool { return m.Up() })
 	}
 	for _, m := range a.snap.Machines {
 		if m.Up() || len(m.State.Sessions) > 0 {

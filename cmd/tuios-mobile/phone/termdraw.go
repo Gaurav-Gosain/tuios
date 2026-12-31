@@ -397,6 +397,8 @@ func drawPicture(pt *ui.Painter, x, y float32, im termview.Image, cellW, cellH f
 
 func (v *paneView) drawFrame(pt *ui.Painter, bounds ui.Rect, x, y float32, f termview.Frame) {
 	cellW, cellH := v.faces.cellW, v.faces.cellH
+	clear(v.ps.rtl)
+	v.ps.rtl = v.ps.rtl[:0]
 	scale := pt.Scale()
 	if scale <= 0 {
 		scale = 1
@@ -428,11 +430,25 @@ func (v *paneView) drawFrame(pt *ui.Painter, bounds ui.Rect, x, y float32, f ter
 	for row := firstRow; row < lastRow; row++ {
 		line := f.Lines[row]
 		base := y + float32(row)*cellH + v.faces.base
-		for i, run := range line.Runs {
+		for i := 0; i < len(line.Runs); i++ {
+			run := line.Runs[i]
+			r, n := utf8.DecodeRuneInString(run.Text)
+			if run.Cells == 1 && arabicLetter(r) {
+				if span, count := v.arabic(pt, row, line.Runs[i:]); count > 0 {
+					v.ps.rtl = append(v.ps.rtl, span)
+					run.Cells = count
+					drawTextLines(pt, cellOf(row, run), run)
+					span.draw(pt, x, base, cellW, inkOf(run))
+					i += count - 1
+					continue
+				}
+			}
 			cell := cellOf(row, run)
 			drawTextLines(pt, cell, run)
-			run.Text = plainSymbol(run.Text)
-			r, n := utf8.DecodeRuneInString(run.Text)
+			if r >= 0x2010 {
+				run.Text = plainSymbol(run.Text)
+				r, n = utf8.DecodeRuneInString(run.Text)
+			}
 			switch {
 			case n == len(run.Text) && drawn(r):
 				drawBox(pt, r, cell, inkOf(run))
@@ -452,11 +468,24 @@ func (v *paneView) drawFrame(pt *ui.Painter, bounds ui.Rect, x, y float32, f ter
 	for row := firstRow; row < lastRow; row++ {
 		line := f.Lines[row]
 		if line.SelTo > line.SelFrom {
-			pt.Fill(ui.Rect{X: x + float32(line.SelFrom)*cellW, Y: y + float32(row)*cellH, W: float32(line.SelTo-line.SelFrom) * cellW, H: cellH}, tone.Accent.Alpha(0.31), 2)
+			v.ps.selectionRanges(row, line.SelFrom, line.SelTo, func(lo, hi float32) {
+				pt.Fill(ui.Rect{X: x + lo*cellW, Y: y + float32(row)*cellH, W: (hi - lo) * cellW, H: cellH}, tone.Accent.Alpha(0.31), 2)
+			})
 		}
 	}
 	if cur := f.Cursor; cur != nil && v.compose == "" {
 		cell := ui.Rect{X: x + float32(cur.X)*cellW, Y: y + float32(cur.Y)*cellH, W: max(cellW, 2), H: cellH}
+		var joined *rtlSpan
+		for i, p := range v.ps.rtl {
+			if p.row == cur.Y && cur.X >= p.from && cur.X < p.to {
+				joined = &v.ps.rtl[i]
+				j := cur.X - p.from
+				cell.X = x + p.edges[j+1]*cellW
+				cell.W = max(2, (p.edges[j]-p.edges[j+1])*cellW)
+				v.ps.caret.X = v.ps.offX + p.edges[j+1]*cellW
+				break
+			}
+		}
 		if !ui.Untrack(v.chosen) {
 			drawCursor(pt, cell, cur, tone.Text3.Alpha(0.5))
 			return
@@ -466,6 +495,10 @@ func (v *paneView) drawFrame(pt *ui.Painter, bounds ui.Rect, x, y float32, f ter
 			paint, ink = col(cur.Color), tone.Pane
 		}
 		if !drawCursor(pt, cell, cur, paint) || cur.Y >= len(f.Lines) {
+			return
+		}
+		if joined != nil {
+			pt.Clip(cell, 0, func() { joined.draw(pt, x, cell.Y+v.faces.base, cellW, ink) })
 			return
 		}
 		if run, ok := runAt(f.Lines[cur.Y], cur.X); ok {
@@ -479,7 +512,18 @@ func (ps *paneState) cellAt(x, y float32) (int, int) {
 	if ps.cellW <= 0 || ps.cellH <= 0 {
 		return 0, 0
 	}
-	cx := int((x - ps.offX) / ps.cellW)
+	u := (x - ps.offX) / ps.cellW
+	cx := int(u)
 	cy := int((y - ps.offY) / ps.cellH)
+	for _, p := range ps.rtl {
+		if p.row != cy || cx < p.from || cx >= p.to {
+			continue
+		}
+		for i, left := range p.edges[1:] {
+			if u >= left {
+				return p.from + i, cy
+			}
+		}
+	}
 	return min(max(cx, 0), ps.cols-1), min(max(cy, 0), ps.rows-1)
 }

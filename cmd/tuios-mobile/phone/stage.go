@@ -50,7 +50,7 @@ func (a *App) viewFor(st *stage, box ui.Size) stageView {
 		if w.ID == v.pane {
 			v.space = w.Workspace
 		}
-		if !slices.Contains(v.spaces, w.Workspace) {
+		if w.Workspace > 0 && !slices.Contains(v.spaces, w.Workspace) {
 			v.spaces = append(v.spaces, w.Workspace)
 		}
 	}
@@ -128,7 +128,8 @@ func (a *App) emptyPage(title, words string, do func()) {
 func (a *App) session(r Route, t Tab, root bool) {
 	st := a.stageOf(r)
 	if r.Window != "" && st.pane != r.Window {
-		if !st.loaded && !has(st.ws, r.Window) {
+		if !has(st.ws, r.Window) {
+			st.rev++
 			st.ws = append(st.ws, dc.WindowRow{ID: r.Window, DisplayName: r.Title, Harness: r.Harness})
 			st.titles[r.Window] = cmp.Or(st.titles[r.Window], r.Title)
 		}

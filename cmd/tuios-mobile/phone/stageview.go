@@ -90,7 +90,7 @@ func (p *stagePart) bar(root bool) {
 				})
 			})
 			row(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(12)).Children(func() {
-				a.opens(tap(func() string { return "Other terminals, " + name() }, nil), p.titlePage).Style(s.MinWidth(0), s.NoShrink(false), s.Shrink(1), s.MinHeight(48), s.Direction(s.Vertical), s.Align(s.Stretch), s.Justify(s.Center), s.Radius(14), s.Padding(2, 8), s.When(dense, s.Padding(2, 0), s.Grow(1))).Children(func() {
+				a.opens(tap(func() string { return "Other terminals, " + name() }, nil), p.titlePage).Style(s.MinWidth(0), s.When(func() bool { return !p.phone() }, s.MinWidth(124)), s.NoShrink(false), s.Shrink(1), s.MinHeight(48), s.Direction(s.Vertical), s.Align(s.Stretch), s.Justify(s.Center), s.Radius(14), s.Padding(2, 8), s.When(dense, s.Padding(2, 0), s.Grow(1))).Children(func() {
 					row(s.Gap(5), s.MinWidth(0)).Children(func() {
 						normal, small := textSize(font.Header), textSize(font.Small)
 						line(name, font.Header, tone.Text).Style(s.SingleLine(true), s.MaxLines(1), s.Shrink(1), s.MinWidth(0), s.FontSize(func() float32 {
@@ -162,6 +162,8 @@ func (p *stagePart) lost() string {
 
 func (p *stagePart) spaceName(n int) string {
 	switch {
+	case n == 0:
+		return ""
 	case p.st.names[n] != "":
 		return p.st.names[n]
 	case p.st.scratch(n):
@@ -473,6 +475,7 @@ func tabRow(ground s.Color, tabs func(at *ui.ScrollState), attrs ...s.Attr) ui.E
 }
 
 func (p *stagePart) workspaces() {
+	compact := func() bool { return p.a.width() < 1100*p.a.scale() }
 	spaces := ui.NewMemoFunc(func() []int { return p.view.Get().spaces }, slices.Equal)
 	tabRow(tone.Ground, func(at *ui.ScrollState) {
 		ui.For(spaces, func(n int) int { return n }, func(n int) {
@@ -485,9 +488,15 @@ func (p *stagePart) workspaces() {
 				p.a.on()
 				return !on() && slices.ContainsFunc(p.st.ws, func(w dc.WindowRow) bool { return w.Workspace == n && p.a.paneRow(p.st.route(w.ID)).Item != nil })
 			}
-			p.tabs[n] = chip(func() string { return needsWords(name(), waits()) }, on, func() { p.showSpace(n) }, at).Children(func() {
+			p.tabs[n] = chip(func() string { return needsWords(name(), waits()) }, on, func() { p.showSpace(n) }, at).Style(s.When(compact, s.PaddingX(10))).Children(func() {
 				ui.Show(waits, needDot)
-				line(name, font.Name, tone.Text).Style(s.TextColor(tabInk(on)))
+				normal, small := textSize(font.Name), textSize(font.Line)
+				line(name, font.Name, tone.Text).Style(s.TextColor(tabInk(on)), s.FontSize(func() float32 {
+					if compact() {
+						return small()
+					}
+					return normal()
+				}))
 			})
 			p.a.onHoldNow(p.tabs[n], name, func() {
 				row(s.Justify(s.Center), s.Padding(12, 14)).Children(func() { line(name, font.Name, tone.Text) })

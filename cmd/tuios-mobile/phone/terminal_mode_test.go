@@ -671,3 +671,62 @@ func TestSleepingMachineKeepsItsRetryRow(t *testing.T) {
 		}
 	}
 }
+
+func TestTerminalTabsStayPutWhileReconnecting(t *testing.T) {
+	for _, d := range []device{anIPhone, aTablet} {
+		t.Run(d.name, func(t *testing.T) {
+			r := openSet(t, d, phone.Hooks{}, onlyTerminals(), func(b *phonetest.Backend) { b.Machines = b.Machines[:1] })
+			before := r.box("Terminal")
+			up := r.b.Machines[0]
+			for _, offline := range []bool{true, false} {
+				r.b.Change(func() {
+					r.b.Machines[0] = up
+					if offline {
+						r.b.Machines[0] = phonetest.Down(up)
+					}
+				})
+				r.a.Redraw()
+				r.settle()
+				if now := r.box("Terminal"); now != before {
+					t.Errorf("the Terminal tab moved from %v to %v", before, now)
+				}
+				if action, ok := r.AccessNamed("New terminal"); !ok || action.Disabled != offline {
+					t.Errorf("offline %v, New terminal present %v, disabled %v", offline, ok, action.Disabled)
+				}
+			}
+		})
+	}
+}
+
+func TestTerminalRailDuringResume(t *testing.T) {
+	r := openSet(t, aTablet, phone.Hooks{}, onlyTerminals(), func(b *phonetest.Backend) { plainPanes(b); b.Machines = b.Machines[:1] })
+	r.a.SetTab(phone.TabTerminal)
+	r.settle()
+	before := r.box("Terminal")
+	r.b.Change(func() { m := phonetest.Down(r.b.Machines[0]); m.State.Sessions = nil; r.b.Machines[0] = m })
+	r.a.Redraw()
+	r.settle()
+	if now := r.box("Terminal"); now != before {
+		t.Errorf("the tablet moved the tab from %v to %v before the first session list", before, now)
+	}
+	if action, ok := r.AccessNamed("New terminal"); !ok || !action.Disabled {
+		t.Error("the New terminal button must stay disabled during resume")
+	}
+}
+
+func TestTabletTitleWithFourWorkspaces(t *testing.T) {
+	d := device{"tablet", 1024, 768, 24, 0, 20, 0}
+	r := openSet(t, d, phone.Hooks{}, onlyTerminals(), func(b *phonetest.Backend) {
+		b.Panes = nil
+		for i := range 12 {
+			name := "build" + strconv.Itoa(i)
+			b.Panes = append(b.Panes, dc.WindowRow{ID: name, DisplayName: name, Workspace: i/3 + 1})
+		}
+	})
+	r.a.Open(phone.Route{Machine: "devbox", Session: "web", Window: "build6", Title: "build6"}, false)
+	r.until("workspace list", func() bool { return r.onScreen("Workspace 3") })
+	r.settle()
+	if title := r.box("Other terminals, web"); title.W < 112 {
+		t.Errorf("the tablet truncated the session title at %v", title)
+	}
+}

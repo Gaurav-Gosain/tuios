@@ -367,6 +367,9 @@ func (a *App) readStage(st *stage) {
 				st.ws, st.tree, st.save, st.treeSpace, st.names = ws, tree, save, space, names
 				for _, w := range ws {
 					st.titles[w.ID] = windowTitle(w)
+					if w.ID == st.pane && st.space != w.Workspace {
+						st.space, st.last[w.Workspace] = w.Workspace, w.ID
+					}
 				}
 				if !has(ws, st.pane) {
 					a.choose(st, a.paneIn(st, a.panes(st)))
