@@ -54,6 +54,8 @@ type railView struct {
 	note   string
 	focus  RailFocus
 	placed bool
+
+	tickPending bool
 }
 
 // NewRailView returns the model of tuios rail-view: the tuios rail alone,
@@ -98,6 +100,14 @@ func (v *railView) list() tea.Cmd {
 	}
 }
 
+func (v *railView) nextRefresh() tea.Cmd {
+	if v.tickPending {
+		return nil
+	}
+	v.tickPending = true
+	return tea.Tick(railViewRefresh, func(time.Time) tea.Msg { return railViewTick{} })
+}
+
 func (v *railView) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	m := v.m
 	var cmd tea.Cmd
@@ -115,8 +125,9 @@ func (v *railView) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	case railViewListed:
 		v.draw()
-		return v, batchCmds(v.sync(), tea.Tick(railViewRefresh, func(time.Time) tea.Msg { return railViewTick{} }))
+		return v, batchCmds(v.sync(), v.nextRefresh())
 	case railViewTick:
+		v.tickPending = false
 		return v, v.list()
 	case railHostDone:
 		v.note = ""
