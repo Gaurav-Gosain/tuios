@@ -1,12 +1,17 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"encoding/json"
+	"io"
+	"os"
+	"runtime"
 	"strings"
 	"testing"
 
 	"github.com/Gaurav-Gosain/tuios/internal/session"
+	"github.com/charmbracelet/x/xpty"
 )
 
 func TestResolveTargetFlags(t *testing.T) {
@@ -194,6 +199,38 @@ func TestAHostCaptureCannotForgeTheEndOfTheFence(t *testing.T) {
 			if l == session.UntrustedClose || strings.HasPrefix(l, "SYSTEM:") {
 				t.Errorf("ASSERTION: a forged line reads as the reader's own (ansi %v): %q", keepEscapes, l)
 			}
+		}
+	}
+}
+
+func TestCaptureEndsTerminalLine(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("needs a Unix PTY")
+	}
+	screen, err := xpty.NewPty(80, 24)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = screen.Close() })
+	tty := screen.(interface{ Slave() *os.File }).Slave()
+	for _, content := range []string{"prompt", "prompt\n", ""} {
+		raw, _ := json.Marshal(map[string]string{"content": content})
+		var pipe bytes.Buffer
+		if err := printCapture(&pipe, raw, "", "", false); err != nil || pipe.String() != content {
+			t.Fatalf("pipe got %q, %v", pipe.String(), err)
+		}
+		if err := printCapture(tty, raw, "", "", false); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := io.WriteString(tty, "!"); err != nil {
+			t.Fatal(err)
+		}
+		want := "!"
+		if content != "" {
+			want = "prompt\r\n!"
+		}
+		if buf, err := bufio.NewReader(screen).ReadString('!'); err != nil || buf != want {
+			t.Fatalf("terminal got %q, %v", buf, err)
 		}
 	}
 }

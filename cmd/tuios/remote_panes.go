@@ -488,8 +488,11 @@ func printCapture(w io.Writer, raw json.RawMessage, host, window string, keepEsc
 		return errfmt.Errorf("failed to parse response: %w", err)
 	}
 	if host == "" {
-		fmt.Fprint(w, res.Content)
-		return nil
+		if res.Content != "" && !strings.HasSuffix(res.Content, "\n") && isTerminalWriter(w) {
+			res.Content += "\n"
+		}
+		_, err := fmt.Fprint(w, res.Content)
+		return err
 	}
 	who := "the focused pane on " + plainLine(host)
 	if window != "" {
