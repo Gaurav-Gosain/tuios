@@ -37,6 +37,7 @@ func waitChoices(cmd *cobra.Command, args []string) ([]waitChoice, error) {
 	}
 	pattern, _ := flags.GetString("pattern")
 	var choices []waitChoice
+	var acrossSessions, usesSession, usesWindow bool
 	for len(args) > 0 {
 		name := args[0]
 		args = args[1:]
@@ -90,6 +91,7 @@ func waitChoices(cmd *cobra.Command, args []string) ([]waitChoice, error) {
 				params["until"], _ = flags.GetString("until")
 				params["any_session"], _ = flags.GetBool("any-session")
 				if params["select"] != "" || params["any_session"] == true {
+					acrossSessions = true
 					delete(params, "session")
 					delete(params, "window")
 				}
@@ -103,11 +105,21 @@ func waitChoices(cmd *cobra.Command, args []string) ([]waitChoice, error) {
 					params["command_seq"], _ = flags.GetUint64("command-seq")
 				}
 			}
+			if _, ok := params["session"]; ok {
+				usesSession = true
+				usesWindow = usesWindow || name != "session-exists"
+			}
 		}
 		choices = append(choices, waitChoice{label, params})
 	}
 	if len(choices) < 2 || len(choices) > 32 {
 		return nil, errors.New("give 2 to 32 conditions after any")
+	}
+	if acrossSessions && sess != "" && !usesSession {
+		return nil, errors.New("no condition uses the specified session. Remove --session or include the session in --select")
+	}
+	if acrossSessions && window != "" && !usesWindow {
+		return nil, errors.New("no condition uses the specified window. Remove --window or include the window in --select")
 	}
 	return choices, nil
 }
