@@ -36,8 +36,8 @@ func TestConcurrentRoundTripsGetTheirOwnReplies(t *testing.T) {
 	}()
 
 	type result struct {
-		name string
-		err  error
+		name, want string
+		err        error
 	}
 	results := make(chan result, 2)
 	roundTrip := func(reqType MessageType, want string) {
@@ -60,7 +60,7 @@ func TestConcurrentRoundTripsGetTheirOwnReplies(t *testing.T) {
 		if len(payload.Sessions) > 0 {
 			got = payload.Sessions[0].Name
 		}
-		results <- result{name: got}
+		results <- result{name: got, want: want}
 	}
 
 	go roundTrip(MsgKill, "kill")
@@ -89,20 +89,18 @@ func TestConcurrentRoundTripsGetTheirOwnReplies(t *testing.T) {
 		writeMu.Unlock()
 	}
 
-	got := map[string]bool{}
 	for range 2 {
 		select {
 		case r := <-results:
 			if r.err != nil {
 				t.Fatalf("round-trip failed: %v", r.err)
 			}
-			got[r.name] = true
+			if r.name != r.want {
+				t.Fatalf("The %q request received the reply for %q.", r.want, r.name)
+			}
 		case <-time.After(2 * time.Second):
 			t.Fatal("a waiter never received its response")
 		}
-	}
-	if !got["kill"] || !got["list"] {
-		t.Fatalf("waiters did not each get their own response: %v", got)
 	}
 }
 
