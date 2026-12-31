@@ -48,6 +48,11 @@ func textFieldPaste(o *app.OS) func(string) tea.Cmd {
 			}
 		})
 	}
+	if o.FilesViewPrompt() {
+		if stack := o.OverlayStack(); len(stack) > 0 && stack[len(stack)-1] == "files" {
+			return typed(o.FilesPromptType)
+		}
+	}
 	if paste, ok := settingsFieldPaste(o); ok {
 		return paste
 	}
