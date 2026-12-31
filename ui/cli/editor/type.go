@@ -192,7 +192,11 @@ func (e *Editor) setAttr(ptr, name, v string) error {
 			continue
 		}
 		if a.Type == tml.TNumber {
-			if v = strings.TrimSpace(v); !isNumber(json.RawMessage(v)) {
+			v = strings.TrimSpace(v)
+			if top := n.AttrString("max"); n.Type == "gauge" && name == "value" && (top == "" || top == "100") {
+				v = strings.TrimSpace(strings.TrimSuffix(v, "%"))
+			}
+			if !isNumber(json.RawMessage(v)) {
 				return errNumber
 			}
 		}
