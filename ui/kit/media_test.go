@@ -587,3 +587,20 @@ func TestTableWithoutCursorSelectsNoRow(t *testing.T) {
 		t.Fatalf("down moved the cursor to %d, want the first row", tb.Cursor)
 	}
 }
+
+func TestQRRetryAtLowerLevel(t *testing.T) {
+	q := &QR{Text: strings.Repeat("a", 2000), Level: qr.H}
+	if q.Modules() != 0 {
+		t.Fatal("The test text must exceed the capacity of level H.")
+	}
+	q.Level = qr.L
+	fresh := &QR{Text: q.Text, Level: q.Level}
+	if got, want := q.Modules(), fresh.Modules(); want == 0 || got != want {
+		t.Fatalf("After the change, got %d modules. A new code has %d.", got, want)
+	}
+	f := frame(t, 200, 100, token.TrueColor)
+	q.Draw(f, cell.Rect{W: 200, H: 100})
+	if q.shown.Empty() {
+		t.Fatal("The QR code did not appear.")
+	}
+}
