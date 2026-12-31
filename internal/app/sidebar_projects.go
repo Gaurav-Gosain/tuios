@@ -143,19 +143,23 @@ func (m *OS) sidebarProjectRows(sessions []sessiontree.Node) []projectRow {
 		if s.Kind != sessiontree.KindSession {
 			continue
 		}
+		host := s.Host
+		if host == "" {
+			host = m.AttachedHost
+		}
 		sessionRoot := ""
 		if s.Worktree != nil {
 			sessionRoot = s.Worktree.RepoRoot
 		}
 		for _, win := range s.Children {
 			root := sessionRoot
-			if s.Host == "" && win.Host == "" && win.Cwd != "" {
+			if host == "" && win.Host == "" && win.Cwd != "" {
 				root = m.projectRepoOf(win.Cwd)
 			}
 			if root == "" {
 				continue
 			}
-			key := s.Host + "\x00" + root
+			key := host + "\x00" + root
 			p := index[key]
 			if p == nil {
 				p = &project{key: key, title: printableTitle(filepath.Base(root))}
