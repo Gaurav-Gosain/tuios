@@ -16,6 +16,32 @@ import (
 	"time"
 )
 
+func TestFirstHelloReportsHeldMail(t *testing.T) {
+	stub := startStubDaemon(t, func(string, json.RawMessage) (any, *RemoteError) {
+		return map[string]any{
+			"protocol": 1, "min_protocol": 1,
+			"mail_waiting": map[string]any{"count": 2, "status": StatusApproval},
+		}, nil
+	})
+	opts := testOptions(proxyDialer(t, stub))
+	opts.Heartbeat = time.Hour
+	received := make(chan MailHeld, 2)
+	opts.OnMailHeld = func(_ string, held MailHeld) { received <- held }
+	m := managerFor(t, opts, Host{Name: "build", Addr: "unused"})
+	waitForStatus(t, m, "build", StatusUp)
+	if !m.Disconnect("build") {
+		t.Fatal("Could not disconnect the host")
+	}
+	select {
+	case held := <-received:
+		if held.Count != 2 || held.Status != StatusApproval {
+			t.Fatalf("Expected two messages pending sign-in. Got %+v", held)
+		}
+	default:
+		t.Fatal("The first hello did not report the pending messages")
+	}
+}
+
 // TestHostThatAcceptsThenHangsDoesNotBlock is the failure the whole design
 // worries about: a machine that answers the TCP connect and then says nothing.
 // A build that waited on the preamble would park a goroutine forever and the
