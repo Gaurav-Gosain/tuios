@@ -69,6 +69,9 @@ func (m *OS) MarkTerminalsWithNewContent() bool {
 				_, m.railPaneView.noted = window.EmulatorWrites()
 			}
 			out := window.HasNewOutput.Swap(false)
+			if out && m.navigator.gridVisible[window.ID] {
+				hasChanges = true
+			}
 			if out && !window.Minimized && m.noteWorkspaceMark(window.Workspace, workspaceMarkActivity) {
 				hasChanges = true
 			}

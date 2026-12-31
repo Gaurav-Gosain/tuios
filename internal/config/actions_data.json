@@ -1735,6 +1735,14 @@
     "mo": 11
   },
   {
+    "n": "toggle_privacy",
+    "d": "Toggle privacy for this client"
+  },
+  {
+    "n": "toggle_pane_private",
+    "d": "Mark or unmark the focused pane as private"
+  },
+  {
     "n": "toggle_hover_help",
     "d": "Explain the part of the screen under the pointer, or stop"
   },

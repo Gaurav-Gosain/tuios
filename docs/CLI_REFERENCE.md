@@ -194,6 +194,9 @@ it if it is gone. `startup.window` also focuses one pane in it. See
 
 **Flags:**
 
+In a terminal, tuios suggests `--help` for unknown commands, unknown flags and missing or invalid flag values.
+Redirected errors omit the hint.
+
 `tuios --help` is the authoritative list. These are the flags it shows today:
 
 - `--standalone`: Run a standalone session without the daemon, overriding `startup.daemon`. `TUIOS_NO_DAEMON=1` does the same for a whole shell

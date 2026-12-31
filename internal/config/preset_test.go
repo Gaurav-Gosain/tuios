@@ -186,3 +186,24 @@ func TestMacAltWarningsExcludePresetBindings(t *testing.T) {
 		t.Errorf("got warnings for %v, want only the added key alt+f9", keys)
 	}
 }
+
+func TestI3TerminalPreset(t *testing.T) {
+	r := NewKeybindRegistry(presetConfig(t, "i3", ""))
+	base := NewKeybindRegistry(DefaultConfig())
+	for key, action := range map[string]string{"super+enter": "new_window", "super+left": "terminal_focus_left", "super+9": "switch_workspace_9", "shift+super+4": "send_to_workspace_4", "super+v": "split_horizontal", "shift+super+v": "terminal_paste_host", "super+f": "toggle_zoom", "shift+super+down": "swap_down"} {
+		if got := r.Action(TableTerminalMode, key); got != action {
+			t.Errorf("%s got %q want %q", key, got, action)
+		}
+	}
+	if base.Action(TableTerminalMode, "super+enter") != "" || base.Action(TableTerminalMode, "super+v") != "terminal_paste_host" {
+		t.Fatal("changed default keys")
+	}
+	cfg := presetConfig(t, "i3", "[keybindings.terminal_mode]\ntoggle_zoom = [\"super+z\"]\n")
+	if NewKeybindRegistry(cfg).Action(TableTerminalMode, "super+z") != "toggle_zoom" {
+		t.Fatal("lost user override")
+	}
+	sheet, err := PresetCheatSheet("i3")
+	if err != nil || !slices.ContainsFunc(sheet.Same, func(l CheatSheetLine) bool { return l.Keys == "super+f" }) {
+		t.Fatalf("missing direct key: %v", err)
+	}
+}

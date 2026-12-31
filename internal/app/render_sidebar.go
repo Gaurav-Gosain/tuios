@@ -59,6 +59,7 @@ const (
 	sidebarRowProject
 	sidebarRowProjectPane
 	sidebarRowCustomAction
+	sidebarRowHostAgent
 )
 
 func sidebarAddGlyph(s *config.Settings) string { return s.GetRailAddGlyph() }
@@ -1731,9 +1732,9 @@ func (m *OS) sidebarPanelLinesForTree(tree sessiontree.Tree) ([]string, int) {
 				}
 				continue
 			}
-			st := m.railRowState(idx == hoverRow[sidebarSectionAgents], isCursor(sidebarRowAgent, e.SessionID, e.WindowID))
+			st := m.railRowState(idx == hoverRow[sidebarSectionAgents], isCursor(e.railKind(), e.SessionID, e.WindowID))
 			tall := rowH[sidebarSectionAgents] > 1
-			recordHit(sidebarRowAgent, e.SessionID, e.WindowID, e.WindowIndex, rowH[sidebarSectionAgents])
+			recordHit(e.railKind(), e.SessionID, e.WindowID, e.WindowIndex, rowH[sidebarSectionAgents])
 			row, bodyW := m.sidebarAgentRow(e, variant, cw, pal, st, tall, e.Focused && !focusDrawn)
 			m.noteRailCut()
 			if e.State == "working" && bodyW > 0 {
@@ -2044,7 +2045,19 @@ func (m *OS) sidebarAgents(sessions []sessiontree.Node) []sidebarAgentEntry {
 	if !sidebarLayoutHas(sidebarSectionAgents, &m.Settings) {
 		return nil
 	}
-	return m.agentEntries(sessions)
+	rows := m.agentEntries(sessions)
+	if !m.linkedRailAgents() {
+		return rows
+	}
+	for _, e := range m.remoteAgentEntries() {
+		if !m.hostIsUp(e.Host) {
+			continue
+		}
+		e.SessionID = e.Host + "\x00" + e.SessionID
+		e.Title = printableTitle(e.Host) + ":" + sidebarAgentName(e)
+		rows = append(rows, e)
+	}
+	return rows
 }
 
 func (m *OS) agentEntries(sessions []sessiontree.Node) []sidebarAgentEntry {
@@ -2145,7 +2158,7 @@ func (m *OS) sidebarCursorIndex(target sidebarNavRow, sessions []sessiontree.Nod
 				return sidebarSectionProjects, i, true
 			}
 		}
-	case sidebarRowAgent:
+	case sidebarRowAgent, sidebarRowHostAgent:
 		for i, e := range agents {
 			if e.WindowID == target.WindowID && e.SessionID == target.SessionID {
 				return sidebarSectionAgents, i, true

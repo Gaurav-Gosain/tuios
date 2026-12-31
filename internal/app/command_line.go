@@ -94,6 +94,10 @@ func (m *OS) RunTuiosCommand(line string) tea.Cmd {
 	if len(args) == 0 {
 		return nil
 	}
+	if args[0] == "privacy" {
+		m.PrivacyCommand(args[1:]...)
+		return nil
+	}
 	if !m.IsDaemonSession || m.AttachedHost != "" {
 		m.ShowNotification("The command line runs only in a session on this machine.", "error", m.Settings.NotificationDuration)
 		return nil

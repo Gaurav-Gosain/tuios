@@ -191,6 +191,8 @@ func (d *ActionDispatcher) registerHandlers() {
 	d.Register("enter_terminal_mode", handleEnterTerminalMode)
 	d.Register("enter_window_mode", handleEnterWindowMode)
 	d.Register("toggle_help", handleToggleHelp)
+	d.Register("toggle_privacy", func(_ tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) { o.PrivacyCommand(); return o, nil })
+	d.Register("toggle_pane_private", func(_ tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) { o.PrivacyCommand("pane"); return o, nil })
 	d.Register(config.ActionToggleHoverHelp, handleToggleHoverHelp)
 	d.Register("toggle_keep_awake", func(_ tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 		return o, o.ToggleKeepAwake()

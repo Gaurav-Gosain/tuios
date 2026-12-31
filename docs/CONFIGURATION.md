@@ -4455,6 +4455,11 @@ cannot change it.
 
 ## Move between machines
 
+Set `linked_agents = true` under `[appearance.sidebar]` to include agents on linked machines.
+The default is `false`. The rail uses the same machine list as the Inbox.
+Select the all sessions filter. Click a row such as `build:review` to open that pane on `build`.
+The rail hides agents on unreachable machines.
+
 The `next_host` and `prev_host` keybind actions go to a session on the next or
 the previous machine: this machine first, then the `[hosts]` table. They have
 no default key. See
@@ -4465,6 +4470,16 @@ no default key. See
 next_host = ["alt+."]
 prev_host = ["alt+,"]
 ```
+
+### Files and review on linked machines
+
+| Task | What works |
+|---|---|
+| Copy files | Run `tuios cp ./report.txt build:/tmp/report.txt` to copy a file to the linked machine named `build`. |
+| Paste paths | In a local terminal, paste only local file paths into a remote pane. With bracketed paste, tuios checks the files for transfer. This also works with `--host`. It cannot cross two links. |
+| Drag between panes | The kitty protocol requires local panes and a local daemon. Use `tuios cp` for remote panes. |
+| Drag from the desktop | The desktop bridge requires a local terminal. It stays off over SSH, in tuios-web and with `--host`. |
+| Review changes | Run `tuios review -s demo` on the machine that owns the session. From here, `tuios review -s build:demo` fails. |
 
 ## What another machine may do here
 
@@ -6430,3 +6445,34 @@ quick look shows what it prints. See [Previewers in quick look](#previewers-in-q
 These options are in the [option reference](config-options.md): [`plugins.enabled`](config-options.md#plugins.enabled), [`plugins.dirs`](config-options.md#plugins.dirs).
 
 See [PLUGINS.md](PLUGINS.md).
+
+## Privacy while you share a screen
+
+Press `Ctrl+B :` to open the command line in this client.
+Type a command from the table and press Enter.
+
+| Command | Effect |
+| --- | --- |
+| `privacy mark` | Hide this pane when privacy is on. |
+| `privacy unmark` | Show this pane again. Text masks still apply. |
+| `privacy match 'Project [A-Z]+'` | Set a regular expression for this pane. Use single quotes to keep backslashes. |
+| `privacy clear` | Remove the expression for this pane. |
+| `privacy on`, `privacy off`, `privacy toggle` | Change privacy for this client. |
+
+Press `Y` in window mode or `Ctrl+B Y` to toggle privacy.
+The dock shows **PRIVACY** while it is on.
+If you hide the dock, look at the top left.
+You can bind `toggle_privacy` and `toggle_pane_private` in the key manager.
+
+Each client starts with privacy off.
+Tuios saves marks and expressions by machine and pane ID in the local state file `privacy.json`.
+The file contains the expressions as plain text. Do not put actual secrets in an expression.
+
+Privacy replaces marked panes with **Private pane**.
+In other panes, it masks matching text in visible rows, including scrollback.
+It also masks common email addresses, IPv4 addresses and values after password, secret, token or API key labels.
+It hides images and pane previews.
+The shell, copies, captures and other clients still have the original text.
+
+Check the screen before you share. A pattern can miss partial text or text outside the visible rows.
+Mark the whole pane for sensitive output. Other views such as files, messages and logs can still show sensitive data.

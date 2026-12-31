@@ -15,6 +15,9 @@ type railTitleEntry struct {
 }
 
 func (m *OS) railTitleShown(w *terminal.Window) string {
+	if w != nil && m.panePrivate(w.ID) {
+		return privateLabel
+	}
 	if e, ok := m.sidebarTitles[w.ID]; ok && w.CustomName == "" {
 		return e.shown
 	}

@@ -18,6 +18,24 @@ const (
 	sidebarAgentsRecent   = "recent"
 )
 
+func (m *OS) linkedRailAgents() bool {
+	return m.UserConfig != nil && m.agentsOn() && m.UserConfig.Appearance.Sidebar.LinkedAgents
+}
+
+func (e sidebarAgentEntry) railKind() sidebarRowKind {
+	if strings.Contains(e.SessionID, "\x00") {
+		return sidebarRowHostAgent
+	}
+	return sidebarRowAgent
+}
+
+func (m *OS) openRailAgent(id, pane string) {
+	host, name, ok := strings.Cut(id, "\x00")
+	if ok && host != "" && name != "" && pane != "" {
+		m.openRemoteSessionAt(host, name, 0, pane)
+	}
+}
+
 func (m *OS) sidebarAgentsFilter() string {
 	if m.SidebarAgentFilter == sidebarAgentsSession {
 		return sidebarAgentsSession

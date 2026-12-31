@@ -132,6 +132,9 @@ func (m *OS) pipSource() *terminal.Window {
 }
 
 func (m *OS) pipWanted() bool {
+	if m.privacy.on {
+		return false
+	}
 	src := m.pipSource()
 	if src == nil || src.Terminal == nil {
 		return false

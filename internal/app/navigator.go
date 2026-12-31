@@ -147,6 +147,8 @@ type navigatorState struct {
 	moving    bool
 	undo      []navUndo
 
+	gridVisible map[string]bool
+
 	deep       map[string]string
 	deepQuery  string
 	deepGen    uint64
@@ -209,7 +211,7 @@ func (m *OS) navigatorLayoutChoice() string {
 	return m.UserConfig.Panes.NavigatorLayoutInUse()
 }
 
-// NavigatorCycleLayout steps the list to the next layout: tree, flat, cards.
+// NavigatorCycleLayout steps the list to the next layout: tree, flat, cards, grid.
 // The cursor stays on the row it was on, or on its pane when the tree row it
 // was on is not listed in the new layout. This client keeps the choice for
 // the next time the navigator opens.
@@ -217,7 +219,12 @@ func (m *OS) NavigatorCycleLayout() {
 	nav := &m.navigator
 	before, had := m.navigatorSelectedKey()
 	i := slices.Index(config.NavigatorLayouts, nav.layout)
-	nav.layout = config.NavigatorLayouts[(i+1)%len(config.NavigatorLayouts)]
+	if i+1 == len(config.NavigatorLayouts) {
+		nav.layout = navLayoutGrid
+	} else {
+		nav.layout = config.NavigatorLayouts[i+1]
+	}
+	nav.gridVisible = nil
 	m.navLayoutPick = nav.layout
 	nav.list.Cursor, nav.list.Scroll = 0, 0
 	switch {
@@ -230,7 +237,7 @@ func (m *OS) NavigatorCycleLayout() {
 }
 
 func (m *OS) navFlat() bool {
-	return m.navSearch() || m.navigator.layout == config.NavigatorLayoutFlat || m.navigator.layout == config.NavigatorLayoutCards
+	return m.navGrid() || m.navSearch() || m.navigator.layout == config.NavigatorLayoutFlat || m.navigator.layout == config.NavigatorLayoutCards
 }
 
 func (m *OS) navCards() bool { return m.navigator.layout == config.NavigatorLayoutCards }
@@ -356,7 +363,13 @@ func (m *OS) navigatorCurrentSession() navSession {
 			Subagents:  w.AgentSubagents,
 			Stays:      navStays(w.Host, w.Kind, w.PTYID, w.IsPopup),
 		})
-		s.Panes[len(s.Panes)-1].setText(navScreenText(w, navTextLines))
+		last := &s.Panes[len(s.Panes)-1]
+		if m.panePrivate(w.ID) {
+			last.Name, last.Title, last.Cwd, last.Command = privateLabel, "", "", ""
+		}
+		if !m.privacy.on {
+			last.setText(navScreenText(w, navTextLines))
+		}
 	}
 	if strip := m.scrollStripRanks(); len(strip) > 0 {
 		stripRank := func(p navPane) int {
@@ -1059,7 +1072,16 @@ func (m *OS) NavigatorQuickKey(key string) bool {
 	if i < 0 {
 		return false
 	}
-	m.navigator.list.Fit(len(m.navigatorRows()), m.navigatorVisibleRows())
+	if m.navGrid() {
+		n := m.NavigatorRowCount()
+		count := m.gridSize(n).capacity()
+		if i >= count {
+			return true
+		}
+		m.navigator.list.Scroll = m.navigator.list.Cursor / count * count
+	} else {
+		m.navigator.list.Fit(len(m.navigatorRows()), m.navigatorVisibleRows())
+	}
 	if row := m.navigator.list.Scroll + i; row < len(m.navigatorRows()) {
 		m.NavigatorActivate(row)
 	}

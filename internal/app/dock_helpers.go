@@ -163,6 +163,9 @@ func (m *OS) workspaceTabLabel(n int) string {
 }
 
 func (m *OS) paneTabTitle(w *terminal.Window) string {
+	if w != nil && m.panePrivate(w.ID) {
+		return privateLabel
+	}
 	if w == nil {
 		return ""
 	}
@@ -662,6 +665,10 @@ func (m *OS) buildDockLeftText() (modeLabel, trail, tape string, width int, mode
 		}
 	}
 
+	if m.privacy.on {
+		modeLabel = "PRIVACY"
+		modeInfo.Color = theme.UIPtr().Warning
+	}
 	if m.zoomedWindow() != nil && !m.SidebarFocused {
 		modeLabel += " Z"
 	}

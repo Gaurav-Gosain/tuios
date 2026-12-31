@@ -1718,6 +1718,13 @@
     "default": "false"
   },
   {
+    "path": "appearance.sidebar.linked_agents",
+    "type": "bool",
+    "section": "sidebar",
+    "description": "Show agents on linked machines in the rail",
+    "default": "false"
+  },
+  {
     "path": "appearance.sidebar.show_agents",
     "type": "bool",
     "section": "sidebar",

@@ -17,6 +17,9 @@ import (
 )
 
 func (m *OS) renderScrollbackBrowser() string {
+	if m.privacy.on {
+		return "Privacy is on. Use copy mode to see masked text."
+	}
 	browser := m.ScrollbackBrowser
 	if browser == nil {
 		return ""

@@ -226,6 +226,7 @@ The defaults are the ones on Linux. Some defaults are different on macOS.
 | <a id="appearance.sidebar.group_main"></a>`appearance.sidebar.group_main` | bool | `false` | Give each repository a row of its own, with the main checkout under it. When off, the main checkout's row is the repository's row |
 | <a id="appearance.sidebar.header_case"></a>`appearance.sidebar.header_case` | string | `lowercase` | How the rail's section headers read: lowercase keeps the quiet furniture look, uppercase draws them as headings Values: `lowercase`, `uppercase`. |
 | <a id="appearance.sidebar.header_style"></a>`appearance.sidebar.header_style` | string | `auto` | How a rail section header is drawn: auto, plain, rule, pill, or icon with the section's icon Values: `auto`, `plain`, `rule`, `pill`, `icon`. |
+| <a id="appearance.sidebar.linked_agents"></a>`appearance.sidebar.linked_agents` | bool | `false` | Show agents on linked machines in the rail |
 | <a id="appearance.sidebar.marquee"></a>`appearance.sidebar.marquee` | bool | `true` | Scroll a hovered row's overflowing title |
 | <a id="appearance.sidebar.marquee_pause_ms"></a>`appearance.sidebar.marquee_pause_ms` | int | `900` | Milliseconds a hovered row holds still before its overflowing title starts to move. 0 starts at once Range: 0 to 10000. |
 | <a id="appearance.sidebar.marquee_step_ms"></a>`appearance.sidebar.marquee_step_ms` | int | `220` | Milliseconds each one-cell step of the rail's marquee is held. Larger is slower. Range: 20 to 2000. |

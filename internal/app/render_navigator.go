@@ -31,6 +31,9 @@ const (
 )
 
 func (m *OS) navigatorHints() []overlay.Hint {
+	if m.navGrid() && !m.navigator.searching {
+		return []overlay.Hint{{Key: "arrows", Label: "move"}, {Key: overlay.EnterGlyph, Label: "go"}, {Key: "/", Label: "search"}, {Key: "v", Label: "layout"}, {Key: "esc", Label: "close"}}
+	}
 	if m.navigator.searching {
 		return []overlay.Hint{
 			{Key: overlay.EnterGlyph, Label: "go"},
@@ -87,6 +90,9 @@ func (m *OS) navItemLines() int {
 }
 
 func (m *OS) navigatorVisibleRows() int {
+	if m.navGrid() {
+		return m.gridSize(m.NavigatorRowCount()).capacity()
+	}
 	_, _, _, lines, _ := m.navigatorGeometry()
 	return max(lines/m.navItemLines(), 1)
 }
@@ -99,6 +105,10 @@ func (m *OS) renderNavigator() (string, overlay.Geometry, []overlayRowHit) {
 	itemH := m.navItemLines()
 	visible := max(lines/itemH, 1)
 	rows := m.navigatorRows()
+	if m.navGrid() && len(rows) > 0 && width >= 8 && lines >= 1 {
+		return m.renderNavigatorGrid(rows, width, lines, hints)
+	}
+	nav.gridVisible = nil
 	nav.list.Fit(len(rows), visible)
 
 	m.navigatorSessionColors()
@@ -765,6 +775,9 @@ func (m *OS) navigatorPreviewPane(r navRow, width int, pal *chromekit.Palette) s
 func (m *OS) navigatorScreen(s *navSession, p *navPane, width, rows int) []string {
 	if rows <= 0 {
 		return nil
+	}
+	if m.privacy.on {
+		return []string{navScreenLine("Privacy is on", width)}
 	}
 	if s.Current {
 		if i := m.windowIndexByID(p.ID); i >= 0 {

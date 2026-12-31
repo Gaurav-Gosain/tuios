@@ -110,6 +110,7 @@ Run `tuios keybinds list` to see the keys that your config sets.
 | `,` | `open_settings` | Open settings |
 | `q` | `quit` | Quit |
 | `?` | `toggle_help` | Toggle help |
+| `Y` | `toggle_privacy` | Toggle privacy for this client |
 | `B` | `toggle_spotlight` | Toggle spotlight |
 | `shift+1`, `!` | `restore_minimized_1` | Restore minimized window 1 |
 | `shift+2`, `@` | `restore_minimized_2` | Restore minimized window 2 |
@@ -603,6 +604,7 @@ Run `tuios keybinds list` to see the keys that your config sets.
 | `ctrl+b right` | `terminal_focus_right` | Focus the pane to the right |
 | `ctrl+b Z` | `toggle_calm` | Calm mode |
 | `ctrl+b ?` | `toggle_help` | Toggle help |
+| `ctrl+b Y` | `toggle_privacy` | Toggle privacy for this client |
 | `ctrl+b g` | `toggle_scratch` | Show or hide the scratch terminal |
 | `ctrl+b B` | `toggle_spotlight` | Toggle spotlight |
 
@@ -1052,6 +1054,7 @@ Run `tuios keybinds list` to see the keys that your config sets.
 |  | `toggle_logs` | Toggle log viewer |
 |  | `toggle_mouse` | Turn mouse capture off or on (off: the terminal selects text) |
 |  | `toggle_multifocus_all` | Add all panes on the workspace to multifocus, or clear it |
+|  | `toggle_pane_private` | Mark or unmark the focused pane as private |
 |  | `toggle_shared_borders` | Toggle shared borders between neighbouring panes |
 |  | `url_copy` | Link: copy the web link under the pointer |
 |  | `url_forward` | Link: forward the port of the link under the pointer from the machine of its pane |

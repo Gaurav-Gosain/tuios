@@ -22,7 +22,8 @@ func keybindsPreset(name string) error {
 		fmt.Printf("%s (leader %s)\n", current, cfg.Keybindings.LeaderKey)
 		return nil
 	}
-	if _, err := config.PresetInfo(name); err != nil {
+	info, err := config.PresetInfo(name)
+	if err != nil {
 		return &diagnosticError{
 			What: err.Error() + ".",
 			Fix:  "Run `tuios keybinds preset list` for the presets.",
@@ -45,7 +46,9 @@ func keybindsPreset(name string) error {
 	leader := config.DefaultKeybindingsFor(name).LeaderKey
 	fmt.Printf("The %s keys are in use. The leader is %s.\n", name, leader)
 	if name != config.PresetTuios {
-		fmt.Printf("Press %s then ctrl+t for the tuios keys that %s moved.\n", leader, name)
+		if !info.Direct {
+			fmt.Printf("Press %s then ctrl+t for the tuios keys that %s moved.\n", leader, name)
+		}
 		fmt.Printf("Run `tuios keybinds cheatsheet` to see what changed.\n")
 	}
 	return nil
@@ -60,7 +63,10 @@ func keybindsPresetList() error {
 		leader := config.DefaultKeybindingsFor(name).LeaderKey
 		samples := make([]string, len(about.Samples))
 		for i, s := range about.Samples {
-			samples[i] = leader + " " + s
+			samples[i] = s
+			if !about.Direct {
+				samples[i] = leader + " " + s
+			}
 		}
 		fmt.Printf("%-8s %-24s %s\n", name, about.Summary, strings.Join(samples, "   "))
 	}
@@ -115,9 +121,11 @@ func keybindsCheatSheet(name string, asJSON bool) error {
 		fmt.Println()
 	}
 	section("Same keys", sheet.Same)
-	fmt.Println("Keys that moved")
-	fmt.Println("  A moved key keeps its letter. Press it after the tuios menu key.")
-	section("", sheet.Moved)
+	if len(sheet.Moved) > 0 {
+		fmt.Println("Keys that moved")
+		fmt.Println("  A moved key keeps its letter. Press it after the tuios menu key.")
+		section("", sheet.Moved)
+	}
 	fmt.Println("Keys tuios does not have")
 	for _, m := range sheet.Missing {
 		fmt.Println("  " + m)

@@ -39,7 +39,7 @@ func linkLabelHintFor(rawURL string, s *config.Settings) string {
 const linkLabelMax = 72
 
 func (m *OS) renderLinkLabel() *lipgloss.Layer {
-	if m.Settings.LinkLabel == config.LinkLabelOff {
+	if m.privacy.on || m.Settings.LinkLabel == config.LinkLabelOff {
 		return nil
 	}
 	link, ok := m.HoveredLink()
