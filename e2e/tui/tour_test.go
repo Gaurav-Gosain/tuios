@@ -238,6 +238,41 @@ func TestTourStartsFromThePage(t *testing.T) {
 	waitText(t, term, "the review page the person opened", "esc close")
 }
 
+// TestTourWithTheMouse goes from the first start to the second pane with the
+// mouse alone, on a small screen. The person clicks the offer, and the card
+// names the button to click.
+//
+// How this could pass wrongly: the offer could be cut, and the click could
+// open the message in full. The step after it must be the tour.
+func TestTourWithTheMouse(t *testing.T) {
+	base := t.TempDir()
+	useShippedLooks(base)
+	term := startIn(t, base, startOpts{cols: 80, rows: 24, shippedLooks: true})
+	waitBoot(t, term)
+	waitText(t, term, "the welcome question", welcomeQuestion)
+	click := func(what, text string) {
+		t.Helper()
+		waitText(t, term, what, text)
+		s := term.Screen()
+		_, rows := s.Size()
+		for y := rows - 1; y >= 0; y-- {
+			if i := strings.LastIndex(s.Line(y), text); i >= 0 {
+				mouseClick(t, term, len([]rune(s.Line(y)[:i]))+1, y, tuitest.MouseLeft, 0)
+				return
+			}
+		}
+	}
+	click("the simple choice", "Simple controls")
+	click("the start page", "new terminal")
+	click("the offer in full", "New? Click for a tour.")
+	waitText(t, term, "the first step", "This is a pane")
+	click("the button of the card", "Next")
+	waitText(t, term, "the split step with the button", "Split it", "Click Split or press")
+	saveArtifact(t, term, artifactDir(t), "split")
+	click("the button on the dock", "Split")
+	waitText(t, term, "the step after the split", "Move between panes")
+}
+
 // TestTourIsOfferedOnTheFirstStart shows one line on a new install and none
 // on the next start. It starts no tour. startup.tours = false hides the line.
 func TestTourIsOfferedOnTheFirstStart(t *testing.T) {

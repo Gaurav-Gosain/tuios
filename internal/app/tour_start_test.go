@@ -131,6 +131,28 @@ func TestTourOfferWaitsForItsTurn(t *testing.T) {
 	}
 }
 
+// TestTourLeavesTheShortcutsAlone lets the leader and the global keys through
+// on a step to read, since the card names them. On the last step they end the
+// tour. A letter still goes nowhere.
+func TestTourLeavesTheShortcutsAlone(t *testing.T) {
+	m := tourOS(t)
+	m.StartTour("start")
+	m.tourTo(t, "The dock")
+	if !tourPress(m, tea.KeyPressMsg{Code: 'x', Text: "x"}) {
+		t.Error("a letter went to the pane under a step to read")
+	}
+	if tourPress(m, tea.KeyPressMsg{Code: 'b', Mod: tea.ModCtrl}) || !m.tour.on {
+		t.Error("the tour kept the leader, or ended for it")
+	}
+	m.tourTo(t, "Find the rest")
+	if tourPress(m, tea.KeyPressMsg{Code: 'p', Mod: tea.ModCtrl}) {
+		t.Error("the last step names the key of the palette and keeps it")
+	}
+	if m.TourOpen() && m.tour.view.IsOpen() {
+		t.Error("the last step stays open over the palette")
+	}
+}
+
 // TestTourKeepsOffTheMenu makes the card a strip at 80 by 24, where the menu
 // fills the screen. The card lay in the middle of the menu.
 func TestTourKeepsOffTheMenu(t *testing.T) {

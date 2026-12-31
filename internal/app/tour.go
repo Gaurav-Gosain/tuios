@@ -39,6 +39,7 @@ type tourState struct {
 	typed  bool
 	away   bool
 	hid    bool
+	press  bool
 	look   tourLook
 	wake   time.Time
 }
@@ -746,24 +747,30 @@ func (m *OS) TourInput(msg tea.Msg) (tea.Cmd, bool) {
 	}
 	t := &m.tour
 	waits := t.view.Waits()
+	desk := t.steps[t.at].Page == ""
 	switch msg := msg.(type) {
 	case tea.KeyPressMsg:
-		if waits && m.PrefixActive {
-			switch msg.String() {
-			case "esc":
+		if m.PrefixActive {
+			switch key := msg.String(); {
+			case key == "esc":
 				m.SetMenuState(MenuState{})
 				return nil, true
-			case "enter":
+			case waits && key == "enter":
 				m.SetMenuState(MenuState{})
 			default:
 				return nil, false
 			}
 		}
-		if waits && m.tourTyping() {
+		if (waits || desk) && (m.tourTyping() || desk && m.AnyModalKeyOwner()) {
 			t.typed = t.typed && msg.String() != "enter"
 			return nil, false
 		}
-		cmd, taken := m.tourAct(t.view.Update(ui.Event{Kind: ui.KeyEvent, Key: msg.String(), Text: msg.Text}))
+		act := t.view.Update(ui.Event{Kind: ui.KeyEvent, Key: msg.String(), Text: msg.Text})
+		if act.Kind == ui.Handled && (!desk || m.tourGlobal(msg.String())) {
+			m.tourLetsGo()
+			return nil, false
+		}
+		cmd, taken := m.tourAct(act)
 		if !taken && m.Mode == TerminalMode && msg.Text != "" {
 			t.typed = true
 		}
@@ -780,11 +787,15 @@ func (m *OS) TourInput(msg tea.Msg) (tea.Cmd, bool) {
 			f.Hover = r.ID
 			m.helpInvalidate()
 		}
-		return nil, r.ID != 0 || !waits
+		return nil, r.ID != 0 || !waits && !t.press
 	case tea.MouseClickMsg:
-		return m.tourMouse(msg.X, msg.Y, tea.Mouse(msg).Button, ui.Press)
+		cmd, taken := m.tourMouse(msg.X, msg.Y, tea.Mouse(msg).Button, ui.Press)
+		t.press = !taken
+		return cmd, taken
 	case tea.MouseReleaseMsg:
-		return nil, !waits
+		pressed := t.press
+		t.press = false
+		return nil, !waits && !pressed
 	case tea.MouseWheelMsg:
 		return m.tourMouse(msg.X, msg.Y, tea.MouseNone, ui.Wheel)
 	case StripTouchMsg:
@@ -798,7 +809,31 @@ func (m *OS) tourMouse(x, y int, b tea.MouseButton, a ui.MouseAction) (tea.Cmd, 
 	if b == tea.MouseLeft {
 		e.Button = ui.Left
 	}
-	return m.tourAct(m.tour.view.Update(ui.Event{Kind: ui.MouseEvent, Mouse: e}))
+	t := &m.tour
+	act := t.view.Update(ui.Event{Kind: ui.MouseEvent, Mouse: e})
+	if act.Kind == ui.Handled && t.frame != nil {
+		card, _ := t.frame.Hits.At(x, y)
+		at, dock := image.Pt(x, y), m.helpDockBand()
+		lit := t.view.Steps[t.at].Target
+		panel := t.steps[t.at].Page != "" || m.AnyModalKeyOwner()
+		if card.ID == 0 && (at.In(dock) || panel || t.view.Waits() || at.In(image.Rect(lit.X, lit.Y, lit.X+lit.W, lit.Y+lit.H))) {
+			if at.In(dock) && a == ui.Press {
+				m.tourLetsGo()
+			}
+			return nil, false
+		}
+	}
+	return m.tourAct(act)
+}
+
+func (m *OS) tourGlobal(key string) bool {
+	return key == m.Settings.LeaderKey || m.KeybindRegistry != nil && m.KeybindRegistry.Action(config.TableGlobal, key) != ""
+}
+
+func (m *OS) tourLetsGo() {
+	if t := &m.tour; t.at == len(t.steps)-1 && t.steps[t.at].Page == "" {
+		m.queueSidebarCmd(m.endTour())
+	}
 }
 
 func (m *OS) tours() []*tour.Tour {
