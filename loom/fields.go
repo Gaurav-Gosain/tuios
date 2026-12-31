@@ -19,6 +19,7 @@ import (
 type fieldWidget struct {
 	kind, label, value, placeholder string
 	options, tags                   []string
+	pick                            func(ui.Event) ui.Action
 	on, disabled, row               bool
 	num, lo, hi, step               float64
 	decimals, rows, most            int
@@ -157,6 +158,14 @@ func (w *fieldWidget) labelW(maxW int) int {
 
 func (w *fieldWidget) labelLines(maxW int) []line {
 	return wrap([]span{{text: w.label}}, max(maxW-2, 1), wrapWord)
+}
+
+func (w *fieldWidget) pickAt(x, y int) (string, bool) {
+	if w.pick == nil {
+		return "", false
+	}
+	action := w.pick(ui.Click(x, y))
+	return action.Text, action.Kind == ui.Change
 }
 
 func (w *fieldWidget) radio() *kit.RadioGroup {
@@ -303,6 +312,7 @@ func (w *fieldWidget) paint(s *Surface, b *box, c *canvas, r Rect) {
 		rg.Focused = focused
 		cr.H = r.Max.Y - y
 		rg.Draw(f, cr)
+		w.pick = rg.Update
 	case "toggle-group":
 		tg := kit.ToggleGroup{Value: max(slices.Index(w.options, w.choice), 0), Disabled: w.disabled, Focused: focused}
 		for _, o := range w.options {
@@ -310,6 +320,7 @@ func (w *fieldWidget) paint(s *Surface, b *box, c *canvas, r Rect) {
 		}
 		cr.W = min(cr.W, tg.Width())
 		tg.Draw(f, cr)
+		w.pick = tg.Update
 	case "date":
 		cal := kit.Calendar{Value: w.day(), Focused: focused}
 		cr.H = kit.CalendarHeight

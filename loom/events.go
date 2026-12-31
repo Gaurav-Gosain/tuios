@@ -593,9 +593,12 @@ func (s *Surface) clickOn(b *box, pt image.Point) (Result, bool, error) {
 		case w.kind == "toggle" || w.kind == "checkbox":
 			res, err := s.setValue(b, w, !w.on)
 			return res, true, err
-		case w.kind == "radio" && !w.row && pt.Y-in.Min.Y < len(w.options):
-			res, err := s.setValue(b, w, w.options[pt.Y-in.Min.Y])
-			return res, true, err
+		case w.kind == "radio" || w.kind == "toggle-group":
+			if value, ok := w.pickAt(pt.X, pt.Y); ok {
+				res, err := s.setValue(b, w, value)
+				return res, true, err
+			}
+			return Result{View: true}, true, nil
 		default:
 			return Result{View: true}, true, nil
 		}
