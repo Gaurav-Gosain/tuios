@@ -304,7 +304,11 @@ func ResetFileKey(cfg *UserConfig, path string) error {
 		return errfmt.Errorf("cannot reset %s: no configuration is loaded", path)
 	}
 	segs := SplitFileKey(path)
-	def, hasDef := fileKeyRaw(DefaultConfig(), path)
+	defaults := DefaultConfig()
+	if strings.HasPrefix(path, "keybindings.") {
+		_ = applyPreset(&defaults.Keybindings, cfg.Keybindings.Preset)
+	}
+	def, hasDef := fileKeyRaw(defaults, path)
 	return editAt(reflect.ValueOf(cfg).Elem(), segs[:len(segs)-1], path, func(parent reflect.Value) error {
 		if parent.Kind() != reflect.Struct {
 			return errfmt.Errorf("%s: no key %s", path, segs[len(segs)-1])

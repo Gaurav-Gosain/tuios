@@ -126,6 +126,31 @@ func fileKeysWithDefaults() []FileKey {
 	return fileKeysDefaultsList
 }
 
+var fileKeyPresets = sync.OnceValue(func() map[string]*UserConfig {
+	out := make(map[string]*UserConfig)
+	for _, name := range Presets() {
+		if name == PresetTuios {
+			continue
+		}
+		cfg := &UserConfig{}
+		if applyPreset(&cfg.Keybindings, name) == nil {
+			out[name] = cfg
+		}
+	}
+	return out
+})
+
+func (k FileKey) WithPreset(name string) FileKey {
+	if k.Section == "keybindings" && name != "" && name != PresetTuios {
+		if cfg := fileKeyPresets()[name]; cfg != nil {
+			if v, ok := fileKeyDefault(cfg, k.Path); ok {
+				k.Default = v
+			}
+		}
+	}
+	return k
+}
+
 // IsFileKey reports whether path is a file key, or a key inside a table that
 // is one.
 func IsFileKey(path string) bool {

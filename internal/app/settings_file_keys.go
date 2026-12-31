@@ -157,6 +157,9 @@ func (m *OS) placeGeneratedRows(cats []settingsCategory, folded []settingsRow) [
 			groups[g] = append(groups[g], k)
 			continue
 		}
+		if m.UserConfig != nil {
+			k = k.WithPreset(m.UserConfig.Keybindings.Preset)
+		}
 		item, ok := m.fileKeyItem(k, k.Path)
 		if !ok {
 			continue
