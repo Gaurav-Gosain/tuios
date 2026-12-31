@@ -190,7 +190,7 @@ func (a *App) fileView(machine string, r fileRow, beside bool, firstView *fileSh
 	wrap := ui.NewSignal(fewLetters(ui.Current().Size().Peek().Width, ui.Untrack(a.scale)) || !strings.Contains(" .go .rs .c .h .cc .cpp .py .js .ts .tsx .java .kt .swift .zig .csv .diff .patch ", " "+strings.ToLower(path.Ext(r.Name))+" "))
 
 	menu := func() {
-		list := []fileChoice{{"rotate-ccw", "Read it again", "", func() { again.Update(func(n int) int { return n + 1 }) }}}
+		list := append(a.machineCopy(machine, r), fileChoice{"rotate-ccw", "Read it again", "", func() { again.Update(func(n int) int { return n + 1 }) }})
 		if peek().Kind == "text" {
 			c := fileChoice{"rows-2", "Break long lines", "", func() { wrap.Set(true) }}
 			if wrap.Peek() {

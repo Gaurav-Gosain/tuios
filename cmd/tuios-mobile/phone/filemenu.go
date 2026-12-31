@@ -220,6 +220,10 @@ func (p *folderPage) rowMenu(r fileRow) *fileMenu {
 				})
 			}})
 	}
+	var copyTo []fileChoice
+	if at.Files {
+		copyTo = a.machineCopy(m, r)
+	}
 	menu := a.fs.choices(r.Name, list...)
 	menu.source = r.Path
 	menu.header = func() {
@@ -276,8 +280,10 @@ func (p *folderPage) rowMenu(r fileRow) *fileMenu {
 					}
 				})
 			}
-			column(s.MarginX(-8)).Children(func() { a.fs.rowsOf(list[4:]) })
-		}, func() { column(s.MarginX(-8)).Children(func() { a.fs.rowsOf(list) }) })
+			column(s.MarginX(-8)).Children(func() { a.fs.rowsOf(slices.Concat(copyTo, list[4:])) })
+		}, func() {
+			column(s.MarginX(-8)).Children(func() { a.fs.rowsOf(slices.Insert(slices.Clone(list), 1, copyTo...)) })
+		})
 	}
 	return menu
 }
@@ -287,6 +293,20 @@ func fileSymbol(name, fallback string) string {
 		return name
 	}
 	return fallback
+}
+
+func (a *App) machineCopy(machine string, r fileRow) []fileChoice {
+	var places []fileChoice
+	for _, m := range a.snap.Machines {
+		if !m.Up() || m.Name == machine || len(m.Rights.Missing("files")) > 0 {
+			continue
+		}
+		places = append(places, fileChoice{"folder", "Downloads on " + m.Name, "", func() { a.place(outgoing{machine: machine, row: r}, m.Name, "") }})
+	}
+	if len(places) == 0 {
+		return nil
+	}
+	return []fileChoice{{"laptop", "Copy to another machine", "", func() { a.fs.show(a.fs.choices("Copy "+r.Name, places...)) }}}
 }
 
 func (a *App) fileChoices(machine string, r fileRow) []fileChoice {
