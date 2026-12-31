@@ -2,6 +2,7 @@ package app
 
 import (
 	"image/color"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -285,6 +286,15 @@ func (m *OS) reviewRows(width int) []reviewRow {
 		}
 	}
 
+	reverted := r.reviewLastRevert(e.path)
+	var shape []int
+	if ed == nil && reverted == nil && !split && len(atLine)+len(atHunk)+len(loose) == 0 {
+		shape = r.reviewShape(e)
+		if len(shape) > 0 && slices.Equal(shape, r.plainShape) {
+			return r.plainRows
+		}
+	}
+
 	size := 1 + 2*len(atLine) + 2*len(atHunk) + 2*len(loose)
 	if e.file != nil {
 		for _, hunk := range e.file.Hunks {
@@ -337,7 +347,6 @@ func (m *OS) reviewRows(width int) []reviewRow {
 			rows = append(rows, reviewRow{kind: reviewRowEditor, hunk: h, line: ed.lineIdx, other: -1, note: -1})
 		}
 	}
-	reverted := r.reviewLastRevert(e.file.Path)
 	for h, hunk := range e.file.Hunks {
 		if reverted != nil && hunk.NewStart > reverted.line {
 			rows = append(rows, reviewRow{kind: reviewRowReverted, hunk: -1, line: -1, other: -1, note: -1, text: m.reviewRevertedWords(reverted)})
@@ -375,7 +384,29 @@ func (m *OS) reviewRows(width int) []reviewRow {
 	if reverted != nil {
 		rows = append(rows, reviewRow{kind: reviewRowReverted, hunk: -1, line: -1, other: -1, note: -1, text: m.reviewRevertedWords(reverted)})
 	}
+	if len(shape) > 0 {
+		r.plainShape, r.plainRows = shape, rows
+	}
 	return rows
+}
+
+func (r *reviewState) reviewShape(e *reviewFileEntry) []int {
+	f := e.file
+	if f == nil || f.Skipped || f.Binary || f.Truncated {
+		return nil
+	}
+	shape := make([]int, len(f.Hunks))
+	for h, hunk := range f.Hunks {
+		switch {
+		case !r.reviewHunkShown(hunk):
+			shape[h] = -2
+		case r.reviewFolded(e.path, hunk.Header):
+			shape[h] = -1
+		default:
+			shape[h] = len(hunk.Lines)
+		}
+	}
+	return shape
 }
 
 func reviewStatusWord(status string) string {

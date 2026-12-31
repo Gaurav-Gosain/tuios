@@ -157,6 +157,8 @@ type reviewState struct {
 	pageRows      int
 	frameRows     []reviewRow
 	frameRowsSet  bool
+	plainShape    []int
+	plainRows     []reviewRow
 	loadErr       string
 	openedAt      time.Time
 	split         bool
@@ -200,6 +202,7 @@ func (r *reviewState) clearDiff(listFocus bool) {
 	r.queued = nil
 	r.diff, r.notes, r.files, r.editor, r.loadErr = nil, nil, nil, nil, ""
 	r.hunks, r.xOff = nil, 0
+	r.plainShape, r.plainRows = nil, nil
 	r.index, r.stageMarks = nil, nil
 	r.noteAttempt++
 	r.resetPlace(listFocus)

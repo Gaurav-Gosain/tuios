@@ -194,10 +194,16 @@ func (m *OS) applyReviewPage(msg ReviewPageMsg) {
 	}
 	r.reviewPagedLines(f)
 	h := &f.Hunks[msg.Hunk]
-	copy(h.Lines[min(msg.From, len(h.Lines)):], msg.Lines)
+	from := min(msg.From, len(h.Lines))
+	n := copy(h.Lines[from:], msg.Lines)
 	r.pages[k] = reviewPageLoaded
 	r.pageSeen = reviewPageSeen{}
-	if looks := r.hunks[f]; msg.Hunk < len(looks) {
-		looks[msg.Hunk] = nil
+	if looks := r.hunks[f]; msg.Hunk < len(looks) && looks[msg.Hunk] != nil {
+		if hl := looks[msg.Hunk]; len(hl.text) == len(h.Lines) {
+			hl.pairs = nil
+			hl.fill(h.Lines, from, from+n)
+		} else {
+			looks[msg.Hunk] = nil
+		}
 	}
 }
