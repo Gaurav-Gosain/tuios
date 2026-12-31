@@ -23,7 +23,6 @@ type Helper struct {
 	Ask func(ctx context.Context, text string) (string, error)
 }
 
-
 const (
 	outsideAsk = "This change is for a file, a program or a web address. Do that part yourself."
 	decideNow  = "Choose Keep it or Put it back first."

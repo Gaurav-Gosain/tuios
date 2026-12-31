@@ -13,9 +13,9 @@ package main
 import (
 	"archive/tar"
 	"bytes"
-	"os/exec"
 	"log"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 )

@@ -240,7 +240,6 @@ func (e *Editor) Source() []byte {
 // Done reports whether the person asked to leave.
 func (e *Editor) Done() bool { return e.quit }
 
-
 type idea struct{ name, about, short, file string }
 
 var ideas = []idea{

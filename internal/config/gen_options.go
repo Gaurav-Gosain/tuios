@@ -4,10 +4,10 @@ package main
 
 import (
 	"bytes"
-	"os/exec"
 	"encoding/json"
 	"log"
 	"os"
+	"os/exec"
 )
 
 func main() {
