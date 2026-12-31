@@ -608,7 +608,8 @@ func (s *Surface) clickOn(b *box, pt image.Point) (Result, bool, error) {
 		}
 	case *navWidget:
 		if focusable(s, b) {
-			return Result{View: true}, true, nil
+			res, err := s.clickNav(b, w, pt.X, pt.Y)
+			return res, true, err
 		}
 	}
 	if acts := s.actionsOf(b.src, "on-press"); len(acts) > 0 && b.kind != "tml" {
