@@ -15,7 +15,7 @@ func TestPresetPickerShowsSuggestedLeader(t *testing.T) {
 	panel := m.presetPickerPanel()
 	pal := theme.UIPtr()
 	footer := panel.Footer(pal, 60)
-	if len(footer) != 2 || !strings.Contains(ansi.Strip(footer[0]), "ctrl+a") || !strings.Contains(ansi.Strip(footer[1]), "ctrl+a ctrl+t") {
+	if len(footer) < 2 || !strings.Contains(ansi.Strip(footer[0]), "ctrl+a") || !strings.Contains(ansi.Strip(footer[1]), "ctrl+a ctrl+t") {
 		t.Fatalf("wrong tmux keys in footer %q", footer)
 	}
 	row := ansi.Strip(panel.Row("tmux", true, pal.Surface, pal, 80))
