@@ -46,11 +46,11 @@ func NormalizeURL(s string) (string, error) {
 	if port == "" {
 		port = "443"
 	}
-	path := u.EscapedPath()
-	if path == "" || path == "/" {
-		path = DefaultPath
+	if path := u.EscapedPath(); path == "" || path == "/" {
+		u.Path, u.RawPath = DefaultPath, ""
 	}
-	return "https://" + net.JoinHostPort(strings.ToLower(u.Hostname()), port) + path, nil
+	u.Host = net.JoinHostPort(strings.ToLower(u.Hostname()), port)
+	return u.String(), nil
 }
 
 func proofMessage(relayURL string, binding []byte) []byte {
