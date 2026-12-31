@@ -52,6 +52,15 @@ func (st *Store) savePlace() {
 
 // CheckHosts releases a saved selection if the daemon no longer lists its machine.
 func (st *Store) CheckHosts(known map[string]bool) {
+	for _, host := range slices.Clone(st.hostOrder) {
+		if host != "" && !known[host] {
+			if st.WaitingHost.Peek() == host {
+				st.WaitingHost.Set("")
+				st.WaitingSession.Set("")
+			}
+			st.forgetHost(host)
+		}
+	}
 	if st.restoring && st.last.Host != "" && !known[st.last.Host] {
 		st.restoring = false
 		st.applyMerged()

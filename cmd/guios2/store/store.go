@@ -52,7 +52,7 @@ type Store struct {
 	// Selected is the id of the session the stage shows, "" for none.
 	Selected       *ui.Signal[string]
 	WaitingHost    *ui.Signal[string]
-	waitingSession string
+	WaitingSession *ui.Signal[string]
 	placePath      string
 	last           place
 	restoring      bool
@@ -82,7 +82,8 @@ type Store struct {
 type Session struct {
 	ID string
 	// Host is the remote machine name, or "" for the local daemon.
-	Host string
+	Host    string
+	Offline *ui.Signal[bool]
 	// Name is the name the sidebar shows; Project the project it is in;
 	// Accent its colour as the daemon records it.
 	Name, Project, Accent *ui.Signal[string]
@@ -142,7 +143,7 @@ func New(cmd Commander) *Store {
 	return &Store{
 		Sessions:    ui.NewSignalFunc[[]string](nil, slices.Equal),
 		Selected:    ui.NewSignal(""),
-		WaitingHost: ui.NewSignal(""),
+		WaitingHost: ui.NewSignal(""), WaitingSession: ui.NewSignal(""),
 		Conn:        ui.NewSignal(Conn{}),
 		cmd:         cmd,
 		hostCmd:     map[string]Commander{},
@@ -264,20 +265,39 @@ func (st *Store) ApplyHost(host string, s *proto.State) {
 			st.hostOrder = append(st.hostOrder, host)
 		}
 	}
+	for _, rec := range st.sessions {
+		if rec.Host == host {
+			rec.Offline.Set(false)
+		}
+	}
 	st.hostStates[host] = s
+	if host != "" && st.WaitingHost.Peek() == host && !slices.ContainsFunc(s.Sessions, func(x proto.Session) bool { return x.ID == st.WaitingSession.Peek() }) {
+		st.WaitingHost.Set("")
+		st.WaitingSession.Set("")
+	}
 	st.applyMerged()
 }
 
-// RemoveHost removes all sessions and panes belonging to remote host.
+// RemoveHost keeps the last rows visible while a machine reconnects.
 func (st *Store) RemoveHost(host string) {
 	if host == "" {
 		return
 	}
 	if s := st.sessions[st.Selected.Peek()]; s != nil && s.Host == host {
-		st.waitingSession = s.ID
+		st.WaitingSession.Set(s.ID)
 		st.WaitingHost.Set(host)
 		st.Selected.Set("")
 	}
+	delete(st.hostCmd, host)
+	for _, s := range st.sessions {
+		if s.Host == host {
+			s.Offline.Set(true)
+			s.PendingSplit.Set(nil)
+		}
+	}
+}
+
+func (st *Store) forgetHost(host string) {
 	delete(st.hostStates, host)
 	delete(st.hostCmd, host)
 	st.hostOrder = slices.DeleteFunc(st.hostOrder, func(h string) bool { return h == host })
@@ -368,7 +388,7 @@ func (st *Store) applyMerged() {
 		return
 	}
 	if host := st.WaitingHost.Peek(); host != "" {
-		if s := st.sessions[st.waitingSession]; s != nil && s.Host == host {
+		if s := st.sessions[st.WaitingSession.Peek()]; s != nil && s.Host == host && !s.Offline.Peek() {
 			st.Select(s.ID)
 		}
 		st.showCreated(ids)
@@ -391,7 +411,7 @@ func (st *Store) applyMerged() {
 
 func newSession(id string) *Session {
 	return &Session{
-		ordinal:      ui.NewSignal(0),
+		Offline: ui.NewSignal(false), ordinal: ui.NewSignal(0),
 		ID:           id,
 		Name:         ui.NewSignal(""),
 		Project:      ui.NewSignal(""),

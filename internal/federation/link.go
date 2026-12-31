@@ -7,9 +7,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
+	"os"
 	"os/exec"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
@@ -699,6 +702,8 @@ func lossCause(tr Transport, muxErr error) (reason, detail string) {
 		return "The connection to the host ended. tuios is connecting again.", diag
 	case exited:
 		return "The tuios on the host stopped. tuios is connecting again.", trimDetail(joinDetail(diag, fmt.Sprintf("the remote command exited with %d", code)))
+	case errors.Is(muxErr, os.ErrClosed), errors.Is(muxErr, io.ErrClosedPipe), errors.Is(muxErr, net.ErrClosed), errors.Is(muxErr, syscall.EPIPE), errors.Is(muxErr, syscall.ECONNRESET):
+		return "The link to the host closed. tuios is connecting again.", trimDetail(joinDetail(muxErr.Error(), diag))
 	case muxErr != nil && !errors.Is(muxErr, io.EOF) && !errors.Is(muxErr, io.ErrUnexpectedEOF) && !errors.Is(muxErr, ErrLinkClosed):
 		return "The host sent something this link cannot read. tuios is connecting again.", trimDetail(joinDetail(muxErr.Error(), diag))
 	default:

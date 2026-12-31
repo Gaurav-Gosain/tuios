@@ -64,7 +64,7 @@ func (sb *Sidebar) sessionItem(id string, sel *ui.Selector[string]) {
 	if sess == nil {
 		return
 	}
-	shown := ui.NewMemo(func() bool { return sel.Is(id) })
+	shown := ui.NewMemo(func() bool { return sel.Is(id) || sb.st.WaitingSession.Get() == id })
 	ui.Column().Style(item,
 		s.Background(func() s.Color {
 			if shown.Get() {
@@ -79,7 +79,12 @@ func (sb *Sidebar) sessionItem(id string, sel *ui.Selector[string]) {
 			return s.Attr{}
 		}),
 	).Children(func() {
-		sb.sessionRow(sess, shown)
+		ui.Show(sess.Offline.Get, func() {
+			ui.Column().Style(s.Height(SessionRow), s.Padding(0, 10), s.Justify(s.Center), s.Width(s.Fill)).Children(func() {
+				ui.Text(sess.Caption).Style(name, s.TextColor(theme.Text2))
+				ui.Text("Reconnecting").Style(meta, s.TextColor(theme.Text3))
+			})
+		}, func() { sb.sessionRow(sess, shown) })
 		ui.Show(shown.Get, func() {
 			ui.Column().Style(panesWrap).Children(func() {
 				ui.Column().Style(panesTrack, s.BorderColor(theme.AccentLine)).Children(func() { sb.paneRows(sess) })
@@ -282,8 +287,11 @@ func (sb *Sidebar) closeDialog() {
 func (sb *Sidebar) paneRows(sess *store.Session) {
 	ui.For(sess.Panes, func(id string) string { return id }, func(id string) {
 		ui.Column().Style(s.Width(s.Fill)).Children(func() {
-			sb.paneRow(sess, id)
-			sb.subagentRows(id)
+			ui.Show(sess.Offline.Get, func() {
+				if p := sb.st.Pane(id); p != nil {
+					ui.Text(p.Title).Style(paneName, s.Height(PaneRow), s.Padding(6, 10), s.TextColor(theme.Text3))
+				}
+			}, func() { sb.paneRow(sess, id); sb.subagentRows(id) })
 		})
 	})
 	sb.minimizedRows(sess)

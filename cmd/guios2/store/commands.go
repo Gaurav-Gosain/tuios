@@ -9,11 +9,11 @@ import (
 
 // Select shows the session id on the stage.
 func (st *Store) Select(id string) {
-	if st.sessions[id] == nil {
+	if st.sessions[id] == nil || st.sessions[id].Offline.Peek() {
 		return
 	}
 	st.WaitingHost.Set("")
-	st.waitingSession = ""
+	st.WaitingSession.Set("")
 	st.restoring = false
 	st.chose = true
 	st.Selected.Set(id)
@@ -24,15 +24,21 @@ func (st *Store) Select(id string) {
 // StopWaiting leaves the disconnected session at the user's request.
 func (st *Store) StopWaiting() {
 	st.WaitingHost.Set("")
-	st.waitingSession = ""
-	if ids := st.Sessions.Peek(); len(ids) > 0 {
-		st.Select(ids[0])
+	st.WaitingSession.Set("")
+	for _, id := range st.Sessions.Peek() {
+		if !st.sessions[id].Offline.Peek() {
+			st.Select(id)
+			return
+		}
 	}
 }
 
 // FocusPane moves the focus to a pane of a session.
 func (st *Store) FocusPane(session, pane string) {
 	if s := st.sessions[session]; s != nil {
+		if s.Offline.Peek() {
+			return
+		}
 		s.Focus.Set(pane)
 		st.savePlace()
 	}

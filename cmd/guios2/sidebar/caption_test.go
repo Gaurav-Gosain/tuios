@@ -28,3 +28,28 @@ func TestDuplicateAndLinkedSessionLabels(t *testing.T) {
 		t.Fatal(tt.Texts())
 	}
 }
+
+func TestReconnectKeepsSessionRows(t *testing.T) {
+	tt, st, _, _ := setup(t, 1)
+	far := state(3)
+	far.Sessions = far.Sessions[1:]
+	st.ApplyHost("lab", far)
+	st.Select("s1")
+	tt.Frame()
+	st.RemoveHost("lab")
+	st.Apply(state(1))
+	tt.Frame()
+	if len(st.Sessions.Peek()) != 3 || !tt.HasText("Reconnecting") || st.Selected.Peek() != "" {
+		t.Fatal(tt.Texts())
+	}
+	st.ApplyHost("lab", far)
+	tt.Frame()
+	if tt.HasText("Reconnecting") || st.Selected.Peek() != "s1" {
+		t.Fatal(tt.Texts())
+	}
+	st.RemoveHost("lab")
+	st.CheckHosts(map[string]bool{})
+	if len(st.Sessions.Peek()) != 1 {
+		t.Fatal(st.Sessions.Peek())
+	}
+}
