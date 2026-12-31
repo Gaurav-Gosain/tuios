@@ -43,7 +43,7 @@ theme and depth as PNG frames.
   separator, empty state, progress bar, spinner and sparkline.
 - Lists and data: list with sections and sticky headers, table, tree, tabs,
   select, split, scroll and status bar.
-- Overlays: dialog, menu, command palette, toast and tooltip.
+- Overlays: dialog, menu, command palette, toast, tooltip and guided tour.
 - Text: input and text area, with history, paste chips and word moves.
 - Media: image, image viewer, code block, markdown and QR code. The image
   viewer zooms with the wheel around the pointer and moves with a drag.

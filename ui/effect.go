@@ -254,6 +254,83 @@ func (f *Frame) fadeStyle(s cell.Style) cell.Style {
 	return s
 }
 
+const (
+	dimSteps = 8
+	dimKeep  = 0.38
+)
+
+// Dim carries r toward the ground of the theme, except for the cells in
+// keep: a step of a tour, where one part stays bright. At amount 1 a third
+// of the contrast is left, and at 0 nothing changes. Amount is taken in
+// eighths. A cell on the default background keeps it, so a dimmed screen
+// gets no fills. Pictures stay as they are. At 16 colours and below a dim
+// over one half draws grey or faint.
+func (f *Frame) Dim(r, keep cell.Rect, amount float64) {
+	k := min(int(amount*dimSteps+0.5), dimSteps)
+	r = r.Intersect(f.Rect())
+	if k <= 0 || r.Empty() || f.Flat() && 2*k < dimSteps {
+		return
+	}
+	if f.theme != f.Theme || f.gen != f.Buf.Tab.Gen() {
+		f.sync()
+	}
+	for y := r.Y; y < r.Y+r.H; y++ {
+		x0, x1 := r.X, r.X+r.W
+		if y >= keep.Y && y < keep.Y+keep.H && keep.W > 0 {
+			f.dimRow(y, x0, min(x1, keep.X), k)
+			x0 = max(x0, keep.X+keep.W)
+		}
+		f.dimRow(y, x0, x1, k)
+	}
+}
+
+const pictureRune = 0x10EEEE
+
+func (f *Frame) dimRow(y, x0, x1, k int) {
+	if x0 >= x1 {
+		return
+	}
+	tab, cache := f.Buf.Tab, &f.dims[k]
+	row := f.Buf.Row(y)[x0:x1]
+	for i := range row {
+		c := &row[i]
+		if c.Flags&cell.FlagPlaceholder != 0 || c.Flags == 0 && c.Rune == pictureRune {
+			continue
+		}
+		if int(c.Style) >= len(*cache) {
+			f.grow(cache, c.Style)
+		}
+		to := (*cache)[c.Style]
+		if to == 0 {
+			to = tab.Style(f.dimStyle(tab.StyleOf(c.Style), k)) + 1
+			(*cache)[c.Style] = to
+		}
+		c.Style = to - 1
+	}
+	f.Buf.Touch(y)
+}
+
+func (f *Frame) dimStyle(s cell.Style, k int) cell.Style {
+	if f.Flat() {
+		bg := s.Bg
+		s = f.scrimStyle(s)
+		if bg == cell.Default {
+			s.Bg = bg
+		}
+		return s
+	}
+	a := 1 - (1-dimKeep)*float64(k)/dimSteps
+	s.Fg = f.out(token.Mix(f.ground, f.shown(s.Fg, f.inkRGB), a))
+	if s.Bg != cell.Default {
+		s.Bg = f.out(token.Mix(f.ground, f.shown(s.Bg, f.ground), a))
+	}
+	if s.Underline != 0 {
+		s.Ul = s.Fg
+	}
+	s.Attrs &^= cell.Bold
+	return s
+}
+
 func (f *Frame) shadeStyle(s cell.Style) cell.Style {
 	dark := f.Theme.Dark()
 	s.Fg = f.out(shade(f.shown(s.Fg, f.inkRGB), dark))

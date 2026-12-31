@@ -125,6 +125,7 @@ type Frame struct {
 	shade     []uint16
 	fade      [8][]uint16
 	fadeK     int
+	dims      [dimSteps + 1][]uint16
 	lips      map[lipKey]uint16
 	lipFast   [nGround][nGround]uint32
 	blends    map[blendKey]uint16
@@ -327,6 +328,9 @@ func (f *Frame) sync() {
 	clear(f.shade)
 	for i := range f.fade {
 		clear(f.fade[i])
+	}
+	for i := range f.dims {
+		clear(f.dims[i])
 	}
 	clear(f.lips)
 	f.lipFast = [nGround][nGround]uint32{}
