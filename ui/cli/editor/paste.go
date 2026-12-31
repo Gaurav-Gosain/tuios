@@ -1,6 +1,7 @@
 package editor
 
 import (
+	"encoding/csv"
 	"encoding/json"
 	"path"
 	"slices"
@@ -675,9 +676,25 @@ func (l *pasted) name(col, x, y int) {
 func (l *pasted) header() {
 	l.end(true)
 	h := !l.t.Header
-	was := l.t
+	was := l.text
+	if len(l.steps) != 0 {
+		var buf strings.Builder
+		w := csv.NewWriter(&buf)
+		w.Comma = '\t'
+		records := l.t.Rows
+		if l.t.Header {
+			first := make([]string, len(l.t.Columns))
+			copy(first, l.t.HeaderRow)
+			records = append([][]string{first}, records...)
+		}
+		if err := w.WriteAll(records); err != nil {
+			l.e.fail(sentence(err))
+			return
+		}
+		l.text = buf.String()
+	}
 	if !l.read(&h) {
-		l.t = was
+		l.text = was
 		return
 	}
 	l.show()
