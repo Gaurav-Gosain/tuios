@@ -26,8 +26,7 @@ checks and reloads Rex's config, and says which tuios the actions run. See
 [docs/REX.md](../../docs/REX.md) for the options, `status`, `uninstall`, and
 how tuios and the agents are found when Rex's `PATH` lacks them.
 
-`internal/integration/assets/rex/tuios.lua` is a copy of this file for the
-binary. Copy a change there and run `go generate ./internal/integration`.
+After you edit `tuios.lua`, run `go generate ./internal/integration` from the repository root.
 
 ## Checks
 

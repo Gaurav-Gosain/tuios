@@ -22,7 +22,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/tarpack"
 )
 
-//go:generate go run ../tarpack/gen.go assets.tar.gz assets
+//go:generate go run ../tarpack/gen.go -map ../../integrations assets assets.tar.gz assets ../../integrations/rex/tuios.lua ../../integrations/omarchy/tuios.agents
 
 //go:embed assets.tar.gz
 var assetArchive []byte
