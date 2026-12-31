@@ -48,3 +48,30 @@ func TestReplyOnDroppedLinkKeepsDraft(t *testing.T) {
 		t.Fatal("no failure or draft")
 	}
 }
+
+func TestReplyOrder(t *testing.T) {
+	post := make(chan func(), 2)
+	c := New("Local", func(f func()) { post <- f })
+	defer c.Close()
+	first := make(chan struct{})
+	var sent, reported string
+	c.queueReply(func() error { <-first; sent += "1"; return errors.New("blocked") }, func(err error) {
+		if err != nil {
+			reported += "1"
+		}
+	})
+	c.queueReply(func() error { sent += "2"; return nil }, func(err error) {
+		if err == nil {
+			reported += "2"
+		}
+	})
+	close(first)
+	(<-post)()
+	if !c.Sending.Peek() || reported != "1" {
+		t.Fatal("second reply lost")
+	}
+	(<-post)()
+	if c.Sending.Peek() || sent != "12" || reported != "12" || c.replyTail != nil {
+		t.Fatal(sent, reported)
+	}
+}

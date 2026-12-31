@@ -111,6 +111,7 @@ type Controller struct {
 	post            func(func())
 	localSocket     string
 	shownQuestionID string
+	replyTail       chan struct{}
 
 	mu       sync.Mutex
 	machines map[string]*machineConn
@@ -1170,27 +1171,47 @@ func (c *Controller) SendReply(done func(error)) {
 		}
 		return
 	}
-	c.StatusText.Set("")
+	c.StatusErr.Set(false)
+	c.StatusText.Set("Sending reply to " + row.Name + "…")
 	c.ReplyText.Set("")
 	c.Attachments.Set(nil)
 	c.AttachOpen.Set(false)
-	c.Sending.Set(true)
-	go func() {
+	c.queueReply(func() error {
 		_, err := mc.remote.QueuePrompt(dc.QueuedPrompt{
 			Session: row.Session,
 			Window:  row.Window,
 			Text:    text,
 		})
-		if err == nil {
-			_ = mc.model.Refresh()
+		return err
+	}, func(err error) {
+		c.replyResult(row, draft, atts, err)
+		if done != nil {
+			done(err)
 		}
+		if err == nil && c.replyTail == nil {
+			go func() { _ = mc.model.Refresh() }()
+		}
+	})
+}
+
+func (c *Controller) queueReply(send func() error, done func(error)) {
+	prev := c.replyTail
+	tail := make(chan struct{})
+	c.replyTail = tail
+	c.Sending.Set(true)
+	go func() {
+		if prev != nil {
+			<-prev
+		}
+		err := send()
 		c.post(func() {
-			c.Sending.Set(false)
-			c.replyResult(row, draft, atts, err)
-			if done != nil {
-				done(err)
+			if c.replyTail == tail {
+				c.replyTail = nil
+				c.Sending.Set(false)
 			}
+			done(err)
 		})
+		close(tail)
 	}()
 }
 
