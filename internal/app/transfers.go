@@ -325,6 +325,10 @@ func newerTransferRow(a, b session.TransferRow) session.TransferRow {
 		return a
 	case be && !ae:
 		return b
+	case ae && be && a.Ended > b.Ended && b.Ended > 0:
+		return a
+	case ae && be && b.Ended > a.Ended && a.Ended > 0:
+		return b
 	}
 	if b.Done >= a.Done {
 		return b
