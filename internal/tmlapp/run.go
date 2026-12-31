@@ -37,11 +37,14 @@ func Run(src []byte, onClose func(json.RawMessage)) int {
 		return cli.Usage
 	}
 	if *list {
-		Commands(os.Stdout, doc)
+		if err := Commands(os.Stdout, doc); err != nil {
+			fmt.Fprintln(os.Stderr, "Could not write the command list. Check the output file.", err)
+			return cli.Usage
+		}
 		return cli.OK
 	}
 	if !*allow && !*quiet && tml.HasCommands(doc) {
-		Commands(os.Stderr, doc)
+		_ = Commands(os.Stderr, doc)
 		fmt.Fprintln(os.Stderr, "This design requests commands. Use --no-commands to preview it. Use --allow-commands only if you trust it.")
 		return cli.Usage
 	}
@@ -64,13 +67,19 @@ func Run(src []byte, onClose func(json.RawMessage)) int {
 
 // Commands lists the commands of doc. A run argument can depend on state or user input. Show its whole expression
 // without evaluating it. Quote control characters to keep each entry on one line.
-func Commands(w io.Writer, doc *tml.Node) {
+func Commands(w io.Writer, doc *tml.Node) error {
+	var err error
+	write := func(format string, args ...any) {
+		if err == nil {
+			_, err = fmt.Fprintf(w, format, args...)
+		}
+	}
 	doc.Walk(func(n *tml.Node, _ string) bool {
 		if n.Type == "data" {
 			if name := n.AttrString("file"); name != "" {
-				fmt.Fprintf(w, "file %q\n", name)
+				write("file %q\n", name)
 			} else {
-				fmt.Fprintf(w, "data %q\n", n.AttrString("cmd"))
+				write("data %q\n", n.AttrString("cmd"))
 			}
 		}
 		for _, attr := range n.Attrs {
@@ -80,10 +89,11 @@ func Commands(w io.Writer, doc *tml.Node) {
 			actions, _ := tml.ParseActions(attr.Value.Text())
 			for _, a := range actions {
 				if a.Name == "run" {
-					fmt.Fprintf(w, "%s %q\n", attr.Name, strings.TrimSpace(a.Args[1].Source()))
+					write("%s %q\n", attr.Name, strings.TrimSpace(a.Args[1].Source()))
 				}
 			}
 		}
-		return true
+		return err == nil
 	})
+	return err
 }

@@ -3,6 +3,7 @@ package main
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"runtime"
 	"slices"
@@ -20,12 +21,10 @@ func main() {
 		os.Exit(2)
 	}
 	if slices.Equal(os.Args[1:], []string{"--commands"}) {
-		doc, err := tml.Parse(src, nil)
-		if err != nil {
+		if err := listCommands(os.Stdout, src); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(2)
 		}
-		tmlapp.Commands(os.Stdout, doc)
 		return
 	}
 	os.Exit(cli.RunApp(path, src, os.Args[1:], cli.Std()))
@@ -38,4 +37,13 @@ func design() (string, []byte, error) {
 	}
 	src, err := tmlpack.ReadFile(path)
 	return path, src, err
+}
+
+func listCommands(out io.Writer, src []byte) error {
+	lim := tml.PersonLimits()
+	doc, err := tml.Parse(src, &tml.ParseOptions{Limits: &lim})
+	if err != nil {
+		return err
+	}
+	return tmlapp.Commands(out, doc)
 }
