@@ -155,7 +155,13 @@ func (s *Store) SetAt(ptr string, value any) ([]string, error) {
 	if err != nil {
 		return nil, fmt.Errorf("set %s: %v", ptr, err)
 	}
-	ops = append(ops, Op{Op: "add", Path: ptr, Value: raw})
+	op := "add"
+	if a, ok := cur.([]any); ok && len(toks) > 0 {
+		if _, exists := arrayIndex(toks[len(toks)-1], len(a), false); exists {
+			op = "replace"
+		}
+	}
+	ops = append(ops, Op{Op: op, Path: ptr, Value: raw})
 	return s.Apply(ops)
 }
 
