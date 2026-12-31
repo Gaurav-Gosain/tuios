@@ -66,7 +66,7 @@ type kbFiles struct {
 
 func kbFileKey(a session.TaskAttachment) string {
 	if a.Hash != "" {
-		return a.Hash
+		return a.Kind + ":" + a.Hash
 	}
 	return "url:" + a.URL
 }
