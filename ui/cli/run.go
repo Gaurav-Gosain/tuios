@@ -588,8 +588,12 @@ func (a *tmlApp) saveKept() {
 		return
 	}
 	news, err := a.kept.save(a.s.State())
+	if err == errFileBusy {
+		a.s.Say("Another save blocked your change. Change the value again to save it.")
+		return
+	}
 	if err != nil {
-		a.s.Say("Your last change is not saved. The disk is full or read-only.")
+		a.s.Say("Your last change is not saved. Check the disk space and file permissions.")
 		return
 	}
 	for key, v := range news {

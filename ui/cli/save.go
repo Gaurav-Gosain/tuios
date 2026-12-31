@@ -14,6 +14,7 @@ import (
 )
 
 var errChangedOutside = errors.New("another program changed the file")
+var errFileBusy = errors.New("another save is in progress")
 
 func (a *appFile) save(title string, src []byte) error {
 	if err := a.write(title, src); err != nil {
@@ -28,6 +29,8 @@ func (a *appFile) wayOut(err error, src []byte) error {
 	}}
 	words := "Your app cannot be saved here."
 	switch {
+	case errors.Is(err, errFileBusy):
+		return &editor.SaveError{Words: "Another save is in progress. Try again.", Fixes: []editor.Fix{again}}
 	case errors.Is(err, errChangedOutside):
 		return &editor.SaveError{Words: "Another program changed this file.", Fixes: []editor.Fix{
 			{Name: "Keep mine", Do: a.keepMine}, {Name: "Use the other", Do: a.useOther}}}
@@ -121,11 +124,12 @@ func locked(file string, do func() error) error {
 			}
 			continue
 		}
-		if err == nil {
-			_ = f.Close()
-			defer func() { _ = os.Remove(lock) }()
+		if err != nil {
+			return err
 		}
+		_ = f.Close()
+		defer func() { _ = os.Remove(lock) }()
 		return do()
 	}
-	return do()
+	return errFileBusy
 }
