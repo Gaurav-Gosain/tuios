@@ -22,15 +22,18 @@ func plainFences(text string) (string, map[int]string) {
 		if b.Kind != parser.CodeBlock || !b.Fenced || b.Language() == "" {
 			continue
 		}
-		line += strings.Count(text[from:b.Start], "\n")
+		gap := text[from:b.Start]
+		line += strings.Count(gap, "\n") + strings.Count(gap, "\r") - strings.Count(gap, "\r\n")
 		langs[line] = b.Language()
 		end := b.Start
 		for end < len(text) && text[end] == text[b.Start] {
 			end++
 		}
 		out.WriteString(text[from:end])
-		info, _, _ := strings.Cut(text[end:], "\n")
-		from = end + len(info)
+		from = len(text)
+		if n := strings.IndexAny(text[end:], "\r\n"); n >= 0 {
+			from = end + n
+		}
 	}
 	if from == 0 {
 		return text, nil
