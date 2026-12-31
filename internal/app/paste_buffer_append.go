@@ -15,6 +15,7 @@ import (
 // PasteBufferAppendedMsg is the end of AppendToNewestBuffer: the buffer that
 // got the text, and all of its text after the append.
 type PasteBufferAppendedMsg struct {
+	seq   uint64
 	Name  string
 	Data  string
 	Added int
@@ -39,8 +40,9 @@ func (m *OS) AppendToNewestBuffer(text string, line bool) tea.Cmd {
 		} else {
 			b, err = store.Add(text, pastebuf.Owner{})
 		}
-		return m.handlePasteBufferAppended(PasteBufferAppendedMsg{Name: b.Name, Data: b.Data, Added: len(text), Err: err})
+		return m.handlePasteBufferAppended(PasteBufferAppendedMsg{seq: m.selectionSeq, Name: b.Name, Data: b.Data, Added: len(text), Err: err})
 	}
+	seq := m.selectionSeq
 	call := m.bufferCall()
 	return func() tea.Msg {
 		var res struct {
@@ -84,7 +86,7 @@ func (m *OS) AppendToNewestBuffer(text string, line bool) tea.Cmd {
 			Name string `json:"name"`
 		}
 		_ = jsonx.Unmarshal(raw, &set)
-		return PasteBufferAppendedMsg{Name: set.Name, Data: whole, Added: len(text)}
+		return PasteBufferAppendedMsg{seq: seq, Name: set.Name, Data: whole, Added: len(text)}
 	}
 }
 
@@ -102,5 +104,8 @@ func (m *OS) handlePasteBufferAppended(msg PasteBufferAppendedMsg) tea.Cmd {
 		return nil
 	}
 	m.ShowNotification(fmt.Sprintf("Added %d chars to buffer %s.", msg.Added, msg.Name), "success", d)
+	if msg.seq != m.selectionSeq {
+		return nil
+	}
 	return tea.SetClipboard(msg.Data)
 }
