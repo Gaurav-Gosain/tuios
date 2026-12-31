@@ -639,7 +639,7 @@ func (m *OS) ResizeWindowByID(id, dir string, amount float64) (bool, error) {
 		return false, errfmt.Errorf("no pane %s to resize", id)
 	}
 	w := m.Windows[idx]
-	if !m.AutoTiling || m.UseScrollingLayout || w.Workspace != m.CurrentWorkspace || w.Minimized || w.IsPopup {
+	if !m.ResizesWithTiling(w) || m.UseScrollingLayout || w.Workspace != m.CurrentWorkspace || w.Minimized || w.IsPopup {
 		return false, nil
 	}
 	m.landSnapAnimations()
