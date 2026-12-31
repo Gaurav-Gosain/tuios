@@ -434,7 +434,7 @@ func (m *OS) quickLookShow(t quickLookTarget) tea.Cmd {
 		}
 		ql.dirSel = 0
 		ql.quickLookRunEnd()
-		ql.runProbed = false
+		ql.run, ql.runProbed = nil, false
 		ql.res = nil
 	}
 	ql.target = t
