@@ -101,6 +101,36 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Read the lint version
+        if: steps.changes.outputs.go == 'true'
+        id: tools
+        run: grep '^GOLANGCI_LINT_VERSION=' scripts/tool-versions.env >> "$GITHUB_OUTPUT"
+
+      - if: steps.changes.outputs.go == 'true'
+        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
+        with:
+          # Pinned in scripts/tool-versions.env.
+          skip-cache: true
+          version: ${{ steps.tools.outputs.GOLANGCI_LINT_VERSION }}
+          install-only: true
+
+      - name: Compile, vet, lint and test the changed packages and run the guards
+        if: steps.changes.outputs.go == 'true'
+        env:
+          CHANGES_BEFORE: ${{ github.event.before }}
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          rc=0
+          timeout --kill-after=2s 29s scripts/ci-first.sh || rc=$?
+          if [[ -e $RUNNER_TEMP/first-failed ]]; then exit 1; fi
+          case "$rc" in
+            0) echo "The first checks passed." ;;
+            75|124|137)
+              echo "::warning::The first checks are incomplete. Wait for the wide run."
+              echo "The first checks are incomplete. Wait for the wide run." >> "$GITHUB_STEP_SUMMARY" ;;
+            *) exit "$rc" ;;
+          esac
+
       - uses: ./.github/actions/save-go
         if: github.ref == 'refs/heads/main'
         with:
