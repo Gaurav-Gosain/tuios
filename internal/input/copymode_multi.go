@@ -107,7 +107,7 @@ func handleMultiCopyKey(msg tea.KeyPressMsg, o *app.OS, focused *terminal.Window
 				continue
 			}
 		}
-		fx := &copyModeEffects{}
+		fx := &copyModeEffects{returnMode: copyReturnMode(o)}
 		dispatchCopyModeKey(msg, copyModeAction(msg, o), w, fx, &o.Settings)
 		if w == lead {
 			leadFx = fx
@@ -208,7 +208,7 @@ func handleMultiCopySaveKey(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 		o.CancelMultiCopySave()
 	case commandKey(msg) == "ctrl+c":
 		o.ExitMultiCopyMode()
-		o.ShowNotification("Left copy mode", "info", o.Settings.NotificationDuration)
+		o.ShowNotification(copyReturnMode(o), "info", o.Settings.NotificationDuration)
 	case key.Code == tea.KeyTab:
 		o.CycleMultiCopyFormat()
 	default:
