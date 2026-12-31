@@ -61,7 +61,7 @@ func TestPrivateAgentNotice(t *testing.T) {
 	m.showAgentNotification("Heron needs Apricot", "warning", "needs_input", m.Settings.NotificationDuration, NotifTarget{WindowID: id})
 	m.privacy = privacyState{on: true, panes: map[string]privacyRule{m.privacyKey(id): {Marked: true}}}
 	block, ok := m.renderNotificationBlock(120, 0)
-	if !ok || !strings.Contains(ansi.Strip(block.Text), privateLabel) || strings.Contains(block.Text, "Apricot") {
+	if !ok || !strings.Contains(ansi.Strip(block.Text), privateLabel) || strings.Contains(ansi.Strip(block.Text), "Apricot") {
 		t.Errorf("existing notice: %s", block.Text)
 	}
 	it := item("1", session.AttentionQuestion, "main", id, "Apricot", 1)
@@ -69,7 +69,7 @@ func TestPrivateAgentNotice(t *testing.T) {
 		t.Errorf("new notice: %s", text)
 	}
 	m.privacy.on = false
-	if block, ok := m.renderNotificationBlock(120, 0); !ok || !strings.Contains(block.Text, "Apricot") {
+	if block, ok := m.renderNotificationBlock(120, 0); !ok || !strings.Contains(ansi.Strip(block.Text), "Apricot") {
 		t.Error("the original notice changed")
 	}
 }

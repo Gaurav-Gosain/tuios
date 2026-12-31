@@ -790,10 +790,13 @@ func dndURIPaths(list string) ([]string, bool) {
 	if len(lines) == 0 {
 		return nil, false
 	}
-	for i, line := range lines {
-		lines[i] = shquote.Quote(line)
+	var words []string
+	for _, line := range lines {
+		for word := range strings.FieldsSeq(line) {
+			words = append(words, shquote.Quote(word))
+		}
 	}
-	return parseDroppedPaths(strings.Join(lines, "\n"))
+	return parseDroppedPaths(strings.Join(words, "\n"))
 }
 
 func dndLabelText(s string, n int) string {
