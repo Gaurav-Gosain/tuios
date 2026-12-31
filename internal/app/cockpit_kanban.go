@@ -28,6 +28,7 @@ type ckKanban struct {
 	first  int
 	scroll map[string]int
 	cols   []kbCol
+	y0, y1 int
 	drag   *kbDrag
 	add    *kbNewCard
 	pv     kbPreview
@@ -418,6 +419,14 @@ func (m *OS) kanbanColumnAt(x int) int {
 	return -1
 }
 
+func (m *OS) kanbanDropAt(x, y int) int {
+	kb := &m.Inbox.ck.kb
+	if !m.kanbanOn() || !m.kanbanDrawable() || y < kb.y0 || y >= kb.y1 {
+		return -1
+	}
+	return m.kanbanColumnAt(x)
+}
+
 func (m *OS) kanbanDragTo(x, y int) bool {
 	d := m.Inbox.ck.kb.drag
 	if d == nil {
@@ -428,7 +437,7 @@ func (m *OS) kanbanDragTo(x, y int) bool {
 	}
 	d.x, d.y = x, y
 	d.moving = d.moving || x != d.x0 || y != d.y0
-	d.over = m.kanbanColumnAt(x)
+	d.over = m.kanbanDropAt(x, y)
 	m.Inbox.ck.hover = ""
 	m.cockpitTouch()
 	return true
@@ -454,7 +463,7 @@ func (m *OS) CockpitRelease(x, y int) (tea.Cmd, bool) {
 	if !d.moving || !m.ShowInbox {
 		return nil, false
 	}
-	g := m.kanbanColumnAt(x)
+	g := m.kanbanDropAt(x, y)
 	if g < 0 {
 		return nil, true
 	}
@@ -673,6 +682,7 @@ func (m *OS) drawKanban(c *ckCanvas, l ckLook, y0, y1, top, width int) {
 	}
 	places, left, right := m.kanbanPlace(heads, cur, width)
 	kb.cols = kb.cols[:0]
+	kb.y0, kb.y1 = top+y0, top+y1
 	if kb.scroll == nil {
 		kb.scroll = map[string]int{}
 	}
