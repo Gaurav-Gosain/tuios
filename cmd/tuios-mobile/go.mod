@@ -150,14 +150,14 @@ require (
 	gvisor.dev/gvisor v0.0.0-20261117040555-0303b2605d5e // indirect
 	honnef.co/go/tools v0.8.1 // indirect
 	tuios.dev/acp v0.0.0-20261130094043-6ac74451a826 // indirect
-	tuios.dev/cell v0.0.0-20261227004701-6d7de5cafb67 // indirect
+	tuios.dev/cell v0.0.0-20261231141812-a5f2d542611d // indirect
 	tuios.dev/cellstr v0.0.0-20261231140216-eef684835573 // indirect
 	tuios.dev/glint v0.0.0-20261231140216-a300dcce1e41 // indirect
-	tuios.dev/harness v0.0.0-20261231131023-bba9f93d0e1e // indirect
+	tuios.dev/harness v0.0.0-20261231140216-a300dcce1e41 // indirect
 	tuios.dev/plot v0.2.3-0.20261227004708-8739b3d31c81 // indirect
 	tuios.dev/progresume v0.0.0-20261209141111-0b9fab40e3c8 // indirect
-	tuios.dev/shot v0.2.2-0.20261231123644-5890ac8cb3b8 // indirect
-	tuios.dev/swatch v0.1.2-0.20261216104609-f5652c27b97b // indirect
+	tuios.dev/shot v0.2.2-0.20261231140216-0a23a00855c1 // indirect
+	tuios.dev/swatch v0.1.2-0.20261231140216-0a23a00855c1 // indirect
 	tuios.dev/tml v0.1.2-0.20261225233214-97f4dc9e30a8 // indirect
 )
 

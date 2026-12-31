@@ -8,7 +8,7 @@ require (
 	github.com/charmbracelet/x/ansi v0.11.10
 	github.com/charmbracelet/x/term v0.2.2
 	golang.org/x/image v0.48.0
-	tuios.dev/cell v0.0.0-20261227004701-6d7de5cafb67
+	tuios.dev/cell v0.0.0-20261231141812-a5f2d542611d
 	tuios.dev/plot v0.2.3-0.20261227004708-8739b3d31c81
 	tuios.dev/shot v0.2.2-0.20261231140216-0a23a00855c1
 	tuios.dev/sketch v0.4.1-0.20261231123644-5890ac8cb3b8

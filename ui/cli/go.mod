@@ -7,7 +7,7 @@ require (
 	github.com/charmbracelet/x/ansi v0.11.10
 	golang.org/x/sys v0.51.0
 	golang.org/x/term v0.49.0
-	tuios.dev/cell v0.0.0-20261227004701-6d7de5cafb67
+	tuios.dev/cell v0.0.0-20261231141812-a5f2d542611d
 	tuios.dev/cellstr v0.0.0-20261231140216-eef684835573
 	tuios.dev/loom v0.2.3-0.20261231131338-2321dc2e4bc9
 	tuios.dev/plot v0.2.3-0.20261227004708-8739b3d31c81
