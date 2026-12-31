@@ -62,9 +62,6 @@ func (m *OS) settingDiffers(item *settingItem) bool {
 	if def == "" && len(o.Accepted) > 0 {
 		def = o.Accepted[0]
 	}
-	if o.Type == config.OptionInt && now == "0" && def != "0" {
-		return false
-	}
 	return now != def
 }
 
