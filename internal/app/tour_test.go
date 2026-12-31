@@ -59,6 +59,27 @@ func TestTourMovesOffTheMenuAtOnce(t *testing.T) {
 	}
 }
 
+// TestTourStaysOffTheRail holds the light to the part of a pane that shows. In
+// the scrolling layout a pane goes on below the sidebar, and the light went
+// over the sidebar with it.
+func TestTourStaysOffTheRail(t *testing.T) {
+	m := tourOS(t)
+	m.StartTour("start")
+	left := m.GetLeftMargin()
+	right := left + m.GetContentWidth()
+	w := m.GetFocusedWindow()
+	w.X, w.Width = right-20, 60
+	r, _ := m.tourTarget("pane")
+	if r.X != right-20 || r.X+r.W != right {
+		t.Fatalf("the light is on columns %d to %d, the pane shows on %d to %d", r.X, r.X+r.W, right-20, right)
+	}
+	w.X = left - 30
+	r, _ = m.tourTarget("pane")
+	if r.X != left || r.X+r.W != left+30 {
+		t.Fatalf("the light is on columns %d to %d, the pane shows on %d to %d", r.X, r.X+r.W, left, left+30)
+	}
+}
+
 // TestTourRests holds a step that stands still to no work at all.
 func TestTourRests(t *testing.T) {
 	m := tourOS(t)

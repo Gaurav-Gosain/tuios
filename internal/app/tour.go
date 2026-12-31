@@ -460,6 +460,8 @@ func (m *OS) tourTarget(name string) (_ kcell.Rect, panel bool) {
 	case name == "pane":
 		if w := m.GetFocusedWindow(); w != nil {
 			r, _, _ = m.helpPaneRects(w)
+			left := m.GetLeftMargin()
+			r = r.Intersect(image.Rect(left, r.Min.Y, left+m.GetContentWidth(), r.Max.Y))
 		}
 	case name == "menu":
 		r = m.whichKeyRect
