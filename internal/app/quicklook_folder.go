@@ -105,6 +105,14 @@ func (m *OS) QuickLookRevealInRail() tea.Cmd {
 			name = ql.res.folder.Entries[ql.dirSel].Name
 		}
 	}
+	railHost := m.AttachedHost
+	if w := m.windowByID(m.filesView.Origin); !ql.free && w != nil && w.Host != "" {
+		railHost = w.Host
+	}
+	if railHost != t.host {
+		m.ShowNotification("The sidebar uses a different machine. Open Files on the machine that shows the preview.", "info", m.Settings.NotificationDuration)
+		return nil
+	}
 	if ql.free {
 		if m.filesView.Host != "" || m.AttachedHost != "" || !m.OpenFileView(dir) {
 			m.ShowNotification("The rail cannot show this folder now.", "info", m.Settings.NotificationDuration)
