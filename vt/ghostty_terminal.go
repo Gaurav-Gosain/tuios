@@ -487,7 +487,8 @@ func (t *GhosttyTerminal) Resize(width, height int) {
 	top := int(t.historyBase) + t.mainSbLen
 	var screen []*gh.TrackedGridRef
 	if main && t.reflow != nil && t.width != width {
-		screen = make([]*gh.TrackedGridRef, t.height)
+		cy, _ := t.term.CursorY()
+		screen = make([]*gh.TrackedGridRef, min(int(cy)+1, t.height))
 		for y := range screen {
 			screen[y], _ = t.term.TrackGridRef(gh.Point{Tag: gh.PointTagActive, Y: uint32(y)})
 		}
@@ -555,10 +556,12 @@ func (t *GhosttyTerminal) reportReflowLocked(top int, screen []*gh.TrackedGridRe
 	fn := t.reflow
 	t.queue(func(Callbacks) {
 		fn(func(line int) int {
-			if y := line - top; y >= 0 && y < len(rows) {
-				return rows[y]
+			y := line - top
+			if y < 0 {
+				return line
 			}
-			return line
+			last := min(y, len(rows)-1)
+			return rows[last] + y - last
 		})
 	})
 }
