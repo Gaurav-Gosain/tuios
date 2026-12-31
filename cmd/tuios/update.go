@@ -286,11 +286,9 @@ func commitUpdate(staged []*release.Staged) error {
 	}
 	defer func() { _ = os.Remove(dir) }()
 	backup := filepath.Join(dir, "tuios")
-	if err := os.Link(main.Target, backup); err != nil {
-		if err := main.Commit(); err != nil {
-			return err
-		}
-		return web.Commit()
+	if err := backupProgram(main.Target, backup); err != nil {
+		_ = os.Remove(backup)
+		return err
 	}
 	if err := main.Commit(); err != nil {
 		_ = os.Remove(backup)
@@ -302,7 +300,30 @@ func commitUpdate(staged []*release.Staged) error {
 		}
 		return err
 	}
-	return os.Remove(backup)
+	_ = os.Remove(backup)
+	return nil
+}
+
+func backupProgram(from, to string) error {
+	if runtime.GOOS != "windows" && os.Link(from, to) == nil {
+		return nil
+	}
+	return copyProgram(from, to)
+}
+
+func copyProgram(from, to string) error {
+	fi, err := os.Stat(from)
+	if err != nil {
+		return err
+	}
+	data, err := os.ReadFile(from)
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(to, data, 0o600); err != nil {
+		return err
+	}
+	return os.Chmod(to, fi.Mode().Perm())
 }
 
 func updateFirstPartyPlugins(bin string, out io.Writer) {

@@ -23,6 +23,26 @@ func saveForArchive(t *testing.T, repo, pane string) Checkpoint {
 	return cp
 }
 
+func TestArchivePreservesLabelEncoding(t *testing.T) {
+	repo := testutil.GitRepo(t)
+	testutil.Git(t, repo, "config", "i18n.logOutputEncoding", "ISO-8859-1")
+	cp, _, err := SaveCheckpoint(t.Context(), repo, CheckpointMeta{Pane: "pane", Label: "café"}, 50)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan, err := PlanCheckpointMigration(t.Context(), repo, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := plan.Apply(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	list, err := ListCheckpoints(t.Context(), repo, "pane")
+	if err != nil || len(list) != 1 || list[0].Label != cp.Label {
+		t.Fatalf("expected %q after migration, got %+v %v", cp.Label, list, err)
+	}
+}
+
 func TestArchiveRepository(t *testing.T) {
 	for _, kind := range []string{"git", "linked", "shallow", "reftable", "jj"} {
 		t.Run(kind, func(t *testing.T) {
@@ -339,5 +359,31 @@ func TestArchiveOlderDaemonResumes(t *testing.T) {
 	list, err := ListCheckpoints(t.Context(), repo, "idle")
 	if err != nil || len(list) != 1 || list[0].N != 2 || list[0].Commit != second {
 		t.Fatalf("after deletion: %+v %v", list, err)
+	}
+}
+
+func TestArchiveKeepsOriginalParentsWithReplacement(t *testing.T) {
+	repo := testutil.GitRepo(t)
+	move := func() string {
+		t.Helper()
+		if _, _, err := ArchiveCheckpoints(t.Context(), repo, "pane", nil, archiveDefaults, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+		return testutil.Git(t, repo, "rev-parse", archiveRef("pane"))
+	}
+	saveForArchive(t, repo, "pane")
+	first := move()
+	cp := saveForArchive(t, repo, "pane")
+	second := move()
+	saveForArchive(t, repo, "pane")
+	testutil.Git(t, repo, "replace", second, first)
+	testutil.Git(t, repo, "pack-refs", "--all")
+	move()
+	testutil.Git(t, repo, "replace", "-d", second)
+	testutil.Git(t, repo, "gc", "--prune=now")
+	testutil.Git(t, repo, "cat-file", "-e", cp.Commit)
+	list, err := ListCheckpoints(t.Context(), repo, "pane")
+	if err != nil || len(list) != 3 || list[1].Commit != cp.Commit {
+		t.Fatalf("lost %s after replacing an archive index: %+v %v", cp.Commit, list, err)
 	}
 }

@@ -465,6 +465,14 @@ func (a *App) pageCommentSheet(p *webView) {
 type commentTo struct{ window, session, name, harness, id string }
 
 func (a *App) pageComment(p *webView) {
+	d := a.draft(pageDraft + p.r.key())
+	if to, ok := a.draftTo[d]; ok && d.Peek() != "" {
+		p.to, p.toID, p.toHarness = to.window, to.agent.AgentSessionID, to.agent.Harness
+	}
+	choose := func(t commentTo) {
+		p.to, p.toID, p.toHarness = t.window, t.id, t.harness
+		a.draftTo[d] = recipient{t.window, dc.Expect{Harness: t.harness, AgentSessionID: t.id}}
+	}
 	agents := ui.NewMemoFunc(func() []commentTo {
 		a.on()
 		var out []commentTo
@@ -491,7 +499,10 @@ func (a *App) pageComment(p *webView) {
 			}
 			ui.For(byName, func(t commentTo) string { return t.window + "\x00" + t.id + "\x00" + t.harness }, func(t commentTo) {
 				on := func() bool { l := agents.Get(); return len(l) > 0 && l[0].window == t.window && chosen(l[0]) }
-				chip := tap("Send to "+t.name, func() { a.change(func() { p.to, p.toID, p.toHarness = t.window, t.id, t.harness }) }).KeepFocus().AccessSelected(on).Style(s.Padding(8, 12), s.Radius(12), s.Align(s.Center), s.Justify(s.Center), s.Background(func() s.Color {
+				chip := tap("Send to "+t.name, func() {
+					a.change(func() { choose(t) })
+					a.keepDrafts()
+				}).KeepFocus().AccessSelected(on).Style(s.Padding(8, 12), s.Radius(12), s.Align(s.Center), s.Justify(s.Center), s.Background(func() s.Color {
 					if on() {
 						return tone.PrimBg
 					}
@@ -513,9 +524,13 @@ func (a *App) pageComment(p *webView) {
 			})
 		})
 	})
-	d := a.draft(pageDraft + p.r.key())
 	ui.Watch(d.Get, func(now, was string) {
 		if now != was {
+			if now != "" {
+				if l := agents.Get(); len(l) > 0 && chosen(l[0]) {
+					choose(l[0])
+				}
+			}
 			a.keepDrafts()
 		}
 	})

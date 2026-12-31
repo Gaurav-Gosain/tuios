@@ -73,7 +73,7 @@ func checkConfigFolder(out io.Writer, dir string) {
 		}
 		parent = filepath.Dir(parent)
 	}
-	if unix.Access(parent, unix.W_OK|unix.X_OK) != nil {
+	if info, err := os.Stat(parent); err != nil || !info.IsDir() || unix.Access(parent, unix.W_OK|unix.X_OK) != nil {
 		fmt.Fprintf(out, "Cannot write settings in %s. Check permissions or set XDG_CONFIG_HOME to a writable folder.\n", dir)
 	}
 	var fs unix.Statfs_t

@@ -29,3 +29,17 @@ func TestAnEarlyFolderReachesTheWatcher(t *testing.T) {
 		t.Fatalf("the watcher saw %q, want %q", got, want)
 	}
 }
+
+func TestEarlyFolderSurvivesNilWatcher(t *testing.T) {
+	w := NewDaemonWindow("early-cwd", "pane", 0, 0, 40, 10, 0, "pty-early-cwd", nil, config.DefaultScrollbackLines)
+	t.Cleanup(w.Close)
+	w.LockIO()
+	_, _ = w.Terminal.Write([]byte("\x1b]7;file://localhost/one\x1b\\"))
+	w.UnlockIO()
+	w.WatchCwd(nil)
+	var got string
+	w.WatchCwd(func(cwd string) { got = cwd })
+	if got != "file://localhost/one" {
+		t.Fatalf("got %q", got)
+	}
+}

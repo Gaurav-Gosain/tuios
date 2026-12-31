@@ -756,6 +756,7 @@ func (b *bridge) input(pane string, data []byte) {
 		go b.openInput(conn, pane, lane)
 	}
 	if said {
+		b.notice("The input queue is full. tuios did not send this input. Check the pane before you type again.")
 		b.c.opts.Logf("trp: too much input of pane %s waits for the server. New input is dropped.", pane)
 	}
 	if full {

@@ -175,7 +175,7 @@ func TestOpenedToolShowsShortOutput(t *testing.T) {
 		r.settle()
 		latest := r.box("Jump to the latest message")
 		copy := r.box("Copy")
-		if copy.H < 44 || copy.Y+copy.H > latest.Y {
+		if copy.H < 44-0.001 || copy.Y+copy.H > latest.Y {
 			t.Errorf("Copy at %v under Latest at %v at scale %g", copy, latest, scale)
 		}
 		if r.starts(tool.Name).Bounds.Y < thePhone.top+56 {

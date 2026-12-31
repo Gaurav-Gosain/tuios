@@ -108,3 +108,15 @@ func TestDoctorInstallRemovedAgent(t *testing.T) {
 		}
 	}
 }
+
+func TestDoctorInstallConfigIsAFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "my settings")
+	if err := os.WriteFile(path, nil, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	checkConfigFolder(&out, path)
+	if !strings.Contains(out.String(), "XDG_CONFIG_HOME") {
+		t.Fatalf("no warning for a file in place of the settings folder: %s", out.String())
+	}
+}

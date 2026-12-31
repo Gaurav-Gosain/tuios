@@ -56,7 +56,7 @@ func (a *App) loadDrafts() {
 		}
 		d := ui.NewSignal(v)
 		a.drafts[k] = d
-		if strings.HasPrefix(k, talkDraft) {
+		if strings.HasPrefix(k, talkDraft) || strings.HasPrefix(k, pageDraft) {
 			var to recipient
 			if parts := strings.Split(kept[draftAddress+k], "\x00"); recorded && len(parts) == 3 {
 				to = recipient{parts[0], dc.Expect{Harness: parts[1], AgentSessionID: parts[2]}}

@@ -424,3 +424,42 @@ func TestUpdateStartsInstalledMacBinary(t *testing.T) {
 		t.Fatalf("expected one version check after both replacements, got %q", got)
 	}
 }
+
+func TestUpdateStopsWhenBackupFails(t *testing.T) {
+	dir, facts := installedTree(t, "v0.7.0", true)
+	main, err := release.Stage(facts.Path, []byte("new"), 0o755)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer main.Discard()
+	web, err := release.Stage(filepath.Join(dir, "tuios-web"), []byte("new"), 0o755)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer web.Discard()
+	if err := os.Rename(facts.Path, facts.Path+".old"); err != nil {
+		t.Fatal(err)
+	}
+	web.Target = filepath.Join(dir, "missing", "web")
+	if err := commitUpdate([]*release.Staged{main, web}); err == nil {
+		t.Fatal("expected a backup error")
+	}
+	if _, err := os.Lstat(facts.Path); !os.IsNotExist(err) {
+		t.Fatal("installed a new main binary without a backup")
+	}
+}
+
+func TestUpdateBackupWithoutHardLinks(t *testing.T) {
+	dir := t.TempDir()
+	from, to := filepath.Join(dir, "tuios"), filepath.Join(dir, "backup")
+	if err := os.WriteFile(from, []byte("old program"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := copyProgram(from, to); err != nil {
+		t.Fatal(err)
+	}
+	fi, err := os.Stat(to)
+	if err != nil || readFile(t, to) != "old program" || runtime.GOOS != "windows" && fi.Mode().Perm() != 0o755 {
+		t.Fatalf("the copy cannot take the place of the program: %v, %v", fi, err)
+	}
+}

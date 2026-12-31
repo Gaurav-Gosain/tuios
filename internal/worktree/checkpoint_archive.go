@@ -50,7 +50,7 @@ func checkpointKey(ref string) (string, int, bool) {
 }
 
 func readArchive(ctx context.Context, dir, pane string) (checkpointArchive, error) {
-	out, err := runCtx(ctx, dir, nil, "for-each-ref", "--format=%(refname)%00%(objectname)%00%(parent)%00%(symref)%00%(contents)%1e", archiveRef(pane))
+	out, err := runCtx(ctx, dir, []string{"GIT_NO_REPLACE_OBJECTS=1"}, "for-each-ref", "--format=%(refname)%00%(objectname)%00%(parent)%00%(symref)%00%(contents)%1e", archiveRef(pane))
 	if err != nil {
 		return nil, err
 	}
@@ -198,7 +198,7 @@ func readCheckpointCommits(ctx context.Context, dir string, refs map[string]stri
 		input.WriteString(oid + "\n")
 	}
 	var list []Checkpoint
-	out, err := runStdin(ctx, dir, nil, input.String(), "log", "--no-walk=unsorted", "--no-show-signature", "--no-decorate", "--no-notes", "--format=%H%x00%T%x00%P%x00%B%x1e", "--stdin")
+	out, err := runStdin(ctx, dir, nil, input.String(), "log", "--no-walk=unsorted", "--encoding=none", "--no-show-signature", "--no-decorate", "--no-notes", "--format=%H%x00%T%x00%P%x00%B%x1e", "--stdin")
 	if err != nil {
 		return nil, err
 	}

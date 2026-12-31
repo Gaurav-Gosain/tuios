@@ -30,3 +30,25 @@ func TestPreviewKeepsTheChosenAgentWhenItLeaves(t *testing.T) {
 		t.Fatal("The new selection lost the comment.")
 	}
 }
+
+func TestPreviewKeepsTheDefaultAgentWhenItChanges(t *testing.T) {
+	r := openShop(t, aPhone, nil)
+	r.tap("Comment on the page")
+	r.tap(partHint)
+	r.until("default recipient", func() bool { return r.named("Tell rate-limits what to change") })
+	r.settle()
+	r.Type("Look at the total")
+	r.settle()
+	r.b.Change(func() {
+		m := &r.b.Machines[0]
+		m.State.Agents = slices.Clone(m.State.Agents)
+		for i := range m.State.Agents {
+			m.State.Agents[i].AgentSessionID = "replacement"
+		}
+	})
+	r.a.Redraw()
+	r.settle()
+	if r.named("Send") {
+		t.Fatal("Send now addresses a different agent.")
+	}
+}

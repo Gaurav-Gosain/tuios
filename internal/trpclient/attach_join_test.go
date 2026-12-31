@@ -97,3 +97,24 @@ func TestOfflineAttachReportsPendingActions(t *testing.T) {
 		t.Fatalf("folder refusal %v, %v", msg, err)
 	}
 }
+
+func TestFullInputAfterReconnectWarnsOnce(t *testing.T) {
+	b := newTestBridge(t)
+	b.conn = &countConn{}
+	lane := &inputLane{log: session.NewInputLog(), opening: true}
+	b.inputs["pane"] = lane
+	for {
+		if _, err := lane.log.Add([]byte("x")); errors.Is(err, session.ErrInputFull) {
+			break
+		} else if err != nil {
+			t.Fatal(err)
+		}
+	}
+	lane.log.DiscardPending()
+	before := lane.log.Last()
+	b.input("pane", []byte("a"))
+	b.input("pane", []byte("b"))
+	if lane.log.Last() != before || len(b.queue) != 1 || !bytes.Contains(b.queue[0].Data, []byte("did not send")) {
+		t.Fatalf("got %d notices for two rejected keys", len(b.queue))
+	}
+}

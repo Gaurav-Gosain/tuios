@@ -1047,7 +1047,7 @@ func (w *Window) WatchCwd(fn func(cwd string)) {
 	w.LockIO()
 	defer w.UnlockIO()
 	w.CwdFunc = fn
-	if w.earlyCwd != "" {
+	if fn != nil && w.earlyCwd != "" {
 		fn(w.earlyCwd)
 		w.earlyCwd = ""
 	}
