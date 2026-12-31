@@ -1,0 +1,7 @@
+# harness: antigravity
+# want: needs_input
+# how: derived from the wording that the rating rule matches, not captured from
+# a pane.
+---
+How’s the CLI experience?
+1  2  3  0 Skip
