@@ -262,7 +262,7 @@ func (m *OS) kanbanPreviewAction(action string) (tea.Cmd, bool) {
 		if err != nil || i < 0 || i >= len(pv.attAt) {
 			return nil, true
 		}
-		pv.att = i
+		pv.att, pv.reveal = i, true
 		m.cockpitTouch()
 		return m.kbPreviewFileFetch(), true
 	default:
