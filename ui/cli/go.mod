@@ -31,7 +31,7 @@ require (
 	golang.org/x/image v0.48.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
 	rsc.io/qr v0.2.0 // indirect
-	tuios.dev/glint v0.0.0-20261225233215-9d9e656a6cff // indirect
+	tuios.dev/glint v0.0.0-20261231140216-a300dcce1e41 // indirect
 	tuios.dev/shot v0.2.2-0.20261231123644-5890ac8cb3b8 // indirect
 	tuios.dev/sketch v0.4.1-0.20261231123644-5890ac8cb3b8 // indirect
 )
