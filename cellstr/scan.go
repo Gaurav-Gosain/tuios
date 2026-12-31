@@ -140,10 +140,6 @@ func csiLen(s string, i, j int) int {
 	return -(len(s) - i)
 }
 
-// ansi.StringWidth ends OSC and DCS at the byte 0x9c, even inside UTF-8.
-// Interpret the rest of that rune as controls, but keep it in the same
-// zero-width span so a cut cannot split the rune. A control can itself
-// start another string. Follow those transitions without recursion.
 func stringSpan(s string, n int) int {
 	for n > 0 && n < len(s) && s[n-1] == 0x9c && !utf8.RuneStart(s[n]) {
 		start := n - 1
@@ -166,8 +162,6 @@ func stringSpan(s string, n int) int {
 	return n
 }
 
-// OSC and DCS accept high bytes as data except ST. Only OSC ends at BEL.
-// Skip the common payload range with a single comparison.
 func controlStringLen(s string, i, j int, bel bool) int {
 	for ; j < len(s); j++ {
 		c := s[j]
