@@ -285,10 +285,20 @@ func (d *formsDemo) addNumber() {
 			f.TextCut(r.X, y+dy+2, "1 to 12 agents. 0 to 10 s.", f.Style(ui.TextFaint, 0), r.W)
 		}},
 		func(ev ui.Event) ui.Action {
+			fields := [2]*kit.NumberInput{&d.count, &d.delay}
+			next := focus
 			if ev.Is("tab") {
-				focus = 1 - focus
+				next = 1 - focus
+			} else if m := ev.Mouse; ev.Kind == ui.MouseEvent && m.Action == ui.Press && m.Button == ui.Left && inRect(fields[1-focus].Rect(), m.X, m.Y) {
+				next = 1 - focus
+			}
+			if next != focus {
+				fields[focus].Update(ui.Key("tab"))
+				focus = next
 				d.count.Focused, d.delay.Focused = focus == 0, focus == 1
-				return ui.Action{Kind: ui.Handled}
+				if ev.Is("tab") {
+					return ui.Action{Kind: ui.Handled}
+				}
 			}
 			if ev.Kind == ui.MouseEvent {
 				if a := d.count.Update(ev); a.Used() {
@@ -296,10 +306,7 @@ func (d *formsDemo) addNumber() {
 				}
 				return d.delay.Update(ev)
 			}
-			if focus == 0 {
-				return d.count.Update(ev)
-			}
-			return d.delay.Update(ev)
+			return fields[focus].Update(ev)
 		},
 		func(on bool) { d.count.Focused, d.delay.Focused = on && focus == 0, on && focus == 1 })
 }
