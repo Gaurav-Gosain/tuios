@@ -2439,8 +2439,10 @@ and Update.
 
 On amd64 the Go linker starts each function on a 32-byte boundary. tuios
 links about 44,000 functions, so the padding was about 0.7 MB of the file.
-The Intel Mac build uses `-funcalign=8` to stay under the 60 MB limit
-with the release notes. Other amd64 builds use `-funcalign=16`.
+The Intel Mac build uses `-funcalign=1`. The linker keeps the alignment
+each function requires. Other amd64 builds use `-funcalign=16`.
+This removes padding between functions on Intel Macs without changing
+the inlining settings.
 The script `scripts/ldflags.sh` prints the flag for each target.
 A `-ldflags` on the go command line replaces
 one in GOFLAGS, so each build path that passes its own `-ldflags` adds

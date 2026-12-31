@@ -66,7 +66,7 @@ builds:
     ldflags:
       - -s -w
       # Match scripts/ldflags.sh on Intel Macs and other amd64 targets.
-      - '{{ if eq .Arch "amd64" }}{{ if eq .Os "darwin" }}-funcalign=8{{ else }}-funcalign=16{{ end }}{{ end }}'
+      - '{{ if eq .Arch "amd64" }}{{ if eq .Os "darwin" }}-funcalign=1{{ else }}-funcalign=16{{ end }}{{ end }}'
       - -X main.version={{.Version}}
       - -X main.commit={{.Commit}}
       - -X main.date={{.Date}}
