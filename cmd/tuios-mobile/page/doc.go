@@ -569,7 +569,11 @@ func words(n *html.Node) string {
 func (b *builder) block(n *html.Node, f flow) []block {
 	f.deep++
 	if f.deep > deepest {
-		return []block{{kind: paragraph, runs: b.tidy([]run{{text: words(n)}})}}
+		runs := b.tidy([]run{{text: words(n)}})
+		if len(runs) == 0 {
+			return nil
+		}
+		return []block{{kind: paragraph, runs: runs}}
 	}
 	switch n.DataAtom {
 	case atom.H1, atom.H2, atom.H3, atom.H4, atom.H5, atom.H6:

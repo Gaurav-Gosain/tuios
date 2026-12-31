@@ -72,8 +72,8 @@ type pictureFace struct {
 }
 
 func (a *App) talkPicture(t *talk, e appui.Entry, room func() float32) {
-	p := a.pictures.of(t.r.key() + "\x00" + e.ID)
 	id := t.pictureID(e.ID)
+	p := a.pictures.of(id)
 	a.eachLink(t.r.Machine, func() {
 		if p.failed {
 			a.change(func() { p.failed = false })
@@ -143,7 +143,9 @@ func (a *App) toolPictures(t *talk, images []appui.Entry, end bool) {
 	})
 }
 
-func (t *talk) pictureID(entry string) string { return t.r.key() + "\x00" + entry }
+func (t *talk) pictureID(entry string) string {
+	return t.r.key() + "\x00" + t.seen.Harness + "\x00" + t.seen.AgentSessionID + "\x00" + entry
+}
 
 func (a *App) talkPicturesOf(t *talk) []bigPicture {
 	names := map[string]string{}

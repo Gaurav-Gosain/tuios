@@ -57,7 +57,7 @@ const savingID = "saving-"
 func newTasks() tasks {
 	return tasks{by: map[string]*machineTasks{}, moved: map[string]appui.Column{}, words: map[string]string{},
 		col: ui.NewSignal(int(appui.ColToDo)), filter: ui.NewSignal(taskFilter{}), held: ui.NewSignal(""), over: ui.NewSignal(-1), all: ui.NewSignal(false),
-		sheet: ui.NewSignal(false), card: ui.NewSignal(""), adding: ui.NewSignal(false), text: ui.NewSignal("")}
+		sheet: ui.NewSignal(false), card: ui.NewSignal(""), adding: ui.NewSignal(false)}
 }
 
 func (a *App) freshTasks() {
@@ -562,13 +562,16 @@ func (a *App) addCard() {
 	})
 	t.adding.Set(false)
 	t.text.Set("")
+	a.flushDrafts(draftRetry)
 	go func() {
 		if _, err := a.onCard(to, nil, []appui.VerbCall{step}); err != nil {
 			a.fail(to.Machine, "Not added", err)
 			a.later(func() {
 				a.settled(c.Key())
 				if t.text.Peek() == "" {
+					t.addTo = to
 					t.text.Set(text)
+					a.flushDrafts(draftRetry)
 				}
 			})
 			return

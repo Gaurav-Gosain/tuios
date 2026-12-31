@@ -11,6 +11,10 @@ import (
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 )
 
+func (a *App) keepText(r Route, daemon, id, text string) {
+	a.keepQueuedText(r, daemon, id, text, recipient{r.Window, a.sawAgent(r)})
+}
+
 func took(r Route, daemon, id, text string) func(a *App) {
 	return func(a *App) {
 		a.sendDone(Unsent{Machine: r.Machine, Session: r.Session, Window: r.Window, Daemon: daemon, Text: text}, false, true, id, nil)

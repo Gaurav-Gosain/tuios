@@ -153,8 +153,9 @@ const (
 )
 
 type talkState struct {
-	face talkFace
-	why  *whyNot
+	agent dc.Expect
+	face  talkFace
+	why   *whyNot
 }
 
 func (a *App) talkBody(t *talk) {
@@ -164,11 +165,11 @@ func (a *App) talkBody(t *talk) {
 		case (t.why == nil || t.why.wait) && (!t.conv.Loaded() || len(t.conv.Blocks()) == 0) && len(a.firstSteps(t.r)) > 0:
 			return talkState{face: faceStarts}
 		case t.why != nil:
-			return talkState{faceWhy, t.why}
+			return talkState{face: faceWhy, why: t.why}
 		case t.conv.Loaded() && len(t.conv.Blocks()) == 0 && !a.works(t.r):
 			return talkState{face: faceEmpty}
 		case t.conv.Loaded():
-			return talkState{}
+			return talkState{agent: t.seen}
 		case !a.isUp(t.r.Machine):
 			return talkState{face: faceAway}
 		case t.failed != "":

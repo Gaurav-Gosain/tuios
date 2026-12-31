@@ -27,6 +27,7 @@ type webView struct {
 	tall             float32
 	comments         *ui.Signal[bool]
 	to               string
+	toID, toHarness  string
 	offer            string
 	hidden           map[string]bool
 }
@@ -461,30 +462,36 @@ func (a *App) pageCommentSheet(p *webView) {
 	})
 }
 
-type commentTo struct{ window, session, name, harness string }
+type commentTo struct{ window, session, name, harness, id string }
 
 func (a *App) pageComment(p *webView) {
 	agents := ui.NewMemoFunc(func() []commentTo {
 		a.on()
 		var out []commentTo
 		for _, ag := range a.commentAgents(p) {
-			out = append(out, commentTo{ag.Window, ag.Session, cmp.Or(ag.Name, ag.Window), ag.Harness})
+			out = append(out, commentTo{ag.Window, ag.Session, cmp.Or(ag.Name, ag.Window), ag.Harness, ag.AgentSessionID})
 		}
 		return out
 	}, slices.Equal)
 	ui.Show(func() bool { return len(agents.Get()) == 0 }, func() {
 		txt("No agent runs in this project. Start one, then comment again.", font.Body, tone.Text2)
 	})
-	ui.Show(func() bool { return len(agents.Get()) > 1 }, func() {
+	chosen := func(t commentTo) bool {
+		a.on()
+		return p.to == "" || p.to == t.window && p.toID == t.id && p.toHarness == t.harness
+	}
+	missing := func() bool { l := agents.Get(); return len(l) > 0 && !chosen(l[0]) }
+	ui.Show(missing, func() { txt("The selected agent left. Choose an agent for this comment.", font.Body, tone.Text2) })
+	ui.Show(func() bool { return len(agents.Get()) > 1 || missing() }, func() {
 		at := ui.NewScrollState()
 		withMark(ui.Row().Style(s.Overflow(s.ScrollX), s.Gap(8), s.Align(s.Center), s.NoShrink(true)).TrackScroll(at), MarkWide).Children(func() {
 			txt("To", font.Line, tone.Text2).Style(s.NoShrink(true))
 			byName := func() []commentTo {
 				return slices.SortedStableFunc(slices.Values(agents.Get()), func(x, y commentTo) int { return strings.Compare(x.name+x.window, y.name+y.window) })
 			}
-			ui.For(byName, func(t commentTo) string { return t.window }, func(t commentTo) {
-				on := func() bool { l := agents.Get(); return len(l) > 0 && l[0].window == t.window }
-				chip := tap("Send to "+t.name, func() { a.change(func() { p.to = t.window }) }).KeepFocus().AccessSelected(on).Style(s.Padding(8, 12), s.Radius(12), s.Align(s.Center), s.Justify(s.Center), s.Background(func() s.Color {
+			ui.For(byName, func(t commentTo) string { return t.window + "\x00" + t.id + "\x00" + t.harness }, func(t commentTo) {
+				on := func() bool { l := agents.Get(); return len(l) > 0 && l[0].window == t.window && chosen(l[0]) }
+				chip := tap("Send to "+t.name, func() { a.change(func() { p.to, p.toID, p.toHarness = t.window, t.id, t.harness }) }).KeepFocus().AccessSelected(on).Style(s.Padding(8, 12), s.Radius(12), s.Align(s.Center), s.Justify(s.Center), s.Background(func() s.Color {
 					if on() {
 						return tone.PrimBg
 					}
@@ -514,7 +521,7 @@ func (a *App) pageComment(p *webView) {
 	})
 	voice := ui.NewSignal(voiceOff)
 	ui.DynamicOn(func() commentTo {
-		if l := agents.Get(); len(l) > 0 {
+		if l := agents.Get(); len(l) > 0 && chosen(l[0]) {
 			return l[0]
 		}
 		return commentTo{}
@@ -560,12 +567,17 @@ func (a *App) sendComment(p *webView, t commentTo, d *ui.Signal[string]) {
 	if p.el == nil || !a.may(r.Machine, messageRight(r.Harness)) {
 		return
 	}
+	if now := a.sawAgent(r); now.AgentSessionID != t.id || now.Harness != t.harness {
+		a.say("The agent changed. Choose an agent for this comment.", nil)
+		return
+	}
 	if _, err := a.send(r, message{Text: pageCommentMessage(d.Peek(), p.r.N, *p.el)}); err != nil {
 		a.say(err.Error(), nil)
 		a.feel(FeelWrong)
 		return
 	}
 	d.Set("")
+	a.flushDrafts(draftRetry)
 	p.comments.Set(false)
 	a.feel(FeelDone)
 	a.say("Sending your comment to "+t.name, nil)

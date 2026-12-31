@@ -723,14 +723,15 @@ func (a *App) started(log *startLog, n appui.NewAgent, images [][]byte) {
 		f.kept.started(startOn{log.Machine, lastStart{Harness: n.Harness, Folder: n.Folder, Copy: n.Worktree}})
 	}
 	id := ""
-	if n.Text != "" || len(images) > 0 || len(log.files) > 0 {
+	hasMessage := n.Text != "" || len(images) > 0 || len(log.files) > 0
+	if hasMessage {
 		var err error
 		if id, err = a.send(r, message{Text: n.Text, Images: images, Files: log.files, Starts: true}); err != nil {
 			got.Note = err.Error()
 			log.message, log.pictures, log.files = "", 0, nil
 		}
 	}
-	if !log.aside && (id != "" || n.Text == "" && len(images) == 0 && len(log.files) == 0) {
+	if !log.aside && (id != "" || !hasMessage) {
 		text := ""
 		if n.Card != nil {
 			text = f.draft

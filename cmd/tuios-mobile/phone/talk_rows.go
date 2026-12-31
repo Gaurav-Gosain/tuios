@@ -420,17 +420,15 @@ func stepsSig(steps []appui.Step) uint64 {
 }
 
 func sigEntry(h *maphash.Hash, e *appui.Entry) {
-	_, _ = h.WriteString(e.ID)
-	_, _ = h.WriteString(e.Status)
-	n := [...]int{len(e.Text), len(e.Plan), len(e.Target), len(e.Command), 0, 0, 0}
-	if e.Truncated {
-		n[4] = 1
-	}
-	if d := e.Diff; d != nil {
-		n[5], n[6] = d.Added+1, d.Removed+1
-	}
-	for _, v := range n {
+	for _, v := range [...]string{e.ID, e.Status, e.Text, e.Plan, e.Target, e.Command, e.Description, e.Tool, e.By} {
 		maphash.WriteComparable(h, v)
+	}
+	maphash.WriteComparable(h, e.At)
+	maphash.WriteComparable(h, e.Truncated)
+	if d := e.Diff; d != nil {
+		maphash.WriteComparable(h, d.File)
+		maphash.WriteComparable(h, d.Added)
+		maphash.WriteComparable(h, d.Removed)
 	}
 }
 

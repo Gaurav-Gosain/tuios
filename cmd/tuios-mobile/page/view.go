@@ -17,9 +17,11 @@ import (
 )
 
 const (
-	longDoc     = 300
-	loadsAtOnce = 4
-	widestCell  = 300
+	longDoc           = 300
+	loadsAtOnce       = 4
+	pictureCacheBytes = 8 << 20
+	pictureCacheCount = 64
+	widestCell        = 300
 )
 
 // Look is the colours and the fonts of a page.
@@ -105,9 +107,10 @@ type view struct {
 	jump  func(at int)
 	slots chan struct{}
 
-	mu   sync.Mutex
-	made map[string]ui.Element
-	data map[string][]byte
+	mu     sync.Mutex
+	made   map[string]ui.Element
+	data   map[string][]byte
+	cached int
 }
 
 // View shows the document. It scrolls and fills the room that its parent
@@ -567,9 +570,18 @@ func (v *view) read(ctx context.Context, p *picture, src string) ([]byte, error)
 	if err != nil {
 		return nil, err
 	}
-	v.mu.Lock()
-	v.data[src] = data
-	v.mu.Unlock()
+	if len(data) > 0 && len(data) <= pictureCacheBytes {
+		v.mu.Lock()
+		if v.data[src] == nil {
+			if len(v.data) >= pictureCacheCount || v.cached+len(data) > pictureCacheBytes {
+				clear(v.data)
+				v.cached = 0
+			}
+			v.data[src] = data
+			v.cached += len(data)
+		}
+		v.mu.Unlock()
+	}
 	return data, nil
 }
 

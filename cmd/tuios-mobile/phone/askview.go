@@ -64,7 +64,11 @@ func (q *asked) hold() int {
 
 func (a *App) asked(row func() rowNow) *asked {
 	q := &asked{a: a, armed: ui.NewSignal(false), fresh: ui.NewSignal(false), all: ui.NewSignal(false), read: newAskRead(), writes: ui.NewSignal(false)}
-	ui.OnCleanup(func() { a.later(func() { a.unarm(q.arm) }) })
+	ui.OnCleanup(func() {
+		if q.arm != "" {
+			a.soon(func() { a.unarm(q.arm) })
+		}
+	})
 	q.follows()
 	q.row = ui.NewMemoFunc(row, func(x, y rowNow) bool { return reflect.DeepEqual(x, y) }).Get
 	a.after(askSettle, func() {
@@ -800,6 +804,7 @@ func (q *asked) send(to replyTo, d *ui.Signal[string], leave func()) {
 			return
 		}
 		d.Set("")
+		a.flushDrafts(draftRetry)
 		leave()
 	}
 }

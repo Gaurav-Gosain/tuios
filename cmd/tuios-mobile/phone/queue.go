@@ -110,14 +110,34 @@ func (a *App) unqueue(t *talk, q Queued, now bool) {
 	}
 	key, to := talkDraft+r.key(), a.queueTarget(r, q)
 	name, saw := a.nameAt(r), dc.Expect{}
+	target := a.sends.texts[queuedKey{r.key(), q.ID}].to
 	if now {
 		saw = a.sawAgent(r)
+		if target.agent != (dc.Expect{}) && target.agent != saw {
+			a.say("The agent changed. Take the message back before you edit it.", nil)
+			return
+		}
+
 		saw.NoQuestion = true
 	}
 	draft := a.draft(key)
+	previous, had := a.draftTo[draft]
+	if had && draft.Peek() != "" && previous != target {
+		a.say("Clear the current draft before you take this message back.", nil)
+		return
+	}
+	a.draftTo[draft] = target
+	restore := func() {
+		if had {
+			a.draftTo[draft] = previous
+		} else {
+			delete(a.draftTo, draft)
+		}
+	}
 	a.flying[key] = text
 	if a.saveDrafts() != nil {
 		delete(a.flying, key)
+		restore()
 		a.say(notKept, nil)
 		return
 	}
@@ -159,9 +179,12 @@ func (a *App) unqueue(t *talk, q Queued, now bool) {
 				words, back = "Sent to "+a.nameAt(r), false
 			}
 			if back {
+				a.draftTo[draft] = target
 				draft.Set(joinWords(text, draft.Peek()))
+			} else if draft.Peek() == "" {
+				restore()
 			}
-			a.keepDrafts()
+			a.flushDrafts(draftRetry)
 			if a.tellOld(err) {
 				return
 			}

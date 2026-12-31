@@ -89,9 +89,6 @@ func (a *App) saveTalk(t *talk) {
 	}
 	r := t.r
 	i := a.savedIndex(r)
-	if i >= 0 {
-		a.savedTalks = slices.Delete(a.savedTalks, i, i+1)
-	}
 	s := savedTalk{Machine: r.Machine, Session: r.Session, Window: r.Window, Title: r.Title, Harness: t.seen.Harness, AgentSessionID: t.seen.AgentSessionID}
 	entries := t.conv.Entries
 	for _, e := range entries[max(0, len(entries)-appui.TranscriptPage):] {
@@ -99,6 +96,14 @@ func (a *App) saveTalk(t *talk) {
 			continue
 		}
 		s.Lines = append(s.Lines, savedLine{e.ID, e.Role, e.Text, e.By, e.At, e.Truncated})
+	}
+	if i >= 0 {
+		old := &a.savedTalks[i]
+		if i == 0 && !a.talksDirty && !a.talkSaveFailed && len(s.Lines) > 0 && old.Title == s.Title && old.Harness == s.Harness && old.AgentSessionID == s.AgentSessionID && slices.Equal(old.Lines, s.Lines) {
+			old.used = t.used
+			return
+		}
+		a.savedTalks = slices.Delete(a.savedTalks, i, i+1)
 	}
 	if len(s.Lines) != 0 {
 		s.used = t.used
@@ -133,7 +138,8 @@ func (a *App) writeTalks() {
 		}
 		data = append(data, encoded...)
 	}
-	if err := a.Hooks.Keep(keptTalks, append(data, ']')); err != nil && a.talkWarningAt == 0 {
+	a.talkSaveFailed = a.Hooks.Keep(keptTalks, append(data, ']')) != nil
+	if a.talkSaveFailed && a.talkWarningAt == 0 {
 		a.talkWarningAt = len(a.pending) + 1
 	}
 }

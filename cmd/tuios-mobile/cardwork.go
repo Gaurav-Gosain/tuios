@@ -39,11 +39,12 @@ type workRead struct {
 }
 
 type workMark struct {
-	grown  uint64
-	state  string
-	since  int64
-	now    string
-	daemon string
+	grown                 uint64
+	state                 string
+	since                 int64
+	now                   string
+	daemon                string
+	harness, conversation string
 }
 
 func newCardWork(b phone.Backend, changed func()) *cardWork {
@@ -64,8 +65,11 @@ func (w *cardWork) of(ms []phone.Machine, key phone.AgentKey) phone.Work {
 	}
 	m := ms[i]
 	if len(m.Rights.Missing("transcripts")) > 0 {
-		*r = workRead{now: phone.Work{Known: true}}
-		return r.now
+		if r.timer != nil {
+			r.timer.Stop()
+		}
+		delete(w.by, key)
+		return phone.Work{Known: true}
 	}
 	at := slices.IndexFunc(m.State.Agents, func(a dc.Agent) bool {
 		return a.Host == "" && a.Session == key.Session && a.Window == key.Window
@@ -75,12 +79,16 @@ func (w *cardWork) of(ms []phone.Machine, key phone.AgentKey) phone.Work {
 	}
 	ag := m.State.Agents[at]
 	tool, _ := ag.Meta[appui.MetaNow].(string)
-	mark := workMark{grown: m.State.Mark(key.Window), state: ag.State, since: ag.StateAt, now: tool, daemon: m.State.Daemon}
+	mark := workMark{grown: m.State.Mark(key.Window), state: ag.State, since: ag.StateAt, now: tool, daemon: m.State.Daemon, harness: ag.Harness, conversation: ag.AgentSessionID}
+	if r.mark.daemon != mark.daemon || r.mark.harness != mark.harness || r.mark.conversation != mark.conversation {
+		if r.timer != nil {
+			r.timer.Stop()
+		}
+		r = &workRead{}
+		w.by[key] = r
+	}
 	if r.busy || mark == r.mark {
 		return r.now
-	}
-	if r.mark.daemon != mark.daemon {
-		r.conv.Clear()
 	}
 	if left := max(w.gap, r.wait) - time.Since(r.at); left > 0 && ag.State == r.mark.state {
 		if r.timer == nil {
@@ -107,7 +115,7 @@ func (w *cardWork) read(key phone.AgentKey, r *workRead, resting bool) {
 		if !was.Known {
 			log.Printf("live card: no conversation: %v", err)
 		}
-		r.now.Known, r.wait, r.mark = true, workRetry, workMark{state: r.mark.state, daemon: r.mark.daemon}
+		r.now.Known, r.wait, r.mark = true, workRetry, workMark{state: r.mark.state, daemon: r.mark.daemon, harness: r.mark.harness, conversation: r.mark.conversation}
 	} else {
 		r.now = phone.WorkOf(&r.conv, resting)
 	}
@@ -116,14 +124,25 @@ func (w *cardWork) read(key phone.AgentKey, r *workRead, resting bool) {
 }
 
 func (w *cardWork) pages(key phone.AgentKey, c *appui.Conversation, resting bool) error {
-	for range workPages {
-		p, err := w.b.Transcript(key.Machine, key.Session, key.Window, c.Cursor(), "")
+	const history = workPages * appui.TranscriptPage
+	for i := 0; ; i++ {
+		after := c.Cursor()
+		if i == workPages || len(c.Entries) >= history {
+			after = ""
+		}
+		p, err := w.b.Transcript(key.Machine, key.Session, key.Window, after, "")
 		if err != nil {
 			return err
 		}
+		if after == "" {
+			c.Clear()
+		}
 		c.Take(p)
-		if !p.More || len(p.Entries) == 0 {
+		if !p.More || after == "" {
 			break
+		}
+		if p.Cursor == "" || p.Cursor == after {
+			c.Clear()
 		}
 	}
 	for range workPages {

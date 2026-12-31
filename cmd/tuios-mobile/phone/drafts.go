@@ -15,6 +15,7 @@ const (
 	draftSettle  = 500 * time.Millisecond
 	draftRetry   = 5 * time.Second
 	talkDraft    = "thread-"
+	boardDraft   = "new-card"
 	draftAddress = "\x00recipient-"
 	draftFormat  = draftAddress + "v1"
 )
@@ -43,6 +44,12 @@ func (a *App) loadDrafts() {
 		return
 	}
 	_, recorded := kept[draftFormat]
+	if kept[boardDraft] != "" {
+		var to Target
+		if json.Unmarshal([]byte(kept[draftAddress+boardDraft]), &to) == nil {
+			a.tasks.addTo = to
+		}
+	}
 	for k, v := range kept {
 		if strings.HasPrefix(k, draftAddress) {
 			continue
@@ -84,6 +91,13 @@ func (a *App) saveDrafts() error {
 	for k, d := range a.drafts {
 		if v := joinWords(a.flying[k], d.Peek()); strings.TrimSpace(v) != "" {
 			now[k] = v
+			if k == boardDraft {
+				data, err := json.Marshal(a.tasks.addTo)
+				if err != nil {
+					return err
+				}
+				now[draftAddress+boardDraft] = string(data)
+			}
 			if to, ok := a.draftTo[d]; ok {
 				now[draftFormat] = ""
 				now[draftAddress+k] = to.window + "\x00" + to.agent.Harness + "\x00" + to.agent.AgentSessionID

@@ -125,7 +125,6 @@ func (a *App) tableFace(cells [][]string) {
 	for _, r := range cells {
 		cols = max(cols, len(r))
 	}
-	cols = min(cols, 200)
 	wide, numbers := make([]float32, cols), make([]bool, cols)
 	size := ui.Untrack(textSize(font.Line))
 	for c := range cols {

@@ -194,6 +194,7 @@ const readAtOnce = 1 << 20
 // Bytes reads a whole file of a machine into memory, most bytes at most.
 func (s *Store) Bytes(ctx context.Context, machine, file string, most int64) ([]byte, error) {
 	var data []byte
+	var want int64
 	for {
 		part, size, err := s.Part(ctx, machine, file, int64(len(data)), readAtOnce)
 		if err != nil {
@@ -202,7 +203,15 @@ func (s *Store) Bytes(ctx context.Context, machine, file string, most int64) ([]
 		if size > most {
 			return nil, ErrTooLarge
 		}
-		if data = append(data, part...); int64(len(data)) >= size || len(part) == 0 {
+		if len(data) == 0 {
+			want = size
+		}
+		left := want - int64(len(data))
+		if size != want || left < int64(len(part)) || left > 0 && len(part) == 0 {
+			return nil, errors.New("The file changed during the read. Read it again.")
+		}
+		data = append(data, part...)
+		if int64(len(data)) == want {
 			return data, nil
 		}
 	}

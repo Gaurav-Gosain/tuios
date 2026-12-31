@@ -47,6 +47,7 @@ type talk struct {
 	round              int
 	mark               uint64
 	stateAt            int64
+	requested          dc.Expect
 	retryAt            time.Time
 	failed             string
 	failedOn           int
@@ -143,6 +144,7 @@ type talkNeed struct {
 	shows, up, gated bool
 	mark             uint64
 	stateAt          int64
+	agent            dc.Expect
 	round            int
 	link             int
 }
@@ -150,7 +152,7 @@ type talkNeed struct {
 func (a *App) followTalk(t *talk) {
 	ui.Watch(func() talkNeed {
 		a.on()
-		n := talkNeed{shows: a.onTop(t.r) && !a.away.Get(), up: a.isUp(t.r.Machine), round: t.round, link: a.linkNo(t.r.Machine), gated: len(a.grantOf(t.r.Machine, "transcripts").Missing) > 0, stateAt: a.rowAt(t.r).Since}
+		n := talkNeed{agent: a.sawAgent(t.r), shows: a.onTop(t.r) && !a.away.Get(), up: a.isUp(t.r.Machine), round: t.round, link: a.linkNo(t.r.Machine), gated: len(a.grantOf(t.r.Machine, "transcripts").Missing) > 0, stateAt: a.rowAt(t.r).Since}
 		if m := a.machineOf(t.r.Machine); m != nil {
 			n.mark = m.State.Mark(t.r.Window)
 		}
@@ -167,8 +169,12 @@ func (a *App) readOn(t *talk, n talkNeed) {
 	if n.gated {
 		if !t.gated {
 			t.gated = true
-			a.later(func() {
-				a.refuseTalk(t, missingGrant(r.Machine, r.Machine+" does not let this device read conversations.", a.grantOf(r.Machine, "transcripts")))
+			a.soon(func() {
+				if t.gated && a.talks[t.r.key()] == t {
+					a.change(func() {
+						a.refuseTalk(t, missingGrant(r.Machine, r.Machine+" does not let this device read conversations.", a.grantOf(r.Machine, "transcripts")))
+					})
+				}
 			})
 		}
 		if t.again {
@@ -181,8 +187,10 @@ func (a *App) readOn(t *talk, n talkNeed) {
 		t.gated, t.why, t.again = false, nil, true
 	}
 	due := t.failed != "" && (n.link != t.failedOn || !a.now().Before(t.retryAt))
-	if !t.tried || t.again || n.mark != t.mark || due || t.why != nil && t.why.wait && n.stateAt != t.stateAt {
+	changed := n.agent.Harness != "" && n.agent != t.requested
+	if !t.tried || changed || t.again || n.mark != t.mark || due || t.why != nil && t.why.wait && n.stateAt != t.stateAt {
 		t.tried, t.again, t.mark, t.stateAt = true, false, n.mark, n.stateAt
+		t.requested = n.agent
 		a.readTalk(t, t.conv.Cursor(), "")
 	}
 }
@@ -206,7 +214,10 @@ func (a *App) readTalk(t *talk, after, before string) {
 	t.busy = true
 	r := t.r
 	requested := a.sawAgent(r)
-	first := before == "" && (!t.conv.Loaded() || t.saved)
+	first := before == "" && (!t.conv.Loaded() || t.saved || requested.Harness != "" && requested != t.seen)
+	if first {
+		after = ""
+	}
 	shape := a.turnShape(t)
 	open := maps.Clone(t.open)
 	fetch(a, r.Machine, func() (talkRead, error) {
@@ -225,6 +236,10 @@ func (a *App) readTalk(t *talk, after, before string) {
 		if a.talks[t.r.key()] != t {
 			return
 		}
+		if requested != a.sawAgent(t.r) {
+			t.again = true
+			return
+		}
 		if err != nil {
 			if why := whyNoTalk(r, err); why != nil {
 				a.refuseTalk(t, why)
@@ -238,17 +253,13 @@ func (a *App) readTalk(t *talk, after, before string) {
 			})
 			return
 		}
-		if requested != a.sawAgent(t.r) {
-			t.again = true
-			return
-		}
 		if x := read.ready; x != nil {
 			t.conv, t.kept, t.opens = x.conv, x.kept, x.opens
 			t.shape, t.rows, t.at, t.marks = x.shape, x.rows, x.at, x.marks
 			t.seen, t.saved, t.why, t.failed = requested, false, nil, ""
 			t.takes++
 			t.rowRevision++
-			t.again = after != "" && read.page.More && len(read.page.Entries) > 0
+			t.again = moreTalk(read.page, after)
 			a.saveTalk(t)
 			return
 		}
@@ -283,7 +294,11 @@ func (a *App) takeTalk(t *talk, p appui.Page, after, before string) {
 	if after == "" || p.Reset || len(p.Entries) > 0 {
 		a.saveTalk(t)
 	}
-	t.again = after != "" && p.More && len(p.Entries) > 0
+	t.again = moreTalk(p, after)
+}
+
+func moreTalk(p appui.Page, after string) bool {
+	return p.More && after != "" && p.Cursor != "" && p.Cursor != after
 }
 
 func (a *App) readOlder(t *talk) {

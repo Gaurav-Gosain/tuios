@@ -104,14 +104,26 @@ var marks = strings.NewReplacer("**", "", "__", "", "`", "")
 
 func spoken(md string) string {
 	var said []string
-	code := false
+	var fence string
+	if strings.Contains(md, "\r") {
+		md = strings.ReplaceAll(strings.ReplaceAll(md, "\r\n", "\n"), "\r", "\n")
+	}
 	for l := range strings.Lines(md) {
 		l = strings.TrimSpace(l)
-		if strings.HasPrefix(l, "```") {
-			code = !code
+		if fence != "" {
+			if strings.HasPrefix(l, fence) && strings.Trim(l, fence[:1]) == "" {
+				fence = ""
+			}
 			continue
 		}
-		if code || l == "" || strings.HasPrefix(l, "|") || strings.Trim(l, "-*_ ") == "" {
+		if strings.HasPrefix(l, "```") || strings.HasPrefix(l, "~~~") {
+			if len(said) > 0 {
+				break
+			}
+			fence = l[:len(l)-len(strings.TrimLeft(l, l[:1]))]
+			continue
+		}
+		if l == "" || strings.HasPrefix(l, "|") || strings.Trim(l, "-*_ ") == "" {
 			if len(said) > 0 {
 				break
 			}
