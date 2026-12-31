@@ -1,7 +1,5 @@
 package config
 
-import "fmt"
-
 // SidebarEdgeConfig holds the file-only overrides for one screen edge under
 // [appearance.sidebar.left] or [appearance.sidebar.right]. The original
 // [appearance.sidebar] remains the configuration of the original rail. Its
@@ -129,8 +127,8 @@ func validateSidebarEdges(sidebar SidebarConfig, result *ValidationResult) {
 		if custom.HasCommand() && (!edge.resolved.Enabled || !placed) {
 			warn("custom.command", "the command cannot run unless this edge is enabled and its layout names custom")
 		}
-		if _, err := ParseSidebarCustomRefresh(custom.Refresh); err != nil {
-			warn("custom.refresh", fmt.Sprintf("%v. The section runs nothing", err))
-		}
+		validateSidebarSource(custom, func(key, message string) {
+			warn("custom."+key, message)
+		})
 	}
 }
