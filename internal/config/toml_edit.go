@@ -255,6 +255,19 @@ func (e *tomlEdit) setLeaf(path []string, v any) {
 		e.splice(at, at, []string{line})
 		return
 	}
+	for _, k := range slices.Backward(d.keys) {
+		if k.inArray || len(k.path) <= len(parent) || !slices.Equal(k.path[:len(parent)], parent) {
+			continue
+		}
+		start := 0
+		if k.header >= 0 {
+			start = len(d.headers[k.header].path)
+		}
+		if start < len(parent) {
+			e.splice(k.end, k.end, []string{dottedKey(parent[start:]) + "." + line})
+			return
+		}
+	}
 	e.appendBlock(append([]string{"[" + dottedKey(parent) + "]"}, line))
 }
 
