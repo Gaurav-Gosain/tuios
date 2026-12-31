@@ -47,7 +47,8 @@ type ReviewOptions struct {
 	OnListCheckpoints   func(host, session, window string) (CheckpointList, error)
 	OnCheckpointDiff    func(host, session, window string, n, contextLines int) (*review.Diff, error)
 	OnRestoreCheckpoint func(host, session, window string, n int) error
-	OnShipCommit        func(host, session, window, message string) (ShipResult, error)
+	OnShipCommitPreview func(host, session, window string) (*review.CommitPreview, error)
+	OnShipCommit        func(host, session, window, message string, previous *review.CommitPreview) (ShipResult, error)
 	OnShipPushPreview   func(host, session, window string) (ShipPreview, error)
 	OnShipPush          func(host, session, window, confirmToken string) (ShipResult, *ShipPreview, error)
 	OnShipPRPreview     func(host, session, window, title string, draft bool) (ShipPreview, error)
@@ -153,6 +154,8 @@ type ReviewScreen struct {
 	ShipPRTitle   *ui.Signal[string]
 	ShipPRDraft   *ui.Signal[bool]
 	ShipPreview   *ui.Signal[ShipPreview]
+	commitPreview *ui.Signal[*review.CommitPreview]
+	previewSeq    int
 	ShipBusy      *ui.Signal[bool]
 	ShipErr       *ui.Signal[string]
 
@@ -223,6 +226,7 @@ func NewReviewScreen(opts ReviewOptions) *ReviewScreen {
 		ShipPRDraft:   ui.NewSignal(false),
 		ShipPreview:   ui.NewSignalFunc(ShipPreview{}, func(a, b ShipPreview) bool { return false }),
 		ShipBusy:      ui.NewSignal(false),
+		commitPreview: ui.NewSignal[*review.CommitPreview](nil),
 		ShipErr:       ui.NewSignal(""),
 		composing:     ui.NewSignal[*composeTarget](nil),
 		draftText:     ui.NewSignal(""),
@@ -278,6 +282,9 @@ func (rs *ReviewScreen) LoadTarget(req LoadRequest) {
 	}
 	if req.Context <= 0 {
 		req.Context = DefaultContextLines
+	}
+	if rs.ShipOpen.Peek() {
+		rs.CloseShip()
 	}
 	rs.loadSeq++
 	rs.StagedFiles.Set(map[string]bool{})
@@ -1382,6 +1389,9 @@ func (rs *ReviewScreen) enqueueStage(file, header string, unstage bool) {
 	}
 	edits := append(rs.stages.Peek(), edit)
 	rs.stages.Set(edits)
+	if rs.ShipOpen.Peek() && rs.ShipTab.Peek() == "commit" && !rs.ShipBusy.Peek() {
+		rs.previewCommit()
+	}
 	if len(edits) == 1 {
 		rs.runStage()
 	}

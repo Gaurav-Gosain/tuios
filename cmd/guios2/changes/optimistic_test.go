@@ -95,7 +95,7 @@ func TestCommitWaitsForTheStageQueue(t *testing.T) {
 		rs := NewReviewScreen(ReviewOptions{
 			Post:        func(fn func()) { post <- fn },
 			OnStageFile: func(_, _, _, file string, _ bool) error { return fail },
-			OnShipCommit: func(_, _, _, _ string) (ShipResult, error) {
+			OnShipCommit: func(_, _, _, _ string, _ *review.CommitPreview) (ShipResult, error) {
 				order = append(order, "commit")
 				return ShipResult{Text: "Committed."}, nil
 			},
@@ -114,5 +114,38 @@ func TestCommitWaitsForTheStageQueue(t *testing.T) {
 		if fail != nil && (len(order) != 0 || !strings.Contains(rs.ShipErr.Peek(), "locked") || rs.ShipBusy.Peek()) {
 			t.Fatalf("after the failed stage: calls %v, error %q", order, rs.ShipErr.Peek())
 		}
+	}
+}
+
+func TestCommitPreviewWaitsForIndex(t *testing.T) {
+	post := make(chan func(), 2)
+	p := &review.CommitPreview{Staged: true, Tree: "abc", Files: []review.File{{Path: "f", Added: 1}, {Path: "g"}}, Other: 298}
+	reads, sends := 0, 0
+	rs := NewReviewScreen(ReviewOptions{
+		Post:                func(fn func()) { post <- fn },
+		OnStageFile:         func(_, _, _, _ string, _ bool) error { return nil },
+		OnShipCommitPreview: func(_, _, _ string) (*review.CommitPreview, error) { reads++; return p, nil },
+		OnShipCommit: func(_, _, _, _ string, got *review.CommitPreview) (ShipResult, error) {
+			if got != p {
+				t.Fatal(got)
+			}
+			sends++
+			return ShipResult{}, nil
+		},
+	})
+	rs.toggleStageFile("f")
+	rs.OpenShip()
+	rs.ShipCommitMsg.Set("message")
+	rs.runCommit()
+	if reads != 0 || sends != 0 {
+		t.Fatal("read an old index")
+	}
+	(<-post)()
+	if reads != 1 || rs.commitPreview.Peek() != p || p.Summary() != "Commits the 2 staged files. 298 other files stay as they are." {
+		t.Fatal(p)
+	}
+	rs.runCommit()
+	if sends != 1 {
+		t.Fatal(sends)
 	}
 }

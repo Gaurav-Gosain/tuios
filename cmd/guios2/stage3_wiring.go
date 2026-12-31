@@ -122,12 +122,32 @@ func (a *app) restoreCheckpoint(host, sess, win string, n int) error {
 	return r.Call("restore-checkpoint", params, nil)
 }
 
-func (a *app) shipCommit(host, sess, win, message string) (changes.ShipResult, error) {
+func (a *app) previewCommit(host, sess, win string) (*review.CommitPreview, error) {
+	r := a.ag.Remote(host)
+	if r == nil {
+		return nil, errNoDaemon
+	}
+	var status review.CommitStatus
+	if err := r.Call("ship-status", map[string]any{"session": sess, "window": win, "preview": true}, &status); err != nil {
+		return nil, err
+	}
+	return status.Preview, status.Check(nil)
+}
+
+func (a *app) shipCommit(host, sess, win, message string, previous *review.CommitPreview) (changes.ShipResult, error) {
 	r := a.ag.Remote(host)
 	if r == nil {
 		return changes.ShipResult{}, errNoDaemon
 	}
-	params := map[string]any{"message": message}
+	var status review.CommitStatus
+	instance, err := r.CallRun("", "ship-status", map[string]any{"session": sess, "window": win, "preview": true}, &status)
+	if err != nil {
+		return changes.ShipResult{}, err
+	}
+	if err := status.Check(previous); err != nil {
+		return changes.ShipResult{}, err
+	}
+	params := map[string]any{"message": message, "expected_tree": status.Preview.Tree, "staged": status.Preview.Staged}
 	if sess != "" {
 		params["session"] = sess
 	}
@@ -138,7 +158,7 @@ func (a *app) shipCommit(host, sess, win, message string) (changes.ShipResult, e
 		Branch string `json:"branch"`
 		Commit string `json:"commit"`
 	}
-	if err := r.Call("ship-commit", params, &out); err != nil {
+	if err := r.CallAs(instance, "ship-commit", params, &out); err != nil {
 		return changes.ShipResult{}, err
 	}
 	return changes.ShipResult{

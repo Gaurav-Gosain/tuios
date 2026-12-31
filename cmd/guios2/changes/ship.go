@@ -8,6 +8,7 @@ import (
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/theme"
+	"github.com/Gaurav-Gosain/tuios/internal/review"
 )
 
 // ShipPreview describes what a push or pull-request verb will do before the
@@ -30,13 +31,12 @@ type ShipResult struct {
 // OpenShip opens the Ship sheet (Commit, Push, Pull request) in Review.
 func (rs *ReviewScreen) OpenShip() {
 	rs.ShipOpen.Set(true)
-	rs.ShipTab.Set("commit")
-	rs.ShipErr.Set("")
-	rs.ShipPreview.Set(ShipPreview{})
+	rs.SelectShipTab("commit")
 }
 
 // CloseShip closes the Ship sheet.
 func (rs *ReviewScreen) CloseShip() {
+	rs.previewSeq++
 	rs.ShipOpen.Set(false)
 	rs.ShipErr.Set("")
 	rs.ShipPreview.Set(ShipPreview{})
@@ -45,15 +45,61 @@ func (rs *ReviewScreen) CloseShip() {
 // SelectShipTab switches between "commit", "push", and "pr" and loads the
 // dry-run preview for outbound actions before anything is sent.
 func (rs *ReviewScreen) SelectShipTab(tab string) {
+	rs.previewSeq++
 	rs.ShipTab.Set(tab)
 	rs.ShipErr.Set("")
 	rs.ShipPreview.Set(ShipPreview{})
 	switch tab {
+	case "commit":
+		rs.previewCommit()
 	case "push":
 		rs.previewPush()
 	case "pr":
 		rs.previewPR()
 	}
+}
+
+func (rs *ReviewScreen) previewCommit() {
+	rs.previewSeq++
+	seq := rs.previewSeq
+	rs.commitPreview.Set(nil)
+	read := rs.opts.OnShipCommitPreview
+	if read == nil {
+		return
+	}
+	host, sess, win := rs.Host.Peek(), rs.Session.Peek(), rs.Window.Peek()
+	run := func(stageErr error) {
+		if seq != rs.previewSeq {
+			return
+		}
+		if stageErr != nil {
+			rs.ShipErr.Set(stageErr.Error())
+			return
+		}
+		apply := func(p *review.CommitPreview, err error) {
+			if seq != rs.previewSeq {
+				return
+			}
+			if err != nil {
+				rs.ShipErr.Set(err.Error())
+				return
+			}
+			rs.commitPreview.Set(p)
+		}
+		if rs.ctx == nil {
+			apply(read(host, sess, win))
+			return
+		}
+		go func() {
+			p, err := read(host, sess, win)
+			rs.post(func() { apply(p, err) })
+		}()
+	}
+	if len(rs.stages.Peek()) > 0 {
+		rs.afterStages = run
+		return
+	}
+	run(nil)
 }
 
 func (rs *ReviewScreen) previewPush() {
@@ -118,6 +164,13 @@ func (rs *ReviewScreen) previewPR() {
 }
 
 func (rs *ReviewScreen) runCommit() {
+	if rs.ShipBusy.Peek() {
+		return
+	}
+	previous := rs.commitPreview.Peek()
+	if rs.opts.OnShipCommitPreview != nil && (previous == nil || len(previous.Files) == 0) {
+		return
+	}
 	if rs.opts.OnShipCommit == nil {
 		rs.ShipErr.Set("Commit is not connected. Select a live session and try again.")
 		return
@@ -169,12 +222,12 @@ func (rs *ReviewScreen) runCommit() {
 			return
 		}
 		if c == nil {
-			res, err := fn(host, sess, win, msg)
+			res, err := fn(host, sess, win, msg, previous)
 			apply(res, err)
 			return
 		}
 		go func() {
-			res, err := fn(host, sess, win, msg)
+			res, err := fn(host, sess, win, msg, previous)
 			c.Post(func() { apply(res, err) })
 		}()
 	}
@@ -335,34 +388,34 @@ func (rs *ReviewScreen) shipSheet() {
 }
 
 func (rs *ReviewScreen) shipCommitBody() {
-	d := rs.Diff.Get()
-	br := rs.Branch.Get()
-	var lines []string
-	if br != "" {
-		lines = append(lines, "Commit changes on branch "+br)
-	}
-	if d != nil {
-		for i, f := range d.Files {
-			if i >= 6 {
-				lines = append(lines, fmt.Sprintf("  … and %d more files", len(d.Files)-i))
-				break
+	p := rs.commitPreview.Get()
+	if p == nil {
+		if rs.ShipErr.Get() == "" {
+			ui.Text("Checking changes…").Style(s.FontSize(12), s.TextColor(theme.Text2))
+		}
+	} else {
+		ui.Column().Style(s.Padding(10, 12), s.Gap(4), s.Radius(8), s.Background(theme.Well), s.BorderWidth(1), s.BorderColor(theme.Line)).Children(func() {
+			ui.Text("What commit will do:").Style(s.FontSize(12), s.FontWeight(s.Semibold), s.TextColor(theme.Text2))
+			if br := rs.Branch.Get(); br != "" {
+				ui.Text("Commit changes on branch "+br).Style(s.Font(rs.opts.MonoFont), s.FontSize(12), s.TextColor(theme.Text3))
 			}
-			lines = append(lines, fmt.Sprintf("  %s (+%d -%d)", f.Path, f.Added, f.Removed))
-		}
+			ui.Text(p.Summary()).Style(s.FontSize(13), s.TextColor(theme.Text))
+			if len(p.Files) > 0 {
+				ui.ScrollView().Style(s.Height(float32(min(6, len(p.Files))*19)), s.Width(s.Fill)).Children(func() {
+					for _, f := range p.Files {
+						ui.Text(fmt.Sprintf("%s (+%d -%d)", f.Path, f.Added, f.Removed)).Style(s.Font(rs.opts.MonoFont), s.Height(19), s.NoShrink(true), s.FontSize(12), s.TextColor(theme.Text3))
+					}
+				})
+			}
+		})
 	}
-	if len(lines) == 0 {
-		lines = []string{"No uncommitted changes detected."}
-	}
-	ui.Column().Style(s.Padding(10, 12), s.Gap(4), s.Radius(8), s.Background(theme.Well), s.BorderWidth(1), s.BorderColor(theme.Line)).Children(func() {
-		ui.Text("What commit will do:").Style(s.FontSize(12), s.FontWeight(s.Semibold), s.TextColor(theme.Text2))
-		for _, ln := range lines {
-			ui.Text(ln).Style(s.Font(rs.opts.MonoFont), s.FontSize(12), s.TextColor(theme.Text3))
-		}
-	})
 	in := ui.TextInputBase(rs.ShipCommitMsg).Placeholder("Commit message").OnSubmit(rs.runCommit)
 	in.Style(s.Width(s.Fill), s.Height(34), s.Padding(0, 10), s.Radius(8), s.BorderWidth(1),
 		s.Background(theme.Well), s.BorderColor(theme.Line), s.Focused(s.BorderColor(s.Palette.Accent)), s.FontSize(13), s.TextColor(theme.Text), s.PlaceholderColor(theme.Text3)).
 		Label("Commit message").FocusRing(false)
+	if p == nil || len(p.Files) == 0 {
+		return
+	}
 	ui.Row().Style(s.Direction(s.Horizontal), s.Gap(8), s.Justify(s.End), s.Width(s.Fill)).Children(func() {
 		ui.ButtonBase().Style(rvSendBtn, s.Height(32), s.Background(theme.Accent), s.TextColor(theme.AccentInk)).
 			Label("Confirm commit").OnClick(rs.runCommit).

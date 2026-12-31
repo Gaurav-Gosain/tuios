@@ -801,6 +801,7 @@ func (a *app) Review() *changes.ReviewScreen {
 			OnListCheckpoints:   a.listCheckpoints,
 			OnCheckpointDiff:    a.checkpointDiff,
 			OnRestoreCheckpoint: a.restoreCheckpoint,
+			OnShipCommitPreview: a.previewCommit,
 			OnShipCommit:        a.shipCommit,
 			OnShipPushPreview:   a.shipPushPreview,
 			OnShipPush:          a.shipPush,
