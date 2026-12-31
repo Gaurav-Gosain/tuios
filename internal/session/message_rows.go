@@ -47,14 +47,16 @@ type logRow struct {
 }
 
 type logClient struct {
-	Kind     string `json:"kind"`
-	Peer     string `json:"peer,omitempty"`
-	Window   string `json:"window,omitempty"`
-	Target   string `json:"target"`
-	ID       string `json:"id"`
-	Prompt   string `json:"prompt"`
-	Position int    `json:"position,omitempty"`
-	At       int64  `json:"at"`
+	Kind       string `json:"kind"`
+	Peer       string `json:"peer,omitempty"`
+	Window     string `json:"window,omitempty"`
+	Target     string `json:"target"`
+	ID         string `json:"id"`
+	Prompt     string `json:"prompt"`
+	Position   int    `json:"position,omitempty"`
+	Delivering bool   `json:"delivering,omitempty"`
+	Parts      int    `json:"parts,omitempty"`
+	At         int64  `json:"at"`
 }
 
 func (r *logRow) isMail() bool {

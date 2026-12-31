@@ -115,6 +115,7 @@ func (q *queueDedup) savedRows(now time.Time) (rows []*logRow) {
 		if e := q.seen[k]; now.Sub(e.at) < queueDedupAge {
 			c := k.client()
 			c.Prompt, c.Position, c.At = e.res.ID, e.res.Position, e.at.UnixNano()
+			c.Delivering, c.Parts = e.res.Delivering, e.res.Parts
 			rows = append(rows, &logRow{Op: rowClient, Client: c})
 		}
 	}
@@ -128,7 +129,7 @@ func (q *queueDedup) restore(clients []*logClient) {
 		k := queueDedupKey{kind: c.Kind, peer: c.Peer, window: c.Window, target: c.Target, id: c.ID}
 		at := time.Unix(0, c.At)
 		if prev, known := q.seen[k]; !known || at.After(prev.at) {
-			q.keepLocked(k, queueDedupEntry{res: queuedResult{ID: c.Prompt, Position: c.Position, Queued: c.Position}, at: at})
+			q.keepLocked(k, queueDedupEntry{res: queuedResult{ID: c.Prompt, Position: c.Position, Queued: c.Position, Delivering: c.Delivering, Parts: c.Parts}, at: at})
 		}
 	}
 }

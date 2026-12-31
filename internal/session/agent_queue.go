@@ -271,6 +271,7 @@ type queuedResult struct {
 	ID         string
 	Position   int
 	Queued     int
+	Parts      int
 	Delivering bool
 }
 
@@ -331,17 +332,18 @@ func (d *Daemon) queuePrompt(sess *Session, target *WindowState, e *queueEntry) 
 	if len(pq.entries) == 1 && rest.unknown {
 		e.waitsFor(queueUnknown)
 	}
-	res := queuedResult{ID: e.id, Position: len(pq.entries), Queued: len(pq.entries)}
+	res := queuedResult{ID: e.id, Position: len(pq.entries), Queued: len(pq.entries), Parts: len(e.parts)}
+	stamp := q.typed[target.ID].at
+	if res.Position == 1 && !pq.delivering && rest.ready && (stamp == 0 || rest.stateAt > stamp) {
+		res.Delivering = true
+	}
 	if !e.mailWake {
 		rec := e.handoffRecord()
 		if e.client != nil {
 			e.client.Prompt, e.client.Position, e.client.At = e.id, res.Position, e.at
+			e.client.Delivering, e.client.Parts = res.Delivering, res.Parts
 		}
 		q.log.add(&logRow{Op: rowQueue, Session: pq.sid, Window: target.ID, Entry: &rec, Client: e.client})
-	}
-	stamp := q.typed[target.ID].at
-	if res.Position == 1 && !pq.delivering && rest.ready && (stamp == 0 || rest.stateAt > stamp) {
-		res.Delivering = true
 	}
 	if !pq.delivering && pq.entries[0].state == queueWaiting {
 		if _, wait, look := q.restLocked(rest, stamp, now); look {

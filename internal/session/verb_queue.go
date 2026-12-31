@@ -132,8 +132,8 @@ func (d *Daemon) verbQueuePrompt(cs *connState, params json.RawMessage) (any, *v
 	if repeat {
 		out["duplicate"] = true
 	}
-	if p.Parts != nil {
-		out["parts"] = len(p.Parts)
+	if res.Parts > 0 {
+		out["parts"] = res.Parts
 	}
 	return out, nil
 }
