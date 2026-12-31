@@ -246,7 +246,8 @@ func nodesPath() string { return filepath.Join(trpinfo.Dir(), nodesName) }
 // homes on and the last address that reached it. The pin of the node is
 // its node id, so known_nodes does not store it again. A line of
 // known_nodes is "NODE RELAYS [ADDR]", where RELAYS is a comma-separated
-// list of relay URLs, or "-" for none.
+// list of relay URLs, or "-" for none. A URL with a comma starts with
+// "!" and uses query escaping in this file.
 type KnownNode struct {
 	Node   transport.NodeID
 	Relays []string
@@ -464,7 +465,16 @@ func readNodes() (map[transport.NodeID]KnownNode, error) {
 		}
 		k := KnownNode{Node: n}
 		if fields[1] != "-" {
-			k.Relays = strings.Split(fields[1], ",")
+			for raw := range strings.SplitSeq(fields[1], ",") {
+				if escaped, ok := strings.CutPrefix(raw, "!"); ok {
+					decoded, err := url.QueryUnescape(escaped)
+					if err != nil {
+						continue
+					}
+					raw = decoded
+				}
+				k.Relays = append(k.Relays, raw)
+			}
 		}
 		if len(fields) == 3 {
 			k.Addr = fields[2]
@@ -489,7 +499,15 @@ func writeNodes(nodes map[transport.NodeID]KnownNode) error {
 		if len(k.Relays) == 0 {
 			b.WriteByte('-')
 		} else {
-			b.WriteString(strings.Join(k.Relays, ","))
+			for i, raw := range k.Relays {
+				if i > 0 {
+					b.WriteByte(',')
+				}
+				if strings.ContainsAny(raw, ", \t\r\n") {
+					raw = "!" + url.QueryEscape(raw)
+				}
+				b.WriteString(raw)
+			}
 		}
 		if k.Addr != "" {
 			b.WriteByte(' ')
