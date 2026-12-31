@@ -2,6 +2,7 @@ package app
 
 import (
 	"cmp"
+	"fmt"
 	"slices"
 	"time"
 
@@ -209,6 +210,10 @@ func (m *OS) switchToWorkspace(workspace, focusTarget int) {
 	m.settleSizes(func() { m.switchToWorkspaceHeld(workspace, focusTarget) })
 }
 
+func (m *OS) workspaceNotice(ws int) string {
+	return fmt.Sprintf("Switched to workspace %d", m.workspaceDisplayNumber(ws))
+}
+
 func (m *OS) switchToWorkspaceHeld(workspace, focusTarget int) {
 	if (workspace < 1 || workspace > m.NumWorkspaces) && !session.IsScratchWorkspace(workspace) {
 		m.LogWarn("Cannot switch to workspace %d: out of range (1-%d)", workspace, m.NumWorkspaces)
@@ -227,6 +232,9 @@ func (m *OS) switchToWorkspaceHeld(workspace, focusTarget int) {
 	}
 
 	oldWorkspace := m.CurrentWorkspace
+	if m.ClearNotification(m.workspaceNotice(oldWorkspace)) && !session.IsScratchWorkspace(workspace) {
+		m.ShowNotification(m.workspaceNotice(workspace), "info", 2*time.Second)
+	}
 	if !session.IsScratchWorkspace(oldWorkspace) && !session.IsScratchWorkspace(workspace) {
 		m.lastWorkspace = oldWorkspace
 	}

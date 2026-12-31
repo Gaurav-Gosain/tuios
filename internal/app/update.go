@@ -2315,7 +2315,8 @@ func (m *OS) dispatchMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 				}
 
 				if oldWorkspace != newWorkspace && !session.IsScratchWorkspace(oldWorkspace) && !session.IsScratchWorkspace(newWorkspace) {
-					m.ShowNotification(fmt.Sprintf("Switched to workspace %d", m.workspaceDisplayNumber(newWorkspace)), "info", 2*time.Second)
+					m.ClearNotification(m.workspaceNotice(oldWorkspace))
+					m.ShowNotification(m.workspaceNotice(newWorkspace), "info", 2*time.Second)
 				}
 				m.flushPiPNote()
 				if note := m.heldNotice; note != "" {
