@@ -1,7 +1,6 @@
 package tuie2e
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -90,16 +89,32 @@ func markerColumn(s tuitest.Screen, marker string) int {
 	return -1
 }
 
+// A dock update can write bytes before the client reads the key. Use the
+// client's settle probe, then let the caller check what the key changed.
 func send(t *testing.T, term *tuitest.Terminal, keys ...any) {
 	t.Helper()
-	before, _ := term.Progress()
 	if err := term.SendKeys(keys...); err != nil {
 		t.Fatal(err)
 	}
-	waitUntil(t, fmt.Sprintf("tuios draws a frame after %q", keys), uiTimeout, func() (bool, string) {
-		n, _ := term.Progress()
-		return n > before, fmt.Sprintf("%d output bytes before the keys, %d now", before, n)
-	})
+	if err := settleScreen(term, uiTimeout); err != nil {
+		t.Fatalf("The client did not finish processing %q. %v\n%s", keys, err, term.Snapshot())
+	}
+}
+
+// In terminal mode the cursor follows the shell. In window mode the client
+// parks the hidden cursor on the focused pane. Both work without a daemon.
+func sendFocus(t *testing.T, term *tuitest.Terminal, side string, keys ...any) {
+	t.Helper()
+	send(t, term, keys...)
+	if err := term.WaitFor(func(s tuitest.Screen) bool {
+		x, _, visible := s.Cursor()
+		cols, _ := s.Size()
+		return visible == (keys[0] != tuitest.Tab) && (x < cols/2) == (side == "left")
+	}, uiTimeout); err != nil {
+		x, y, visible := term.Screen().Cursor()
+		t.Fatalf("The %s pane did not get focus after %q. Cursor at (%d, %d), visible=%v. %v\n%s",
+			side, keys, x, y, visible, err, term.Snapshot())
+	}
 }
 
 func sendNoFrame(t *testing.T, term *tuitest.Terminal, keys ...any) {
@@ -113,8 +128,8 @@ func sendNoFrame(t *testing.T, term *tuitest.Terminal, keys ...any) {
 func altArrowRoundTrips(t *testing.T, term *tuitest.Terminal) {
 	t.Helper()
 	for range 3 {
-		send(t, term, tuitest.Alt(tuitest.Left))
-		send(t, term, tuitest.Alt(tuitest.Right))
+		sendFocus(t, term, "left", tuitest.Alt(tuitest.Left))
+		sendFocus(t, term, "right", tuitest.Alt(tuitest.Right))
 	}
 }
 
@@ -123,13 +138,13 @@ func altArrowRoundTrips(t *testing.T, term *tuitest.Terminal) {
 // it back.
 func TestAltArrowsMoveFocus(t *testing.T) {
 	term := focusPanes(t, focusFixture{config: sharedBordersConfig})
-	send(t, term, tuitest.Alt(tuitest.Left))
+	sendFocus(t, term, "left", tuitest.Alt(tuitest.Left))
 	send(t, term, `printf "LM%sK\n" AR`, tuitest.Enter)
 	waitText(t, term, "the marker after alt+left", "LMARK")
 	if col := markerColumn(term.Screen(), "LMARK"); col < 0 || col >= 80 {
 		t.Fatalf("after alt+left the marker landed at column %d, want the left pane\n%s", col, term.Snapshot())
 	}
-	send(t, term, tuitest.Alt(tuitest.Right))
+	sendFocus(t, term, "right", tuitest.Alt(tuitest.Right))
 	send(t, term, `printf "RM%sK\n" AR`, tuitest.Enter)
 	waitText(t, term, "the marker after alt+right", "RMARK")
 	if col := markerColumn(term.Screen(), "RMARK"); col < 80 {
@@ -145,8 +160,9 @@ type focusCase struct {
 func tabRoundTrips(t *testing.T, term *tuitest.Terminal) {
 	t.Helper()
 	leaveTerminalMode(t, term)
-	for range 6 {
-		send(t, term, tuitest.Tab)
+	for range 3 {
+		sendFocus(t, term, "left", tuitest.Tab)
+		sendFocus(t, term, "right", tuitest.Tab)
 	}
 }
 
@@ -202,8 +218,8 @@ func TestFocusAutoEnterAddsNoLine(t *testing.T) {
 		focusFixture{config: sharedBordersConfig + "auto_enter_terminal_on_focus = 'targeted'\n"},
 		func(t *testing.T, term *tuitest.Terminal) {
 			leaveTerminalMode(t, term)
-			send(t, term, "1")
-			send(t, term, tuitest.Alt(tuitest.Right))
+			sendFocus(t, term, "left", "1")
+			sendFocus(t, term, "right", tuitest.Alt(tuitest.Right))
 			altArrowRoundTrips(t, term)
 		}})
 }
@@ -222,8 +238,8 @@ func TestFocusKittyReleaseAddsNoLine(t *testing.T) {
 	runFocusCase(t, focusCase{focusFixture{config: sharedBordersConfig},
 		func(t *testing.T, term *tuitest.Terminal) {
 			for range 3 {
-				send(t, term, tuitest.Key("\x1b[1;3D"), tuitest.Key("\x1b[1;3:3D"))
-				send(t, term, tuitest.Key("\x1b[1;3C"), tuitest.Key("\x1b[1;3:3C"))
+				sendFocus(t, term, "left", tuitest.Key("\x1b[1;3D"), tuitest.Key("\x1b[1;3:3D"))
+				sendFocus(t, term, "right", tuitest.Key("\x1b[1;3C"), tuitest.Key("\x1b[1;3:3C"))
 			}
 		}})
 }
