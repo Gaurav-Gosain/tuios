@@ -310,7 +310,11 @@ func (a *App) messageRow(t *talk, x *attached, draft *ui.Signal[string], hint fu
 				if (a.wide() || a.Hooks.Speech != nil) && a.Hooks.Dictate != nil {
 					width -= 52
 				}
-				return width >= 390 && a.scale() < largeText && some() && len(x.pics) == 0
+				fits := width >= 390 && a.scale() < largeText
+				if stacked() {
+					fits = t.page().Width >= 360
+				}
+				return fits && some() && len(x.pics) == 0
 			}, func() {
 				roundIcon("image", "Add photos", func() {
 					if x.busy == "" {
