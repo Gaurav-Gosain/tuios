@@ -60,7 +60,8 @@ redraw does no layout.
 A long `kv` value wraps under its value column. `table` cells and `stat`
 tiles stay on one row and end in an ellipsis when they are cut.
 
-`markdown` and `diff` show their source. `image` shows its alt text.
+`markdown` draws its text formatted, and a fenced `tml` block as a live part.
+`diff` shows its source. `image` shows its alt text.
 Nothing is left out without a mark.
 
 Columns and areas get an axis when they have the room. A line with more than
