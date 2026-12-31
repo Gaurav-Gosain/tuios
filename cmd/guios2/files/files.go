@@ -218,7 +218,14 @@ func join(dir, name string) string {
 	if strings.Contains(dir, "\\") && !strings.Contains(dir, "/") {
 		return dir + "\\" + name
 	}
-	return path.Join(dir, name)
+	return joinSlash(dir, name)
+}
+
+func joinSlash(rel, name string) string {
+	if rel == "" {
+		return path.Clean(name)
+	}
+	return path.Clean(rel + "/" + name)
 }
 
 func (t *Tree) flatten() []item {
@@ -245,11 +252,12 @@ func (t *Tree) flatten() []item {
 		if e != nil && e.op != opRename && e.dir == dir {
 			out = append(out, item{Dir: e.op == opFolder, rel: rel, parent: dir, depth: depth, edit: true})
 		}
+		out = slices.Grow(out, len(entries))
 		for _, en := range entries {
 			if en.Dir && en.Name == ".git" {
 				continue
 			}
-			it := item{FSEntry: en, path: join(dir, en.Name), rel: path.Join(rel, en.Name), parent: dir, depth: depth}
+			it := item{FSEntry: en, path: join(dir, en.Name), rel: joinSlash(rel, en.Name), parent: dir, depth: depth}
 			it.open = en.Dir && t.open[it.path]
 			it.edit = e != nil && e.op == opRename && e.path == it.path
 			out = append(out, it)
