@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -36,11 +37,12 @@ func (m *OS) AppendToNewestBuffer(text string, line bool) tea.Cmd {
 		var b pastebuf.Buffer
 		var err error
 		if newest, gerr := store.Get("", 0, nil); gerr == nil && newest.Name != "" {
-			b, err = store.Set(newest.Name, appendSep(newest.Data, line)+text, true, pastebuf.Owner{}, nil)
+			text = appendSep(newest.Data, line) + text
+			b, err = store.Set(newest.Name, text, true, pastebuf.Owner{}, nil)
 		} else {
 			b, err = store.Add(text, pastebuf.Owner{})
 		}
-		return m.handlePasteBufferAppended(PasteBufferAppendedMsg{seq: m.selectionSeq, Name: b.Name, Data: b.Data, Added: len(text), Err: err})
+		return m.handlePasteBufferAppended(PasteBufferAppendedMsg{seq: m.selectionSeq, Name: b.Name, Data: b.Data, Added: utf8.RuneCountInString(text), Err: err})
 	}
 	seq := m.selectionSeq
 	call := m.bufferCall()
@@ -72,9 +74,9 @@ func (m *OS) AppendToNewestBuffer(text string, line bool) tea.Cmd {
 			return PasteBufferAppendedMsg{Err: err}
 		}
 		params := map[string]any{"data": text}
-		whole := text
+		add, whole := text, text
 		if res.Name != "" {
-			add := appendSep(prev, line) + text
+			add = appendSep(prev, line) + text
 			params = map[string]any{"name": res.Name, "data": add, "append": true}
 			whole = prev + add
 		}
@@ -86,7 +88,7 @@ func (m *OS) AppendToNewestBuffer(text string, line bool) tea.Cmd {
 			Name string `json:"name"`
 		}
 		_ = jsonx.Unmarshal(raw, &set)
-		return PasteBufferAppendedMsg{seq: seq, Name: set.Name, Data: whole, Added: len(text)}
+		return PasteBufferAppendedMsg{seq: seq, Name: set.Name, Data: whole, Added: utf8.RuneCountInString(add)}
 	}
 }
 
