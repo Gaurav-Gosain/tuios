@@ -93,10 +93,54 @@ func TestMobileDisabledMachine(t *testing.T) {
 		s.mu.Lock()
 		calls := maps.Clone(s.calls)
 		s.mu.Unlock()
-		if calls["list-agents"] != 1 || calls["list-sessions"] != 2 || calls["list-hosts"] != 2 || verb == "list-agents" && calls["list-attention"] != 0 {
+		if calls["list-agents"] != 2 || calls["list-sessions"] != 2 || calls["list-hosts"] != 2 || verb == "list-agents" && calls["list-attention"] != 0 {
 			t.Fatal(calls)
 		}
 	}
+}
+
+// TestMobileFindsAgentsAgain enables agent features on a machine that had them
+// off. A refresh by the person finds them on the same connection, and nothing
+// asks before that.
+func TestMobileFindsAgentsAgain(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s := &zzStub{calls: map[string]int{}, failAll: "list-agents", failCode: "agents_disabled"}
+		r := dc.NewRemote(s, "mobile")
+		defer r.Close()
+		m := NewMobileModel(r, nil)
+		if err := m.Refresh(); err != nil || !m.State().AgentsDisabled {
+			t.Fatalf("start: %v %+v", err, m.State())
+		}
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		wctx, _ := m.watchTypes(ctx)
+		s.mu.Lock()
+		s.failAll = ""
+		s.mu.Unlock()
+		if err := m.Read(AllLists); err != nil || !m.State().AgentsDisabled {
+			t.Fatalf("an automatic read: %v %+v", err, m.State())
+		}
+		s.mu.Lock()
+		asked := s.calls["list-agents"]
+		s.mu.Unlock()
+		if asked != 1 {
+			t.Fatalf("an automatic read asked for agents: %d calls", asked)
+		}
+		m.SetOnlyTerminals(true)
+		if err := m.Refresh(); err != nil || !m.State().AgentsDisabled {
+			t.Fatalf("only terminals: %v %+v", err, m.State())
+		}
+		m.SetOnlyTerminals(false)
+		if err := m.Refresh(); err != nil {
+			t.Fatal(err)
+		}
+		if m.State().AgentsDisabled || wctx.Err() == nil {
+			t.Fatalf("the refresh did not turn the agent views on: %+v", m.State())
+		}
+		if _, types := m.watchTypes(ctx); !slices.Contains(types, dc.EventAgentState) {
+			t.Fatalf("the new subscription has no agent events: %v", types)
+		}
+	})
 }
 
 // TestMobileDisabledEvent checks that only a local close changes this connection.

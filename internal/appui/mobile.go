@@ -79,8 +79,30 @@ func (m *MobileModel) setAgentsDisabled(off bool) {
 	}
 }
 
-// Refresh reads every list again.
-func (m *MobileModel) Refresh() error { return m.Read(AllLists) }
+// Refresh reads every list again, for a person who asks. On a machine that has
+// disabled agent features it first checks if they are on again.
+func (m *MobileModel) Refresh() error {
+	m.mu.Lock()
+	check := m.machineDisabled && !m.onlyTerminals
+	m.mu.Unlock()
+	if check {
+		m.checkAgents()
+	}
+	return m.Read(AllLists)
+}
+
+func (m *MobileModel) checkAgents() {
+	if _, err := m.r.Agents(); err != nil {
+		return
+	}
+	if _, err := m.attention(); err != nil {
+		return
+	}
+	m.mu.Lock()
+	m.machineDisabled = false
+	m.setAgentsDisabled(m.onlyTerminals)
+	m.mu.Unlock()
+}
 
 // Read reads some of the lists again.
 func (m *MobileModel) Read(what Lists) error {
