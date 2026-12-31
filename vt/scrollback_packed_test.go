@@ -510,3 +510,64 @@ func TestScrollbackDecodesEveryTruncationSafely(t *testing.T) {
 		}
 	}
 }
+
+func TestScrollbackChunkMetadataCompact(t *testing.T) {
+	if got := unsafe.Sizeof(sbChunk{}); got > 96 {
+		t.Fatalf("sizeof(sbChunk) = %d, want <= 96", got)
+	}
+	sb := NewScrollback(10000)
+	line := make(uv.Line, 40)
+	for x := range line {
+		line[x] = uv.Cell{Content: "a", Width: 1}
+	}
+	for range 4 * sbChunkLines {
+		sb.PushLine(line)
+	}
+	if !sb.chunks[0].compressed {
+		t.Fatal("oldest chunk should be compressed")
+	}
+	if sb.chunks[0].ends != nil {
+		t.Fatalf("compressed chunk retained ends slice of len %d, want nil", len(sb.chunks[0].ends))
+	}
+	if sb.chunks[0].gramMask != nil {
+		t.Fatal("unsearched chunk allocated gramMask, want nil")
+	}
+	if sb.chunks[0].wraps != nil {
+		t.Fatalf("unwrapped chunk allocated wraps slice of len %d, want nil", len(sb.chunks[0].wraps))
+	}
+	if got := sb.Line(0); len(got) != 40 || got[0].Content != "a" {
+		t.Fatalf("Line(0) after compact compress = len %d, want 40", len(got))
+	}
+}
+
+func TestColdHistorySliceAcrossWrap(t *testing.T) {
+	n := sbChunkLines * 6
+	sb := NewScrollback(n)
+	for i := range n + 17 {
+		line := styledLine(40)
+		line[0] = uv.Cell{Content: "e\u0301", Width: 1, Link: uv.Link{URL: "https://example.org/"}}
+		sb.PushLine(line)
+		if i%31 == 0 {
+			sb.setWrapped(sb.Len()-1, true)
+			sb.setPadded(sb.Len() - 1)
+		}
+	}
+	from, end := sbChunkLines-20, 2*sbChunkLines+3
+	copy := sb.copyLines(from, end)
+	sb.Clear()
+	for range n {
+		sb.PushBlankLine(40)
+	}
+	seen := 0
+	copy.Rows(0, copy.Len(), func(i int, line uv.Line) bool {
+		want := (i+from+17)%31 == 0
+		if len(line) != 40 || line[0].Content != "e\u0301" || line[0].Link.URL != "https://example.org/" || copy.Wrapped(i) != want || copy.Padded(i) != want {
+			t.Fatalf("lost content or wrap at %d", i)
+		}
+		seen++
+		return true
+	})
+	if seen != end-from {
+		t.Fatalf("got %d rows", seen)
+	}
+}

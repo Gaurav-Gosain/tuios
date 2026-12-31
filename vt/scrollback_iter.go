@@ -48,6 +48,7 @@ func (sb *Scrollback) eachRow(from, end int, fn func(index int, line uv.Line) bo
 			sbDataPool.Put(p)
 		}
 	}()
+	var endsBuf [sbChunkLines]uint32
 	decChunk := -1
 	initLen := 0
 	prevUsed := 0
@@ -56,14 +57,15 @@ func (sb *Scrollback) eachRow(from, end int, fn func(index int, line uv.Line) bo
 		ci, li := sb.locate(i)
 		c := &sb.chunks[ci]
 		var raw []byte
-		raw, decBuf = sb.chunkRaw(ci, decBuf, &decChunk)
-		limit := min(len(c.ends), li+(end-i))
+		var ends []uint32
+		raw, ends, decBuf = sb.chunkRaw(ci, decBuf, endsBuf[:], &decChunk)
+		limit := min(c.lineCount(), li+(end-i))
 		var start uint32
 		if li > 0 {
-			start = c.ends[li-1]
+			start = ends[li-1]
 		}
 		for ; li < limit; li++ {
-			stop := c.ends[li]
+			stop := ends[li]
 			data := raw[start:stop]
 			start = stop
 			w, n := lineWidth(data)
@@ -115,19 +117,21 @@ func (sb *Scrollback) eachText(from, end int, fn func(index, width int, cells []
 			sbDataPool.Put(p)
 		}
 	}()
+	var endsBuf [sbChunkLines]uint32
 	decChunk := -1
 	for i := from; i < end; {
 		ci, li := sb.locate(i)
 		c := &sb.chunks[ci]
 		var raw []byte
-		raw, decBuf = sb.chunkRaw(ci, decBuf, &decChunk)
-		limit := min(len(c.ends), li+(end-i))
+		var ends []uint32
+		raw, ends, decBuf = sb.chunkRaw(ci, decBuf, endsBuf[:], &decChunk)
+		limit := min(c.lineCount(), li+(end-i))
 		var start uint32
 		if li > 0 {
-			start = c.ends[li-1]
+			start = ends[li-1]
 		}
 		for ; li < limit; li++ {
-			stop := c.ends[li]
+			stop := ends[li]
 			data := raw[start:stop]
 			start = stop
 			w, n := lineWidth(data)
@@ -307,19 +311,23 @@ func (sb *Scrollback) copyLines(from, end int) *ScrollbackCopy {
 	c.chunks = make([]sbChunk, numChunks)
 	for k := range numChunks {
 		src := &sb.chunks[firstCI+k]
-		limit := len(src.ends)
+		limit := src.lineCount()
 		if k == numChunks-1 {
 			limit = lastLI + 1
 		}
-		ends := make([]uint32, limit)
-		copy(ends, src.ends[:limit])
-		wraps := make([]rowFlag, limit)
-		copy(wraps, src.wraps[:limit])
+		var wraps []rowFlag
+		if wn := min(len(src.wraps), limit); wn > 0 {
+			wraps = make([]rowFlag, wn)
+			copy(wraps, src.wraps[:wn])
+		}
+		var ends []uint32
 		var data []byte
 		if src.compressed {
 			data = make([]byte, len(src.data))
 			copy(data, src.data)
 		} else if limit > 0 {
+			ends = make([]uint32, limit)
+			copy(ends, src.ends[:limit])
 			dataLen := src.ends[limit-1]
 			data = make([]byte, dataLen)
 			copy(data, src.data[:dataLen])
@@ -329,6 +337,8 @@ func (sb *Scrollback) copyLines(from, end int) *ScrollbackCopy {
 			ends:       ends,
 			wraps:      wraps,
 			rawLen:     src.rawLen,
+			dataLen:    src.dataLen,
+			lines:      uint16(limit),
 			compressed: src.compressed,
 		}
 	}

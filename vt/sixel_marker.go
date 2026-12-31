@@ -175,19 +175,21 @@ func (e *Emulator) NoteScrollbackImageIDs(ids map[uint32]bool) {
 func (sb *Scrollback) noteImageIDs(ids map[uint32]bool) {
 	lead := []byte(SixelMarkerLead)
 	var decBuf []byte
+	var endsBuf [sbChunkLines]uint32
 	decChunk := -1
 	last := ""
 	for i := 0; i < sb.length; {
 		ci, li := sb.locate(i)
 		c := &sb.chunks[ci]
 		var raw []byte
-		raw, decBuf = sb.chunkRaw(ci, decBuf, &decChunk)
+		var ends []uint32
+		raw, ends, decBuf = sb.chunkRaw(ci, decBuf, endsBuf[:], &decChunk)
 		var start uint32
 		if li > 0 {
-			start = c.ends[li-1]
+			start = ends[li-1]
 		}
-		limit := min(len(c.ends), li+sb.length-i)
-		raw = raw[start:c.ends[limit-1]]
+		limit := min(c.lineCount(), li+sb.length-i)
+		raw = raw[start:ends[limit-1]]
 		i += limit - li
 		for at := bytes.Index(raw, lead); at >= 0; at = bytes.Index(raw, lead) {
 			if at >= 2 && raw[at-2] == sbGrapheme && int(raw[at-1]) <= len(raw)-at {

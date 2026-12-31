@@ -212,22 +212,24 @@ func packScrollbackDirect(cp any, styleIndex func(uv.Style, uv.Link) uint32) (bl
 
 	var toks []snapCellTok
 	var linksBuf [4]uv.Link
+	var endsBuf [sbChunkLines]uint32
 	rows := 0
 	for i := 0; i < nLines; {
 		ci, li := sb.locate(i)
 		c := &sb.chunks[ci]
 		var raw []byte
-		raw, decBuf = sb.chunkRaw(ci, decBuf, &decChunk)
-		limit := min(len(c.ends), li+(nLines-i))
+		var ends []uint32
+		raw, ends, decBuf = sb.chunkRaw(ci, decBuf, endsBuf[:], &decChunk)
+		limit := min(c.lineCount(), li+(nLines-i))
 		var start uint32
 		if li > 0 {
-			start = c.ends[li-1]
+			start = ends[li-1]
 		}
 		for ; li < limit; li++ {
-			stop := c.ends[li]
+			stop := ends[li]
 			data := raw[start:stop]
 			start = stop
-			f := c.wraps[li]
+			f := c.flagAt(li)
 			if f&rowWrapped != 0 {
 				if wraps == nil {
 					wraps = make([]byte, (nLines+7)/8)

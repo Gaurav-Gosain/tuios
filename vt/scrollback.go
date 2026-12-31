@@ -62,14 +62,14 @@ type Scrollback struct {
 	linkBytes int
 	stored    int64
 
-	spareEnds  []uint32
-	spareWraps []rowFlag
+	spareEnds []uint32
 
 	cacheMu     sync.Mutex
 	cache       map[int]uv.Line
 	cacheGen    uint64
 	cacheCells  int
 	decompBuf   []byte
+	decompEnds  *[sbChunkLines]uint32
 	decompChunk int
 	decompGen   uint64
 	decodeCtx   *sbDecodeCtx
@@ -118,10 +118,59 @@ type sbChunk struct {
 	data       []byte
 	ends       []uint32
 	wraps      []rowFlag
+	gramMask   *[32]uint64
 	rawLen     int
+	dataLen    uint32
+	lines      uint16
 	compressed bool
-	gramReady  bool
-	gramMask   [32]uint64
+}
+
+func (c *sbChunk) lineCount() int {
+	return int(c.lines)
+}
+
+func (c *sbChunk) flagAt(li int) rowFlag {
+	if li < len(c.wraps) {
+		return c.wraps[li]
+	}
+	return 0
+}
+
+func (c *sbChunk) setFlag(li int, f rowFlag) {
+	if f == 0 && li >= len(c.wraps) {
+		return
+	}
+	if li >= len(c.wraps) {
+		oldLen := len(c.wraps)
+		if cap(c.wraps) <= li {
+			next := make([]rowFlag, li+1, sbChunkLines)
+			copy(next, c.wraps)
+			c.wraps = next
+		} else {
+			c.wraps = c.wraps[:li+1]
+			clear(c.wraps[oldLen:li])
+		}
+	}
+	c.wraps[li] = f
+}
+
+func unpackEnds(dst []uint32, packed []byte, n int) []uint32 {
+	dst = dst[:n]
+	var sum uint32
+	pos := 0
+	for i := range n {
+		b := packed[pos]
+		if b < 0x80 {
+			sum += uint32(b)
+			pos++
+		} else {
+			d, k := binary.Uvarint(packed[pos:])
+			sum += uint32(d)
+			pos += k
+		}
+		dst[i] = sum
+	}
+	return dst
 }
 
 const (
@@ -277,7 +326,7 @@ var sbDataPool = sync.Pool{
 }
 
 func (sb *Scrollback) tailChunk() *sbChunk {
-	if n := len(sb.chunks); n > 0 && len(sb.chunks[n-1].ends) < sbChunkLines {
+	if n := len(sb.chunks); n > 0 && sb.chunks[n-1].lineCount() < sbChunkLines {
 		last := &sb.chunks[n-1]
 		if last.compressed {
 			last.decompressInPlace()
@@ -287,15 +336,13 @@ func (sb *Scrollback) tailChunk() *sbChunk {
 	var nc sbChunk
 	if sb.spareEnds != nil {
 		nc.ends = sb.spareEnds[:0]
-		nc.wraps = sb.spareWraps[:0]
 		sb.spareEnds = nil
-		sb.spareWraps = nil
 	}
 	if n := len(sb.chunks); n >= 2 {
 		prev := &sb.chunks[n-1]
 		hint := len(prev.data)
 		if prev.compressed {
-			hint = prev.rawLen
+			hint = int(prev.dataLen)
 		}
 		if hint > 0 && hint <= 1<<20 {
 			sp := sbDataPool.Get().(*[]byte)
@@ -310,19 +357,22 @@ func (sb *Scrollback) tailChunk() *sbChunk {
 		}
 		if nc.ends == nil {
 			nc.ends = make([]uint32, 0, sbChunkLines)
-			nc.wraps = make([]rowFlag, 0, sbChunkLines)
 		}
 	}
 	sb.chunks = append(sb.chunks, nc)
 	if ci := len(sb.chunks) - 1 - sbHotChunks; ci >= 0 {
-		sb.chunks[ci].compress()
+		sb.chunks[ci].compress(&sb.spareEnds)
 	}
 	return &sb.chunks[len(sb.chunks)-1]
 }
 
 func (sb *Scrollback) finishPush(c *sbChunk, f rowFlag) {
+	li := int(c.lines)
 	c.ends = append(c.ends, uint32(len(c.data)))
-	c.wraps = append(c.wraps, f)
+	c.lines++
+	if f != 0 {
+		c.setFlag(li, f)
+	}
 	sb.length++
 	sb.stored++
 	sb.gen++
@@ -392,7 +442,7 @@ func (c *sbChunk) stripLinks(first, last int) {
 	}
 	c.data, c.ends = out, ends
 	if packed {
-		c.compress()
+		c.compress(nil)
 	}
 }
 
@@ -435,7 +485,6 @@ func (sb *Scrollback) dropOldest(n int) {
 	} else if dropChunks := sb.headOff >> sbChunkShift; dropChunks > 0 {
 		if sb.spareEnds == nil && cap(sb.chunks[0].ends) == sbChunkLines {
 			sb.spareEnds = sb.chunks[0].ends[:0]
-			sb.spareWraps = sb.chunks[0].wraps[:0]
 		}
 		for k := range dropChunks {
 			if !sb.chunks[k].compressed && cap(sb.chunks[k].data) >= 4096 && cap(sb.chunks[k].data) <= 1<<20 {
@@ -458,15 +507,29 @@ func (sb *Scrollback) dropOldest(n int) {
 	}
 }
 
-func (c *sbChunk) compress() {
+func (c *sbChunk) compress(spare *[]uint32) {
 	if c.compressed || len(c.data) == 0 {
 		return
 	}
+	rawDataLen := len(c.data)
+	var buf [sbChunkLines * binary.MaxVarintLen32]byte
+	n := 0
+	var prev uint32
+	for _, end := range c.ends {
+		n += binary.PutUvarint(buf[n:], uint64(end-prev))
+		prev = end
+	}
+	c.data = append(c.data, buf[:n]...)
 	if comp := lz4Compress(c.data); comp != nil {
 		old := c.data
 		c.rawLen = len(old)
+		c.dataLen = uint32(rawDataLen)
 		c.data = comp
 		c.compressed = true
+		if spare != nil && *spare == nil && cap(c.ends) == sbChunkLines {
+			*spare = c.ends[:0]
+		}
+		c.ends = nil
 		if cap(old) >= 4096 && cap(old) <= 1<<20 {
 			sp := sbDataPool.Get().(*[]byte)
 			*sp = old[:0]
@@ -474,18 +537,22 @@ func (c *sbChunk) compress() {
 		}
 		return
 	}
+	c.data = c.data[:rawDataLen]
 	if cap(c.data)-len(c.data) > cap(c.data)/4 {
 		c.data = slices.Clip(append([]byte(nil), c.data...))
 	}
 }
 
 func (c *sbChunk) decompressInPlace() {
-	c.gramReady = false
+	c.gramMask = nil
 	if !c.compressed {
 		return
 	}
-	c.data = lz4Decompress(nil, c.data, c.rawLen)
+	full := lz4Decompress(nil, c.data, c.rawLen)
+	c.ends = unpackEnds(make([]uint32, c.lines, sbChunkLines), full[c.dataLen:], int(c.lines))
+	c.data = full[:c.dataLen]
 	c.rawLen = 0
+	c.dataLen = 0
 	c.compressed = false
 }
 
@@ -502,28 +569,35 @@ func (sb *Scrollback) locate(index int) (ci, li int) {
 	return pos >> sbChunkShift, pos & sbChunkMask
 }
 
-func (sb *Scrollback) chunkRaw(ci int, decBuf []byte, decChunk *int) ([]byte, []byte) {
+func (sb *Scrollback) chunkRaw(ci int, decBuf []byte, endsBuf []uint32, decChunk *int) ([]byte, []uint32, []byte) {
 	c := &sb.chunks[ci]
 	if !c.compressed {
-		return c.data, decBuf
+		return c.data, c.ends, decBuf
 	}
 	if *decChunk == ci {
-		return decBuf, decBuf
+		return decBuf[:c.dataLen], endsBuf[:c.lines], decBuf
 	}
 	decBuf = lz4Decompress(decBuf, c.data, c.rawLen)
+	ends := unpackEnds(endsBuf, decBuf[c.dataLen:], int(c.lines))
 	*decChunk = ci
-	return decBuf, decBuf
+	return decBuf[:c.dataLen], ends, decBuf
 }
 
 func (sb *Scrollback) lineBytes(index int) []byte {
 	ci, li := sb.locate(index)
 	c := &sb.chunks[ci]
-	start, end := c.lineRange(li)
 	if !c.compressed {
+		start, end := c.lineRange(li)
 		return c.data[start:end]
 	}
+	var endsBuf [sbChunkLines]uint32
 	raw := lz4Decompress(nil, c.data, c.rawLen)
-	return raw[start:end]
+	ends := unpackEnds(endsBuf[:], raw[c.dataLen:], int(c.lines))
+	var start uint32
+	if li > 0 {
+		start = ends[li-1]
+	}
+	return raw[start:ends[li]]
 }
 
 func (sb *Scrollback) truncate(n int) {
@@ -553,10 +627,14 @@ func (sb *Scrollback) truncate(n int) {
 	if c.compressed {
 		c.decompressInPlace()
 	} else {
-		c.gramReady = false
+		c.gramMask = nil
 	}
 	c.ends = c.ends[:lastCount]
-	c.wraps = c.wraps[:lastCount]
+	c.lines = uint16(lastCount)
+	if len(c.wraps) > lastCount {
+		clear(c.wraps[lastCount:])
+		c.wraps = c.wraps[:lastCount]
+	}
 	c.data = c.data[:c.ends[lastCount-1]]
 	sb.length = keep
 	sb.gen++
@@ -846,7 +924,7 @@ func (sb *Scrollback) markNewest(f rowFlag) {
 		return
 	}
 	ci, li := sb.locate(sb.length - 1)
-	sb.chunks[ci].wraps[li] = f
+	sb.chunks[ci].setFlag(li, f)
 }
 
 func (sb *Scrollback) setWrapped(index int, wrapped bool) {
@@ -854,7 +932,7 @@ func (sb *Scrollback) setWrapped(index int, wrapped bool) {
 		return
 	}
 	ci, li := sb.locate(index)
-	sb.chunks[ci].wraps[li] = wrapFlag(wrapped)
+	sb.chunks[ci].setFlag(li, wrapFlag(wrapped))
 }
 
 func (sb *Scrollback) setPadded(index int) {
@@ -862,7 +940,8 @@ func (sb *Scrollback) setPadded(index int) {
 		return
 	}
 	ci, li := sb.locate(index)
-	sb.chunks[ci].wraps[li] |= rowPadded
+	c := &sb.chunks[ci]
+	c.setFlag(li, c.flagAt(li)|rowPadded)
 }
 
 // LineWrapped reports whether the line at index, oldest first, carried on to
@@ -873,7 +952,7 @@ func (sb *Scrollback) LineWrapped(index int) bool {
 		return false
 	}
 	ci, li := sb.locate(index)
-	return sb.chunks[ci].wraps[li]&rowWrapped != 0
+	return sb.chunks[ci].flagAt(li)&rowWrapped != 0
 }
 
 func (sb *Scrollback) lineFlags(index int) rowFlag {
@@ -881,7 +960,7 @@ func (sb *Scrollback) lineFlags(index int) rowFlag {
 		return 0
 	}
 	ci, li := sb.locate(index)
-	return sb.chunks[ci].wraps[li]
+	return sb.chunks[ci].flagAt(li)
 }
 
 // Len returns the number of lines in the ring.
@@ -908,21 +987,31 @@ func (sb *Scrollback) Line(index int) uv.Line {
 	ci, li := sb.locate(index)
 	c := &sb.chunks[ci]
 	var raw []byte
+	var ends []uint32
 	if !c.compressed {
 		raw = c.data
+		ends = c.ends
 	} else if sb.decompChunk == ci && sb.decompGen == sb.gen {
-		raw = sb.decompBuf
+		raw = sb.decompBuf[:c.dataLen]
+		ends = sb.decompEnds[:c.lines]
 	} else {
 		sb.decompBuf = lz4Decompress(sb.decompBuf, c.data, c.rawLen)
+		if sb.decompEnds == nil {
+			sb.decompEnds = new([sbChunkLines]uint32)
+		}
+		ends = unpackEnds(sb.decompEnds[:], sb.decompBuf[c.dataLen:], int(c.lines))
 		sb.decompChunk = ci
 		sb.decompGen = sb.gen
-		raw = sb.decompBuf
+		raw = sb.decompBuf[:c.dataLen]
 	}
 	if sb.decodeCtx == nil {
 		sb.decodeCtx = new(sbDecodeCtx)
 	}
-	start, end := c.lineRange(li)
-	line := sb.decodeLineCtx(raw[start:end], sb.decodeCtx)
+	var start uint32
+	if li > 0 {
+		start = ends[li-1]
+	}
+	line := sb.decodeLineCtx(raw[start:ends[li]], sb.decodeCtx)
 	if len(sb.cache) >= cacheCap || sb.cacheCells+len(line) > cacheCellCap {
 		clear(sb.cache)
 		sb.cacheCells = 0
@@ -944,16 +1033,16 @@ func (sb *Scrollback) clearCacheLocked() {
 
 func (sb *Scrollback) releaseCache() {
 	sb.spareEnds = nil
-	sb.spareWraps = nil
 	for i := range sb.chunks {
 		if !sb.chunks[i].compressed && len(sb.chunks[i].data) >= 1024 {
-			sb.chunks[i].compress()
+			sb.chunks[i].compress(nil)
 		}
 	}
 	sb.cacheMu.Lock()
 	sb.cache = nil
 	sb.cacheCells = 0
 	sb.decompBuf = nil
+	sb.decompEnds = nil
 	sb.decompChunk = -1
 	sb.cacheMu.Unlock()
 }
@@ -991,13 +1080,19 @@ func (sb *Scrollback) decodeCellRows(from, end int, tab *cellTables, block []cel
 	if from >= end {
 		return out[:0], plain[:0], block, decBuf, true
 	}
+	var endsBuf [sbChunkLines]uint32
+	*decChunk = -1
 	total := 0
 	for i := from; i < end; i++ {
 		ci, li := sb.locate(i)
 		var raw []byte
-		raw, decBuf = sb.chunkRaw(ci, decBuf, decChunk)
-		start, stop := sb.chunks[ci].lineRange(li)
-		w, _ := lineWidth(raw[start:stop])
+		var ends []uint32
+		raw, ends, decBuf = sb.chunkRaw(ci, decBuf, endsBuf[:], decChunk)
+		var start uint32
+		if li > 0 {
+			start = ends[li-1]
+		}
+		w, _ := lineWidth(raw[start:ends[li]])
 		total += w
 	}
 	if cap(block) < total {
@@ -1012,9 +1107,13 @@ func (sb *Scrollback) decodeCellRows(from, end int, tab *cellTables, block []cel
 	for i := from; i < end; i++ {
 		ci, li := sb.locate(i)
 		var raw []byte
-		raw, decBuf = sb.chunkRaw(ci, decBuf, decChunk)
-		start, stop := sb.chunks[ci].lineRange(li)
-		data := raw[start:stop]
+		var ends []uint32
+		raw, ends, decBuf = sb.chunkRaw(ci, decBuf, endsBuf[:], decChunk)
+		var start uint32
+		if li > 0 {
+			start = ends[li-1]
+		}
+		data := raw[start:ends[li]]
 		w, n := lineWidth(data)
 		row := block[at : at+w : at+w]
 		at += w
@@ -1518,13 +1617,18 @@ func (sb *Scrollback) Lines() []uv.Line {
 			sbDataPool.Put(p)
 		}
 	}()
+	var endsBuf [sbChunkLines]uint32
 	decChunk := -1
 	for i := range length {
 		ci, li := sb.locate(i)
 		var raw []byte
-		raw, decBuf = sb.chunkRaw(ci, decBuf, &decChunk)
-		start, end := sb.chunks[ci].lineRange(li)
-		result[i] = sb.decodeLineCtx(raw[start:end], &ctx)
+		var ends []uint32
+		raw, ends, decBuf = sb.chunkRaw(ci, decBuf, endsBuf[:], &decChunk)
+		var start uint32
+		if li > 0 {
+			start = ends[li-1]
+		}
+		result[i] = sb.decodeLineCtx(raw[start:ends[li]], &ctx)
 	}
 	return result
 }
@@ -1537,12 +1641,12 @@ func (sb *Scrollback) Clear() {
 	sb.length = 0
 	sb.linkRows, sb.linkBytes = nil, 0
 	sb.spareEnds = nil
-	sb.spareWraps = nil
 	sb.base += int64(count)
 	sb.gen++
 	sb.cacheMu.Lock()
 	sb.clearCacheLocked()
 	sb.decompBuf = nil
+	sb.decompEnds = nil
 	sb.decodeCtx = nil
 	sb.cacheMu.Unlock()
 	if sb.onTrim != nil && count > 0 {

@@ -220,13 +220,18 @@ func (sb *Scrollback) decodeUVRows(from, end int) []uvReflowRow {
 	}
 	rows := make([]uvReflowRow, 0, end-from)
 	var decBuf []byte
+	var endsBuf [sbChunkLines]uint32
 	decChunk := -1
 	for i := from; i < end; i++ {
 		ci, li := sb.locate(i)
 		var raw []byte
-		raw, decBuf = sb.chunkRaw(ci, decBuf, &decChunk)
-		start, stop := sb.chunks[ci].lineRange(li)
-		data := raw[start:stop]
+		var ends []uint32
+		raw, ends, decBuf = sb.chunkRaw(ci, decBuf, endsBuf[:], &decChunk)
+		var start uint32
+		if li > 0 {
+			start = ends[li-1]
+		}
+		data := raw[start:ends[li]]
 		w, n := lineWidth(data)
 		line := make(uv.Line, w)
 		if n > 0 {

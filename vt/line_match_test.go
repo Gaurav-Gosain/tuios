@@ -500,12 +500,13 @@ func TestHistoryReadsWhatTheOldCodeRead(t *testing.T) {
 		row := func(i int) ([]byte, rowFlag) {
 			ci, li := sb.locate(i)
 			decoded := -1
-			raw, _ := sb.chunkRaw(ci, nil, &decoded)
+			var endsBuf [sbChunkLines]uint32
+			raw, ends, _ := sb.chunkRaw(ci, nil, endsBuf[:], &decoded)
 			var start uint32
 			if li > 0 {
-				start = sb.chunks[ci].ends[li-1]
+				start = ends[li-1]
 			}
-			return raw[start:sb.chunks[ci].ends[li]], sb.chunks[ci].wraps[li]
+			return raw[start:ends[li]], sb.chunks[ci].flagAt(li)
 		}
 		for range 40 {
 			query := randomMatchText(rng, 1+rng.IntN(3))

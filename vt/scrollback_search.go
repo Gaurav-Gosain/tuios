@@ -303,6 +303,7 @@ func (e *Emulator) SearchScrollback(from, end int, query string, caseSensitive b
 		}
 	}()
 	decChunk := -1
+	var endsBuf [sbChunkLines]uint32
 	var lineStack [512]byte
 	lineBuf := lineStack[:0]
 	var cells []TextCell
@@ -310,14 +311,14 @@ func (e *Emulator) SearchScrollback(from, end int, query string, caseSensitive b
 	for i := from; i < end; {
 		ci, li := sb.locate(i)
 		c := &sb.chunks[ci]
-		limit := min(len(c.ends), li+(end-i))
+		limit := min(c.lineCount(), li+(end-i))
 		skip := false
 		needGram := false
 		if nBits > 0 {
 			sb.cacheMu.Lock()
-			if c.gramReady {
-				skip = !chunkMayMatch(&c.gramMask, &qBits, nBits)
-			} else if len(c.ends) == sbChunkLines {
+			if c.gramMask != nil {
+				skip = !chunkMayMatch(c.gramMask, &qBits, nBits)
+			} else if c.lineCount() == sbChunkLines {
 				needGram = true
 			}
 			sb.cacheMu.Unlock()
@@ -327,15 +328,17 @@ func (e *Emulator) SearchScrollback(from, end int, query string, caseSensitive b
 			continue
 		}
 		var raw []byte
-		raw, decBuf = sb.chunkRaw(ci, decBuf, &decChunk)
+		var ends []uint32
+		raw, ends, decBuf = sb.chunkRaw(ci, decBuf, endsBuf[:], &decChunk)
 		if needGram {
-			mask := buildGramMaskFrom(raw, c.ends)
+			mask := buildGramMaskFrom(raw, ends)
 			sb.cacheMu.Lock()
-			if !c.gramReady {
-				c.gramMask = mask
-				c.gramReady = true
+			if c.gramMask == nil {
+				m := new([32]uint64)
+				*m = mask
+				c.gramMask = m
 			}
-			skip = !chunkMayMatch(&c.gramMask, &qBits, nBits)
+			skip = !chunkMayMatch(c.gramMask, &qBits, nBits)
 			sb.cacheMu.Unlock()
 			if skip {
 				i += limit - li
@@ -344,10 +347,10 @@ func (e *Emulator) SearchScrollback(from, end int, query string, caseSensitive b
 		}
 		var start uint32
 		if li > 0 {
-			start = c.ends[li-1]
+			start = ends[li-1]
 		}
 		for ; li < limit; li++ {
-			stop := c.ends[li]
+			stop := ends[li]
 			data := raw[start:stop]
 			start = stop
 			var asciiCols bool
@@ -598,6 +601,7 @@ func (e *Emulator) AppendScrollbackSelection(buf *strings.Builder, fromLine, fro
 		}
 	}()
 	decChunk := -1
+	var endsBuf [sbChunkLines]uint32
 	var stackBuf [4096]byte
 	outBuf := stackBuf[:0]
 	end := endLine + 1
@@ -606,17 +610,18 @@ func (e *Emulator) AppendScrollbackSelection(buf *strings.Builder, fromLine, fro
 		ci, li := sb.locate(i)
 		c := &sb.chunks[ci]
 		var raw []byte
-		raw, decBuf = sb.chunkRaw(ci, decBuf, &decChunk)
-		limit := min(len(c.ends), li+(end-i))
+		var ends []uint32
+		raw, ends, decBuf = sb.chunkRaw(ci, decBuf, endsBuf[:], &decChunk)
+		limit := min(c.lineCount(), li+(end-i))
 		var start uint32
 		if li > 0 {
-			start = c.ends[li-1]
+			start = ends[li-1]
 		}
 		for ; li < limit; li++ {
-			stop := c.ends[li]
+			stop := ends[li]
 			data := raw[start:stop]
 			start = stop
-			f := c.wraps[li]
+			f := c.flagAt(li)
 			wraps := i < endLine && f&rowWrapped != 0
 			padded := wraps && f&rowPadded != 0
 			if (i == fromLine && fromCol > 0) || (i == endLine && endCol >= 0) {

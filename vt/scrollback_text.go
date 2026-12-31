@@ -52,19 +52,21 @@ func (e *Emulator) AppendScrollbackTextFrom(buf *strings.Builder, from int) {
 	}()
 	var stackBuf [4096]byte
 	outBuf := stackBuf[:0]
+	var endsBuf [sbChunkLines]uint32
 	decChunk := -1
 	for i := from; i < sb.length; {
 		ci, li := sb.locate(i)
 		c := &sb.chunks[ci]
 		var raw []byte
-		raw, decBuf = sb.chunkRaw(ci, decBuf, &decChunk)
-		limit := min(len(c.ends), li+(sb.length-i))
+		var ends []uint32
+		raw, ends, decBuf = sb.chunkRaw(ci, decBuf, endsBuf[:], &decChunk)
+		limit := min(c.lineCount(), li+(sb.length-i))
 		var start uint32
 		if li > 0 {
-			start = c.ends[li-1]
+			start = ends[li-1]
 		}
 		for ; li < limit; li++ {
-			end := c.ends[li]
+			end := ends[li]
 			outBuf = appendLineTextBytes(outBuf, raw[start:end])
 			outBuf = append(outBuf, '\n')
 			if len(outBuf) >= 3500 {

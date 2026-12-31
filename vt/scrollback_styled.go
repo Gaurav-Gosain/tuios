@@ -38,19 +38,21 @@ func (sb *Scrollback) eachStyled(from, end int, fn func(index int, row []byte) b
 		}
 	}()
 	w := styledWriter{sb: sb}
+	var endsBuf [sbChunkLines]uint32
 	decChunk := -1
 	for i := from; i < end; {
 		ci, li := sb.locate(i)
 		c := &sb.chunks[ci]
 		var raw []byte
-		raw, decBuf = sb.chunkRaw(ci, decBuf, &decChunk)
-		limit := min(len(c.ends), li+(end-i))
+		var ends []uint32
+		raw, ends, decBuf = sb.chunkRaw(ci, decBuf, endsBuf[:], &decChunk)
+		limit := min(c.lineCount(), li+(end-i))
 		var start uint32
 		if li > 0 {
-			start = c.ends[li-1]
+			start = ends[li-1]
 		}
 		for ; li < limit; li++ {
-			stop := c.ends[li]
+			stop := ends[li]
 			data := raw[start:stop]
 			start = stop
 			if width, n := lineWidth(data); n > 0 && !fn(i, w.row(data[n:], width)) {
