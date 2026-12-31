@@ -129,3 +129,34 @@ func TestClosingTwoPanesThatHoldEachOthersCardsAnswers(t *testing.T) {
 		}
 	}
 }
+
+func TestDeleteWorkerSessionReleasesCard(t *testing.T) {
+	d, sp := startTestDaemon(t)
+	_, pane, _ := twoWindowSession(t, d, "workers")
+	makeSessionWithWindow(t, d, "board")
+	added := mustWithin(t, sp, "add-task", map[string]any{"session": "board", "project": crossCardProject, "title": "build"})
+	claim := mustWithin(t, sp, "claim-task", map[string]any{"session": "board", "id": added["id"], "window": pane})
+	if holderWindow(claim) != pane {
+		t.Fatal("The worker did not claim the card")
+	}
+	mustWithin(t, sp, "kill-session", map[string]any{"session": "workers"})
+	row := mustWithin(t, sp, "get-task", map[string]any{"session": "board", "id": added["id"]})
+	if row["holder"] != nil {
+		t.Fatalf("The deleted session still holds the card. Got %v", row)
+	}
+}
+
+func TestDeleteSessionReleasesNamedHold(t *testing.T) {
+	d, sp := startTestDaemon(t)
+	_, pane, _ := twoWindowSession(t, d, "workers")
+	makeSessionWithWindow(t, d, "other")
+	d.restoreHolds([]handoffHold{{Name: "build", Window: pane, TakenAt: time.Now().UnixNano(), Reason: "build"}})
+	if _, held := d.holds.get("build"); !held {
+		t.Fatal("The pane must hold build before the session closes")
+	}
+	mustWithin(t, sp, "kill-session", map[string]any{"session": "workers"})
+	eventually(t, "the deleted session releases its hold", 2*time.Second, func() bool {
+		_, held := d.holds.get("build")
+		return !held
+	})
+}

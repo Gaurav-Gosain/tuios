@@ -1291,6 +1291,10 @@ func (d *Daemon) onSessionRenamed(s *Session, old string) {
 }
 
 func (d *Daemon) onSessionDeleted(s *Session) {
+	for _, w := range s.GetState().Windows {
+		d.releaseRemoteHolds(w.ID, taskReleasePaneClosed)
+		d.noteHoldPaneClosed(w.ID)
+	}
 	d.noteSessionNews(s)
 	d.settleSoon()
 	d.wakes.sessionsChanged()
