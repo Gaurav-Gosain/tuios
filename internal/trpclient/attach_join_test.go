@@ -1,13 +1,17 @@
 package trpclient
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"tuios.dev/trp/session"
 	"tuios.dev/trp/transport"
+
+	tuiosession "github.com/Gaurav-Gosain/tuios/internal/session"
 )
 
 type countConn struct {
@@ -39,5 +43,57 @@ func TestAnAttachOpensOneStreamForEachConnection(t *testing.T) {
 	}
 	if b.conn != second {
 		t.Fatal("the attach went back to the old connection")
+	}
+}
+
+func TestLinkNoticeReachesEachAttach(t *testing.T) {
+	a, b := newTestBridge(t), newTestBridge(t)
+	c := &Client{bridges: map[uint64]*bridge{1: a, 2: b}}
+	c.linkNotice("Reconnecting.")
+	for _, br := range []*bridge{a, b} {
+		if len(br.queue) != 1 || br.queue[0].Pane != "" || !bytes.Contains(br.queue[0].Data, []byte("Reconnecting.")) {
+			t.Errorf("notice queue = %v", br.queue)
+		}
+	}
+}
+
+func TestDisconnectedAttachRejectsKeys(t *testing.T) {
+	b := newTestBridge(t)
+	b.c.lostAt = time.Now()
+	b.c.bridges = map[uint64]*bridge{1: b}
+	b.inputs["pane"] = &inputLane{log: session.NewInputLog()}
+	log := b.inputs["pane"].log
+	if _, err := log.Add([]byte("old")); err != nil {
+		t.Fatal(err)
+	}
+	b.c.lostInput()
+	b.input("pane", []byte("late"))
+	if in := log.Unacked(); len(in) != 1 || len(in[0].Data) != 0 {
+		t.Fatalf("kept keys for the host: %v", in)
+	}
+	if len(b.queue) != 2 || !bytes.Contains(b.queue[1].Data, []byte("dropped")) {
+		t.Fatal("missing warning")
+	}
+}
+
+func TestOfflineAttachReportsPendingActions(t *testing.T) {
+	b := newTestBridge(t)
+	b.c.lostAt = time.Now()
+	for _, kind := range []tuiosession.MessageType{tuiosession.MsgClosePTY, tuiosession.MsgUpdateState, tuiosession.MsgTypeAtPrompt} {
+		if err := b.forward(&tuiosession.Message{Type: kind, ReqID: 73}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if b.out.Pending() != 2 || len(b.queue) != 3 {
+		t.Fatalf("pending %d, replies %d", b.out.Pending(), len(b.queue))
+	}
+	for _, m := range b.queue[:2] {
+		if !bytes.Contains(m.Data, []byte("reconnects")) {
+			t.Fatal("missing notice")
+		}
+	}
+	msg, err := tuiosession.ReadMessage(bytes.NewReader(b.queue[2].Data))
+	if err != nil || msg.ReqID != 73 || msg.Type != tuiosession.MsgPromptTyped || !bytes.Contains(msg.Payload, []byte("offline")) {
+		t.Fatalf("folder refusal %v, %v", msg, err)
 	}
 }

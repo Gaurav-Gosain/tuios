@@ -748,7 +748,9 @@ func runAskAgent(sessionName, windowTarget, from, text string, readyTimeout, set
 		}
 	}
 
+	stop := t.waitNotice(os.Stderr, jsonOutput)
 	raw, err := t.client.CallWithTimeout("ask-agent", params, askGrace(readyTimeout, timeout))
+	stop()
 	if err != nil {
 		return reportVerbError(t.explain("ask-agent", err), jsonOutput)
 	}

@@ -147,6 +147,7 @@ type Client struct {
 
 	connMu       sync.Mutex
 	lostAt       time.Time
+	retryNow     chan struct{}
 	moves        atomic.Uint64
 	linkActivity atomic.Uint64
 
@@ -176,6 +177,7 @@ func Dial(ctx context.Context, opts Options) (*Client, error) {
 		dialer:   &transport.Dialer{Pin: opts.Pin},
 		interval: testknob.Millis("trp_beat"),
 		up:       make(chan struct{}),
+		retryNow: make(chan struct{}, 1),
 		pending:  map[uint64]chan *msg.VerbResult{},
 		incoming: map[uint64]chan transport.Stream{},
 		bridges:  map[uint64]*bridge{},
@@ -313,7 +315,7 @@ func (c *Client) connect(ctx context.Context) error {
 }
 
 func (c *Client) connectOnce(ctx context.Context) error {
-	conn, err := c.open(ctx, false)
+	conn, err := c.openSession(ctx)
 	if err != nil {
 		if errors.Is(err, transport.ErrPinMismatch) {
 			if c.opts.Addr == "" {
@@ -467,6 +469,7 @@ func (c *Client) supervise() {
 		c.mu.Unlock()
 		_ = conn.CloseWithError(session.CodeOK, "")
 		c.failPending()
+		c.lostInput()
 		c.opts.Logf("trp: lost the connection to %s: %v", c.name, why)
 		c.holdOff()
 		for try := 0; ; try++ {
@@ -475,6 +478,7 @@ func (c *Client) supervise() {
 			}
 			err := c.connect(c.ctx)
 			if err == nil {
+				c.linkNotice("The host is connected again.")
 				break
 			}
 			if _, refused := errors.AsType[*trplink.PeerError](err); refused || errors.Is(err, transport.ErrPinMismatch) || errors.Is(err, session.ErrRefused) || errors.Is(err, ErrSessionLost) {
@@ -486,17 +490,13 @@ func (c *Client) supervise() {
 				wait = slowRetry
 			}
 			wait += time.Duration(rand.Int64N(int64(wait / 4)))
-			select {
-			case <-c.ctx.Done():
-				return
-			case <-time.After(wait):
-			}
+			c.waitRetry(wait)
 		}
 	}
 }
 
 const (
-	slowRetryAfter = 30 * time.Second
+	slowRetryAfter = 90 * time.Second
 	slowRetry      = 10 * time.Second
 	upgradeFirst   = 10 * time.Second
 	upgradeMax     = 5 * time.Minute
@@ -654,6 +654,10 @@ func (c *Client) holdOff() {
 }
 
 func (c *Client) waitLost(conn transport.Conn, ctl *control, cut string) error {
+	var silence <-chan struct{}
+	if s, ok := conn.(transport.Silent); ok && !c.opts.Once && !c.hasRelays() {
+		silence = s.Silence()
+	}
 	var tick <-chan time.Time
 	if cut != "" {
 		t := time.NewTicker(50 * time.Millisecond)
@@ -668,6 +672,8 @@ func (c *Client) waitLost(conn transport.Conn, ctl *control, cut string) error {
 			return ctl.Err()
 		case <-conn.Context().Done():
 			return causeOf(conn)
+		case <-silence:
+			return session.ErrPeerSilent
 		case <-tick:
 			if _, err := os.Stat(cut); err == nil {
 				_ = os.Remove(cut)

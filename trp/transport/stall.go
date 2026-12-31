@@ -61,7 +61,11 @@ func (p *stallProbe) wrote() {
 	if p == nil {
 		return
 	}
-	p.rxAtWrite.Store(p.c.ConnectionStats().PacketsReceived)
+	rx := p.c.ConnectionStats().PacketsReceived
+	if p.armed.Load() && p.rxAtWrite.Load() == rx {
+		return
+	}
+	p.rxAtWrite.Store(rx)
 	p.lastWrite.Store(int64(time.Since(p.base)))
 	if !p.armed.CompareAndSwap(false, true) {
 		return

@@ -4,8 +4,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"strings"
+	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/federation"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
@@ -114,9 +117,32 @@ func (t *verbTarget) params(p map[string]any) map[string]any {
 	return p
 }
 
+func (t *verbTarget) waitNotice(w io.Writer, jsonOutput bool) func() {
+	if t.host == "" || jsonOutput {
+		return func() {}
+	}
+	done := make(chan struct{})
+	timer := time.AfterFunc(3*time.Second, func() {
+		defer close(done)
+		fmt.Fprintln(w, "Tuios is waiting for the host to reply. Do not repeat the command.")
+	})
+	return func() {
+		if !timer.Stop() {
+			<-done
+		}
+	}
+}
+
 func (t *verbTarget) explain(verb string, err error) error {
 	if t.host == "" {
 		return explainVerbError(verb, err)
+	}
+	if daemonclient.VerbReplyLost(err) {
+		return &hostError{host: t.host, err: &diagnosticError{
+			What: "The host did not confirm the command.",
+			Fix:  "Check the result on " + t.host + " before you repeat the command.",
+			Err:  err,
+		}}
 	}
 	var call *session.VerbCallError
 	if errors.As(err, &call) && call.Code == session.ErrVerbUnknownVerb {

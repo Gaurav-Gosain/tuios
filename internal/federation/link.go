@@ -332,6 +332,10 @@ func (l *link) report() HostReport {
 		Stalls:          l.stalls,
 		X11:             l.x11State,
 	}
+	if res := resumerOf(l.mux); r.Status == StatusUp && res != nil && res.Down() > 0 {
+		r.Status = StatusReconnecting
+		r.Reason = "The host stopped answering. Reconnecting."
+	}
 	if !l.loadAt.IsZero() {
 		r.Cores, r.Load1, r.MemPct, r.AgentsWorking = l.load.Cores, l.load.Load1, l.load.MemPct, l.load.Working
 		r.LoadOK = l.load.LoadOK
@@ -1005,6 +1009,9 @@ func (l *link) openConnection(info StreamOpen) (io.ReadWriteCloser, error) {
 	l.mu.Unlock()
 	if m == nil {
 		return nil, &UnreachableError{Host: l.host.Name, Status: status, Reason: reason, Refusal: refusal}
+	}
+	if res := resumerOf(m); info.Command && res != nil && res.Down() > 0 {
+		return nil, &UnreachableError{Host: l.host.Name, Status: StatusReconnecting, Reason: "The host stopped answering. Try again after it reconnects."}
 	}
 	if !info.Bulk {
 		info.Window = true

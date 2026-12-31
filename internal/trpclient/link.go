@@ -28,6 +28,7 @@ import (
 const maxLinkAnswer = 2048
 
 type linkOpen struct {
+	command   bool
 	Human     bool   `json:"human,omitempty"`
 	From      string `json:"from,omitempty"`
 	HalfClose bool   `json:"half_close,omitempty"`
@@ -46,7 +47,7 @@ func (c *Client) OpenLink(ctx context.Context, open federation.StreamOpen) (net.
 		return nil, err
 	}
 	if !open.Bulk && c.linkResume() {
-		return c.openResumable(ctx, conn, linkOpen{Human: open.Human, From: open.From, HalfClose: open.HalfClose})
+		return c.openResumable(ctx, conn, linkOpen{command: open.Command, Human: open.Human, From: open.From, HalfClose: open.HalfClose})
 	}
 	body, err := jsonx.Marshal(linkOpen{Human: open.Human, From: open.From, HalfClose: open.HalfClose})
 	if err != nil {
@@ -170,7 +171,13 @@ func newStreamID() string {
 func (c *Client) openResumable(ctx context.Context, conn transport.Conn, lo linkOpen) (net.Conn, error) {
 	lo.Resume = newStreamID()
 	var rc *linkresume.Conn
-	rc = linkresume.New(linkresume.Options{OnLost: func() { c.reattach(rc, lo) }})
+	rc = linkresume.New(linkresume.Options{OnLost: func() {
+		if lo.command && rc.Received() == 0 {
+			rc.Fail(ErrLost)
+			return
+		}
+		c.reattach(rc, lo)
+	}})
 	c.pmu.Lock()
 	c.links[rc] = struct{}{}
 	c.pmu.Unlock()
@@ -184,6 +191,10 @@ func (c *Client) openResumable(ctx context.Context, conn transport.Conn, lo link
 	if err != nil {
 		rc.Fail(err)
 		return nil, err
+	}
+	if lo.command {
+		go rc.Attach(&commandStream{Stream: st, link: rc}, 0)
+		return &resumableConn{Conn: rc, c: c, conn: conn}, nil
 	}
 	go func() {
 		peer, err := answerAndAck(st)
@@ -199,6 +210,27 @@ func (c *Client) openResumable(ctx context.Context, conn transport.Conn, lo link
 		_ = rc.Attach(st, peer)
 	}()
 	return &resumableConn{Conn: rc, c: c, conn: conn}, nil
+}
+
+type commandStream struct {
+	transport.Stream
+	link     *linkresume.Conn
+	accepted bool
+}
+
+func (s *commandStream) Read(p []byte) (int, error) {
+	if !s.accepted {
+		peer, err := answerAndAck(s.Stream)
+		if err == nil && peer != 0 {
+			err = linkresume.ErrDesync
+		}
+		if err != nil {
+			s.link.Fail(err)
+			return 0, err
+		}
+		s.accepted = true
+	}
+	return s.Stream.Read(p)
 }
 
 func (c *Client) openLinkStream(ctx context.Context, conn transport.Conn, lo linkOpen) (transport.Stream, error) {

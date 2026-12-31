@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"os"
 
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/spf13/cobra"
@@ -33,7 +34,9 @@ func runCloseWindow(sessionName, window string, jsonOutput bool) error {
 	if t.window == "" {
 		return errfmt.Errorf("name the pane to close")
 	}
+	stop := t.waitNotice(os.Stderr, jsonOutput)
 	raw, err := t.client.Call("close-window", t.params(map[string]any{"window": nil}))
+	stop()
 	if err != nil {
 		return reportVerbError(t.explain("close-window", err), jsonOutput)
 	}

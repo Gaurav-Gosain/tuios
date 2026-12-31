@@ -240,6 +240,29 @@ func (b *bridge) lost(conn transport.Conn, err error) {
 	}
 }
 
+func (c *Client) linkNotice(text string) {
+	c.pmu.Lock()
+	bridges := slices.Collect(maps.Values(c.bridges))
+	c.pmu.Unlock()
+	for _, b := range bridges {
+		b.notice(text)
+	}
+}
+
+func (b *bridge) notice(text string) {
+	msg, err := tuiosession.NewMessage(tuiosession.MsgRemoteCommand, &tuiosession.RemoteCommandPayload{CommandType: "notice", TapeArgs: []string{text}})
+	if err == nil {
+		b.localMessage(msg)
+	}
+}
+
+func (b *bridge) localMessage(msg *tuiosession.Message) {
+	var buf bytes.Buffer
+	if tuiosession.WriteMessage(&buf, msg) == nil {
+		_ = b.deliver(trplink.Message{Data: buf.Bytes()})
+	}
+}
+
 func (b *bridge) deliver(m trplink.Message) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -641,15 +664,60 @@ func (b *bridge) readLocal() {
 			}
 			activityAt = now
 		}
-		var buf bytes.Buffer
-		if err := tuiosession.WriteMessage(&buf, m); err != nil {
+		if err := b.forward(m); err != nil {
 			b.end(err)
 			return
 		}
-		if err := b.out.Add(trplink.Message{Data: buf.Bytes()}); err != nil {
-			b.end(err)
-			return
+	}
+}
+
+func (b *bridge) forward(m *tuiosession.Message) error {
+	down := b.c.Down() > 0
+	if down && m.Type == tuiosession.MsgTypeAtPrompt {
+		b.c.wakeRetry()
+		reply, err := tuiosession.NewMessage(tuiosession.MsgPromptTyped, &tuiosession.PromptTypedPayload{Refused: "The host is offline. Change the folder after it reconnects."})
+		if err != nil {
+			return err
 		}
+		reply.ReqID = m.ReqID
+		b.localMessage(reply)
+		return nil
+	}
+	var buf bytes.Buffer
+	if err := tuiosession.WriteMessage(&buf, m); err != nil {
+		return err
+	}
+	if err := b.out.Add(trplink.Message{Data: buf.Bytes()}); err != nil {
+		return err
+	}
+	if down {
+		switch m.Type {
+		case tuiosession.MsgClosePTY:
+			b.notice("The host is offline. The pane will close after the host reconnects.")
+		case tuiosession.MsgUpdateState:
+			b.notice("The host is offline. Tuios will send the layout after the host reconnects.")
+		}
+	}
+	return nil
+}
+
+func (c *Client) lostInput() {
+	c.pmu.Lock()
+	bridges := slices.Collect(maps.Values(c.bridges))
+	c.pmu.Unlock()
+	for _, b := range bridges {
+		b.mu.Lock()
+		lanes := maps.Clone(b.inputs)
+		b.mu.Unlock()
+		message := "The host stopped answering. Reconnecting."
+		for _, lane := range lanes {
+			lane.mu.Lock()
+			if lane.log.DiscardPending() {
+				message = "Reconnecting. The host did not confirm your input. Check the pane before you type again."
+			}
+			lane.mu.Unlock()
+		}
+		b.notice(message)
 	}
 }
 
@@ -663,6 +731,12 @@ func (b *bridge) input(pane string, data []byte) {
 	conn := b.conn
 	b.mu.Unlock()
 	lane.mu.Lock()
+	if conn == nil || conn.Context().Err() != nil || b.c.Down() > 0 {
+		lane.mu.Unlock()
+		b.c.wakeRetry()
+		b.notice("The host is offline. tuios did not send this input. Wait for the connection before you type again.")
+		return
+	}
 	var err error
 	if lane.sender == nil {
 		_, err = lane.log.Add(data)
@@ -698,7 +772,7 @@ func (b *bridge) openInput(conn transport.Conn, pane string, lane *inputLane) {
 	if err != nil {
 		return
 	}
-	if lane.ended {
+	if lane.ended || conn.Context().Err() != nil {
 		st.Abort(session.CodeOK)
 		return
 	}

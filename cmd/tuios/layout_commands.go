@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"strconv"
 
@@ -139,7 +140,9 @@ func runLayoutVerb(verb, sessionName, window string, params map[string]any, json
 	}
 	defer t.Close()
 	params["window"] = window
+	stop := t.waitNotice(os.Stderr, jsonOutput)
 	raw, err := t.client.Call(verb, t.params(params))
+	stop()
 	if err != nil {
 		return reportVerbError(t.explain(verb, err), jsonOutput)
 	}

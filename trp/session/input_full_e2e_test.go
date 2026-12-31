@@ -73,3 +73,23 @@ func TestE2EInputTypedWhileTheLinkIsDown(t *testing.T) {
 		}
 	}
 }
+
+func TestDiscardPendingPreservesInputSequence(t *testing.T) {
+	log := NewInputLog()
+	for _, data := range []string{"ok", "old command", "\r"} {
+		if _, err := log.Add([]byte(data)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	log.Ack(1)
+	if !log.DiscardPending() || log.DiscardPending() {
+		t.Fatal("expected to discard pending input once")
+	}
+	if _, err := log.Add([]byte("new")); err != nil {
+		t.Fatal(err)
+	}
+	in := log.Unacked()
+	if len(in) != 3 || in[0].Seq != 2 || in[1].Seq != 3 || in[2].Seq != 4 || len(in[0].Data)+len(in[1].Data) != 0 || string(in[2].Data) != "new" {
+		t.Fatalf("after reconnect got %+v", in)
+	}
+}

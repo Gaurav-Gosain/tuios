@@ -108,13 +108,23 @@ func TestE2ESilenceTellsThatThePeerStoppedAnswering(t *testing.T) {
 	if _, err := st.Write([]byte("b")); err != nil {
 		t.Fatal(err)
 	}
-	select {
-	case <-silence:
-		if took := time.Since(start); took < SilentAfter {
-			t.Fatalf("told after %s, want %s of silence first", took, SilentAfter)
+	keys := time.NewTicker(25 * time.Millisecond)
+	defer keys.Stop()
+	end := time.After(SilentAfter + time.Second)
+	for {
+		select {
+		case <-keys.C:
+			if _, err := st.Write([]byte("c")); err != nil {
+				t.Fatal(err)
+			}
+		case <-silence:
+			if took := time.Since(start); took < SilentAfter {
+				t.Fatalf("told after %s, want %s of silence first", took, SilentAfter)
+			}
+			return
+		case <-end:
+			t.Fatal("continued input postponed the warning")
 		}
-	case <-time.After(10 * time.Second):
-		t.Fatal("the connection did not tell that the peer is silent")
 	}
 }
 

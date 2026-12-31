@@ -47,3 +47,30 @@ func TestSilentHostReportedBeforeHandshakeTimeout(t *testing.T) {
 		}
 	})
 }
+
+func TestReportUsesTransportLossWhileHeartbeatSleeps(t *testing.T) {
+	l := newLink(Host{Name: "far"}, Options{}.withDefaults())
+	f := &fakeResumer{done: make(chan struct{})}
+	l.mux = streamLinks{StreamLink: f}
+	l.set(StatusUp, "", "")
+	f.down.Store(int64(time.Millisecond))
+	if got := l.report().Status; got != StatusReconnecting {
+		t.Errorf("during a loss got %s", got)
+	}
+	f.down.Store(0)
+	if got := l.report().Status; got != StatusUp {
+		t.Errorf("after resuming got %s", got)
+	}
+}
+
+func TestRefuseCommandDuringReconnect(t *testing.T) {
+	l := newLink(Host{Name: "far"}, Options{}.withDefaults())
+	f := &fakeResumer{done: make(chan struct{})}
+	l.mux = streamLinks{StreamLink: f}
+	l.set(StatusUp, "", "")
+	f.down.Store(int64(time.Millisecond))
+	_, err := l.openConnection(StreamOpen{Command: true})
+	if e, ok := err.(*UnreachableError); !ok || e.Status != StatusReconnecting {
+		t.Fatalf("command during loss: %v", err)
+	}
+}
