@@ -23,8 +23,10 @@ type castTee struct {
 	out  io.Writer
 	term atomic.Pointer[tuitest.Terminal]
 
-	mu      sync.Mutex
-	pending []pendingChunk
+	mu           sync.Mutex
+	pending      []pendingChunk
+	mirrored     int64
+	framePending bool
 }
 
 type pendingChunk struct {
@@ -45,9 +47,23 @@ func newCastTee(cols, rows int, log, out io.Writer) *castTee {
 func (c *castTee) keyframe() string {
 	term := c.term.Load()
 	if term == nil {
+		c.framePending = true
+		return ""
+	}
+	processed, _ := term.Progress()
+	c.framePending = processed != c.mirrored || term.TermState().Mode(2026)
+	if c.framePending {
 		return ""
 	}
 	return screenANSI(term.Screen())
+}
+
+func (c *castTee) finishKeyframe() {
+	if c.framePending {
+		if frame := c.keyframe(); frame != "" {
+			c.rec.Frame(frame)
+		}
+	}
 }
 
 func screenANSI(s tuitest.Screen) string {
@@ -142,6 +158,8 @@ func (w teeOut) Write(p []byte) (int, error) {
 		c.rec.Input(ch.p)
 	}
 	c.pending = c.pending[min(match+1, len(c.pending)):]
+	c.finishKeyframe()
+	c.mirrored += int64(len(p))
 	c.rec.Output(p)
 	c.mu.Unlock()
 	if c.out == nil {
@@ -152,6 +170,7 @@ func (w teeOut) Write(p []byte) (int, error) {
 
 func (c *castTee) flush(all bool) {
 	c.mu.Lock()
+	c.finishKeyframe()
 	defer c.mu.Unlock()
 	n := 0
 	for _, ch := range c.pending {
