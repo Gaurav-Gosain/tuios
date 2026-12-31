@@ -218,4 +218,7 @@ func (m *OS) SettingsSearchJump() {
 	h := hits[m.settingsList.Cursor]
 	*st = settingsSearchState{}
 	m.SettingsCategory, m.settingsList.Cursor, m.settingsList.Scroll = h.cat, h.item, 0
+	if m.configApplyPending && !m.ConfigReadOnly {
+		m.settingsList.Cursor++
+	}
 }

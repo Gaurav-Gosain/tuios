@@ -352,7 +352,7 @@ func (m *OS) writeFileKey(path string, change func(cfg *config.UserConfig) error
 		}
 	}
 	if k, ok := config.LookupFileKey(path); ok && k.NeedsApply() {
-		m.configApplyPending = true
+		m.setConfigApplyPending(true)
 		if !m.configApplyTold {
 			m.configApplyTold = true
 			m.ShowNotification("The daemon uses this change after you apply config.toml. Choose Apply config.toml at the top of the tab.", "info", m.Settings.NotificationWarningDuration)
@@ -389,7 +389,7 @@ func (m *OS) applyConfigCmd() tea.Cmd {
 	}
 	if m.AttachedHost != "" || (m.DaemonClient == nil && m.Inbox.call == nil) {
 		m.ShowNotification("No daemon runs for this session. A new daemon reads config.toml when it starts.", "info", m.Settings.NotificationDuration)
-		m.configApplyPending = false
+		m.setConfigApplyPending(false)
 		return nil
 	}
 	call := m.inboxCaller()
@@ -415,7 +415,7 @@ func (m *OS) handleConfigApplied(msg ConfigAppliedMsg) {
 		m.ShowNotification("The daemon did not apply config.toml: "+msg.Err.Error(), "error", m.Settings.NotificationErrorDuration)
 		return
 	}
-	m.configApplyPending = false
+	m.setConfigApplyPending(false)
 	m.configApplyTold = false
 	if msg.Waiting {
 		m.ShowNotification("The daemon applied config.toml. Some changes still wait. Restart the daemon to use them.", "warning", m.Settings.NotificationWarningDuration)
