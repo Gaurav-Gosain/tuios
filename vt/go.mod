@@ -9,7 +9,7 @@ require (
 	tuios.dev/progstatus v0.1.0
 )
 
-require tuios.dev/cellstr v0.0.0-20261226165542-ce209b3bd081 // indirect
+require tuios.dev/cellstr v0.0.0-20261231140216-eef684835573 // indirect
 
 require (
 	github.com/charmbracelet/colorprofile v0.4.3 // indirect

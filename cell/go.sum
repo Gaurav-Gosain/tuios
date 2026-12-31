@@ -1,4 +1,4 @@
 github.com/clipperhouse/uax29/v2 v2.7.0 h1:+gs4oBZ2gPfVrKPthwbMzWZDaAFPGYK72F0NJv2v7Vk=
 github.com/clipperhouse/uax29/v2 v2.7.0/go.mod h1:EFJ2TJMRUaplDxHKj1qAEhCtQPW2tJSwu5BF98AuoVM=
-tuios.dev/cellstr v0.0.0-20261226165542-ce209b3bd081 h1:7rQSmhuHBrL71dK3W3SZFjFD8tP8VuogYygeQ298PJQ=
-tuios.dev/cellstr v0.0.0-20261226165542-ce209b3bd081/go.mod h1:t3iUejJOjwhmZck+ytoCJ6mo64nzSirLeVKd/+QBvc8=
+tuios.dev/cellstr v0.0.0-20261231140216-eef684835573 h1:s3Ntd2ofYbSdK0n/Ap1zE4zdcZ8U1d4F39QnDdDkMEA=
+tuios.dev/cellstr v0.0.0-20261231140216-eef684835573/go.mod h1:t3iUejJOjwhmZck+ytoCJ6mo64nzSirLeVKd/+QBvc8=

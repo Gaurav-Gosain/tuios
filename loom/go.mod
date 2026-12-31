@@ -31,6 +31,6 @@ require (
 	golang.org/x/sys v0.50.0 // indirect
 	golang.org/x/text v0.44.0 // indirect
 	rsc.io/qr v0.2.0 // indirect
-	tuios.dev/cellstr v0.0.0-20261226165542-ce209b3bd081 // indirect
+	tuios.dev/cellstr v0.0.0-20261231140216-eef684835573 // indirect
 	tuios.dev/glint v0.0.0-20261225233215-9d9e656a6cff // indirect
 )

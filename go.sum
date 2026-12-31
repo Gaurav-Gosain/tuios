@@ -181,8 +181,8 @@ tuios.dev/acp v0.0.0-20261130094043-6ac74451a826 h1:lLq7riBHBS4354E+KIIpgelwopqh
 tuios.dev/acp v0.0.0-20261130094043-6ac74451a826/go.mod h1:G4Fh5G1rF22PhcsoVn8D4spw7iH4jpbmMt2Vi9XUCXA=
 tuios.dev/cell v0.0.0-20261227004701-6d7de5cafb67 h1:R2zObKR0jruoURelWms3jnTTxIIflg3pWeALDkvBFk8=
 tuios.dev/cell v0.0.0-20261227004701-6d7de5cafb67/go.mod h1:339TdbK8nP5EYbzl2h/b5k2/km83g0kMAIRTQbMghMY=
-tuios.dev/cellstr v0.0.0-20261226165542-ce209b3bd081 h1:7rQSmhuHBrL71dK3W3SZFjFD8tP8VuogYygeQ298PJQ=
-tuios.dev/cellstr v0.0.0-20261226165542-ce209b3bd081/go.mod h1:t3iUejJOjwhmZck+ytoCJ6mo64nzSirLeVKd/+QBvc8=
+tuios.dev/cellstr v0.0.0-20261231140216-eef684835573 h1:s3Ntd2ofYbSdK0n/Ap1zE4zdcZ8U1d4F39QnDdDkMEA=
+tuios.dev/cellstr v0.0.0-20261231140216-eef684835573/go.mod h1:t3iUejJOjwhmZck+ytoCJ6mo64nzSirLeVKd/+QBvc8=
 tuios.dev/glint v0.0.0-20261225233215-9d9e656a6cff h1:SQplZ1Rk1hV/j6hy1iGFoLCIBX1zvWmNmU3eeZpcX8o=
 tuios.dev/glint v0.0.0-20261225233215-9d9e656a6cff/go.mod h1:fpHLKxEQDo8YjcmFJEuAgyRu2EnrkPZYtE76IAjXBsk=
 tuios.dev/harness v0.0.0-20261231131023-bba9f93d0e1e h1:5K97lPCwSh6CADLOjUbSv+N4SI6t11L7ARihlZ55jvc=
