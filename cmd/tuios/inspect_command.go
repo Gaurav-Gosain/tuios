@@ -140,6 +140,11 @@ func inspectWatch(ctx context.Context, out, errOut io.Writer, src inspect.Source
 	return nil
 }
 
+func writeInspectPart(w io.Writer, t *inspect.Tree, n *inspect.Node) error {
+	_, err := fmt.Fprintf(w, "%s\n  %s\n", t.Path(n.ID), inspect.Line(n))
+	return err
+}
+
 func newInspectFindCommand(fl *inspectFlags) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "find QUERY",
@@ -164,7 +169,9 @@ func newInspectFindCommand(fl *inspectFlags) *cobra.Command {
 				}
 			} else {
 				for _, n := range found {
-					fmt.Fprintf(c.OutOrStdout(), "%s\n  %s\n", t.Path(n.ID), inspect.Line(n))
+					if err := writeInspectPart(c.OutOrStdout(), &t, n); err != nil {
+						return err
+					}
 				}
 			}
 			if len(found) == 0 {
@@ -232,8 +239,7 @@ func newInspectPickCommand(fl *inspectFlags) *cobra.Command {
 			if fl.json {
 				return inspectJSON(c.OutOrStdout(), map[string]any{"path": t.Path(id), "node": n})
 			}
-			fmt.Fprintf(c.OutOrStdout(), "%s\n  %s\n", t.Path(id), inspect.Line(n))
-			return nil
+			return writeInspectPart(c.OutOrStdout(), &t, n)
 		},
 	}
 	addJSONFlag(cmd, &fl.json, "Print the part as JSON")
