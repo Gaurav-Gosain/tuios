@@ -524,3 +524,14 @@ func TestCopySearchReportsTheResult(t *testing.T) {
 		}
 	}
 }
+
+func TestCopySearchEnterKeepsOriginAfterOutput(t *testing.T) {
+	o, w := entryOS(t, numberedOutput(80))
+	o.EnterCopyModeFocused()
+	typeCopyKeys(o, w, "gg", "5j", "?row 0")
+	w.WriteOutput([]byte(numberedOutput(30)))
+	typeCopyKeys(o, w, "enter")
+	if got := cursorLine(t, w); got != "row 03" {
+		t.Fatalf("new output moved the search to %q", got)
+	}
+}

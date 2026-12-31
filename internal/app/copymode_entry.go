@@ -1,6 +1,7 @@
 package app
 
 import (
+	tea "charm.land/bubbletea/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 )
@@ -44,3 +45,6 @@ func (m *OS) EnterCopyModeSearch(backward bool) {
 		w.InvalidateCache()
 	}
 }
+
+// CopySearchMsg finishes a search after the daemon sends more history.
+type CopySearchMsg func(*OS) tea.Cmd

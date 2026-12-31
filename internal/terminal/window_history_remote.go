@@ -240,7 +240,7 @@ func (w *Window) readHistoryPages(r *remoteHistory) {
 	}
 }
 
-func (w *Window) readHistoryPage(r *remoteHistory, fetch HistoryFetch, want wantedPage) {
+func (w *Window) readHistoryPage(r *remoteHistory, fetch HistoryFetch, want wantedPage) bool {
 	page, err := fetch((want.idx+1)*historyPageLines, historyPageLines)
 	var p *historyPage
 	var local uint64
@@ -289,6 +289,7 @@ func (w *Window) readHistoryPage(r *remoteHistory, fetch HistoryFetch, want want
 	if err != nil {
 		time.AfterFunc(historyRetry+100*time.Millisecond, w.wakeRenderer)
 	}
+	return err == nil && !stale && page != nil
 }
 
 func (w *Window) wakeRenderer() {
@@ -351,4 +352,32 @@ func (w *Window) UnreadHistory() int {
 		return 0
 	}
 	return span.n - w.remote.Load().held(span.first, span.n)
+}
+
+// LoadSearchHistory reads the newest missing pages that fit in the cache.
+// Call it outside the update loop, without the I/O lock.
+func (w *Window) LoadSearchHistory() {
+	w.RLockIO()
+	span := w.remoteLines()
+	w.RUnlockIO()
+	if span.n == 0 {
+		return
+	}
+	r := w.remote.Load()
+	last := pageIndex(span.first + int64(span.n) - 1)
+	for idx := last; idx >= pageIndex(span.first) && idx > last-maxHistoryPages; idx-- {
+		r.mu.Lock()
+		fetch := r.fetch
+		stop := !r.known || r.localEpoch != span.local || pageIndex(r.daemonBase) > idx || fetch == nil || time.Since(r.failed[idx]) < historyRetry
+		cached := r.pages[idx] != nil
+		r.mu.Unlock()
+		if stop {
+			return
+		}
+		if !cached {
+			if !w.readHistoryPage(r, fetch, wantedPage{idx: idx, local: span.local}) {
+				return
+			}
+		}
+	}
 }

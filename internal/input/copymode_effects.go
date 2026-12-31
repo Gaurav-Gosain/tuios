@@ -25,6 +25,7 @@ func (fx *copyModeEffects) exitLabel() string {
 }
 
 type copyModeEffects struct {
+	unread               bool
 	returnMode           string
 	notifications        []copyModeNotification
 	invalidate           bool

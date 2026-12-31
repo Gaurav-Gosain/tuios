@@ -579,7 +579,8 @@ type CopyMode struct {
 	CurrentMatch   int           // Index of current match
 	CaseSensitive  bool          // Case-sensitive search
 	SearchBackward bool          // True for ? (backward), false for / (forward)
-	SearchCache    SearchCache   // Cached search results (exported for copymode package)
+	SearchSeq      uint64
+	SearchCache    SearchCache // Cached search results (exported for copymode package)
 
 	// Pending is the second key a two-key command waits for: the second g of
 	// gg, or the character of f, F, t or T. PendingSince is when it began.

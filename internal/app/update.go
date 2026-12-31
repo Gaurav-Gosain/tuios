@@ -2350,6 +2350,9 @@ func (m *OS) dispatchMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 	case lastOutputMsg:
 		return m, m.applyLastOutput(msg)
 
+	case CopySearchMsg:
+		return m, msg(m)
+
 	case CopyReadMsg:
 		return m, m.handleCopyRead(msg)
 

@@ -569,3 +569,52 @@ func TestSearchAgainAfterLoadingHistory(t *testing.T) {
 		t.Fatalf("search found %+v, want one match on line 10", got)
 	}
 }
+
+func TestSearchReadsOlderPagesOnEnter(t *testing.T) {
+	d := newDaemonPane(t, 10000, 0)
+	_, _ = d.Write([]byte("ARC01247\r\n" + daemonLines(1, 9000)))
+	o, w := paneOnDaemon(t, d, 1000, pagesOf(d))
+	w.EnterCopyMode()
+	typeCopyKeys(o, w, "?ARC")
+	_, cmd := HandleCopyModeKey(multiKey("enter"), o, w)
+	if cmd == nil {
+		t.Fatal("search skipped the daemon")
+	}
+	o.Update(cmd())
+	if got := w.CopyMode.SearchMatches; len(got) != 1 || got[0].Line != 0 || w.UnreadHistory() != 0 {
+		t.Fatalf("search got %v, unread %d", got, w.UnreadHistory())
+	}
+}
+
+func TestSearchAfterHistoryRolls(t *testing.T) {
+	d := newDaemonPane(t, 10000, 100)
+	o, w := paneOnDaemon(t, d, 1000, pagesOf(d))
+	data := []byte(daemonLines(100, 11259))
+	_, _ = d.Write(data)
+	_, _ = w.Terminal.Write(data)
+	w.EnterCopyMode()
+	typeCopyKeys(o, w, "?line 8900")
+	_, cmd := HandleCopyModeKey(multiKey("enter"), o, w)
+	if cmd != nil {
+		o.Update(cmd())
+	}
+	if w.ScrollbackLen() != d.ScrollbackLen() || w.UnreadHistory() != 0 || len(w.CopyMode.SearchMatches) != 1 {
+		t.Fatalf("depth %d, daemon %d, unread %d, matches %v", w.ScrollbackLen(), d.ScrollbackLen(), w.UnreadHistory(), w.CopyMode.SearchMatches)
+	}
+}
+
+func TestLateSearchKeepsNextMotion(t *testing.T) {
+	d := newDaemonPane(t, 5000, 3000)
+	o, w := paneOnDaemon(t, d, 1000, pagesOf(d))
+	w.EnterCopyMode()
+	typeCopyKeys(o, w, "?line 1200")
+	_, cmd := HandleCopyModeKey(multiKey("enter"), o, w)
+	if cmd == nil {
+		t.Fatal("search skipped the daemon")
+	}
+	typeCopyKeys(o, w, "gg")
+	o.Update(cmd())
+	if w.ScrollOffset() != w.ScrollbackLen() {
+		t.Fatal("the delayed result moved the cursor after gg")
+	}
+}

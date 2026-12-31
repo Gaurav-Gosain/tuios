@@ -51,8 +51,26 @@ func HandleCopyModeKey(msg tea.KeyPressMsg, o *app.OS, window *terminal.Window) 
 		return copyPipeYank(o, window, pipe)
 	}
 
+	cm := window.CopyMode
 	fx := &copyModeEffects{returnMode: copyReturnMode(o)}
 	dispatchCopyModeKey(msg, copyModeAction(msg, o), window, fx, &o.Settings)
+	if fx.unread && cm.SearchQuery() != "" && !cm.SearchCache.Capped {
+		seq := cm.SearchSeq
+		o.ShowNotification("Searching older lines.", "info", o.Settings.NotificationDuration)
+		return o, func() tea.Msg {
+			window.LoadSearchHistory()
+			return app.CopySearchMsg(func(o *app.OS) tea.Cmd {
+				if cm.SearchSeq != seq || !window.InCopyMode() || window.CopyMode != cm || o.GetFocusedWindow() != window || cm.SearchQuery() == "" {
+					return nil
+				}
+				cm.State = terminal.CopyModeSearch
+				fx := &copyModeEffects{}
+				dispatchCopyModeKey(msg, "", window, fx, &o.Settings)
+				_, cmd := fx.apply(o, window)
+				return cmd
+			})
+		}
+	}
 	return fx.apply(o, window)
 }
 
@@ -156,6 +174,7 @@ func dispatchCopyModeKey(msg tea.KeyPressMsg, action string, window *terminal.Wi
 	window.RLockIO()
 	defer window.RUnlockIO()
 	window.HoldScrollAnchorAt(window.ScrollbackLen())
+	window.CopyMode.SearchSeq++
 	runCopyModeKey(msg, action, window.CopyMode, window, fx, s)
 	window.RecordScrollAnchorLocked()
 }
@@ -342,6 +361,13 @@ func handleSearchInput(msg tea.KeyPressMsg, cm *terminal.CopyMode, grid terminal
 	searchPrefix := searchPrompt(cm.SearchBackward)
 	switch key.Code {
 	case tea.KeyEnter, tea.KeyKpEnter:
+		if cm.SearchQuery() != "" && cm.SearchCache.HistoryGen != grid.Text().ScrollbackGeneration() {
+			cm.SearchOrigin.Line += min(0, grid.ScrollbackLen()-cm.SearchCache.HistoryLen)
+			executeSearch(cm, grid, s.SearchMaxMatches)
+			if cm.SearchReturn.InVisual() {
+				updateVisualEnd(cm, grid)
+			}
+		}
 		cm.State = cm.SearchReturn
 		matchInfo := ""
 		if cm.SearchQuery() != "" {
@@ -349,6 +375,7 @@ func handleSearchInput(msg tea.KeyPressMsg, cm *terminal.CopyMode, grid terminal
 		}
 		if u, ok := grid.(interface{ UnreadHistory() int }); ok {
 			if n := u.UnreadHistory(); n > 0 {
+				fx.unread = true
 				matchInfo += fmt.Sprintf(". %d older lines are not searched", n)
 			}
 		}
