@@ -109,6 +109,13 @@ func (k queueDedupKey) client() *logClient {
 }
 
 func (q *queueDedup) savedRows(now time.Time) (rows []*logRow) {
+	for _, c := range q.clients(now) {
+		rows = append(rows, &logRow{Op: rowClient, Client: c})
+	}
+	return rows
+}
+
+func (q *queueDedup) clients(now time.Time) (clients []*logClient) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	for _, k := range q.order {
@@ -116,10 +123,10 @@ func (q *queueDedup) savedRows(now time.Time) (rows []*logRow) {
 			c := k.client()
 			c.Prompt, c.Position, c.At = e.res.ID, e.res.Position, e.at.UnixNano()
 			c.Delivering, c.Parts = e.res.Delivering, e.res.Parts
-			rows = append(rows, &logRow{Op: rowClient, Client: c})
+			clients = append(clients, c)
 		}
 	}
-	return rows
+	return clients
 }
 
 func (q *queueDedup) restore(clients []*logClient) {
@@ -144,4 +151,15 @@ func queueDedupNow() time.Time {
 		}
 	}
 	return now
+}
+
+// A live upgrade can carry a queue even when the message log is off.
+func (d *Daemon) captureQueues(dr *handoffDaemon) {
+	dr.Queue = d.queue.handoffState()
+	dr.QueueClients = d.queueDedup.clients(queueDedupNow())
+}
+
+func (d *Daemon) restoreQueues(dr *handoffDaemon) {
+	d.queue.restore(dr.Queue)
+	d.queueDedup.restore(dr.QueueClients)
 }

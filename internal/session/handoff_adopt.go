@@ -106,7 +106,7 @@ func (d *Daemon) adopt(fd int, fb *adoptFallback, kept map[int]int) error {
 	d.agents.restore(m.Daemon.Mail, ids)
 	d.restoreHolds(m.Daemon.Holds)
 	queueNotices := m.Daemon.prepareLegacyQueue()
-	d.queue.restore(m.Daemon.Queue)
+	d.restoreQueues(&m.Daemon)
 	d.restoreBuffers(m.Daemon.Buffers)
 	d.restoreWindowRecords(m.Daemon)
 	listeners := map[string]net.Listener{}

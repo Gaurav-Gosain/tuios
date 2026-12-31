@@ -629,9 +629,17 @@ func (d *Daemon) sendAgentMessage(cs *connState, p sendAgentMessageParams, fromA
 		}
 	}
 
-	out := map[string]any{
+	out := sentMailReply(sess.Name(), stored)
+	if wait != nil {
+		out["wait"] = wait
+	}
+	return out, nil
+}
+
+func sentMailReply(session string, stored AgentMessage) map[string]any {
+	return map[string]any{
 		"type":             "agent_message_sent",
-		"session":          sess.Name(),
+		"session":          session,
 		"message_id":       stored.ID,
 		"kind":             stored.Kind,
 		"to":               stored.To,
@@ -648,10 +656,6 @@ func (d *Daemon) sendAgentMessage(cs *connState, p sendAgentMessageParams, fromA
 		"held":             stored.Held,
 		"held_for":         stored.HeldFor,
 	}
-	if wait != nil {
-		out["wait"] = wait
-	}
-	return out, nil
 }
 
 func (d *Daemon) verbReleaseAgentMessage(cs *connState, params json.RawMessage) (any, *verbError) {

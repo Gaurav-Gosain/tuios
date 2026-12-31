@@ -125,6 +125,7 @@ type handoffDaemon struct {
 	Stats        HandoffStats        `json:"stats"`
 	FarHolds     []handoffFarHold    `json:"far_holds,omitempty"`
 	Holds        []handoffHold       `json:"holds,omitempty"`
+	QueueClients []*logClient        `json:"queue_clients,omitempty"`
 	Queue        handoffQueue        `json:"queue,omitzero"`
 	MessageLog   bool                `json:"message_log,omitempty"`
 	Buffers      handoffBuffers      `json:"buffers,omitzero"`

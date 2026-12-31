@@ -3337,6 +3337,11 @@ A message also waits while you type into the pane, and while the agent's
 input box holds your draft. See
 [Queued messages](AGENT_STATE.md#queued-messages).
 
+For linked machines, the sender assigns an ID and reuses it on an automatic retry.
+To retry across separate commands, give the same `--request-id ID` on both calls.
+Use a unique ID of up to 80 bytes for each new message.
+Older machines can accept the message without retry protection.
+
 A pane holds at most `[agents.queue] max` messages (8 by default) of at most
 16 KiB each. A reply from the Inbox with a long paste can carry more, as a
 file the daemon writes when it types the reply (see `queue-prompt` in
@@ -4220,6 +4225,11 @@ This skips the queue and returns no prompt ID. Check the pane to see if the agen
 The command refuses questions and drafts. Use the queue for ACP agents.
 
 Without `--now`, the following rules apply.
+
+For linked machines, the sender assigns an ID and reuses it on an automatic retry.
+To retry across separate commands, give the same `--request-id ID` on both calls.
+Use a unique ID of up to 80 bytes for each new message.
+Older machines can accept the message without retry protection.
 
 ```bash
 tuios tell-agent build 'Add a test for the retry'
@@ -5987,6 +5997,11 @@ columns work with `-w`.
 
 Leave a message in the inbox of another agent, or post a notice to the
 session. It does not type into the pane.
+
+For linked machines, the sender assigns an ID and reuses it on an automatic retry.
+To retry across separate commands, give the same `--request-id ID` on both calls.
+Use a unique ID of up to 80 bytes for each new message.
+Older machines can accept the message without retry protection.
 
 ```bash
 tuios send-agent-message <text> [flags]

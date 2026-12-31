@@ -5323,7 +5323,7 @@
       },
       {
         "name": "delivery_id",
-        "description": "The sending daemon supplies this ID over a link. The receiver remembers the last 2048 deliveries across restarts."
+        "description": "For linked mail, reuse the same unique ID of up to 80 bytes when you retry. The receiver remembers the last 2048 deliveries across restarts."
       },
       {
         "name": "subject",

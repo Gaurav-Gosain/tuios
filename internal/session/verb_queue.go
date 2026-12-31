@@ -52,9 +52,6 @@ func (d *Daemon) verbQueuePrompt(cs *connState, params json.RawMessage) (any, *v
 		return nil, invalidParam("check_images", "Check pictures separately from a message or a host.")
 	}
 	if p.Host != "" {
-		if p.ClientID != "" {
-			return nil, invalidParam("client_id", "client_id does not go with host: the far daemon may not know it")
-		}
 		return d.queuePromptToHost(cs, p)
 	}
 	text, size := p.Text, len(p.Text)

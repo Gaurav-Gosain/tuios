@@ -122,7 +122,11 @@ func (o *hostOutbox) call(host, pane string, params json.RawMessage) (json.RawMe
 			var fields map[string]json.RawMessage
 			if jsonx.Unmarshal(params, &fields) == nil && fields["delivery_id"] != nil {
 				delete(fields, "delivery_id")
-				return send(mustJSON(fields))
+				raw, err := send(mustJSON(fields))
+				if err != nil && !errors.As(err, &remote) {
+					return nil, &federation.RemoteError{Code: ErrVerbConditionFailed, Message: "The older host did not confirm the message. Check its Inbox before sending again."}
+				}
+				return raw, err
 			}
 		}
 	}
@@ -474,7 +478,13 @@ func (d *Daemon) sendAgentMessageToHost(cs *connState, host, sessionName, to, fr
 	if err := jsonx.Unmarshal(params, &fields); err != nil {
 		return nil, newVerbError(ErrVerbInvalidParams, "params: "+err.Error())
 	}
-	fields["delivery_id"] = mustJSON(uuid.NewString())
+	var deliveryID string
+	if raw := fields["delivery_id"]; raw != nil && (jsonx.Unmarshal(raw, &deliveryID) != nil || len(deliveryID) > 80) {
+		return nil, invalidParam("delivery_id", "Use a delivery ID of at most 80 bytes.")
+	}
+	if deliveryID == "" {
+		fields["delivery_id"] = mustJSON(uuid.NewString())
+	}
 	delete(fields, "host")
 	delete(fields, "human_nonce")
 	if self := linkSelfName(d.hostedPaneHostName()); self != "" {

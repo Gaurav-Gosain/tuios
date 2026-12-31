@@ -61,7 +61,7 @@ var handoffFields = []struct {
 		"lost": "preselect layoutCycle fileClip startingWindows",
 	}},
 	{Daemon{}, `manager listener linkListener linkHumanListener herdrListener prev keeper lastHandoff events remoteHolds
-		plugins agents attention holds log buffers queue mailWake protocolPanes reviewNotes startLock paneCreators
+		plugins agents attention holds log buffers queue queueDedup mailWake protocolPanes reviewNotes startLock paneCreators
 		programOffers ends childWaits protoTurns leadMail replyHistory`, map[string]string{
 		"a lock, a channel, a timer or a callback, made new": `slowCmds sigCh x11HoldsMu acceptWG handoffArgs handoffMu requests sessionOrderMu prevMu keeperMu ctx cancel
 			clientsMu hostFocusMu readBudgetOnce peerConnsMu layoutMu pendingRequestsMu hooks agentHooks hostDial
@@ -77,7 +77,7 @@ var handoffFields = []struct {
 			dispatchReady execTimeout askWait dropKeepAge dropKeepBytes hostHeartbeat hostHeartbeatTimeout
 			hostCallTimeout silent agentDetectInterval agentMatcher agentsOff machineOfferOff taskAutoOff lifecycleOff
 			agentMaxDepth machineCap attachLimit openedKeep newsRank resumeAgents rig`,
-		"read again from its file": "dispatch outbox transfers conversations trustedRepos access olderRan queueDedup stash linkKeys closedFile closedData asleep",
+		"read again from its file": "dispatch outbox transfers conversations trustedRepos access olderRan stash linkKeys closedFile closedData asleep",
 		"belongs to a connection, which ends": `x11Holds acceptPaused herdrConns clients hostRelays openConns openLinkConns openHerdrConns openPeerConns
 			peerConns refusalsTold connRefusals connRefusedLog latest viewerLead attachCount pendingRequests hostedPanes
 			hostedPanesShut askTurns linkFiles uploads bundles personBudget peerBudget slowLine prompts tml`,

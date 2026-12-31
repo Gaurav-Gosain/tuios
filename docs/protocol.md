@@ -2185,7 +2185,7 @@ printf '{"verb":"subscribe","params":{"types":["bell","window-exit"]}}\n' | nc -
 | `forbidden` | The caller may not do what it asked. A process inside a pane of this daemon cannot send or ask as `human`, and a machine linked to this one cannot call what its link policy does not grant; the hint names the capability and the `[hosts]` table that grants it. Nothing was done. |
 | `protocol_mismatch` | The caller's protocol version is outside the range this daemon serves. Only `hello` produces it. |
 | `unknown_host` | No host by that name is configured. Host names are matched exactly. |
-| `host_unreachable` | The host is configured and is not answering: its link is down, or the far side does not reply. Nothing was queued; only `send-agent-message` with `host` keeps a message for a host that is down, and it answers `queued` instead of this. A write to a window on another machine whose link is being restored also answers it. |
+| `host_unreachable` | The host is configured and is not answering: its link is down, or the far side does not reply. Check the remote queue before retrying. Only `send-agent-message` with `host` keeps a message for a host that is down, and it answers `queued` instead of this. A write to a window on another machine whose link is being restored also answers it. |
 | `host_refused` | The host's link is up and cannot take another connection. |
 | `unknown_pane` | This daemon is not running a pane with that id. |
 | `upgrade_refused` | `daemon-upgrade` did not start: the new binary failed the preflight, the daemon holds something a live upgrade cannot hand over (a pane on another machine, a running fan check, a capturing popup, a hook or a plugin command), or this platform cannot hand off. Nothing was changed. The message says which. |
@@ -9228,9 +9228,14 @@ including across restarts. It keeps up to 4096 IDs in total. When the
 history is full, the daemon removes the oldest ID of a sender with the
 most IDs.
 
-Omit `client_id` when you use `host`. Check `list-verbs` before sending
-`client_id` to an older daemon. A daemon that does not support the parameter
-returns `invalid_params`.
+With `host`, the daemon forwards your ID or creates one for the request.
+It tries once more with that ID if the reply is lost and time remains.
+A live upgrade carries the ID history with the queue.
+Linked mail uses `delivery_id` and keeps the last 2048 receipts.
+Use a unique ID for each message, even across sessions.
+
+If an older host rejects the ID parameter, the sender tries once without it.
+That send has no retry protection. Check the destination if its reply is lost.
 
 `host` names a machine from `[hosts]`: the message is for a pane there. This
 daemon passes it, with its parts, to that machine's daemon over the link, on

@@ -282,16 +282,19 @@ func senderPane(from string) string {
 	return os.Getenv(envvars.PaneID)
 }
 
-func runSendAgentMessage(sessionName, to, from, subject, text string, replyTo uint64, attachments []string, jsonOutput bool) error {
+func runSendAgentMessage(requestID, sessionName, to, from, subject, text string, replyTo uint64, attachments []string, jsonOutput bool) error {
+	if err := checkRequestID(requestID, sessionName, to); err != nil {
+		return err
+	}
 	if from != "" && from == os.Getenv(envvars.PaneID) {
 		if host, sess, window, err := resolveTarget(sessionName, to); err == nil && host != "" && sess != "" && window != "" && window != session.AgentInboxHuman {
-			return queueAgentMessage(host, sess, window, from, subject, text, replyTo, attachments, jsonOutput)
+			return queueAgentMessage(requestID, host, sess, window, from, subject, text, replyTo, attachments, jsonOutput)
 		}
 	}
 	t, err := dialTarget(sessionName, to)
 	if err != nil {
 		if host, sess, window, rerr := resolveTarget(sessionName, to); rerr == nil && host != "" && hostUnreachable(err) {
-			return queueAgentMessage(host, sess, window, from, subject, text, replyTo, attachments, jsonOutput)
+			return queueAgentMessage(requestID, host, sess, window, from, subject, text, replyTo, attachments, jsonOutput)
 		}
 		return err
 	}
@@ -322,6 +325,9 @@ func runSendAgentMessage(sessionName, to, from, subject, text string, replyTo ui
 		params["attachments"] = attachments
 	}
 
+	if requestID != "" {
+		params["delivery_id"] = requestID
+	}
 	raw, err := t.client.Call("send-agent-message", params)
 	if err != nil {
 		return reportVerbError(t.explain("send-agent-message", err), jsonOutput)
@@ -408,7 +414,7 @@ func hostUnreachable(err error) bool {
 	return errors.As(err, &call) && call.Code == session.ErrVerbHostUnreachable
 }
 
-func queueAgentMessage(host, sess, window, from, subject, text string, replyTo uint64, attachments []string, jsonOutput bool) error {
+func queueAgentMessage(requestID, host, sess, window, from, subject, text string, replyTo uint64, attachments []string, jsonOutput bool) error {
 	if sess == "" {
 		return errfmt.Errorf("the link to %s is down, so a message can only wait for it with the session named: -s %s:SESSION", host, host)
 	}
@@ -438,6 +444,9 @@ func queueAgentMessage(host, sess, window, from, subject, text string, replyTo u
 			}
 		}
 		params["attachments"] = paths
+	}
+	if requestID != "" {
+		params["delivery_id"] = requestID
 	}
 	raw, err := client.Call("send-agent-message", params)
 	if err != nil {

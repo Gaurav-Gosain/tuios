@@ -23,11 +23,21 @@ type deliveryKey struct {
 
 type deliveryRecord struct {
 	deliveryKey
-	Message uint64 `json:"message"`
-	Thread  uint64 `json:"thread"`
-	SentAt  int64  `json:"sent_at"`
-	To      string `json:"to,omitempty"`
-	Held    bool   `json:"held,omitempty"`
+	Message  uint64 `json:"message"`
+	Thread   uint64 `json:"thread"`
+	SentAt   int64  `json:"sent_at"`
+	To       string `json:"to,omitempty"`
+	Held     bool   `json:"held,omitempty"`
+	Session  string `json:"session,omitempty"`
+	Kind     string `json:"kind,omitempty"`
+	ToName   string `json:"to_name,omitempty"`
+	From     string `json:"from,omitempty"`
+	ReplyTo  uint64 `json:"reply_to,omitempty"`
+	Missing  bool   `json:"missing,omitempty"`
+	Host     string `json:"host,omitempty"`
+	Verified bool   `json:"verified,omitempty"`
+	Claimed  bool   `json:"claimed,omitempty"`
+	HeldFor  string `json:"held_for,omitempty"`
 }
 
 type deliveryStore struct {
@@ -55,6 +65,9 @@ func deliveryRecordOf(m *AgentMessage) (deliveryRecord, bool) {
 		SentAt:      m.SentAt,
 		To:          m.To,
 		Held:        m.Held,
+		Session:     m.Session, Kind: m.Kind, ToName: m.ToLabel, From: m.From,
+		ReplyTo: m.ReplyTo, Missing: m.ReplyToMissing, Host: m.OriginHost,
+		Verified: m.VerifiedHuman, Claimed: m.ClaimedHuman, HeldFor: m.HeldFor,
 	}, true
 }
 
@@ -273,6 +286,13 @@ func (s *deliveryStore) writeCompat() {
 
 //go:noinline
 func deliveryReply(session string, r deliveryRecord) map[string]any {
+	if r.Kind != "" {
+		return sentMailReply(r.Session, AgentMessage{
+			ID: r.Message, ThreadID: r.Thread, SentAt: r.SentAt, To: r.To, Held: r.Held,
+			Kind: r.Kind, ToLabel: r.ToName, From: r.From, ReplyTo: r.ReplyTo, ReplyToMissing: r.Missing,
+			Origin: AgentOriginLink, OriginHost: r.Host, VerifiedHuman: r.Verified, ClaimedHuman: r.Claimed, HeldFor: r.HeldFor,
+		})
+	}
 	return map[string]any{"type": "agent_message_sent", "session": session, "message_id": r.Message, "thread_id": r.Thread, "sent_at": r.SentAt, "to": r.To, "held": r.Held}
 }
 

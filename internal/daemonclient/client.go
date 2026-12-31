@@ -274,6 +274,15 @@ func (c *VerbClient) CallWithTimeout(verb string, params any, timeout time.Durat
 	if c.broken != nil {
 		return nil, &verbNotSentError{errfmt.Errorf("%w (%v)", ErrVerbClientBroken, c.broken)}
 	}
+	if fields, ok := params.(map[string]any); c.host != "" && ok && fields != nil && (verb == "queue-prompt" || verb == "send-agent-message") {
+		return LinkedSend(verb, fields, func(p map[string]any) (json.RawMessage, error) {
+			return c.sendRequest(verb, p, timeout)
+		}, func(err error) bool { return VerbReplyLost(err) && c.moveToNewConnection() })
+	}
+	return c.sendRequest(verb, params, timeout)
+}
+
+func (c *VerbClient) sendRequest(verb string, params any, timeout time.Duration) (json.RawMessage, error) {
 	raw, err := c.exchange(verb, params, timeout)
 	for range notRunResends {
 		if !VerbNotSent(err) || !c.moveToNewConnection() {

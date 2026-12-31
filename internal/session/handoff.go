@@ -540,9 +540,9 @@ func (r *handoffRun) writeManifest(sessions []*Session, refs []handoffPaneRef) e
 		Stats:        r.stats,
 		FarHolds:     d.remoteHolds.far(),
 		Holds:        d.holds.handoffState(),
-		Queue:        d.queue.handoffState(),
 		Buffers:      d.handoffBuffers(),
 	}
+	d.captureQueues(&dr)
 	dr.MessageLog, _ = d.log.state()
 	d.capturePendingStores(&dr)
 	r.mailID = dr.Mail.NextID

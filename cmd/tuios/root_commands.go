@@ -1121,7 +1121,7 @@ func newListAgentsCommand() *cobra.Command {
 }
 
 func newSendAgentMessageCommand() *cobra.Command {
-	var sendMsgSession string
+	var sendMsgSession, requestID string
 	var sendMsgTo string
 	var sendMsgFrom string
 	var sendMsgSubject string
@@ -1146,13 +1146,15 @@ func newSendAgentMessageCommand() *cobra.Command {
 			if sendMsgYes || sendMsgConfirm != "" {
 				return errfmt.Errorf("--yes and --confirm go with --select")
 			}
-			return runSendAgentMessage(sendMsgSession, sendMsgTo, sendMsgFrom,
+			return runSendAgentMessage(requestID, sendMsgSession, sendMsgTo, sendMsgFrom,
 				sendMsgSubject, args[0], sendMsgReplyTo, sendMsgAttach, sendMsgJSON)
 		},
 	}
 	sendAgentMessageCmd.Flags().StringVar(&sendMsgSelect, "select", "", "Send to every agent pane a selector matches, in every session, after showing the set: space-separated key:value terms, such as 'group:fan/add-retry'")
 	sendAgentMessageCmd.Flags().BoolVar(&sendMsgYes, "yes", false, "With --select: send to the set without asking")
 	sendAgentMessageCmd.Flags().StringVar(&sendMsgConfirm, "confirm", "", "With --select: the token list-agents printed, which sends to exactly the panes it listed")
+	addRequestID(sendAgentMessageCmd, &requestID)
+	sendAgentMessageCmd.MarkFlagsMutuallyExclusive("request-id", "select")
 	addSessionFlag(sendAgentMessageCmd, &sendMsgSession)
 	addWindowFlag(sendAgentMessageCmd, &sendMsgTo, "Recipient window by name or ID (default: post a session-wide notice)")
 	sendAgentMessageCmd.Flags().StringVar(&sendMsgFrom, "from", "", "The sending window (default: this pane, $TUIOS_PANE_ID)")
