@@ -35,6 +35,18 @@ printf '%s\n' TestLong TestOne TestShort TestTwo >all
 diff <(sort b1 b2) <(printf '%s\n' TestLong TestOne TestShort)
 rm shardplan/builds.txt
 
+printf '%s\n' 'build-once TestLong TestShort' >shardplan/together.txt
+"$plan" -alone none -shards 1 -lanes 1 -max 240s <shardplan/alone.txt >/dev/null
+if "$plan" -alone none -shards 1 -lanes 1 -max 239s <<<TestShort >/dev/null; then
+	echo "The planner omitted the shared build. Check the estimate for a partial group." >&2
+	exit 1
+fi
+printf '%s\n' 'TestLong TestShort' >shardplan/together.txt
+if "$plan" -alone none -shards 1 -lanes 1 -max 240s <shardplan/alone.txt >/dev/null; then
+	echo "The planner counted only one test. Check the sum for a regular group." >&2
+	exit 1
+fi
+
 # The mean is 102 seconds. An unknown test at 132 seconds is on the
 # boundary. Ignore it, known names, subtests and removed tests.
 printf '%s\n' TestEdge TestNew >>names
