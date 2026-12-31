@@ -429,7 +429,7 @@ func (v *paneView) findBar() {
 			f.field.AutoFocus()
 			f.field.Style(s.Height(inputHeight(48)), s.Padding(8, 0, 8, 8))
 		})
-		row(s.Justify(s.End), s.MinWidth(0)).Children(func() {
+		row(s.Justify(s.End), s.MinWidth(0), s.Gap(8)).Children(func() {
 			ui.Show(func() bool { return words() != "" }, func() {
 				line(words, font.Small, tone.Text2).Role(ui.RoleStatus).Style(tabular, s.Padding(4, 8), s.Radius(8), s.Background(tone.Fill), s.MinWidth(0), s.Shrink(1))
 			})
