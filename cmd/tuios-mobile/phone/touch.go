@@ -142,6 +142,14 @@ func (v *paneView) touch(tc ui.Touch) {
 	v.box.Repaint()
 }
 
+func (v *paneView) pinch(p ui.Pinch) {
+	if len(v.ps.hand.fingers) > 1 || p.Scale <= 0 || p.Scale == 1 {
+		return
+	}
+	v.a.setScale(v.a.term.scale.Peek() * p.Scale)
+	v.a.saveScale()
+}
+
 func (v *paneView) longPress() {
 	t, ps := v.p.Term(), &v.ps
 	h := &ps.hand
