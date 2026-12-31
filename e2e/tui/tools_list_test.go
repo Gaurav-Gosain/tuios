@@ -14,10 +14,10 @@ import (
 	"testing"
 )
 
-var managedTools = []string{"fish", "jj", "lua", "zsh"}
+var managedTools = []string{"fish", "jj", "lua", "nft", "pasta", "zsh"}
 
 // TestToolsListMatchesTheTests keeps tools.txt whole. The CI workflow reads
-// that file to decide which shard installs fish, zsh or Lua. A hand-kept list
+// that file to decide which tools each shard installs. A hand-kept list
 // of test names in the workflow let TestPastedPathReadsBackBehindTmux skip for
 // want of fish while a broken path picker passed on main.
 //

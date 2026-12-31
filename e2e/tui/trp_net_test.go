@@ -82,11 +82,11 @@ func (n *trpNet) wire(router trpNetns, dev string, end trpNetns, net string) {
 func newTRPNet(t *testing.T, nat bool) *trpNet {
 	t.Helper()
 	requireReal(t, "two networks with a relay in a third")
-	for _, tool := range []string{"unshare", "nsenter", "ip", "tc", "nft"} {
-		if _, err := exec.LookPath(tool); err != nil {
-			t.Skipf("this test needs %s: %v", tool, err)
-		}
-	}
+	needTool(t, "unshare")
+	needTool(t, "nsenter")
+	needTool(t, "ip")
+	needTool(t, "tc")
+	needTool(t, "nft")
 	n := &trpNet{t: t, hub: holdNetns(t, nil), relayPort: 4433, serverTRP: 7878}
 	n.near, n.far, n.mid = holdNetns(t, &n.hub), holdNetns(t, &n.hub), holdNetns(t, &n.hub)
 	n.sh(n.hub, "ip link set lo up; echo 1 > /proc/sys/net/ipv4/ip_forward")

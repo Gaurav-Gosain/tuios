@@ -377,7 +377,7 @@ func writeTickets(tickets map[transport.NodeID][]byte) error {
 	for n := range tickets {
 		ids = append(ids, n)
 	}
-	sortx.SortFunc(ids, func(a, b transport.NodeID) int { return strings.Compare(a.String(), b.String()) })
+	sort.Slice(ids, func(i, j int) bool { return ids[i].String() < ids[j].String() })
 	for _, n := range ids {
 		b.WriteString(n.String())
 		b.WriteByte(' ')

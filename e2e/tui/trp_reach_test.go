@@ -21,11 +21,6 @@ type trpNetns struct {
 
 func newTRPNetns(t *testing.T, relayPort int) trpNetns {
 	t.Helper()
-	for _, tool := range []string{"unshare", "nsenter", "pasta"} {
-		if _, err := exec.LookPath(tool); err != nil {
-			t.Skipf("this test needs %s for a network namespace: %v", tool, err)
-		}
-	}
 	holder := exec.Command("unshare", "--user", "--map-root-user", "--net", "sleep", "3600")
 	if err := holder.Start(); err != nil {
 		t.Skipf("cannot make a network namespace without root: %v", err)
@@ -130,6 +125,9 @@ func startTRPRelay(t *testing.T, base string, port int, allow, logPath string) *
 //   - with Home set to false in Server.home in internal/trpserver/server.go,
 //     the test fails at "the server never homed on the relay".
 func TestTRPReachesANodeThroughARelay(t *testing.T) {
+	needTool(t, "unshare")
+	needTool(t, "nsenter")
+	needTool(t, "pasta")
 	t.Setenv("SSH_AUTH_SOCK", "")
 	base := t.TempDir()
 	remote := remoteMachine(t)
