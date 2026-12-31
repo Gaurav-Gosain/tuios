@@ -220,7 +220,7 @@ func (p *Palette) Items() []*Item {
 		}
 		d := ss.Data.Peek()
 		var parts []string
-		if pr := ss.Project.Peek(); pr != "" {
+		if pr := ss.Project.Peek(); pr != "" && !strings.EqualFold(pr, "sessions") {
 			parts = append(parts, pr)
 		}
 		if d.Process != "" {
@@ -633,7 +633,7 @@ func (p *Palette) body() {
 					}
 				}
 			})
-		}).Style(s.Height(height), s.Padding(6, 8, 6, 8), s.NoShrink(true), s.Width(s.Fill)).Label(sp.label())
+		}).Style(s.Height(height), s.Padding(6, 16, 6, 8), s.NoShrink(true), s.Width(s.Fill)).Label(sp.label())
 	}
 	if sp.preview {
 		ui.Row().Style(s.Width(s.Fill)).Children(func() {
@@ -685,7 +685,20 @@ func (p *Palette) foot(rows *ui.Memo[[]row]) {
 			ui.Text(p.breadcrumb).Style(s.FontSize(12), s.TextColor(theme.Text3), s.SingleLine(true))
 			ui.Row().Style(s.Direction(s.Horizontal), s.Gap(6), s.Align(s.Center), s.NoShrink(true)).Children(func() {
 				ui.Text("↵").Style(keyCap)
-				ui.Text("Run command")
+				ui.Text(func() string {
+					it := p.item(rows.Get(), p.Chosen.Get())
+					if it == nil {
+						return "Run command"
+					}
+					switch it.Kind {
+					case KindSession:
+						return "Switch session"
+					case KindPane:
+						return "Focus pane"
+					default:
+						return "Run command"
+					}
+				})
 			})
 		}
 	})

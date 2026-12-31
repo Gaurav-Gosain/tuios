@@ -250,6 +250,9 @@ func (r *Router) WindowKey(mods ui.Modifiers, key ui.Key) bool {
 		return false
 	}
 	if !r.live() {
+		if k != r.leader && r.guiKey("", k) {
+			return true
+		}
 		if k != r.leader {
 			return false
 		}

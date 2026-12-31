@@ -9,6 +9,7 @@ import (
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/menu"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/store"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/theme"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
@@ -21,7 +22,7 @@ const (
 )
 
 var (
-	list       = s.Of(s.Grow(1), s.MinHeight(76), s.Width(s.Fill))
+	list       = s.Of(s.Grow(1), s.MinHeight(38), s.Width(s.Fill))
 	item       = s.Of(s.Width(s.Fill), s.Radius(10))
 	itemOpen   = s.Of(s.Padding(0, 0, 8, 0))
 	panesWrap  = s.Of(s.Width(s.Fill), s.Padding(2, 0, 0, 18))
@@ -106,7 +107,7 @@ func (sb *Sidebar) sessionRow(sess *store.Session, shown *ui.Memo[bool]) {
 				sb.renaming.Set(id)
 			}
 		}).
-		ContextMenu(func(m *ui.Menu) { sb.sessionMenu(m, c, sess) }).
+		ContextMenu(menu.Of(func(m *ui.Menu) { sb.sessionMenu(m, c, sess) })).
 		Children(func() {
 			glyph(sb.st, sess)
 			ui.Show(editing.Get, func() { sb.renameInput(sess) }, func() {
@@ -312,9 +313,9 @@ func (sb *Sidebar) paneRow(sess *store.Session, id string) {
 			sb.st.Select(sess.ID)
 			sb.st.FocusPane(sess.ID, id)
 		}).
-		ContextMenu(func(m *ui.Menu) {
+		ContextMenu(menu.Of(func(m *ui.Menu) {
 			m.Item(locales.ActionZoomPane()).OnClick(func() { sb.st.Zoom(sess.ID, id) })
-		}).
+		})).
 		Children(func() {
 			paneTile(p, focused)
 			ui.Text(p.Title).Style(paneName, s.TextColor(func() s.Color {

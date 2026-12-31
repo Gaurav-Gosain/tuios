@@ -95,8 +95,9 @@ type app struct {
 	uiCtx     *ui.Context
 	win       *mygo.Window
 	localName string
-	notify    func(text string)
-	quit      func()
+	notify       func(text string)
+	quit         func()
+	retryConnect func()
 
 	mu               sync.Mutex
 	detached         bool
@@ -202,6 +203,7 @@ func newApp(opts appOptions) *app {
 		a.Review().OpenCheckpoints()
 	}
 	a.ag.OnChange = a.syncTrayFromAgents
+	a.ag.OnBack = func() { a.openMode("") }
 	a.st.ResolvePaneStatus = func(paneID string) (proto.Status, bool) {
 		return a.ag.PaneStatus("", paneID)
 	}
@@ -298,8 +300,13 @@ func newApp(opts appOptions) *app {
 	})
 
 	a.sh = shell.New(a.st, shell.Options{
-		Sidebar:    a.sb.View,
-		Empty:      func() { a.ch.start.Screen() },
+		Sidebar:      a.sb.View,
+		Empty:        func() { a.ch.start.Screen() },
+		RetryConnect: func() {
+			if a.retryConnect != nil {
+				a.retryConnect()
+			}
+		},
 		Workspaces: func(st *store.Store) { workspaces.Control(st, workspaces.Options{MovePane: st.MovePane}) },
 		ModeActive: func() bool {
 			return a.mode.Get() != "" || a.ag.Open.Get()

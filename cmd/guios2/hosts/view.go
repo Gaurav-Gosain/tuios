@@ -10,6 +10,7 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/files"
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/menu"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/theme"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/client"
 )
@@ -109,7 +110,7 @@ func machineRow(m *Model, o Options, host string, ask *ui.Signal[pending]) {
 				}
 			}).
 			Tooltip(func() string { return tip(rep.Get()) }).
-			ContextMenu(func(menu *ui.Menu) { hostMenu(menu, m, o, rep.Peek(), busy.Peek(), ask) }).
+			ContextMenu(menu.Of(func(cm *ui.Menu) { hostMenu(cm, m, o, rep.Peek(), busy.Peek(), ask) })).
 			Children(func() {
 				ui.Box().Style(dot, theme.MotionColorStyle(), s.Background(func() s.Color { return dotColor(rep.Get(), busy.Get()) })).
 					Label(func() string { return statusWord(rep.Get(), busy.Get()) })

@@ -820,12 +820,12 @@ var (
 	rvDetailHead = s.Of(s.Direction(s.Horizontal), s.Height(54), s.Padding(0, 20), s.Gap(10), s.Align(s.Center), s.BorderWidth(0, 0, 1, 0), s.NoShrink(true))
 	rvActBtn     = s.Of(s.Direction(s.Horizontal), s.Height(32), s.Padding(0, 12), s.Gap(7), s.Align(s.Center), s.Radius(8), s.BorderWidth(1), s.FontSize(12.5), s.FontWeight(s.Medium), s.Cursor(s.CursorPointer), s.NoShrink(true))
 	rvHunkRow    = s.Of(s.Direction(s.Horizontal), s.Height(38), s.Padding(0, 18), s.Gap(8), s.Align(s.Center), s.BorderWidth(0, 0, 1, 0), s.Width(s.Fill))
-	rvCodeRow    = s.Of(s.Direction(s.Horizontal), s.Height(26), s.Padding(0, 16), s.Gap(10), s.Align(s.Center), s.Width(s.Fill), s.Cursor(s.CursorPointer))
+	rvCodeRow    = s.Of(s.Direction(s.Horizontal), s.Height(26), s.Padding(0, 22, 0, 16), s.Gap(10), s.Align(s.Center), s.Width(s.Fill), s.Cursor(s.CursorPointer))
 	rvSplitRow   = s.Of(s.Direction(s.Horizontal), s.Height(26), s.Width(s.Fill))
 	rvSplitHalf  = s.Of(s.Direction(s.Horizontal), s.Grow(1), s.Basis(0), s.MinWidth(0), s.Height(26), s.Padding(0, 10), s.Gap(8), s.Align(s.Center), s.Cursor(s.CursorPointer))
 	rvLineNum    = s.Of(s.Width(34), s.TextAlign(s.End), s.FontSize(12.5), s.FontFeatures("tnum"), s.NoShrink(true))
 	rvOpSign     = s.Of(s.Width(14), s.TextAlign(s.Center), s.FontSize(13), s.FontWeight(s.Semibold), s.NoShrink(true))
-	rvCodeTxt    = s.Of(s.FontSize(13), s.FontFeatures("calt=0,liga=0,dlig=0,clig=0"), s.SingleLine(true), s.Grow(1), s.MinWidth(0))
+	rvCodeTxt    = s.Of(s.FontSize(13), s.FontFeatures("calt=0,liga=0,dlig=0,clig=0"), s.SingleLine(true), s.Ellipsis("…"), s.Grow(1), s.MinWidth(0))
 	rvInlineCard = s.Of(s.Margin(6, 20, 8, 86), s.Padding(14, 16), s.Gap(8), s.Radius(11), s.BorderWidth(1))
 	rvDetailFoot = s.Of(s.Direction(s.Horizontal), s.Height(56), s.Padding(0, 20), s.Gap(12), s.Align(s.Center), s.BorderWidth(1, 0, 0, 0), s.NoShrink(true))
 	rvSendBtn    = s.Of(s.Direction(s.Horizontal), s.Height(36), s.Padding(0, 16), s.Gap(8), s.Align(s.Center), s.Radius(9), s.FontSize(13), s.FontWeight(s.Semibold), s.Cursor(s.CursorPointer), s.NoShrink(true))
@@ -845,7 +845,8 @@ func (rs *ReviewScreen) TopBar(st *store.Store) {
 			rs.opts.OnBack()
 		}
 	}
-	ui.Row().Style(rvTopBar).DragWindow().Children(func() {
+	bar := ui.Current().TitleBar()
+	ui.Row().Style(rvTopBar, s.PaddingEnd(func() float32 { return bar.Get().Right + 16 })).DragWindow().Children(func() {
 		ui.Row().Style(rvCrumb).Role(ui.RoleButton).Label("Show panes").OnClick(back).Children(func() {
 			ui.Icon(rvIcChevLeft).Style(s.Width(14), s.Height(14), s.TextColor(theme.Text3))
 			ui.Text(sessName).Style(s.FontSize(13.5), s.FontWeight(s.Medium), s.TextColor(theme.Text2))

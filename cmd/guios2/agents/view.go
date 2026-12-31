@@ -121,7 +121,8 @@ func (c *Controller) TopBar(st *store.Store) {
 		}
 		return ""
 	})
-	ui.Row().Style(topBarSt).DragWindow().Children(func() {
+	bar := ui.Current().TitleBar()
+	ui.Row().Style(topBarSt, s.PaddingEnd(func() float32 { return bar.Get().Right + 16 })).DragWindow().Children(func() {
 		ui.Row().Style(crumbBtn).Role(ui.RoleButton).Label("Show panes").OnClick(func() {
 			c.Open.Set(false)
 			if c.OnBack != nil {
@@ -158,9 +159,21 @@ func (c *Controller) TopBar(st *store.Store) {
 }
 
 // View renders the Iris two-column Agents screen (fleet list + conversation).
+// On narrow windows in board mode, the redundant left list hides so the three
+// board columns keep readable width.
 func (c *Controller) View() {
+	win := ui.Current().Size()
+	showList := ui.NewMemo(func() bool {
+		if c.ViewMode.Get() == "board" {
+			w := win.Get().Width
+			return w <= 0 || w >= 1120
+		}
+		return true
+	})
 	ui.Row().Style(stageWrap).Children(func() {
-		c.listColumn()
+		ui.Show(showList.Get, func() {
+			c.listColumn()
+		})
 		c.detailColumn()
 	})
 }

@@ -14,6 +14,7 @@ import (
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/menu"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/store"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/theme"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
@@ -166,14 +167,14 @@ func workspacePill(st *store.Store, sess *store.Session, n int, renaming *ui.Sig
 				o.MovePane(sess.ID, d.Pane, n)
 			}
 		}).
-		ContextMenu(func(m *ui.Menu) {
+		ContextMenu(menu.Of(func(m *ui.Menu) {
 			m.Item(locales.SessionRename()).OnClick(func() { renaming.Set(n) })
 			if o.MovePane != nil && !shown.Peek() {
 				m.Item(locales.MenuMovePaneToWorkspace()).Disabled(sess.Focus.Peek() == "").OnClick(func() {
 					o.MovePane(sess.ID, sess.Focus.Peek(), n)
 				})
 			}
-		}).
+		})).
 		Children(func() {
 			ui.Show(editing.Get, func() { renameInput(st, sess, w.Peek(), renaming) }, func() {
 				ui.Show(func() bool { return w.Get().Name != "" }, func() {

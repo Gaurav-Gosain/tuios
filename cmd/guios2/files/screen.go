@@ -440,7 +440,8 @@ func (sc *Screen) TopBar(st *store.Store) {
 	back := func() {
 		sc.RequestBack()
 	}
-	ui.Row().Style(scTopBar).DragWindow().Children(func() {
+	bar := ui.Current().TitleBar()
+	ui.Row().Style(scTopBar, s.PaddingEnd(func() float32 { return bar.Get().Right + 16 })).DragWindow().Children(func() {
 		ui.Row().Style(scCrumb).Role(ui.RoleButton).Label("Show panes").OnClick(back).Children(func() {
 			ui.Icon(icChevLeft).Style(s.Width(14), s.Height(14), s.TextColor(theme.Text3))
 			ui.Text(sessName).Style(s.FontSize(13.5), s.FontWeight(s.Medium), s.TextColor(theme.Text2))

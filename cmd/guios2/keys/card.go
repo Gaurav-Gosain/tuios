@@ -53,6 +53,25 @@ func Card(r *Router) {
 			}
 		})
 	}
+	if reg := r.Registry(); reg != nil {
+		for _, act := range []string{
+			"switch_workspace_1", "switch_workspace_2", "switch_workspace_3",
+			"switch_workspace_4", "switch_workspace_5", "switch_workspace_6",
+			"switch_workspace_7", "switch_workspace_8", "switch_workspace_9",
+			"next_workspace", "prev_workspace",
+		} {
+			action := act
+			for _, raw := range reg.Keys(config.TableGUI, action) {
+				if mods, key, ok := Chord(config.ResolveMod(raw)); ok {
+					ui.Shortcut(mods, key, func() {
+						if !r.live() {
+							r.Do(action, "")
+						}
+					})
+				}
+			}
+		}
+	}
 	ui.Show(func() bool { return r.Armed.Get() && r.at.Get() == "" }, func() {
 		ui.Box().Style(catcher).Label(locales.KeysMenuPrefix()).TabStop(false).
 			OnKey(func(k ui.KeyEvent) bool {

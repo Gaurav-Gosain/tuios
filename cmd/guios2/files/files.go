@@ -15,6 +15,7 @@ import (
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/menu"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/theme"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/fileicons"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
@@ -340,12 +341,12 @@ func (t *Tree) header() {
 		b.Label("Folder actions").Tooltip("Folder actions").Role(ui.RoleButton).KeepFocus().Children(func() {
 			ui.Text("⋯").Style(s.FontSize(15), s.TextColor(theme.Text3))
 		})
-		b.PopoverMenu(func(m *ui.Menu) {
+		b.PopoverMenu(menu.Of(func(m *ui.Menu) {
 			m.Item("New file").OnClick(func() { t.create(t.o.Root(), "", false) })
 			m.Item("New folder").OnClick(func() { t.create(t.o.Root(), "", true) })
 			m.Separator()
 			m.Item("Close every folder").OnClick(t.closeAll)
-		})
+		}))
 	})
 }
 
@@ -408,7 +409,7 @@ func (t *Tree) row(it item, _ ui.ListRow) {
 		t.nameRow(r, it)
 		return
 	}
-	r.Tooltip(it.rel).ContextMenu(func(m *ui.Menu) { t.menu(m, it) })
+	r.Tooltip(it.rel).ContextMenu(menu.Of(func(m *ui.Menu) { t.menu(m, it) }))
 	r.Drag(FileDrag{Host: ui.Untrack(t.o.Host), Path: it.path, Name: it.Name, Dir: it.Dir})
 	if it.Ignored {
 		r.Style(s.Opacity(0.55))

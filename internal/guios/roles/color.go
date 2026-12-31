@@ -155,5 +155,5 @@ func stdColor(x color.Color) Color {
 var tillyDarkANSI = [16]string{"#45475a", "#f38ba8", "#a6e3a1", "#f9e2af", "#89b4fa", "#cba6f7", "#94e2d5", "#bac2de",
 	"#585b70", "#f38ba8", "#a6e3a1", "#f9e2af", "#89b4fa", "#cba6f7", "#94e2d5", "#a6adc8"}
 
-var tillyLightANSI = [16]string{"#5c5f77", "#d20f39", "#40a02b", "#c27b0f", "#1e66f5", "#8839ef", "#179299", "#acb0be",
-	"#6c6f85", "#d20f39", "#40a02b", "#c27b0f", "#1e66f5", "#8839ef", "#179299", "#bcc0cc"}
+var tillyLightANSI = [16]string{"#5c5f77", "#c41236", "#237817", "#965902", "#1e66f5", "#8839ef", "#0d7178", "#6c6f85",
+	"#6c6f85", "#c41236", "#237817", "#965902", "#1e66f5", "#8839ef", "#0d7178", "#7c7f93"}

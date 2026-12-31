@@ -598,12 +598,13 @@ func (c *Controller) boardView() {
 	}, func(_, _ boardIndex) bool { return false })
 	cols := []struct {
 		title string
+		empty string
 		group appui.Group
 		col   func() s.Color
 	}{
-		{"Needs you", appui.GroupNeeds, theme.Need},
-		{"Working", appui.GroupWorking, theme.AccentText},
-		{"Done", appui.GroupDone, theme.Ok},
+		{"Needs you", "No agents need you", appui.GroupNeeds, theme.Need},
+		{"Working", "No active agents", appui.GroupWorking, theme.AccentText},
+		{"Done", "No finished agents", appui.GroupDone, theme.Ok},
 	}
 	ui.Column().Style(detailPane, s.Background(theme.Pane), s.BorderColor(theme.Line)).Children(func() {
 		ui.Row().Style(detailHead, s.BorderWidth(0, 0, 1, 0), s.BorderColor(theme.Line)).Children(func() {
@@ -627,16 +628,18 @@ func (c *Controller) boardView() {
 					return out
 				}, slices.Equal)
 				ui.Column().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Height(s.Fill), s.Radius(10),
-					s.Background(theme.Well), s.BorderWidth(1), s.BorderColor(theme.Line), s.Padding(12), s.Gap(10)).Children(func() {
-					ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8), s.NoShrink(true)).Children(func() {
-						ui.Box().Style(s.Width(7), s.Height(7), s.Radius(3.5), s.Background(grp.col))
-						ui.Text(grp.title).Style(s.FontSize(13), s.FontWeight(s.Semibold), s.TextColor(theme.Text), s.Grow(1))
+					s.Background(theme.Well), s.BorderWidth(1), s.BorderColor(theme.Line), s.Padding(12), s.Gap(10), s.Overflow(s.Clip)).Children(func() {
+					ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8), s.NoShrink(true), s.MinWidth(0)).Children(func() {
+						ui.Box().Style(s.Width(7), s.Height(7), s.Radius(3.5), s.NoShrink(true), s.Background(grp.col))
+						ui.Text(grp.title).Style(s.FontSize(13), s.FontWeight(s.Semibold), s.TextColor(theme.Text), s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"))
 						theme.CountBadge(func() string { return strconv.Itoa(len(keys.Get())) }, theme.Fill, theme.Text2)
 					})
 					ui.List(keys, func(k string) string { return k }, func(k string, _ ui.ListRow) {
 						c.boardCard(k, grp.group, byKey)
 					}).EstimatedRowHeight(96).Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0)).Label(grp.title + " board").Children(func() {
-						ui.Text("None").Style(s.FontSize(12), s.TextColor(theme.Text4))
+						ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.Padding(20, 12), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+							ui.Text(grp.empty).Style(s.FontSize(12), s.TextColor(theme.Text3), s.TextAlign(s.Center))
+						})
 					})
 				})
 			}

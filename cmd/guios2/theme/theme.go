@@ -160,7 +160,11 @@ func UITheme(p Palette, dark bool) *ui.Theme {
 	t.Danger, t.Warning, t.Success = p.Err, p.Need, p.Ok
 	t.Selection, t.Focus = p.AccentSoft, p.Accent
 	t.FocusRingWidth = 1.5
-	t.Inverse, t.InverseText = p.Text, p.Base
+	if dark {
+		t.Inverse, t.InverseText = p.Raised, p.Text
+	} else {
+		t.Inverse, t.InverseText = p.Text, p.Base
+	}
 	t.Radius = 8
 	t.FontSize = 13
 	return t

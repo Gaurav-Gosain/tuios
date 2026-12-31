@@ -54,6 +54,14 @@ func main() {
 	pr := prefs.Load()
 	mygo.Theme.SetSource(mygo.ThemeSource(pr.Settings.Peek().Appearance))
 	a := newApp(appOptions{Prefs: pr})
+	retryCh := make(chan struct{}, 1)
+	a.retryConnect = func() {
+		a.st.Conn.Set(store.Conn{Phase: store.Connecting})
+		select {
+		case retryCh <- struct{}{}:
+		default:
+		}
+	}
 	mygo.App.OnSecondInstance(func([]string, string) {
 		if a.win != nil {
 			a.win.Show()
@@ -73,7 +81,7 @@ func main() {
 				menu.Apply()
 				a.View()
 				c := ui.Current()
-				connect(c, a)
+				connect(c, a, retryCh)
 				c.Post(func() { a.InstallDesktop(desktop.MyGo{}) })
 			}),
 		})
@@ -84,15 +92,21 @@ func main() {
 	}
 }
 
-func connect(c *ui.Context, a *app) {
+func connect(c *ui.Context, a *app, retry <-chan struct{}) {
 	go func() {
 		wait := time.Second
 		for {
 			cl, err := client.Connect(false)
 			if err != nil {
 				c.Post(func() { a.st.Conn.Set(store.Conn{Phase: store.Lost, Err: err.Error()}) })
-				time.Sleep(wait)
-				wait = min(wait*2, 30*time.Second)
+				t := time.NewTimer(wait)
+				select {
+				case <-t.C:
+					wait = min(wait*2, 30*time.Second)
+				case <-retry:
+					t.Stop()
+					wait = time.Second
+				}
 				continue
 			}
 			wait = time.Second
@@ -104,7 +118,12 @@ func connect(c *ui.Context, a *app) {
 			cl.WatchTransfers(a.tm.Refresh)
 			<-cl.Done()
 			c.Post(func() { a.Detach() })
-			time.Sleep(wait)
+			t := time.NewTimer(wait)
+			select {
+			case <-t.C:
+			case <-retry:
+				t.Stop()
+			}
 		}
 	}()
 }

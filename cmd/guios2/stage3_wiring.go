@@ -503,7 +503,8 @@ func (a *app) compareTopBar() {
 		return "Sessions"
 	}
 	back := func() { a.openMode("") }
-	ui.Row().Style(s.Direction(s.Horizontal), s.Height(theme.TopBar), s.Padding(0, 16), s.Gap(8), s.Align(s.Center), s.NoShrink(true)).DragWindow().Children(func() {
+	bar := ui.Current().TitleBar()
+	ui.Row().Style(s.Direction(s.Horizontal), s.Height(theme.TopBar), s.Padding(0, 16), s.PaddingEnd(func() float32 { return bar.Get().Right + 16 }), s.Gap(8), s.Align(s.Center), s.NoShrink(true)).DragWindow().Children(func() {
 		ui.Row().Style(s.Direction(s.Horizontal), s.Gap(6), s.Align(s.Center), s.Padding(5, 10), s.Radius(7), s.Cursor(s.CursorPointer), s.Hover(s.Background(s.Palette.SurfacePressed))).
 			Role(ui.RoleButton).Label("Show panes").OnClick(back).Children(func() {
 			ui.Text(sessName).Style(s.FontSize(13.5), s.FontWeight(s.Medium), s.TextColor(theme.Text2))

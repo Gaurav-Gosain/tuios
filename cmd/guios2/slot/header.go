@@ -60,11 +60,11 @@ func harnessName(id string) string {
 }
 
 var (
-	header = s.Of(s.Direction(s.Horizontal), s.Height(theme.PaneHeader), s.Padding(0, 12, 0, 16), s.Gap(9), s.Align(s.Center), s.NoShrink(true),
+	header = s.Of(s.Direction(s.Horizontal), s.Height(theme.PaneHeader), s.Padding(0, 10, 0, 14), s.Gap(6), s.Align(s.Center), s.NoShrink(true),
 		s.BorderWidth(0, 0, 1, 0), s.BorderColor(theme.Line))
-	title = s.Of(s.FontSize(14), s.FontWeight(s.Semibold), s.SingleLine(true), s.Shrink(0))
-	dir   = s.Of(s.FontSize(13), s.SingleLine(true), s.Shrink(1), s.Ellipsis("…"))
-	gap   = s.Of(s.Grow(1), s.MinWidth(0))
+	leftGroup = s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(7), s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Overflow(s.Clip))
+	title     = s.Of(s.FontSize(14), s.FontWeight(s.Semibold), s.SingleLine(true), s.Shrink(1), s.MinWidth(0), s.Ellipsis("…"))
+	dir       = s.Of(s.FontSize(13), s.SingleLine(true), s.Shrink(2), s.MinWidth(0), s.Ellipsis("…"))
 
 	chip       = s.Of(s.FontSize(12), s.FontWeight(s.Medium), s.TextColor(theme.AccentText), s.Background(theme.AccentSoft), s.Radius(6), s.Padding(2, 8), s.SingleLine(true), s.NoShrink(true))
 	exitedText = s.Of(s.FontSize(12), s.FontWeight(s.Medium), s.TextColor(theme.Err), s.SingleLine(true), s.NoShrink(true))
@@ -76,9 +76,9 @@ var (
 	tileDot  = s.Of(s.Position(s.Absolute), s.Top(-2), s.Right(-2), s.Width(8), s.Height(8), s.Radius(4),
 		s.BorderWidth(1.5), s.BorderColor(theme.Pane))
 
-	controls = s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(4), s.NoShrink(true))
-	closeSep = s.Of(s.Width(1), s.Height(14), s.Margin(0, 4), s.NoShrink(true))
-	button   = s.Of(s.Width(28), s.Height(28), s.Radius(6), s.Align(s.Center), s.Justify(s.Center),
+	controls = s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(2), s.NoShrink(true))
+	closeSep = s.Of(s.Width(1), s.Height(14), s.Margin(0, 2), s.NoShrink(true))
+	button   = s.Of(s.Width(26), s.Height(26), s.Radius(6), s.Align(s.Center), s.Justify(s.Center),
 		s.TextColor(theme.Text3), s.NoShrink(true), s.Hover(s.Background(s.Palette.SurfaceHover), s.TextColor(s.Palette.Text)))
 	buttonIcon = s.Of(s.Width(15), s.Height(15))
 )
@@ -192,26 +192,27 @@ func Header(p Pane) {
 		})
 	}
 	row.Children(func() {
-		tile(p)
-		ui.Text(p.Title).Style(title, s.TextColor(func() s.Color {
-			if multi.Get() && !p.Focused.Get() {
+		ui.Row().Style(leftGroup).Children(func() {
+			tile(p)
+			ui.Text(p.Title).Style(title, s.TextColor(func() s.Color {
+				if multi.Get() && !p.Focused.Get() {
+					return theme.Text()
+				}
 				return theme.Text()
-			}
-			return theme.Text()
-		}))
-		ui.Text(func() string { return paneSubtitle(p) }).Style(dir, s.TextColor(func() s.Color {
-			switch effectiveStatus(p) {
-			case proto.Working:
-				return theme.AccentText()
-			case proto.Waiting:
-				return theme.Need()
-			case proto.Failed:
-				return theme.Err()
-			default:
-				return theme.Text3()
-			}
-		}))
-		ui.Box().Style(gap)
+			}))
+			ui.Text(func() string { return paneSubtitle(p) }).Style(dir, s.TextColor(func() s.Color {
+				switch effectiveStatus(p) {
+				case proto.Working:
+					return theme.AccentText()
+				case proto.Waiting:
+					return theme.Need()
+				case proto.Failed:
+					return theme.Err()
+				default:
+					return theme.Text3()
+				}
+			}))
+		})
 		exited := ui.NewMemo(func() bool { return sigGet(p.Status) == proto.Exited })
 		mf := ui.NewMemo(func() bool { return p.Multifocus != nil && p.Multifocus() })
 		acc := ui.NewMemo(func() string { return sigGet(p.Accent) })

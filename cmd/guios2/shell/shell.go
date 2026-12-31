@@ -38,6 +38,9 @@ type Options struct {
 	// of the sidebar for headless macOS previews. Native macOS windows draw
 	// their own controls and leave this false.
 	ShowTrafficLights bool
+	// RetryConnect wakes an immediate daemon reconnect attempt when the user
+	// clicks Try again on the disconnected card.
+	RetryConnect func()
 }
 
 // Shell is the state of the window's chrome.
@@ -77,7 +80,10 @@ var (
 	topBtn    = s.Of(s.Width(30), s.Height(30), s.Radius(7), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true), s.Cursor(s.CursorPointer),
 		s.Hover(s.Background(s.Palette.SurfacePressed), s.TextColor(s.Palette.Text)))
 	topBtnIc = s.Of(s.Width(16), s.Height(16))
-	banner   = s.Of(s.Padding(8, 16), s.FontSize(13))
+	connWrap = s.Of(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Padding(24))
+	connCard = s.Of(s.MaxWidth(440), s.Width(s.Fill), s.Padding(28, 30), s.Gap(12), s.Align(s.Center), s.Radius(14), s.BorderWidth(1))
+	connErr  = s.Of(s.Width(s.Fill), s.Padding(10, 12), s.Radius(8), s.BorderWidth(1), s.FontSize(12), s.LineHeight(1.45), s.MaxLines(4))
+	connBtn  = s.Of(s.Height(34), s.Padding(0, 16), s.Radius(8), s.Align(s.Center), s.Justify(s.Center), s.FontSize(13), s.FontWeight(s.Medium), s.Cursor(s.CursorPointer))
 )
 
 var (
@@ -164,33 +170,71 @@ func (sh *Shell) View() {
 					ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 						sh.topBar()
 						ui.Show(func() bool { return sh.Store.Conn.Get().Phase != store.Connected }, func() {
-							ui.Text(func() string { return connText(sh.Store.Conn.Get()) }).Style(banner, s.TextColor(theme.Text3))
+							connView(sh.Store.Conn.Get, sh.opts.RetryConnect)
+						}, func() {
+							stage(sh.Store, stageSize, sh.opts.Empty, sh.opts.LabelsActive)
 						})
-						stage(sh.Store, stageSize, sh.opts.Empty, sh.opts.LabelsActive)
 					})
 				})
 			} else {
 				sh.topBar()
 				ui.Show(func() bool { return sh.Store.Conn.Get().Phase != store.Connected }, func() {
-					ui.Text(func() string { return connText(sh.Store.Conn.Get()) }).Style(banner, s.TextColor(theme.Text3))
+					connView(sh.Store.Conn.Get, sh.opts.RetryConnect)
+				}, func() {
+					stage(sh.Store, stageSize, sh.opts.Empty, sh.opts.LabelsActive)
 				})
-				stage(sh.Store, stageSize, sh.opts.Empty, sh.opts.LabelsActive)
 			}
 		})
 	})
 }
 
-func connText(c store.Conn) string {
-	switch c.Phase {
-	case store.Connecting:
-		return "Connecting to the tuios daemon."
-	case store.Lost:
-		if c.Err != "" {
-			return "The tuios daemon is not available: " + c.Err + " Start the daemon and try again."
+func connView(conn func() store.Conn, retry func()) {
+	ui.Column().Style(connWrap).Children(func() {
+		ui.Column().Style(connCard, s.Background(theme.Pane), s.BorderColor(theme.Line)).Children(func() {
+			ui.DynamicOn(func() store.Phase { return conn().Phase }, func(phase store.Phase) {
+				if phase == store.Connecting {
+					ui.Spinner()
+					ui.Text("Connecting to the tuios daemon.").Style(s.FontSize(14), s.FontWeight(s.Medium), s.TextColor(theme.Text))
+					ui.Text("Your sessions and panes appear as soon as the daemon responds.").Style(s.FontSize(12.5), s.TextColor(theme.Text3), s.TextAlign(s.Center))
+					return
+				}
+				ui.Text("Cannot reach the tuios daemon").Style(s.FontSize(16), s.FontWeight(s.Semibold), s.TextColor(theme.Text))
+				ui.Text("Start the daemon with tuios start-server, then try again.").Style(s.FontSize(13), s.TextColor(theme.Text2), s.TextAlign(s.Center))
+				ui.Show(func() bool { return cleanConnErr(conn().Err) != "" }, func() {
+					ui.Box().Style(connErr, s.Background(theme.Well), s.BorderColor(theme.Line)).Children(func() {
+						ui.Text(func() string { return cleanConnErr(conn().Err) }).Style(s.FontSize(12), s.TextColor(theme.Text3))
+					})
+				})
+				if retry != nil {
+					ui.ButtonBase().Style(connBtn, theme.PrimaryHover(), s.Background(theme.Accent), s.TextColor(theme.AccentInk), s.MarginTop(4)).
+						Label("Try again").OnClick(retry).
+						Children(func() { ui.Text("Try again") })
+				}
+			})
+		})
+	})
+}
+
+func cleanConnErr(msg string) string {
+	for {
+		trimmed := msg
+		for _, prefix := range []string{
+			"could not start the tuios daemon: ",
+			"the tuios daemon did not start: ",
+		} {
+			if len(trimmed) > len(prefix) && trimmed[:len(prefix)] == prefix {
+				trimmed = trimmed[len(prefix):]
+			}
 		}
-		return "Connection to the tuios daemon stopped. Waiting to reconnect."
+		if trimmed == msg {
+			break
+		}
+		msg = trimmed
 	}
-	return ""
+	for len(msg) > 0 && (msg[len(msg)-1] == ' ' || msg[len(msg)-1] == ':') {
+		msg = msg[:len(msg)-1]
+	}
+	return msg
 }
 
 func (sh *Shell) topBar() {
@@ -231,12 +275,15 @@ func (sh *Shell) topBar() {
 		return ""
 	})
 	bar := ui.Current().TitleBar()
-	ui.Row().Style(topBar, s.PaddingStart(func() float32 {
-		if !sh.SidebarShown.Get() {
-			return bar.Get().Left + 14
-		}
-		return 14
-	})).DragWindow().Children(func() {
+	ui.Row().Style(topBar,
+		s.PaddingStart(func() float32 {
+			if !sh.SidebarShown.Get() {
+				return bar.Get().Left + 14
+			}
+			return 14
+		}),
+		s.PaddingEnd(func() float32 { return bar.Get().Right + 14 }),
+	).DragWindow().Children(func() {
 		ui.Show(func() bool { return !sh.SidebarShown.Get() }, func() {
 			ui.Box().Style(topBtn, s.TextColor(theme.Text3)).Role(ui.RoleButton).Label("Show sidebar").
 				OnClick(func() { sh.SidebarShown.Set(true) }).
@@ -254,7 +301,12 @@ func (sh *Shell) topBar() {
 				ui.Text(branch.Get).Style(metaText, s.TextColor(theme.Text3))
 			})
 		}, func() {
-			ui.Text(read(func(s *store.Session) string { return s.Project.Get() })).Style(metaText, s.TextColor(theme.Text3))
+			ui.Text(read(func(s *store.Session) string {
+				if pr := s.Project.Get(); pr != "" && pr != "sessions" {
+					return pr
+				}
+				return ""
+			})).Style(metaText, s.TextColor(theme.Text3))
 		})
 		ui.Box().Style(s.Grow(1))
 		if sh.opts.Workspaces != nil {

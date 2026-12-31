@@ -186,14 +186,12 @@ func (w *Window) Open(page string) {
 	}
 	opts := mygo.WindowOptions{
 		Title: locales.SettingsTitle(), Width: 1000, Height: 680, MinWidth: 720, MinHeight: 480,
+		TitleBarStyle: mygo.TitleBarHidden,
 		Content: ui.View(func() {
 			theme.Apply()
 			menu.Apply()
 			w.View()
 		}),
-	}
-	if runtime.GOOS == "darwin" {
-		opts.TitleBarStyle = mygo.TitleBarHidden
 	}
 	w.win = mygo.NewWindow(opts)
 	w.win.OnClosed(func() {
@@ -353,7 +351,13 @@ func (w *Window) View() {
 			ui.For(func() []string { return w.navPages() }, func(id string) string { return id }, func(id string) { w.navRow(find(id)) })
 			ui.Show(func() bool { return len(w.navPages()) == 0 }, func() { ui.Text(locales.CommonNoResults()).Style(none) })
 		})
-		ui.Column().Style(card).Children(func() {
+		bar := ui.Current().TitleBar()
+		ui.Column().Style(card, s.MarginTop(func() float32 {
+			if bar.Get().Right > 0 {
+				return 36
+			}
+			return 6
+		})).Children(func() {
 			ui.Show(w.loading.Get, func() {
 				ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(10)).Children(func() {
 					ui.Spinner()
