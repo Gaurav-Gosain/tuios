@@ -483,7 +483,7 @@ func TestNestedTutorStartsTheNamedTrack(t *testing.T) {
 		xdgDir(base, key)
 	}
 	workDirIn(t, base)
-	term := startIn(t, base, startOpts{cols: 100, rows: 30, args: []string{"tutor", "basics"}, env: []string{"TUIOS_PANE_ID=test-pane"}})
+	term := startIn(t, base, startOpts{cols: 100, rows: 30, args: []string{"tutor", "basics"}, animations: true, env: []string{"TUIOS_PANE_ID=test-pane"}})
 	waitScreen(t, term, "the nested screen", "You are inside tuios")
 	if err := term.SendKeys(tuitest.Enter); err != nil {
 		t.Fatal(err)
