@@ -185,6 +185,20 @@ func (m *OS) drawQuickLookDir(c *ckCanvas, pal *chromekit.Palette, r *quickLookR
 		}
 		c.draw(0, y, right, m.sidebarFileRow(fileRowSpec{Kind: sidebarRowFileEntry, Name: e.Name, Dir: e.Dir, Icon: e.Icon}, right, pal, st))
 		if st, ok := ql.dirStats[e.Name]; cols && ok && st.known {
+			if st.mtime > 0 {
+				stamp := time.UnixMilli(st.mtime)
+				age := now.Sub(stamp)
+				step := time.Minute
+				if age >= 24*time.Hour {
+					step = 24 * time.Hour
+				} else if age >= time.Hour {
+					step = time.Hour
+				}
+				next := stamp.Add((max(age/step, 0) + 1) * step)
+				if ql.dirExpires.IsZero() || next.Before(ql.dirExpires) {
+					ql.dirExpires = next
+				}
+			}
 			c.textR(w-1, y, ckSeg{t: agentElapsed("file", st.mtime*int64(time.Millisecond), now), fg: pal.FgMute})
 			if !st.dir {
 				c.textR(w-2-quickLookDirAgeW, y, ckSeg{t: units.Bytes(st.size), fg: pal.FgMute})

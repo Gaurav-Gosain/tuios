@@ -174,6 +174,7 @@ type quickLookState struct {
 	dirStats                      map[string]quickLookStat
 	dirStatsFor                   *quickLookResult
 	dirStatsGen                   int
+	dirExpires                    time.Time
 	dirStatOut                    bool
 	dirStatFailed                 bool
 	run                           *quickLookRun
@@ -924,6 +925,9 @@ func (m *OS) quickLookLook(pal *chromekit.Palette) (ckLook, *diffview.Theme) {
 
 func (m *OS) renderQuickLook() (string, int, int) {
 	ql := &m.quickLook
+	if !ql.dirExpires.IsZero() && !time.Now().Before(ql.dirExpires) {
+		ql.framed.ok = false
+	}
 	pal := m.overlayUI()
 	innerW, bodyH := m.quickLookSize()
 	l, dv := m.quickLookLook(pal)
@@ -955,6 +959,7 @@ func (m *OS) renderQuickLook() (string, int, int) {
 	} else {
 		ql.stripPics = ql.stripPics[:0]
 		c := (*ckCanvas)(nil).reset(innerW, bodyH, ckColor(pal.Canvas))
+		ql.dirExpires = time.Time{}
 		pic = m.drawQuickLook(c, l, dv, innerW, bodyH)
 		title := printableTitle(ql.target.name)
 		if ql.target.dir && !strings.HasSuffix(title, "/") {
