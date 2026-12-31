@@ -8022,3 +8022,35 @@ whole window when it does not hold that line number, and to an older client.
 
 `TestASnapshotSinceALineGivesTheSamePane` compares both snapshots over 400
 random panes with clears, resizes and missed output.
+
+## 2026-12 a zoom keeps the hidden panes at their size
+
+A zoom below 100 percent (the default is 95) lays the panes out in a larger box
+and shows the part around the zoomed pane. The box grows until the zoomed tile
+fills the screen. In a BSP layout each two panes can make the box four times as
+large, and every pane in it was resized to its share. The client and the daemon
+then held grids of thousands of columns, and each shell got that size.
+
+A pane that the zoom hides now keeps the size of its tile. A pane that shows at
+an edge is at most one screen plus a small margin, and its edge on the screen
+stays where it was. Focus by direction still uses the full box.
+
+| Cells of all panes, 207x55, worst pane to zoom, BSP | Before | After |
+|---|---|---|
+| 4 panes | 77,322 | 41,525 |
+| 8 panes | 1,235,584 | 51,833 |
+| 12 panes | 19,807,168 | 52,607 |
+| 16 panes | 105,716,079 | 50,867 |
+
+| Zoom on and off, 12 panes, three alternating pairs | Before | After |
+|---|---|---|
+| Daemon CPU for each key | 107, 113, 186 ms | 13.0, 12.5, 12.5 ms |
+| Client CPU for each key | 189, 188, 191 ms | 47, 46, 32 ms |
+| Daemon memory | 396, 413, 824 MB | 60, 56, 63 MB |
+| Client memory | 393, 411, 376 MB | 65, 64, 59 MB |
+
+With 4 panes the cost is about the same as before.
+
+`TestAZoomDoesNotBlowUpThePanesOffScreen` zooms each pane of 2 to 14 in both
+layouts. It compares the screen, the focus moves and the layout after the zoom
+with what the full box gives.

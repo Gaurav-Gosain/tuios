@@ -9,6 +9,8 @@ const zoomPeekMinRows = 2
 
 const zoomFitPasses = 8
 
+const zoomCropMargin = 2
+
 func (m *OS) zoomPeekMargin(width int) int {
 	peek := m.zoomPeekColumns()
 	if peek == 0 {
@@ -21,6 +23,11 @@ type zoomCanvas struct {
 	on         bool
 	bounds     layout.Rect
 	panX, panY int
+	crops      map[string]zoomCropped
+}
+
+type zoomCropped struct {
+	shown, full layout.Rect
 }
 
 func (c zoomCanvas) apply(r layout.Rect) layout.Rect {
@@ -29,6 +36,51 @@ func (c zoomCanvas) apply(r layout.Rect) layout.Rect {
 	}
 	r.X -= c.panX
 	r.Y -= c.panY
+	return r
+}
+
+func (m *OS) zoomCrop(w *terminal.Window, full, tile layout.Rect) layout.Rect {
+	c := &m.zoomCanvasNow
+	if !c.on || w.Zoomed {
+		return full
+	}
+	margin := zoomCropMargin + max(m.separatorGap(), m.PaneGap)
+	x, y := m.PaneLeft(), m.PaneTop()
+	regionW, regionH := m.PaneWidth(), m.PaneHeight()
+	wantW, wantH := regionW+2*margin, regionH+2*margin
+	if full.X+full.W <= x-margin || full.X >= x+regionW+margin ||
+		full.Y+full.H <= y-margin || full.Y >= y+regionH+margin {
+		wantW, wantH = min(max(tile.W, 1), wantW), min(max(tile.H, 1), wantH)
+	}
+	shown := full
+	shown.X, shown.W = cropSpan(full.X, full.W, wantW, x, regionW, margin)
+	shown.Y, shown.H = cropSpan(full.Y, full.H, wantH, y, regionH, margin)
+	if shown != full {
+		if c.crops == nil {
+			c.crops = make(map[string]zoomCropped)
+		}
+		c.crops[w.ID] = zoomCropped{shown: shown, full: full}
+	}
+	return shown
+}
+
+func cropSpan(at, span, want, region, regionSpan, margin int) (int, int) {
+	switch {
+	case span <= want:
+		return at, span
+	case at+span <= region+regionSpan+margin:
+		return at + span - want, want
+	case at >= region-margin:
+		return at, want
+	}
+	return region - margin, want
+}
+
+func (m *OS) layoutRect(w *terminal.Window) layout.Rect {
+	r := layout.Rect{X: w.X, Y: w.Y, W: w.Width, H: w.Height}
+	if c, ok := m.zoomCanvasNow.crops[w.ID]; ok && m.zoomCanvasNow.on && c.shown == r {
+		return c.full
+	}
 	return r
 }
 

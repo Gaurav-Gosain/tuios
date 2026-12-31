@@ -129,6 +129,7 @@ func (m *OS) ApplyBSPLayout() {
 
 	borderless := m.panesBorderless()
 
+	tiles := layouts
 	canvas, zoomBounds, ok := m.bspZoomCanvas(tree, bounds, layouts)
 	if ok {
 		bounds = zoomBounds
@@ -144,10 +145,13 @@ func (m *OS) ApplyBSPLayout() {
 			continue
 		}
 		rect = canvas.apply(rect)
+		tile := tiles[windowIntID]
 		if above, below := m.stackRows(win); above+below > 0 && rect.H > above+below+1 {
 			rect.Y += above
 			rect.H -= above + below
+			tile.H -= above + below
 		}
+		rect = m.zoomCrop(win, rect, tile)
 		if win.Zoomed && !m.zoomUsesLayout(win) {
 			continue
 		}

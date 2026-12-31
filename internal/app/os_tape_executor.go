@@ -1288,10 +1288,10 @@ func (m *OS) findWindowInDirection(from *terminal.Window, side layout.Side) int 
 		if win == from || win.Workspace != m.CurrentWorkspace || win.Minimized {
 			continue
 		}
-		cands = append(cands, layout.Rect{X: win.X, Y: win.Y, W: win.Width, H: win.Height})
+		cands = append(cands, m.layoutRect(win))
 		index = append(index, i)
 	}
-	origin := layout.Rect{X: from.X, Y: from.Y, W: from.Width, H: from.Height}
+	origin := m.layoutRect(from)
 	if from.Zoomed && !m.zoomUsesLayout(from) && from.PreZoomWidth > 0 && from.PreZoomHeight > 0 {
 		origin = layout.Rect{X: from.PreZoomX, Y: from.PreZoomY, W: from.PreZoomWidth, H: from.PreZoomHeight}
 	}

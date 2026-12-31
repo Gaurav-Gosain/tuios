@@ -100,6 +100,7 @@ func (m *OS) tileAllWindows() {
 		}
 
 		layouts := m.contentTileLayouts(len(visibleWindows))
+		tiles := layouts
 		canvas, zoomBounds, ok := m.masterZoomCanvas(visibleWindows, layouts)
 		if ok {
 			layouts = m.tileLayoutsIn(len(visibleWindows), zoomBounds)
@@ -111,6 +112,9 @@ func (m *OS) tileAllWindows() {
 					continue
 				}
 				if r := canvas.apply(layout.Rect{X: l.X, Y: l.Y, W: l.Width, H: l.Height}); canvas.on {
+					if i < len(tiles) {
+						r = m.zoomCrop(visibleWindows[i], r, layout.Rect{W: tiles[i].Width, H: tiles[i].Height})
+					}
 					l.X, l.Y, l.Width, l.Height = r.X, r.Y, r.W, r.H
 				}
 				if m.noteDragSlot(visibleWindows[i], layout.Rect{X: l.X, Y: l.Y, W: l.Width, H: l.Height}) {
