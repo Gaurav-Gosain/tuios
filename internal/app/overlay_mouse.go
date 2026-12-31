@@ -61,13 +61,11 @@ func (m *OS) OverlayMouseClick(x, y int, right bool) (bool, tea.Cmd) {
 
 	h, part, ok := m.overlayPartAt(x, y)
 	if !ok || h.Kind == "inbox" && m.inboxCovered() || h.Kind == overlayKindFiles && m.filesCovered() {
-		m.closeOverlay(m.topmostOverlayKind())
-		return true, nil
+		return true, m.closeOverlay(m.topmostOverlayKind())
 	}
 
 	if h.Kind == "navigator" && m.navigatorCovered() {
-		m.closeOverlay(m.topmostOverlayKind())
-		return true, nil
+		return true, m.closeOverlay(m.topmostOverlayKind())
 	}
 
 	m.raiseOverlay(h.Kind)
@@ -495,10 +493,9 @@ func (m *OS) layoutPickerActivate(idx int) {
 	m.CloseLayoutPicker()
 }
 
-func (m *OS) closeOverlay(kind string) {
+func (m *OS) closeOverlay(kind string) tea.Cmd {
 	if p := listPickerOfKind(kind); p != nil {
-		_ = p.close(m)
-		return
+		return p.close(m)
 	}
 	switch kind {
 	case "help":
@@ -571,4 +568,5 @@ func (m *OS) closeOverlay(kind string) {
 	if m.OverlayDrag.Kind == kind {
 		m.OverlayDrag.Active = false
 	}
+	return nil
 }
