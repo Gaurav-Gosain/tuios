@@ -2,9 +2,9 @@ package phone
 
 import (
 	"cmp"
+	"context"
 	"errors"
 	"strings"
-	"time"
 
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
@@ -115,13 +115,16 @@ func (a *App) viewOnly(machine string) bool {
 }
 
 func (a *App) awaitRights(machine string, missing []string) {
-	for end := time.Now().Add(rightsWait); time.Now().Before(end); time.Sleep(rightsPoll) {
+	for end := a.workerNow().Add(rightsWait); a.workerNow().Before(end); {
 		rights := a.B.AskRights(machine)
 		if rights.May == nil {
 			return
 		}
 		if len(rights.Missing(missing...)) == 0 {
 			a.Toast(allowedNow(machine))
+			return
+		}
+		if !a.waitFor(context.Background(), rightsPoll) {
 			return
 		}
 	}

@@ -17,13 +17,12 @@ import (
 type barRig struct {
 	*rig
 	d     device
-	now   time.Time
 	verbs []string
 }
 
 func openPane(t *testing.T, d device, window string, prep ...func(*phonetest.Backend)) *barRig {
 	t.Helper()
-	r := &barRig{d: d, now: phonetest.Now}
+	r := &barRig{d: d}
 	r.rig = open(t, d, append(prep, func(b *phonetest.Backend) {
 		st := &b.Machines[0].State
 		st.Items, st.Inbox = nil, appui.Inbox{}
@@ -38,15 +37,16 @@ func openPane(t *testing.T, d device, window string, prep ...func(*phonetest.Bac
 			},
 		}
 	})...)
-	r.a.Now = func() time.Time { return r.now }
 	r.a.Set(func(s *phone.Settings) { s.KeyBar = phone.KeyBarAlways })
-	r.a.Open(phone.Route{Kind: phone.RoutePane, Machine: "devbox", Session: "web", Window: window, Title: "reader", Harness: "claude-code"}, false)
-	r.pass(time.Second)
+	r.a.LoadPage(r.Tester, func() {
+		r.a.Open(phone.Route{Kind: phone.RoutePane, Machine: "devbox", Session: "web", Window: window, Title: "reader", Harness: "claude-code"}, false)
+		r.pass(time.Second)
+	})
+	r.settle()
 	return r
 }
 
 func (r *barRig) pass(d time.Duration) {
-	r.now = r.now.Add(d)
 	r.Advance(d)
 }
 
@@ -736,7 +736,7 @@ func TestKeyboardStaysOpenForControlKeys(t *testing.T) {
 				b.Screen = strings.Repeat("Building target\r\n", 60) + "$ "
 				b.Panes = append([]dc.WindowRow{{ID: "w3", DisplayName: "monitor"}}, b.Panes[1], b.Panes[0])
 			})
-			r := &barRig{rig: base, d: d, now: phonetest.Now}
+			r := &barRig{rig: base, d: d}
 			r.SetScale(2)
 			r.a.SetTab(phone.TabTerminal)
 			r.a.Open(phone.Route{Machine: "devbox", Session: "web", Window: "w3", Title: "monitor"}, false)

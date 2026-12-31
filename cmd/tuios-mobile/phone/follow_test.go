@@ -124,6 +124,7 @@ func TestPreviewDraftFollowsProjectRename(t *testing.T) {
 	r.a.draft(pageDraft + page.key()).Set("Make the button taller")
 	r.a.keepDrafts()
 	r.a.sessionRenamed(page.Machine, page.Session, "shop")
+	r.Advance(draftSettle)
 	r.settle()
 	page.Session = "shop"
 	again := New(r.b, h, Settings{})

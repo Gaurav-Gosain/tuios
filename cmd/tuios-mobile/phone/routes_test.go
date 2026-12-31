@@ -13,6 +13,7 @@ import (
 // TestEveryRouteHasAPage: a kind of page that the code names has its page in
 // App.page, so that no button leads to a page that is not there yet.
 func TestEveryRouteHasAPage(t *testing.T) {
+	t.Parallel()
 	names, err := filepath.Glob("*.go")
 	if err != nil {
 		t.Fatal(err)

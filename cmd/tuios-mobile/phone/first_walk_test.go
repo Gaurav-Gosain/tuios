@@ -198,6 +198,7 @@ func TestFirstFileTextAndPicture(t *testing.T) {
 func TestFirstAnswerSpoken(t *testing.T) {
 	r := open(t, anIPhone)
 	r.UseScreenReader()
+	r.Advance(phone.AskSettle)
 	r.tap("Allow once")
 	r.waits("Allowed once for auth-refresh")
 	r.settle()

@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strconv"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
@@ -458,26 +459,28 @@ func TestOnlyTerminalsShortcuts(t *testing.T) {
 
 // TestOnlyTerminalsSlowPreview checks that a slow machine has no queued reads after leaving Home.
 func TestOnlyTerminalsSlowPreview(t *testing.T) {
-	reads := make(chan string, 8)
-	release := make(chan struct{})
-	r := openSet(t, aTablet, phone.Hooks{}, onlyTerminals(), func(b *phonetest.Backend) {
-		b.Machines = b.Machines[:1]
-		b.On = map[string]func(string, map[string]any) (any, error){"capture-pane": func(_ string, p map[string]any) (any, error) {
-			reads <- p["session"].(string)
-			<-release
-			return map[string]any{"content": "late reply"}, nil
-		}}
+	synctest.Test(t, func(t *testing.T) {
+		reads := make(chan string, 8)
+		release := make(chan struct{})
+		r := openSet(t, aTablet, phone.Hooks{}, onlyTerminals(), func(b *phonetest.Backend) {
+			b.Machines = b.Machines[:1]
+			b.On = map[string]func(string, map[string]any) (any, error){"capture-pane": func(_ string, p map[string]any) (any, error) {
+				reads <- p["session"].(string)
+				<-release
+				return map[string]any{"content": "late reply"}, nil
+			}}
+		})
+		r.until("capture", func() bool { return len(reads) > 0 })
+		r.Advance(30 * time.Second)
+		r.a.SetTab(phone.TabMore)
+		r.settle()
+		close(release)
+		synctest.Wait()
+		r.Advance(time.Minute)
+		if len(reads) != 1 || r.HasText("late reply") {
+			t.Fatalf("received %d reads", len(reads))
+		}
 	})
-	r.until("capture", func() bool { return len(reads) > 0 })
-	r.Advance(30 * time.Second)
-	r.a.SetTab(phone.TabMore)
-	r.settle()
-	close(release)
-	time.Sleep(10 * time.Millisecond)
-	r.Advance(time.Minute)
-	if len(reads) != 1 || r.HasText("late reply") {
-		t.Fatalf("received %d reads", len(reads))
-	}
 }
 
 // TestOnlyTerminalsCommandChanges checks saves across launches, edits and removals.

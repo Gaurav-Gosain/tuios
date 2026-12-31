@@ -63,6 +63,7 @@ func changeAtEnd(t *testing.T) *rig {
 	r.until("changed files", func() bool {
 		return r.HasText("Do it. Keep the skew at 30 seconds.")
 	})
+	r.settle()
 	point := ui.Point{X: 200, Y: 420}
 	r.Scroll(point, 0, -5000)
 	r.settle()

@@ -9,6 +9,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
@@ -127,10 +128,9 @@ func (b *askBack) sent() []answered {
 
 type askRig struct {
 	*ui.Tester
-	t   *testing.T
-	a   *App
-	b   *askBack
-	now time.Time
+	t *testing.T
+	a *App
+	b *askBack
 }
 
 func askApp(t *testing.T, w, h float32, items ...dc.AttentionItem) *askRig {
@@ -140,12 +140,11 @@ func askApp(t *testing.T, w, h float32, items ...dc.AttentionItem) *askRig {
 
 func askAppWith(t *testing.T, w, h float32, hooks Hooks, items ...dc.AttentionItem) *askRig {
 	t.Helper()
-	r := &askRig{t: t, b: &askBack{term: termview.New(60, 20, TermPalette(true), func() {}), ms: []Machine{{Name: "devbox"}}}, now: time.Date(2026, 12, 6, 9, 41, 0, 0, time.UTC)}
+	r := &askRig{t: t, b: &askBack{term: termview.New(60, 20, TermPalette(true), func() {}), ms: []Machine{{Name: "devbox"}}}}
 	r.link(dc.TransportUp, 1)
 	r.items(items...)
 	r.a = New(r.b, hooks, Settings{})
-	r.a.Now = func() time.Time { return r.now }
-	r.Tester = ui.NewTesterWith(r.a.View, w, h, ui.TesterOptions{Dark: true})
+	r.Tester = ui.NewTesterWith(r.a.ClockView, w, h, ui.TesterOptions{Dark: true, Now: talkNow})
 	t.Cleanup(r.Close)
 	r.settle()
 	return r
@@ -182,26 +181,19 @@ func (r *askRig) link(state dc.TransportState, read uint64) {
 }
 
 func (r *askRig) settle() {
-	for range 6 {
-		time.Sleep(time.Millisecond)
-		r.Advance(200 * time.Millisecond)
-	}
+	Settle(r.Tester)
+	r.Advance(askSettle)
+	Settle(r.Tester)
 }
 
 func (r *askRig) pass(d time.Duration) {
-	r.now = r.now.Add(d)
 	r.Advance(d)
 	r.settle()
 }
 
 func (r *askRig) until(what string, ok func() bool) {
 	r.t.Helper()
-	for end := time.Now().Add(10 * time.Second); !ok(); r.Advance(20 * time.Millisecond) {
-		if time.Now().After(end) {
-			r.t.Fatalf("%s: %q", what, r.Texts())
-		}
-		time.Sleep(time.Millisecond)
-	}
+	Until(r.t, r.Tester, what, ok)
 }
 
 func (r *askRig) tap(name string) {
@@ -234,6 +226,9 @@ func (r *askRig) at(name string) ui.AccessInfo {
 
 func (r *askRig) answers(want ...answered) {
 	r.t.Helper()
+	if len(want) > 0 {
+		r.until("the answers arrive", func() bool { return len(r.b.sent()) >= len(want) })
+	}
 	if got := r.b.sent(); !slices.Equal(got, want) {
 		r.t.Fatalf("the answers are %+v, want %+v", got, want)
 	}
@@ -396,24 +391,26 @@ func TestTwoTapsAnswerOneQuestion(t *testing.T) {
 			r.a.Open(Route{Kind: routePane, Machine: "devbox", Session: "web", Window: "w1"}, false)
 		}},
 	} {
-		t.Run(name, func(t *testing.T) {
+		t.Run(name, WithWorkers(func(t *testing.T) {
 			r := askApp(t, tc.w, tc.h, first, next)
 			tc.open(r)
 			r.settle()
 			p := centre(r.at("Allow once"))
 			r.ClickAt(p)
+			synctest.Wait()
 			r.until("no answer went out", func() bool { return len(r.b.sent()) == 1 })
 			r.items(next)
 			for range 10 {
 				r.Advance(20 * time.Millisecond)
 				r.ClickAt(p)
 			}
+			synctest.Wait()
 			r.answers(answered{Kind: "decide", Request: "r1", Decision: dc.DecideOnce})
 			r.settle()
 			r.sees("touch build")
 			r.tap("Allow once")
 			r.until("the next question takes no answer", func() bool { return len(r.b.sent()) == 2 })
-		})
+		}))
 	}
 }
 
@@ -1630,31 +1627,36 @@ func TestAReasonStaysWithItsRequest(t *testing.T) {
 // TestWordsStayWithTheirQuestion: the next question of the agent comes while the
 // finger is on Send. The words do not answer it.
 func TestWordsStayWithTheirQuestion(t *testing.T) {
-	r := askApp(t, 393, 852)
-	r.b.prompt = dc.Prompt{Found: true, PromptID: "p1", Message: "Which name?", Actions: []string{"text"}}
-	r.items(question("q1"))
-	r.openItem("q1")
-	r.until("no text box", func() bool { _, ok := r.AccessNamed("Answer reader"); return ok })
-	r.settle()
-	if err := r.Focus("Answer reader"); err != nil {
-		t.Fatal(err)
-	}
-	r.Type("blue")
-	r.settle()
-	p := r.down("Send")
-	r.b.mu.Lock()
-	r.b.prompt = dc.Prompt{Found: true, PromptID: "p2", Message: "Which city?", Actions: []string{"text"}}
-	r.b.mu.Unlock()
-	r.Advance(promptEvery)
-	r.settle()
-	r.Release(p)
-	r.settle()
-	r.answers()
-	r.sees("blue")
-	r.tap("Delete these words")
-	if r.shows("blue") {
-		t.Fatalf("the words did not go: %q", r.Texts())
-	}
+	synctest.Test(t, func(t *testing.T) {
+		r := askApp(t, 393, 852)
+		r.b.prompt = dc.Prompt{Found: true, PromptID: "p1", Message: "Which name?", Actions: []string{"text"}}
+		r.items(question("q1"))
+		r.openItem("q1")
+		r.until("no text box", func() bool { _, ok := r.AccessNamed("Answer reader"); return ok })
+		r.settle()
+		if err := r.Focus("Answer reader"); err != nil {
+			t.Fatal(err)
+		}
+		r.Type("blue")
+		r.settle()
+		p := r.down("Send")
+		r.b.mu.Lock()
+		r.b.prompt = dc.Prompt{Found: true, PromptID: "p2", Message: "Which city?", Actions: []string{"text"}}
+		r.b.mu.Unlock()
+		r.Advance(promptEvery)
+		synctest.Wait()
+		r.until("the next question", func() bool { return r.shows("Which city?") })
+		r.settle()
+		r.Release(p)
+		r.settle()
+		synctest.Wait()
+		r.answers()
+		r.sees("blue")
+		r.tap("Delete these words")
+		if r.shows("blue") {
+			t.Fatalf("the words did not go: %q", r.Texts())
+		}
+	})
 }
 
 // TestWordsOutliveTheirRequest: the words for a request that another one took

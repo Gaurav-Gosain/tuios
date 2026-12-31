@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/files"
@@ -119,41 +120,49 @@ func (f *slowPictures) Bytes(ctx context.Context, machine, file string, limit in
 }
 
 func TestSmallPictureTakesOneRead(t *testing.T) {
-	r := open(t, landscapeTablet)
-	for dir, entries := range r.f.Tree {
-		for i, e := range entries {
-			if e.Name == "login-screen.png" {
-				r.f.Tree[dir][i].Size = int64(len(r.f.Views[e.Path].Image))
+	synctest.Test(t, func(t *testing.T) {
+		r := open(t, landscapeTablet)
+		for dir, entries := range r.f.Tree {
+			for i, e := range entries {
+				if e.Name == "login-screen.png" {
+					r.f.Tree[dir][i].Size = int64(len(r.f.Views[e.Path].Image))
+				}
 			}
 		}
-	}
-	r.walk("More", "Files", "web", "login-screen.png")
-	r.until("picture", func() bool {
-		for _, v := range r.AccessAll() {
-			if v.Name == "login-screen.png" && v.Bounds.H > 80 {
-				return true
+		r.walk("More", "Files", "web", "login-screen.png")
+		r.until("picture", func() bool {
+			synctest.Wait()
+			for _, v := range r.AccessAll() {
+				if v.Name == "login-screen.png" && v.Bounds.H > 80 {
+					return true
+				}
 			}
-		}
-		return false
+			return false
+		})
+		r.never("view")
 	})
-	r.never("view")
 }
 
 func TestKeepFileUntilPictureArrives(t *testing.T) {
-	r := open(t, landscapeTablet)
-	f := &slowPictures{Files: r.f, load: make(chan struct{})}
-	r.a.Hooks.Files = f
-	r.walk("More", "Files", "web", "README.md")
-	r.shows("The site and its sign-in.")
-	r.tap("login-screen.png")
-	r.until("read picture", f.ready.Load)
-	r.settle()
-	kept := r.HasText("The site and its sign-in.")
-	close(f.load)
-	r.until("picture arrived", func() bool { return !r.HasText("The site and its sign-in.") && !r.HasText("Reading login-screen.png") })
-	if !kept {
-		t.Error("the document disappeared before the picture arrived")
-	}
+	synctest.Test(t, func(t *testing.T) {
+		r := open(t, landscapeTablet)
+		f := &slowPictures{Files: r.f, load: make(chan struct{})}
+		r.a.Hooks.Files = f
+		r.walk("More", "Files", "web", "README.md")
+		r.shows("The site and its sign-in.")
+		r.tap("login-screen.png")
+		r.until("read picture", f.ready.Load)
+		r.settle()
+		kept := r.HasText("The site and its sign-in.")
+		close(f.load)
+		r.until("picture arrived", func() bool {
+			synctest.Wait()
+			return !r.HasText("The site and its sign-in.") && !r.HasText("Reading login-screen.png")
+		})
+		if !kept {
+			t.Error("the document disappeared before the picture arrived")
+		}
+	})
 }
 
 func TestTerminalFollowsKeyboard(t *testing.T) {

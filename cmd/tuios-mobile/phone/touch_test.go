@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
@@ -330,8 +331,12 @@ func TestSideSwipe(t *testing.T) {
 		{"scroll then side", 30, -160, 0, 8, 1, "s one"},
 		{"two fingers", 0, -180, 6, 8, 2, "z one"},
 	} {
-		t.Run(c.name, func(t *testing.T) {
+		t.Run(c.name, WithWorkers(func(t *testing.T) {
 			a, tt := openWith(t, &roomsBackend{}, onePane("one"), nil, 393, 852, 1)
+			synctest.Wait()
+			st := a.stageOf(onePane("one"))
+			Until(t, tt, "the panes before the swipe", func() bool { return st.loaded })
+			frames(tt)
 			f := &fingerRig{a: a, tt: tt, x: 290, y: 300}
 			if c.dx > 0 {
 				f.x = 80
@@ -360,18 +365,18 @@ func TestSideSwipe(t *testing.T) {
 			f.up()
 			var got string
 			for range 200 {
+				synctest.Wait()
 				frames(tt)
 				top, _ := a.peekTop()
 				st := a.stageOf(top)
 				if got = top.Session + " " + a.paneIn(st, a.panes(st)); got == c.want {
 					break
 				}
-				time.Sleep(time.Millisecond)
 			}
 			if got != c.want {
 				t.Fatalf("the swipe shows %q, want %q", got, c.want)
 			}
-		})
+		}))
 	}
 }
 

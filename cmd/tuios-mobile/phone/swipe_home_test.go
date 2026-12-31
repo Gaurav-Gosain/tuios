@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
-	"time"
+	"testing/synctest"
 
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phone"
@@ -14,7 +14,7 @@ func TestCancelSwipeOnHome(t *testing.T) {
 	for _, reduced := range []bool{false, true} {
 		for _, end := range []float32{98, 166, 328} {
 			for _, cancel := range []bool{false, true} {
-				t.Run(fmt.Sprintf("reduced=%t/end=%g/cancel=%t", reduced, end, cancel), func(t *testing.T) {
+				t.Run(fmt.Sprintf("reduced=%t/end=%g/cancel=%t", reduced, end, cancel), phone.WithWorkers(func(t *testing.T) {
 					ticks := 0
 					r := openWith(t, aPhone, phone.Hooks{Feel: func(f phone.Feel) {
 						if f == phone.FeelStep {
@@ -29,7 +29,7 @@ func TestCancelSwipeOnHome(t *testing.T) {
 					check := func(want int) {
 						t.Helper()
 						for range 5 {
-							time.Sleep(time.Millisecond)
+							synctest.Wait()
 							r.settle()
 						}
 						var m, p int
@@ -79,7 +79,7 @@ func TestCancelSwipeOnHome(t *testing.T) {
 					if !r.back() {
 						t.Error("Back did not close the conversation")
 					}
-				})
+				}))
 			}
 		}
 	}

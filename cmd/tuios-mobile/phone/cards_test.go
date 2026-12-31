@@ -4,6 +4,7 @@ import (
 	"testing"
 	"testing/synctest"
 
+	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phone"
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phonetest"
 )
 
@@ -18,7 +19,7 @@ func TestNoCardAllowsWhatIsNotSeen(t *testing.T) {
 		}
 		t.Run(c.String(), func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				tt := c.Open(true)
+				tt := c.OpenWith(true, (*phone.App).ClockView)
 				defer tt.Close()
 				for _, f := range c.Faults(tt, nil) {
 					t.Error(f)

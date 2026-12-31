@@ -2,6 +2,7 @@ package phone_test
 
 import (
 	"testing"
+	"testing/synctest"
 
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phonetest"
@@ -51,46 +52,54 @@ func TestFirstFinish(t *testing.T) {
 }
 
 func TestNewKeyboardStart(t *testing.T) {
-	for _, key := range []ui.Modifiers{ui.Cmd, ui.Ctrl} {
-		r := openNew(t, aTablet)
-		r.shows("web")
-		r.tap(newField)
-		r.Type("Check the tests")
-		r.Resize(512, 768)
-		r.settle()
-		r.Key(key, ui.KeyEnter)
-		r.until("start", func() bool { return r.did("start-agent") })
-		r.settle()
-		if len(r.called("start-agent")) != 1 {
-			t.Fatal("A single key started multiple agents")
+	synctest.Test(t, func(t *testing.T) {
+		for _, key := range []ui.Modifiers{ui.Cmd, ui.Ctrl} {
+			r := openNew(t, aTablet)
+			r.shows("web")
+			r.shows("62% left. Full again at 18:00.")
+			r.tap(newField)
+			r.Type("Check the tests")
+			r.Resize(512, 768)
+			r.settle()
+			r.Key(key, ui.KeyEnter)
+			synctest.Wait()
+			r.until("start", func() bool { return r.did("start-agent") })
+			r.settle()
+			if len(r.called("start-agent")) != 1 {
+				t.Fatal("A single key started multiple agents")
+			}
 		}
-	}
+	})
 }
 
 func TestFirstNotice(t *testing.T) {
-	const prompt = "Check the login test."
-	for _, d := range []device{anIPhone, aTablet} {
-		r := openNew(t, d, func(b *phonetest.Backend) {
-			b.Talks["w20"] = appui.Page{Entries: []appui.Entry{{ID: "first", Role: "user", Kind: "text", Text: prompt}}, Cursor: "c1"}
-		})
-		r.shows("web")
-		r.write(newField, prompt)
-		r.tap("Start")
-		r.shows("Undo")
-		r.shows(prompt)
-		message, ok := r.Find(prompt)
-		undo := r.box("Undo")
-		if !ok || message.Y+message.H+8 > undo.Y {
-			t.Errorf("Message at %v, Undo at %v", message, undo)
-		}
-		if d == aTablet {
-			r.typing(306)
-			undo = r.box("Undo")
-			if undo.X+undo.W > message.X || undo.Y+undo.H > d.h-306 {
-				t.Errorf("Undo at %v covers the conversation or keyboard", undo)
+	synctest.Test(t, func(t *testing.T) {
+		const prompt = "Check the login test."
+		for _, d := range []device{anIPhone, aTablet} {
+			r := openNew(t, d, func(b *phonetest.Backend) {
+				b.Talks["w20"] = appui.Page{Entries: []appui.Entry{{ID: "first", Role: "user", Kind: "text", Text: prompt}}, Cursor: "c1"}
+			})
+			r.shows("web")
+			r.shows("62% left. Full again at 18:00.")
+			r.write(newField, prompt)
+			r.tap("Start")
+			synctest.Wait()
+			r.shows("Undo")
+			r.shows(prompt)
+			message, ok := r.Find(prompt)
+			undo := r.box("Undo")
+			if !ok || message.Y+message.H+8 > undo.Y {
+				t.Errorf("Message at %v, Undo at %v", message, undo)
+			}
+			if d == aTablet {
+				r.typing(306)
+				undo = r.box("Undo")
+				if undo.X+undo.W > message.X || undo.Y+undo.H > d.h-306 {
+					t.Errorf("Undo at %v covers the conversation or keyboard", undo)
+				}
 			}
 		}
-	}
+	})
 }
 
 func TestNewSplitDestination(t *testing.T) {

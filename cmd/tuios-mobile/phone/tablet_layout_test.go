@@ -208,7 +208,7 @@ func TestTabletBoardIndicators(t *testing.T) {
 	r.Scroll(col.Center(), 0, 10)
 	r.Advance(90 * time.Millisecond)
 	move := r.Image()
-	r.settle()
+	r.Advance(time.Second)
 	rest := r.Image()
 	count := 0
 	for i := x - 8; i < x; i++ {
@@ -222,7 +222,7 @@ func TestTabletBoardIndicators(t *testing.T) {
 	r.Scroll(col.Center(), 100, 0)
 	r.Advance(90 * time.Millisecond)
 	move = r.Image()
-	r.settle()
+	r.Advance(time.Second)
 	rest = r.Image()
 	count = 0
 	for i := edge; i < int(landscapeTablet.h-landscapeTablet.bottom); i++ {

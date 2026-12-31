@@ -62,6 +62,7 @@ func TestNewWithTheKeyboardUp(t *testing.T) {
 				r := openNew(t, d.device, func(b *phonetest.Backend) { catch(b, "start-agent", &calls) })
 				r.SetPreferences(ui.Preferences{TextScale: scale})
 				r.shows("web")
+				r.shows("62% left. Full again at 18:00.")
 				r.typing(d.keyboard)
 				start := "Start"
 				whole := func(when string) {

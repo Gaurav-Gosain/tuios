@@ -9,7 +9,7 @@ import (
 
 func TestFreshStartChoicesKeepThePage(t *testing.T) {
 	a := New(&artBackend{}, Hooks{}, Settings{})
-	now := time.Now()
+	now := talkNow
 	a.Now = func() time.Time { return now }
 	a.snap.Machines = []Machine{{Name: "dev", Status: dc.TransportStatus{State: dc.TransportUp}}}
 	for _, o := range []*offer{{loading: true}, {at: now}} {

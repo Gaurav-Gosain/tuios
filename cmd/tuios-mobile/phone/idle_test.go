@@ -2,32 +2,35 @@ package phone
 
 import (
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
 // TestAnIdleConversationReadsNothingAgain: a queue that did not change makes no
 // new snapshot and no new Inbox.
 func TestAnIdleConversationReadsNothingAgain(t *testing.T) {
-	r := openTalk(t, 2, 393, 852)
-	for range 20 {
-		r.settle()
-		time.Sleep(time.Millisecond)
-	}
-	reads, ver := r.a.reads, r.a.ver.Peek()
-	for range 60 {
-		r.settle()
-		time.Sleep(time.Millisecond)
-	}
-	if n := r.a.reads - reads; n > 0 {
-		t.Errorf("30 seconds with nothing new read the backend %d times", n)
-	}
-	if n := r.a.ver.Peek() - ver; n > 0 {
-		t.Errorf("30 seconds with nothing new changed the app %d times", n)
-	}
-	r.b.mu.Lock()
-	r.b.queue = []Queued{{ID: "q1", Preview: "next", State: "waiting"}}
-	r.b.mu.Unlock()
-	r.until("a new message of the queue shows", func() bool { return len(r.talk().queue.list) == 1 })
+	synctest.Test(t, func(t *testing.T) {
+		r := openTalk(t, 2, 393, 852)
+		for range 20 {
+			r.Advance(500 * time.Millisecond)
+			synctest.Wait()
+		}
+		reads, ver := r.a.reads, r.a.ver.Peek()
+		for range 60 {
+			r.Advance(500 * time.Millisecond)
+			synctest.Wait()
+		}
+		if n := r.a.reads - reads; n > 0 {
+			t.Errorf("30 seconds with nothing new read the backend %d times", n)
+		}
+		if n := r.a.ver.Peek() - ver; n > 0 {
+			t.Errorf("30 seconds with nothing new changed the app %d times", n)
+		}
+		r.b.mu.Lock()
+		r.b.queue = []Queued{{ID: "q1", Preview: "next", State: "waiting"}}
+		r.b.mu.Unlock()
+		r.until("a new message of the queue shows", func() bool { return len(r.talk().queue.list) == 1 })
+	})
 }
 
 // TestUndoOfTheNoticeUnderTheFinger: an Undo that is held while a newer notice

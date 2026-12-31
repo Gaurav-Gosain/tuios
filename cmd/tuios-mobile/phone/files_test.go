@@ -92,6 +92,7 @@ func TestFolderThatTakesNoFiles(t *testing.T) {
 	r := open(t, aPhone)
 	r.f.Access["devbox"] = files.Access{Files: true, Roots: []string{"/home/me/Downloads"}}
 	r.walk("More", "Files", "web")
+	r.shows("README.md")
 	r.hides("This folder takes no files from this device.")
 	r.hides("Send files here")
 	r.walk("More for README.md")
@@ -111,7 +112,9 @@ func TestAFolderThatIsNotThere(t *testing.T) {
 	r := open(t, aPhone)
 	r.f.Access["devbox"] = files.Access{Files: true, Roots: []string{"~/Downloads/tuios"}}
 	r.f.Gone = []string{"/home/me/Downloads/tuios"}
-	r.walk("More", "Files", "web", "More for web", "Send files here", "Open ~/Downloads/tuios")
+	r.walk("More", "Files", "web")
+	r.shows("README.md")
+	r.walk("More for web", "Send files here", "Open ~/Downloads/tuios")
 	r.shows("This folder is not on devbox. Make it there, or open another folder.")
 	r.asked("receive devbox")
 	r.asked("open devbox /home/me/Downloads/tuios")

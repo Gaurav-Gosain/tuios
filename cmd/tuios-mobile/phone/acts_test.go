@@ -64,6 +64,7 @@ var isVerb = regexp.MustCompile(`^[a-z]+(-[a-z]+)+$|^respond$`)
 // TestEachActionHasItsCondition reads the code of the app: each verb that it
 // sends is a read, or an action that names what the person saw.
 func TestEachActionHasItsCondition(t *testing.T) {
+	t.Parallel()
 	files, _ := filepath.Glob("*.go")
 	for _, dir := range []string{"../*.go", "../files/*.go", "../../../internal/daemonclient/remote.go"} {
 		more, _ := filepath.Glob(dir)

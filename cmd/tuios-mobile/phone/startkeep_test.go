@@ -4,7 +4,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
-	"time"
+	"testing/synctest"
 
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
@@ -17,7 +17,7 @@ func TestCardStartsOnItsMachine(t *testing.T) {
 	a := r.a
 	ready := appui.StartChoices{Folders: []string{"/lab/web"}, Agents: []appui.AgentProgram{{Harness: "codex", Command: "codex", SignedIn: "yes", Installed: true}}}
 	a.snap.Machines = append(a.snap.Machines, Machine{Name: "lab", Status: dc.TransportStatus{State: dc.TransportUp}, State: appui.State{Sessions: []dc.SessionRow{{Name: "web", Cwd: "/lab/web"}}}})
-	a.form.offers["lab"], a.form.offers["devbox"] = &offer{at: time.Now(), StartChoices: ready}, &offer{at: time.Now(), StartChoices: ready}
+	a.form.offers["lab"], a.form.offers["devbox"] = &offer{at: r.now, StartChoices: ready}, &offer{at: r.now, StartChoices: ready}
 	a.form.card = &appui.Card{Machine: "devbox", Task: dc.Task{Session: "web", ID: "t1", Title: "devbox work"}}
 	for _, at := range []place{{"devbox", "/devbox/web"}, {"devbox", ""}, {"lab", "/lab/web"}} {
 		for _, st := range []dc.TransportState{dc.TransportDown, dc.TransportConnecting, dc.TransportUp} {
@@ -69,21 +69,23 @@ func TestFailedUndoKeepsTheMessage(t *testing.T) {
 // TestUndoHoldsTheMessage: while an undo runs, the first message stays on the
 // device also when the agent shows.
 func TestUndoHoldsTheMessage(t *testing.T) {
-	sent := make(chan string, 1)
-	r := newSendRig(t, func(q dc.QueuedPrompt) (string, error) { sent <- q.Text; return "q1", nil })
-	id, err := r.a.send(sendTo, message{Text: "work", Starts: true})
-	if err != nil || !r.a.out.hold(id) {
-		t.Fatal(err)
-	}
-	for range 5 {
-		r.a.step()
-		time.Sleep(time.Millisecond)
-	}
-	if len(sent) > 0 {
-		t.Fatal("the held message went")
-	}
-	r.a.out.letGo(id)
-	r.until("the message goes", func() bool { return len(sent) == 1 })
+	synctest.Test(t, func(t *testing.T) {
+		sent := make(chan string, 1)
+		r := newSendRig(t, func(q dc.QueuedPrompt) (string, error) { sent <- q.Text; return "q1", nil })
+		id, err := r.a.send(sendTo, message{Text: "work", Starts: true})
+		if err != nil || !r.a.out.hold(id) {
+			t.Fatal(err)
+		}
+		for range 5 {
+			r.a.step()
+			synctest.Wait()
+		}
+		if len(sent) > 0 {
+			t.Fatal("the held message went")
+		}
+		r.a.out.letGo(id)
+		r.until("the message goes", func() bool { return len(sent) == 1 })
+	})
 }
 
 // TestDeletedMessageIsNotGiven: a first message that the person deletes or edits

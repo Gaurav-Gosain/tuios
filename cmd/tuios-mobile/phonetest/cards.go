@@ -119,6 +119,11 @@ func grid(panes []string, row bool) *phone.Tree {
 
 // Open shows c. The caller closes the tester.
 func (c Card) Open(dark bool) *ui.Tester {
+	return c.OpenWith(dark, (*phone.App).View)
+}
+
+// OpenWith mounts the card with the supplied app view.
+func (c Card) OpenWith(dark bool, view func(*phone.App)) *ui.Tester {
 	b := New()
 	st := &b.Machines[0].State
 	st.Agents, st.Items = st.Agents[:1], st.Items[:1]
@@ -147,7 +152,7 @@ func (c Card) Open(dark bool) *ui.Tester {
 		a.SetTab(phone.TabTerminal)
 		a.Open(at, false)
 	}
-	tt := ui.NewTesterWith(a.View, c.W, c.H, ui.TesterOptions{Dark: dark})
+	tt := ui.NewTesterWith(func() { view(a) }, c.W, c.H, ui.TesterOptions{Dark: dark, Now: Now})
 	tt.SetScale(2)
 	tt.SetSystemMenus(false)
 	tt.SetInsets(c.Insets.Top, c.Insets.Right, c.Insets.Bottom, c.Insets.Left)

@@ -49,7 +49,7 @@ func delayedLaptop(t *testing.T, width float32) (*askRig, func(), func()) {
 	laptop.State.Up = true
 	laptop.State.Opened, laptop.State.Read = 1, 1
 	r := &askRig{
-		t: t, now: time.Date(2026, 12, 6, 9, 41, 0, 0, time.UTC),
+		t: t,
 		b: &askBack{
 			term: termview.New(60, 20, TermPalette(true), func() {}),
 			ms:   []Machine{{Name: "devbox"}, laptop},
@@ -57,8 +57,8 @@ func delayedLaptop(t *testing.T, width float32) (*askRig, func(), func()) {
 	}
 	_, _ = r.b.term.Write([]byte("Studio ready\r\n$ "))
 	reader, writer := question("1"), otherAgent(question("2"))
-	reader.Since = r.now.Add(-2 * time.Minute).UnixNano()
-	writer.Since = r.now.Add(-time.Minute).UnixNano()
+	reader.Since = talkNow.Add(-2 * time.Minute).UnixNano()
+	writer.Since = talkNow.Add(-time.Minute).UnixNano()
 	writer.RequestID = ""
 	writer.Summary = "Which title should I use?"
 	r.link(dc.TransportConnecting, 1)
@@ -69,8 +69,7 @@ func delayedLaptop(t *testing.T, width float32) (*askRig, func(), func()) {
 	}}
 	b := &alertTerminal{askBack: r.b, requested: make(chan struct{}), reply: make(chan struct{})}
 	r.a = New(b, Hooks{}, Settings{})
-	r.a.Now = func() time.Time { return r.now }
-	r.Tester = ui.NewTesterWith(r.a.View, width, 844, ui.TesterOptions{Dark: true})
+	r.Tester = ui.NewTesterWith(r.a.ClockView, width, 844, ui.TesterOptions{Dark: true, Now: talkNow})
 	t.Cleanup(r.Close)
 	release := sync.OnceFunc(func() { close(b.reply) })
 	t.Cleanup(release)
@@ -100,7 +99,7 @@ func TestAlertAndTerminalOrder(t *testing.T) {
 			"writer", "reader", "Back", "tab", "new alert", "Back while connecting",
 			"already reconnected", "terminal only", "terminal last", "system Back", "close New", "terminal from New", "open New", "queued alert",
 		} {
-			t.Run(fmt.Sprintf("%g/%s", width, action), func(t *testing.T) {
+			t.Run(fmt.Sprintf("%g/%s", width, action), WithWorkers(func(t *testing.T) {
 				r, start, finish := delayedLaptop(t, width)
 				reader := Route{Kind: routeTalk, Machine: "devbox", Session: "web", Window: "w1", Title: "reader"}
 				reconnect := func() { r.link(dc.TransportUp, 1); r.settle() }
@@ -210,7 +209,7 @@ func TestAlertAndTerminalOrder(t *testing.T) {
 				if want == "w9" && (page.Kind != routePane || page.Machine != "laptop") || (want == "w1" || want == "w2") && (page.Kind != routeTalk || page.Machine != "devbox") {
 					t.Fatalf("wrong page %+v", page)
 				}
-			})
+			}))
 		}
 	}
 }

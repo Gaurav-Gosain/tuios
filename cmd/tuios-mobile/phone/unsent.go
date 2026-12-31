@@ -32,7 +32,7 @@ func (a *App) loadUnsent() {
 // on any goroutine.
 func (a *App) KeepUnsent(r Row, text, why string) error {
 	err := a.out.add(Unsent{ID: "phone-" + rand.Text(), Machine: r.Machine, Session: r.Session(), Window: r.Window(), Title: r.Name(), Harness: r.Harness(),
-		Text: text, At: time.Now().UnixNano(), State: sendRefused, Why: why, Mail: r.Harness() == ""})
+		Text: text, At: a.workerNow().UnixNano(), State: sendRefused, Why: why, Mail: r.Harness() == ""})
 	a.redraw()
 	return err
 }

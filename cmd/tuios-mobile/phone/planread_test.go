@@ -95,6 +95,7 @@ func TestPlanAfterCommand(t *testing.T) {
 	plan.AlwaysScope = cmd.AlwaysScope
 	r.items(plan)
 	r.settle()
+	r.until("the mixed request", func() bool { return r.shows("Move the cache. Keep") })
 	r.sees("Move the cache. Keep")
 	if r.shows("go test") {
 		t.Error("A plan shows a command rule.")

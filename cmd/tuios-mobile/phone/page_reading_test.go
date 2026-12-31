@@ -108,7 +108,7 @@ func TestReviewLinesFrame(t *testing.T) {
 			return false
 		}
 		first, next := "Added line 39:", "Added line 44:"
-		for until := time.Now().Add(3 * time.Second); !has(first) && time.Now().Before(until); {
+		for until := r.Now().Add(3 * time.Second); !has(first) && r.Now().Before(until); {
 			runtime.Gosched()
 			r.Frame()
 		}

@@ -5,7 +5,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
+	"testing/synctest"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phone"
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phonetest"
@@ -94,7 +94,7 @@ func TestAReadOfAnOldLinkRunsAgain(t *testing.T) {
 		"new agent":    {"agent-readiness", func(r *rig) { r.tap("New") }},
 	} {
 		for _, order := range []string{"before", "after"} {
-			t.Run(name+" "+order, func(t *testing.T) {
+			t.Run(name+" "+order, phone.WithWorkers(func(t *testing.T) {
 				r := open(t, aPhone, (*phonetest.Backend).AnswerTasks)
 				b := &lateBackend{Backend: r.b, verb: page.verb, finish: make(chan struct{})}
 				r.a.B = b
@@ -110,7 +110,7 @@ func TestAReadOfAnOldLinkRunsAgain(t *testing.T) {
 				if order == "before" {
 					close(b.finish)
 					for range 5 {
-						time.Sleep(time.Millisecond)
+						synctest.Wait()
 						r.Advance(frame)
 					}
 					link(up)
@@ -119,7 +119,7 @@ func TestAReadOfAnOldLinkRunsAgain(t *testing.T) {
 					close(b.finish)
 				}
 				for range 40 {
-					time.Sleep(time.Millisecond)
+					synctest.Wait()
 					r.Advance(frame)
 				}
 				if b.count() < 2 {
@@ -128,7 +128,7 @@ func TestAReadOfAnOldLinkRunsAgain(t *testing.T) {
 				if strings.Contains(strings.Join(r.Texts(), "\n"), errOldLink.Error()) {
 					t.Fatalf("the old failure stays: %q", r.Texts())
 				}
-			})
+			}))
 		}
 	}
 }

@@ -79,10 +79,8 @@ func (a *App) newLink(ctx context.Context, machine string, began *uint64) bool {
 			return false
 		}
 		was = 0
-		select {
-		case <-ctx.Done():
+		if !a.waitFor(ctx, linkEvery) {
 			return false
-		case <-time.After(linkEvery):
 		}
 	}
 }

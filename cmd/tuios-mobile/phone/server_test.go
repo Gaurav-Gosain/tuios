@@ -143,6 +143,7 @@ func TestServerHour(t *testing.T) {
 	}
 	r.Resize(anIPhone.w, anIPhone.h)
 	r.SetInsets(anIPhone.top, 0, anIPhone.bottom, 0)
+	r.until("portrait width", func() bool { cols, _ := term.Size(); return cols == before })
 	r.settle()
 	if cols, _ := term.Size(); cols != before {
 		t.Errorf("portrait: %d to %d columns", before, cols)

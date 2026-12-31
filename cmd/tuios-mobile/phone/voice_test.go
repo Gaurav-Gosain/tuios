@@ -4,7 +4,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
@@ -78,10 +77,10 @@ func TestABlockOfAConversationReadsAsOne(t *testing.T) {
 	})
 	m := &r.b.Machines[0]
 	r.a.OpenAlert(phone.Row{Machine: m.Name, Agent: &m.State.Agents[2], State: m.State.Agents[2].State})
-	for range 40 {
-		r.Advance(20 * time.Millisecond)
-		time.Sleep(2 * time.Millisecond)
-	}
+	r.until("the conversation and its helpers", func() bool {
+		return r.named("Changing pay.go, 1 line added, 1 line removed, for 20 minutes") &&
+			slices.ContainsFunc(r.AccessAll(), func(v ui.AccessInfo) bool { return strings.HasPrefix(v.Name, "1 needs you, ") })
+	})
 	r.settle()
 	r.readOnce("conversation", ui.RoleListItem, ui.RoleText, ui.RoleHeading)
 	reads := func(role ui.AccessRole, names ...string) {

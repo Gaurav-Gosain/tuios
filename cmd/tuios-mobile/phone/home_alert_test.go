@@ -8,6 +8,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
@@ -48,7 +49,7 @@ func TestHomeAlertOrder(t *testing.T) {
 		for _, source := range []string{"Home", "Create", "Board"} {
 			for _, order := range []string{"queued", "pending", "reader", "editor", "only", "latest"} {
 				t.Run(fmt.Sprintf("%g/%s/%s", width, source, order), func(t *testing.T) {
-					checkHomeAlert(t, width, source, order)
+					synctest.Test(t, func(t *testing.T) { checkHomeAlert(t, width, source, order) })
 				})
 			}
 		}
@@ -123,12 +124,7 @@ func checkHomeAlert(t *testing.T, width float32, source, order string) {
 	}
 	before := b.refreshes.Load()
 	release()
-	for end := time.Now().Add(5 * time.Second); len(a.pending) == 0; {
-		if time.Now().After(end) {
-			t.Fatal("the completion was not queued")
-		}
-		time.Sleep(time.Millisecond)
-	}
+	synctest.Wait()
 	if n := len(a.pending); n != 1 {
 		t.Fatalf("got %d callbacks after the response, want one", n)
 	}
@@ -206,7 +202,7 @@ func checkHomeAlert(t *testing.T, width float32, source, order string) {
 func TestProjectDialogOrder(t *testing.T) {
 	for _, width := range []float32{390, 1280} {
 		for _, button := range []string{"Create", "Cancel"} {
-			t.Run(fmt.Sprintf("%g/%s", width, button), func(t *testing.T) {
+			t.Run(fmt.Sprintf("%g/%s", width, button), WithWorkers(func(t *testing.T) {
 				r, _, _ := delayedLaptop(t, width)
 				a := r.a
 				b := &homeStart{alertTerminal: a.B.(*alertTerminal), gate: make(chan struct{}), request: make(chan string, 1)}
@@ -249,7 +245,7 @@ func TestProjectDialogOrder(t *testing.T) {
 				if page := r.page(); page.Kind != routeSession || page.Machine != "laptop" || page.Session != "studio" {
 					t.Errorf("the new project lost its page: %+v", page)
 				}
-			})
+			}))
 		}
 	}
 }

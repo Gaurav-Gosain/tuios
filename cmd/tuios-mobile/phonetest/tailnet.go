@@ -13,6 +13,7 @@ import (
 // its state.
 type Tailnet struct {
 	Changed func()
+	Now     func() time.Time
 	Fail    error
 	// Slow holds the list of machines back until the app gives up.
 	Slow bool
@@ -24,7 +25,7 @@ type Tailnet struct {
 
 // NewTailnet is a tailnet in the state st, with a machine of each kind.
 func NewTailnet(st phone.TailnetState) *Tailnet {
-	return &Tailnet{state: st, list: []phone.TailnetMachine{
+	return &Tailnet{state: st, Now: func() time.Time { return Now }, list: []phone.TailnetMachine{
 		{Name: "studio", Host: "studio.tail1.ts.net", Online: true, Tuios: true, Known: "studio"},
 		{Name: "render-box-with-a-very-long-name-in-the-garage", Host: "render.tail1.ts.net", Online: true, Tuios: true},
 		{Name: "mini", Host: "mini.tail1.ts.net", Online: true, Tuios: true},
@@ -62,7 +63,7 @@ func (t *Tailnet) State() phone.TailnetState {
 
 func (t *Tailnet) SignIn() {
 	st := t.State()
-	t.Set(phone.TailnetState{Phase: phone.TailnetSignIn, Asked: true, Since: Now.Add(-12 * time.Second), Page: SignInPage, Expired: st.Expired})
+	t.Set(phone.TailnetState{Phase: phone.TailnetSignIn, Asked: true, Since: t.Now().Add(-12 * time.Second), Page: SignInPage, Expired: st.Expired})
 }
 
 func (t *Tailnet) ShowPage() {}

@@ -21,7 +21,7 @@ import (
 
 func TestAHeldStartKeepsItsMachine(t *testing.T) {
 	for _, d := range devices {
-		t.Run(d.name, func(t *testing.T) {
+		t.Run(d.name, phone.WithWorkers(func(t *testing.T) {
 			got := make(chan string, 4)
 			r := openNew(t, d, func(b *phonetest.Backend) {
 				b.On["start-agent"] = func(m string, p map[string]any) (any, error) {
@@ -32,7 +32,7 @@ func TestAHeldStartKeepsItsMachine(t *testing.T) {
 			r.shows("62% left. Full again at 18:00.")
 			r.write(newField, "Fix devbox")
 			for range 5 {
-				time.Sleep(time.Millisecond)
+				synctest.Wait()
 				r.settle()
 			}
 			p := middle(r.box("Start"))
@@ -50,7 +50,7 @@ func TestAHeldStartKeepsItsMachine(t *testing.T) {
 				}
 			case <-time.After(50 * time.Millisecond):
 			}
-		})
+		}))
 	}
 }
 
@@ -118,6 +118,7 @@ func TestAPressStaysWithItsTarget(t *testing.T) {
 					b.Asks = dc.Prompt{Found: true, PromptID: "p1", Message: "Which one?", Actions: []string{"text"}}
 				})
 				pages[page](r.a)
+				r.Advance(phone.AskSettle)
 				for range 4 {
 					r.settle()
 					synctest.Wait()

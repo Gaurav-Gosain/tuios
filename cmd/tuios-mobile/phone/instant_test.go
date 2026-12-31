@@ -3,6 +3,7 @@ package phone
 import (
 	"errors"
 	"io"
+	"runtime"
 	"slices"
 	"sync"
 	"testing"
@@ -62,7 +63,7 @@ func waitStage(t *testing.T, tt *ui.Tester, ready func() bool) {
 		if ready() {
 			return
 		}
-		time.Sleep(time.Millisecond)
+		runtime.Gosched()
 	}
 	t.Fatalf("stage did not settle: %q", tt.Texts())
 }

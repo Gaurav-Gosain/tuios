@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
@@ -148,12 +149,12 @@ func (b *countedReads) Thread(string, string) ([]dc.Message, error) {
 func (b *countedReads) during(r *talkRig, d time.Duration) int {
 	for range 4 {
 		r.settle()
-		time.Sleep(2 * time.Millisecond)
+		synctest.Wait()
 	}
 	n := len(b.calls)
 	for range d / time.Second {
 		r.Advance(time.Second)
-		time.Sleep(2 * time.Millisecond)
+		synctest.Wait()
 		r.Frame()
 	}
 	return len(b.calls) - n
@@ -172,19 +173,21 @@ func counted(t *testing.T) (*talkRig, *countedReads) {
 // while the app is out of sight. It reads again when the person comes back.
 func TestNoReadsOutOfSight(t *testing.T) {
 	checkListsOutOfSight(t)
-	r, b := counted(t)
-	r.a.SetAway(true)
-	if n := b.during(r, 25*time.Second); n > 0 {
-		t.Errorf("%d reads while the app is away", n)
-	}
-	r.a.SetAway(false)
-	if n := b.during(r, 10*time.Second); n == 0 {
-		t.Error("no read after the person came back")
-	}
-	r.a.back()
-	if n := b.during(r, 25*time.Second); n > 0 {
-		t.Errorf("%d reads after Back", n)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		r, b := counted(t)
+		r.a.SetAway(true)
+		if n := b.during(r, 25*time.Second); n > 0 {
+			t.Errorf("%d reads while the app is away", n)
+		}
+		r.a.SetAway(false)
+		if n := b.during(r, 10*time.Second); n == 0 {
+			t.Error("no read after the person came back")
+		}
+		r.a.back()
+		if n := b.during(r, 25*time.Second); n > 0 {
+			t.Errorf("%d reads after Back", n)
+		}
+	})
 }
 
 // TestClosedAgentTakesNoMessage: the transcript and the unsent words stay, and

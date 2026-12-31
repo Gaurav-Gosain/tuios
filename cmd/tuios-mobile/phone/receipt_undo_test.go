@@ -110,7 +110,7 @@ func newReceiptRig(t *testing.T, mail, refused bool) *receiptRig {
 	base := &askBack{term: termview.New(60, 20, TermPalette(true), func() {}), ms: []Machine{{Name: "devbox"}}}
 	base.talk = appui.Page{Entries: []appui.Entry{{ID: "1", Role: "user", Kind: "text", Text: receiptLine}}, Cursor: "1"}
 	b := &receiptBack{askBack: base, gates: map[string]chan struct{}{}, started: make(chan string, 8), posted: make(chan string, 8), refused: refused}
-	r := &receiptRig{askRig: &askRig{t: t, b: base, now: talkNow}, back: b, release: map[string]func(){}, mail: mail, receipt: "Queued for writer"}
+	r := &receiptRig{askRig: &askRig{t: t, b: base}, back: b, release: map[string]func(){}, mail: mail, receipt: "Queued for writer"}
 	for _, key := range []string{"send", "snooze i1", "snooze i2", "restore i1", "restore i2"} {
 		gate := make(chan struct{})
 		b.gates[key] = gate
@@ -155,8 +155,7 @@ func newReceiptRig(t *testing.T, mail, refused bool) *receiptRig {
 		}
 	}
 	r.a = New(b, h, Settings{})
-	r.a.Now = func() time.Time { return r.now }
-	r.Tester = ui.NewTesterWith(r.a.View, 393, 852, ui.TesterOptions{Dark: true, Now: talkNow})
+	r.Tester = ui.NewTesterWith(r.a.ClockView, 393, 852, ui.TesterOptions{Dark: true, Now: talkNow})
 	t.Cleanup(r.Close)
 	for _, release := range r.release {
 		t.Cleanup(release)
@@ -449,12 +448,12 @@ func TestPhoneReceiptUndo(t *testing.T) {
 			"full_snooze_first", "full_send_first", "deadline", "held", "newer", "refused",
 			"matched", "expired", "page_entry", "passive", "restoring",
 		} {
-			t.Run(kind+"/"+phase, func(t *testing.T) {
+			t.Run(kind+"/"+phase, WithWorkers(func(t *testing.T) {
 				r := newReceiptRig(t, kind == "mail", phase == "refused")
 				r.sendFromPhone()
 				r.snooze("i1")
 				r.checkReceiptOrder(phase)
-			})
+			}))
 		}
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phone"
@@ -53,12 +54,7 @@ func TestSlowLinkShowsThePanes(t *testing.T) {
 	r.a.SetTab(phone.TabTerminal)
 	slow := func() {
 		t.Helper()
-		for end := time.Now().Add(5 * time.Second); len(read) == 0; time.Sleep(time.Millisecond) {
-			if time.Now().After(end) {
-				t.Fatal("the app does not read the panes")
-			}
-			r.Frame()
-		}
+		r.until("the app reads the panes", func() bool { return len(read) > 0 })
 		r.Advance(4200 * time.Millisecond)
 		<-read
 		finish <- true
@@ -76,14 +72,18 @@ func TestSlowLinkShowsThePanes(t *testing.T) {
 // TestAnIdleTerminalPageStaysIdle: the panes that a machine lists again and
 // again read nothing else and change nothing.
 func TestAnIdleTerminalPageStaysIdle(t *testing.T) {
+	synctest.Test(t, checkIdleTerminal)
+}
+
+func checkIdleTerminal(t *testing.T) {
 	var reads atomic.Int32
 	r := terminal(t, aTablet, func(b *phonetest.Backend) {
 		b.OnRead = func(string) { reads.Add(1) }
 	})
 	quiet := func(seconds int) {
 		for range seconds {
-			r.settle()
-			time.Sleep(time.Millisecond)
+			r.Advance(time.Second)
+			synctest.Wait()
 		}
 	}
 	quiet(10)
@@ -203,7 +203,7 @@ func TestAnOlderDaemonKeepsItsProject(t *testing.T) {
 // ends on the machine. The pane that takes its place stays.
 func TestCloseWhileThePaneEnds(t *testing.T) {
 	for _, d := range devices {
-		t.Run(d.name, func(t *testing.T) {
+		t.Run(d.name, phone.WithWorkers(func(t *testing.T) {
 			var closed asked
 			r := terminal(t, d, func(b *phonetest.Backend) {
 				b.Panes = []dc.WindowRow{{ID: "p1", DisplayName: "one", Focused: true}, {ID: "p2", DisplayName: "two"}, {ID: "p3", DisplayName: "three"}}
@@ -219,15 +219,16 @@ func TestCloseWhileThePaneEnds(t *testing.T) {
 			})
 			for range 90 {
 				r.Advance(50 * time.Millisecond)
-				time.Sleep(time.Millisecond)
+				synctest.Wait()
 			}
 			if r.named("Close one") {
 				t.Fatalf("the pane still shows: %q", r.Texts())
 			}
 			r.FingerUp(p)
 			r.settle()
+			synctest.Wait()
 			closed.none(t)
-		})
+		}))
 	}
 }
 
@@ -235,7 +236,7 @@ func TestCloseWhileThePaneEnds(t *testing.T) {
 // that was open when the finger went down.
 func TestCloseInTheTrayWhileThePaneEnds(t *testing.T) {
 	for _, d := range devices {
-		t.Run(d.name, func(t *testing.T) {
+		t.Run(d.name, phone.WithWorkers(func(t *testing.T) {
 			var closed asked
 			r := openPane(t, d, "p1", func(b *phonetest.Backend) {
 				b.Panes = []dc.WindowRow{{ID: "p1", DisplayName: "one", Focused: true}, {ID: "p2", DisplayName: "two"}}
@@ -250,13 +251,14 @@ func TestCloseInTheTrayWhileThePaneEnds(t *testing.T) {
 			r.b.Change(func() { r.b.Panes, r.b.Tree = r.b.Panes[1:], &phone.Tree{Pane: "p2"} })
 			for range 90 {
 				r.Advance(50 * time.Millisecond)
-				time.Sleep(time.Millisecond)
+				synctest.Wait()
 			}
 			r.until("the next pane shows", func() bool { return r.onScreen("Terminal two") })
 			r.FingerUp(p)
 			r.settle()
+			synctest.Wait()
 			closed.none(t)
-		})
+		}))
 	}
 }
 

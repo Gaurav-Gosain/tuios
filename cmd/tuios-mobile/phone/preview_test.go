@@ -270,16 +270,18 @@ func TestThePersonAllowsASite(t *testing.T) {
 	r.shows(siteAsk)
 	ask(phone.PageSite{Host: "evil.example", Can: true}, phone.PageSite{Host: "localhost:3000"})
 	r.sees(siteAsk)
-	r.settle()
+	r.Advance(phone.AskSettle)
 	r.tap("Allow")
 	r.a.Redraw()
 	r.shows(evilAsk)
 	if r.did("allow fonts.example.com") != 1 || r.did("allow evil.example") != 0 {
 		t.Fatalf("the page got %q", r.web.Calls())
 	}
+	r.Advance(phone.AskSettle)
 	r.tap("Not now")
 	const closed = "This page tried to load from localhost:3000. A preview cannot open that address."
 	r.shows(closed)
+	r.Advance(phone.AskSettle)
 	r.tap("Hide")
 	r.hides(closed)
 	if r.did("allow evil.example") != 0 {
@@ -296,6 +298,7 @@ func TestThePersonOpensThePicker(t *testing.T) {
 		if r.did("file")+r.did("no file") != 0 {
 			t.Fatal("the page got an answer before a touch")
 		}
+		r.Advance(phone.AskSettle)
 		r.tap(press)
 		r.hides(fileAsk)
 		if r.did(want) != 1 {
@@ -349,9 +352,7 @@ func TestAPageCannotCatchATap(t *testing.T) {
 			r.Advance(phone.AskSettle + frame)
 			r.web.Set(func(in *phonetest.WebState) { in.Page.WantsFile = true })
 			r.a.Redraw()
-			for end := time.Now().Add(5 * time.Second); !r.HasText(fileAsk) && time.Now().Before(end); r.Advance(frame) {
-				time.Sleep(time.Millisecond)
-			}
+			r.until(fileAsk, func() bool { return r.HasText(fileAsk) })
 			r.quick("Choose a file")
 			if r.did("file") != 0 {
 				r.t.Error("the tap opened the picker")
@@ -362,12 +363,7 @@ func TestAPageCannotCatchATap(t *testing.T) {
 			r := openShop(t, aPhone, nil)
 			r.web.Set(func(in *phonetest.WebState) { in.Sites = []phone.PageSite{{Host: "evil.example", Can: true}} })
 			r.a.Redraw()
-			for end := time.Now().Add(5 * time.Second); !r.HasText(evilAsk); r.Advance(frame) {
-				if time.Now().After(end) {
-					t.Fatalf("no question: %q", r.Texts())
-				}
-				time.Sleep(time.Millisecond)
-			}
+			r.until(evilAsk, func() bool { return r.HasText(evilAsk) })
 			tt.do(r)
 			if got := r.did("allow evil.example"); got != tt.want {
 				t.Errorf("the page got %q", r.web.Calls())

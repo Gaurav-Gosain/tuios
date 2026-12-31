@@ -21,7 +21,10 @@ func openBilling(t *testing.T, d device, scale float32, prep ...func(*phonetest.
 	}, prep...)
 	r.SetPreferences(ui.Preferences{TextScale: scale})
 	m := &r.b.Machines[0]
-	r.a.OpenAlert(phone.Row{Machine: m.Name, Agent: &m.State.Agents[2], State: m.State.Agents[2].State})
+	r.a.LoadPage(r.Tester, func() {
+		r.a.OpenAlert(phone.Row{Machine: m.Name, Agent: &m.State.Agents[2], State: m.State.Agents[2].State})
+		r.Frame()
+	})
 	r.until("the conversation", func() bool {
 		return r.HasText("billing-split") && r.named(talkField) && !r.named("Loading the conversation") && r.a.ChatHeight() > 0
 	})

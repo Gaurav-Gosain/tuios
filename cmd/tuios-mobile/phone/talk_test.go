@@ -204,8 +204,7 @@ func newTalk(t testing.TB, entries int, w, h float32, h2 Hooks, prep ...func(*ta
 		fn(b)
 	}
 	a := New(b, h2, Settings{})
-	a.Now = func() time.Time { return talkNow }
-	tt := ui.NewTesterWith(a.View, w, h, ui.TesterOptions{Dark: true, Now: talkNow})
+	tt := ui.NewTesterWith(a.ClockView, w, h, ui.TesterOptions{Dark: true, Now: talkNow})
 	t.Cleanup(tt.Close)
 	r := &talkRig{Tester: tt, t: t, a: a, b: b, x: 60, y: 400}
 	r.settle()
@@ -223,17 +222,17 @@ func openTalk(t testing.TB, entries int, w, h float32, prep ...func(*talkBack)) 
 	return r
 }
 
-func (r *talkRig) settle() { r.Advance(500 * time.Millisecond) }
+func (r *talkRig) settle() { Settle(r.Tester) }
 
 func (r *talkRig) until(what string, ok func() bool) {
 	r.t.Helper()
-	for end := time.Now().Add(10 * time.Second); !ok(); r.Advance(20 * time.Millisecond) {
-		if time.Now().After(end) {
-			r.t.Fatalf("not reached: %s: %q", what, r.Texts())
+	Until(r.t, r.Tester, what, func() bool {
+		if ok() {
+			return true
 		}
 		r.a.Redraw()
-		time.Sleep(time.Millisecond)
-	}
+		return false
+	})
 }
 
 func (r *talkRig) tap(name string) {

@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
@@ -210,6 +211,10 @@ func TestHapticsCanBeOff(t *testing.T) {
 // TestMovesCostLittle: an app with nothing to show draws nothing, and a move
 // paints and measures only what it moves.
 func TestMovesCostLittle(t *testing.T) {
+	synctest.Test(t, checkMoveCost)
+}
+
+func checkMoveCost(t *testing.T) {
 	r := open(t, aPhone, sleeping)
 	for range 60 {
 		r.Advance(frame)
@@ -255,7 +260,10 @@ func TestMovesCostLittle(t *testing.T) {
 	if err := r.Click("New"); err != nil {
 		t.Fatal(err)
 	}
-	r.Advance(3 * frame)
+	for range 3 {
+		synctest.Wait()
+		r.Advance(frame)
+	}
 	spent("sheet", func() {
 		for range 6 {
 			r.Advance(frame)

@@ -146,7 +146,7 @@ func (a *App) rowOf(e files.Entry, below bool) fileRow {
 		parts = append(parts, sizeWords(e.Size))
 	}
 	if e.MTime > 0 && (e.Git == "" || len(parts) == 0 || !below) {
-		parts = append(parts, whenWords(a.now(), time.UnixMilli(e.MTime)))
+		parts = append(parts, whenWords(a.workerNow(), time.UnixMilli(e.MTime)))
 	}
 	r.Line = strings.Join(parts, ", ")
 	return r
@@ -167,10 +167,8 @@ func (a *App) readList(ctx context.Context, machine, dir string, q listAsk) list
 		if strings.TrimSpace(q.Query) == "" {
 			return l
 		}
-		select {
-		case <-ctx.Done():
+		if !a.waitFor(ctx, typingRest) {
 			return l
-		case <-time.After(typingRest):
 		}
 	}
 	f, err := a.Hooks.Files.Find(machine, dir, q.What, q.Query, q.Hidden)
@@ -753,9 +751,12 @@ func (p *folderPage) askFor(right string) {
 			return
 		}
 		say("tuios shows the request on " + m + ". Choose Yes there.")
-		for end := time.Now().Add(askWait); time.Now().Before(end); time.Sleep(askEvery) {
+		for end := a.workerNow().Add(askWait); a.workerNow().Before(end); {
 			if rights := a.B.AskRights(m); rights.May[right] {
 				got()
+				return
+			}
+			if !a.waitFor(context.Background(), askEvery) {
 				return
 			}
 		}

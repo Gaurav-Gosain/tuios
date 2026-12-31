@@ -198,7 +198,7 @@ func (a *App) sendNow(u Unsent) {
 	a.redraw()
 	tried := false
 	going := func(daemon string) error {
-		now := time.Now()
+		now := a.workerNow()
 		sentAt := now.UnixNano()
 		if unsure {
 			if now.Sub(time.Unix(0, u.SentAt)) > sureFor {

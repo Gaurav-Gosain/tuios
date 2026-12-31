@@ -137,3 +137,50 @@ func (a *App) BigPicture() (ui.Rect, float32) {
 	}
 	return ui.Rect{X: in.X + (in.W-size.Width)/2, Y: in.Y + (in.H-size.Height)/2, W: size.Width, H: size.Height}, k
 }
+
+func (a *App) ReviewReady(r Route) bool {
+	st := a.reviews[reviewKey(r)]
+	return st != nil && a.reviewFaceOf(st) != reviewReads
+}
+
+// LoadPage waits for the first pane list or transcript from the in-memory backend.
+// A reply always posts to the window, including an empty list or an error.
+func (a *App) LoadPage(tt *ui.Tester, open func()) {
+	posted := make(chan struct{}, 1)
+	post := a.post.Load()
+	notify := func(fn func()) {
+		(*post)(fn)
+		select {
+		case posted <- struct{}{}:
+		default:
+		}
+	}
+	a.post.Store(&notify)
+	defer a.post.Store(post)
+	open()
+	for a.loadingPage() {
+		<-posted
+		tt.Frame()
+	}
+}
+
+func (a *App) loadingPage() bool {
+	if t := a.talkHere(); t != nil && t.busy && !t.conv.Loaded() {
+		return true
+	}
+	for _, st := range a.known.all {
+		if st.busy && !st.loaded {
+			return true
+		}
+	}
+	return false
+}
+
+func (a *App) SavingLayout() bool {
+	for _, st := range a.known.all {
+		if len(st.pending) != 0 {
+			return true
+		}
+	}
+	return false
+}

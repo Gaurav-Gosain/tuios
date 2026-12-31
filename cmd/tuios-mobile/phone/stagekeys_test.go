@@ -1,6 +1,7 @@
 package phone
 
 import (
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -62,7 +63,7 @@ func openShells(t *testing.T, b *shellsBackend) (*App, *ui.Tester) {
 		if frames(tt); !slices.ContainsFunc(b.ws, func(w dc.WindowRow) bool { return b.panes[w.ID] == nil }) {
 			return a, tt
 		}
-		time.Sleep(time.Millisecond)
+		runtime.Gosched()
 	}
 	t.Fatalf("not all of the %d panes show", len(b.ws))
 	return nil, nil
@@ -92,7 +93,7 @@ func TestTypingGoesOnAfterAPaneCloses(t *testing.T) {
 				if frames(tt); a.paneNow() == "two" {
 					break
 				}
-				time.Sleep(time.Millisecond)
+				runtime.Gosched()
 			}
 			if now := a.paneNow(); now != "two" {
 				t.Fatalf("the pane in use is %q", now)
@@ -227,7 +228,7 @@ func (b *exitBackend) CallAs(_ Target, verb string, params map[string]any, _ any
 
 func TestRefreshClosesOnlyTheEndedPane(t *testing.T) {
 	for _, mode := range []string{"ended", "keep", "read only", "still running", "replaced"} {
-		t.Run(mode, func(t *testing.T) {
+		t.Run(mode, WithWorkers(func(t *testing.T) {
 			b := &exitBackend{shellsBackend: inShells("one", "two", "other")}
 			b.changed = mode == "replaced"
 			b.ws[0].PTY = "shell"
@@ -260,7 +261,7 @@ func TestRefreshClosesOnlyTheEndedPane(t *testing.T) {
 			if !slices.Equal(b.closed, want) {
 				t.Fatalf("closed %v, want %v", b.closed, want)
 			}
-		})
+		}))
 	}
 }
 
@@ -300,7 +301,8 @@ func TestOpenBeforePaneListArrives(t *testing.T) {
 		b.ws[0].Workspace, b.ws[1].Workspace = 1, 2
 		a, tt := openWith(t, b, onePane("one"), nil, w, 820, 1)
 		st := a.stageOf(onePane("one"))
-		st.busy, st.loaded = true, true
+		Until(t, tt, "the initial pane list", func() bool { return st.loaded && !st.busy })
+		st.busy = true
 		st.ws = slices.Clone(b.ws)
 		r := onePane("new")
 		r.Window = "new"

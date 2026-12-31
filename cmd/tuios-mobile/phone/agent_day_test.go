@@ -24,6 +24,7 @@ func TestHomeAnswerStartsWriting(t *testing.T) {
 		t.Fatal("Answer needs another tap to start writing")
 	}
 	r.Type("Fix the race.")
+	r.Advance(phone.AskSettle)
 	r.settle()
 	r.tap("Send")
 	r.until("the answer", func() bool {

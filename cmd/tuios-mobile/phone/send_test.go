@@ -2,10 +2,12 @@ package phone
 
 import (
 	"errors"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
@@ -91,8 +93,9 @@ func (r *sendRig) add(text string) string {
 
 func (r *sendRig) until(what string, ok func() bool) {
 	r.t.Helper()
-	for end := time.Now().Add(5 * time.Second); !ok(); time.Sleep(time.Millisecond) {
-		if time.Now().After(end) {
+	for steps := 0; !ok(); steps++ {
+		runtime.Gosched()
+		if steps == 10000 {
 			r.t.Fatalf("not reached: %s, unsent %+v", what, r.a.out.all())
 		}
 		r.a.step()
@@ -262,34 +265,37 @@ func TestUnsentSurvivesARestart(t *testing.T) {
 // TestViewsFollowTheMessages has a view that lists the unsent messages of an
 // agent, as its conversation does.
 func TestViewsFollowTheMessages(t *testing.T) {
-	release := make(chan struct{})
-	r := newSendRig(t, func(dc.QueuedPrompt) (string, error) { <-release; return "q1", nil })
-	tt := ui.NewTester(func() {
-		post := ui.Current().Post
-		r.a.post.Store(&post)
-		ui.Text(func() string {
-			r.a.on()
-			var out []string
-			for i, u := range r.a.unsentFor(sendTo) {
-				out = append(out, u.Text+": "+r.a.unsentWhy(u, i == 0))
+	synctest.Test(t, func(t *testing.T) {
+		release := make(chan struct{})
+		r := newSendRig(t, func(dc.QueuedPrompt) (string, error) { <-release; return "q1", nil })
+		tt := ui.NewTester(func() {
+			post := ui.Current().Post
+			r.a.post.Store(&post)
+			ui.Text(func() string {
+				r.a.on()
+				var out []string
+				for i, u := range r.a.unsentFor(sendTo) {
+					out = append(out, u.Text+": "+r.a.unsentWhy(u, i == 0))
+				}
+				return strings.Join(out, ", ")
+			})
+		}, 400, 400)
+		defer tt.Close()
+		r.add("one")
+		wait := func(want string, gone bool) {
+			t.Helper()
+			for end := tt.Now().Add(5 * time.Second); tt.HasText(want) == gone; {
+				synctest.Wait()
+				if !tt.Now().Before(end) {
+					t.Fatalf("shows %q", tt.Texts())
+				}
+				tt.Frame()
 			}
-			return strings.Join(out, ", ")
-		})
-	}, 400, 400)
-	defer tt.Close()
-	r.add("one")
-	wait := func(want string, gone bool) {
-		t.Helper()
-		for end := time.Now().Add(5 * time.Second); tt.HasText(want) == gone; time.Sleep(time.Millisecond) {
-			if time.Now().After(end) {
-				t.Fatalf("shows %q", tt.Texts())
-			}
-			tt.Frame()
 		}
-	}
-	wait("one: Sending", false)
-	close(release)
-	wait("one: Sending", true)
+		wait("one: Sending", false)
+		close(release)
+		wait("one: Sending", true)
+	})
 }
 
 func TestUndoSaysWhatStays(t *testing.T) {

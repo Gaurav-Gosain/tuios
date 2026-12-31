@@ -58,6 +58,7 @@ func TestDailyAlert(t *testing.T) {
 						t.Error("Allow once looks active while taps do nothing")
 					}
 					r.settle()
+					r.Advance(phone.AskSettle)
 					r.tap("Allow once")
 					r.until("decision", func() bool { return r.did("decide") })
 					return
@@ -68,6 +69,7 @@ func TestDailyAlert(t *testing.T) {
 					r.waits("Fix")
 				}
 				r.settle()
+				r.Advance(phone.AskSettle)
 				if on, _ := r.TextInputActive(); on != (kind == "text") {
 					t.Fatalf("input active %v for %s", on, kind)
 				}

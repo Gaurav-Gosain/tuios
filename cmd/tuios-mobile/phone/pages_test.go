@@ -73,6 +73,7 @@ func TestOpenMakesTheFolder(t *testing.T) {
 		r := open(t, aPhone)
 		r.f.Access["devbox"] = files.Access{Files: true, Roots: []string{"~/Downloads/tuios"}}
 		r.walk("More", "Files", "web")
+		r.shows("README.md")
 		r.walk("More for web", "Send files here")
 		r.shows("This folder takes no files from this device.")
 		if fails {

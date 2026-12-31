@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
+	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phone"
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phonetest"
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
 )
@@ -53,7 +54,7 @@ func TestConversationOpensWithoutNewCount(t *testing.T) {
 	r.ClickAt(r.starts("billing-split,").Bounds.Center())
 	r.settle()
 	close(hold)
-	for until := time.Now().Add(3 * time.Second); time.Now().Before(until); {
+	for until := r.Now().Add(3 * time.Second); r.Now().Before(until); {
 		runtime.Gosched()
 		r.Frame()
 		if !r.HasText(phonetest.Counted + "300.") {
@@ -81,6 +82,7 @@ func TestConversationOpensWithoutNewCount(t *testing.T) {
 
 func TestConversationLeavesAnswerOnHome(t *testing.T) {
 	r := open(t, thePhone)
+	r.Advance(phone.AskSettle)
 	r.tap("Allow once")
 	const receipt = "Allowed once for auth-refresh"
 	r.until("receipt", func() bool { return r.HasText(receipt) })
@@ -156,7 +158,7 @@ func TestConversationFollowsLastPicture(t *testing.T) {
 	r.ClickAt(r.starts("billing-split,").Bounds.Center())
 	r.Advance(180 * time.Millisecond)
 	close(hold)
-	for until := time.Now().Add(3 * time.Second); time.Now().Before(until); {
+	for until := r.Now().Add(3 * time.Second); r.Now().Before(until); {
 		r.Frame()
 		for _, i := range r.AccessAll() {
 			if i.Name == "Picture. Open" && i.UnclippedBounds.H > 215 {

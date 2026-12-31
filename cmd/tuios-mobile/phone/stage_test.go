@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
@@ -52,9 +53,15 @@ func (a asked) none(t *testing.T) {
 func terminal(t *testing.T, d device, prep ...func(*phonetest.Backend)) *rig {
 	t.Helper()
 	r := open(t, d, prep...)
-	r.a.SetTab(phone.TabTerminal)
+	r.a.LoadPage(r.Tester, func() {
+		r.a.SetTab(phone.TabTerminal)
+		r.settle()
+	})
+	r.until("the session does not load", func() bool {
+		_, on := r.AccessNamed("Loading the panes")
+		return !on
+	})
 	r.settle()
-	r.until("the session does not load", func() bool { _, on := r.AccessNamed("Loading the panes"); return !on })
 	return r
 }
 
@@ -497,24 +504,35 @@ func TestPaneMovesByTheMenu(t *testing.T) {
 // TestBorderMoves: the border between two panes goes with the finger, and the
 // buttons beside it still work.
 func TestBorderMoves(t *testing.T) {
-	r := terminal(t, aTablet)
-	left, right := r.box("Terminal auth-refresh"), r.box("Terminal shell")
-	for _, off := range []float32{-24, 0} {
-		at := ui.Point{X: (left.X+left.W+right.X)/2 + off, Y: left.Y + left.H/2}
-		was := r.box("Terminal auth-refresh").W
-		r.pull(at, ui.Point{X: at.X - 100, Y: at.Y})
-		r.settle()
-		if now := r.box("Terminal auth-refresh").W; now > was-90 || now < was-110 {
-			t.Errorf("the pane went from %v to %v with a drag of 100", was, now)
+	synctest.Test(t, func(t *testing.T) {
+		r := terminal(t, aTablet, func(b *phonetest.Backend) {
+			b.Tree = &phone.Tree{Row: true, Ratio: 0.58, A: &phone.Tree{Pane: "w1"}, B: &phone.Tree{Pane: "w2"}}
+		})
+		release := func(at ui.Point) {
+			t.Helper()
+			synctest.Wait()
+			before := len(r.called("set-layout"))
+			r.FingerUp(at)
+			synctest.Wait()
+			r.until("the app saves the new size", func() bool { return len(r.called("set-layout")) > before && !r.a.SavingLayout() })
+			r.settle()
 		}
-		r.FingerUp(ui.Point{X: at.X - 100, Y: at.Y})
-		r.until("the app does not save the size", func() bool { return len(r.called("set-layout")) > 0 })
-		r.pull(ui.Point{X: at.X - 100, Y: at.Y}, at)
-		r.FingerUp(at)
-		r.settle()
-	}
-	r.tap("Close shell")
-	r.until("the pane does not close", func() bool { return r.HasText("Closed shell.") })
+		left, right := r.box("Terminal auth-refresh"), r.box("Terminal shell")
+		for _, off := range []float32{-24, 0} {
+			at := ui.Point{X: (left.X+left.W+right.X)/2 + off, Y: left.Y + left.H/2}
+			was := r.box("Terminal auth-refresh").W
+			r.pull(at, ui.Point{X: at.X - 100, Y: at.Y})
+			r.settle()
+			if now := r.box("Terminal auth-refresh").W; now > was-90 || now < was-110 {
+				t.Errorf("the pane went from %v to %v with a drag of 100", was, now)
+			}
+			release(ui.Point{X: at.X - 100, Y: at.Y})
+			r.pull(ui.Point{X: at.X - 100, Y: at.Y}, at)
+			release(at)
+		}
+		r.tap("Close shell")
+		r.until("the pane does not close", func() bool { return r.HasText("Closed shell.") })
+	})
 }
 
 // TestBorderGoesBack: a finger that the system takes leaves the panes as they

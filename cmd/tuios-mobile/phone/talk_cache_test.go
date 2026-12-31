@@ -78,7 +78,7 @@ func TestDraftsStayAfterARestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.Type("not yet")
-	r.settle()
+	r.Advance(draftSettle)
 	r.settle()
 	again := newTalk(t, 3, 393, 852, h)
 	again.a.start(TabHome, readerAt)

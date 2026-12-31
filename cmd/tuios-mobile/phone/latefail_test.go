@@ -3,7 +3,7 @@ package phone
 import (
 	"errors"
 	"testing"
-	"time"
+	"testing/synctest"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/files"
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
@@ -51,30 +51,32 @@ func TestALateFolderReadsAgain(t *testing.T) {
 // TestALateMessageReadsAgain: the read of a message fails after the machine is
 // back, and the app reads it again by itself, one time.
 func TestALateMessageReadsAgain(t *testing.T) {
-	r := askApp(t, 393, 852)
-	reads, done := make(chan bool, 40), make(chan struct{})
-	r.b.call = func(v string, _ map[string]any, _ any) error {
-		if v == "read-agent-messages" {
-			reads <- true
-			<-done
-			return errors.New("old read failed")
+	synctest.Test(t, func(t *testing.T) {
+		r := askApp(t, 393, 852)
+		reads, done := make(chan bool, 40), make(chan struct{})
+		r.b.call = func(v string, _ map[string]any, _ any) error {
+			if v == "read-agent-messages" {
+				reads <- true
+				<-done
+				return errors.New("old read failed")
+			}
+			return nil
 		}
-		return nil
-	}
-	r.items(letter("m1"))
-	r.openItem("m1")
-	r.until("first read", func() bool { return len(reads) == 1 })
-	r.link(dc.TransportDown, 1)
-	r.settle()
-	r.link(dc.TransportUp, 1)
-	r.settle()
-	close(done)
-	r.until("another read", func() bool { return len(reads) == 2 })
-	for range 8 {
+		r.items(letter("m1"))
+		r.openItem("m1")
+		r.until("first read", func() bool { return len(reads) == 1 })
+		r.link(dc.TransportDown, 1)
 		r.settle()
-		time.Sleep(time.Millisecond)
-	}
-	if len(reads) != 2 {
-		t.Errorf("%d reads", len(reads))
-	}
+		r.link(dc.TransportUp, 1)
+		r.settle()
+		close(done)
+		r.until("another read", func() bool { return len(reads) == 2 })
+		for range 8 {
+			r.settle()
+			synctest.Wait()
+		}
+		if len(reads) != 2 {
+			t.Errorf("%d reads", len(reads))
+		}
+	})
 }

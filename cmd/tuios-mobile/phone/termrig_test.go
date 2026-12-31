@@ -94,7 +94,7 @@ func openWith(t *testing.T, b Backend, r Route, p Pane, w, h, scale float32) (*A
 		a.term.open[r.key()] = o
 	}
 	a.Open(r, false)
-	tt := ui.NewTesterWith(a.View, w, h, ui.TesterOptions{Dark: true})
+	tt := ui.NewTesterWith(a.ClockView, w, h, ui.TesterOptions{Dark: true, Now: talkNow})
 	t.Cleanup(tt.Close)
 	tt.SetScale(scale)
 	frames(tt)

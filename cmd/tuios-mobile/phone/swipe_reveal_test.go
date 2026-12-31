@@ -4,15 +4,16 @@ import (
 	"fmt"
 	"strings"
 	"testing"
-	"time"
+	"testing/synctest"
 
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
+	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phone"
 )
 
 func TestSwipeReveal(t *testing.T) {
 	for _, reduced := range []bool{false, true} {
 		for _, action := range []string{"early", "split", "Message", "Terminal"} {
-			t.Run(fmt.Sprintf("%s/reduced=%t", action, reduced), func(t *testing.T) {
+			t.Run(fmt.Sprintf("%s/reduced=%t", action, reduced), phone.WithWorkers(func(t *testing.T) {
 				r := open(t, aPhone, sleeping)
 				r.SetScale(2)
 				r.SetReduceMotion(reduced)
@@ -44,7 +45,7 @@ func TestSwipeReveal(t *testing.T) {
 				r.FingerDown(point)
 				r.FingerUp(point)
 				for range 5 {
-					time.Sleep(time.Millisecond)
+					synctest.Wait()
 					r.settle()
 				}
 				var m, p int
@@ -68,7 +69,7 @@ func TestSwipeReveal(t *testing.T) {
 				} else if m != 1 || p != 0 {
 					t.Error("wrong message destination")
 				}
-			})
+			}))
 		}
 	}
 }

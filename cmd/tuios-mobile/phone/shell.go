@@ -18,7 +18,7 @@ const (
 	keyboardRoom = 120
 )
 
-func (a *App) shell() {
+func (a *App) shell(warm bool) {
 	safe, all := ui.Current().SafeArea(), s.Of(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0))
 	ui.Box().Style(all, s.Background(tone.Ground)).ObserveInput(func(ev ui.InputEvent) {
 		a.seeInput(ev)
@@ -36,7 +36,9 @@ func (a *App) shell() {
 			ui.Show(a.showsTabs, a.tabBar)
 		})
 	})
-	a.warmFonts()
+	if warm {
+		a.warmFonts()
+	}
 	a.liftOver()
 	a.menuPart()
 	ui.Show(func() bool {

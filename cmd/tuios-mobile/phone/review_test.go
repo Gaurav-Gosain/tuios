@@ -60,8 +60,7 @@ func (r *reviewRig) start() {
 		},
 	}
 	r.a = phone.New(r.b, h, phone.Settings{})
-	r.a.Now = func() time.Time { return phonetest.Now }
-	r.Tester = ui.NewTesterWith(r.a.View, r.d.w, r.d.h, ui.TesterOptions{Dark: true})
+	r.Tester = ui.NewTesterWith(r.a.ClockView, r.d.w, r.d.h, ui.TesterOptions{Dark: true, Now: phonetest.Now})
 	r.t.Cleanup(r.Tester.Close)
 	r.SetInsets(r.d.top, r.d.right, r.d.bottom, r.d.left)
 	r.settle()
@@ -80,7 +79,7 @@ func (r *reviewRig) look(n int) {
 	}
 	r.a.Open(to, false)
 	r.settle()
-	r.until("the changes load", func() bool { return !r.HasText("Loading") })
+	r.until("the changes load", func() bool { return r.a.ReviewReady(to) && !r.HasText("Loading") })
 	r.settle()
 }
 

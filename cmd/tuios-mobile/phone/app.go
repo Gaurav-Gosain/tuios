@@ -136,7 +136,8 @@ type App struct {
 	B        Backend
 	Hooks    Hooks
 	// Now is the clock, for ages; nil is time.Now.
-	Now func() time.Time
+	Now      func() time.Time
+	workTime *workerClock
 
 	set     atomic.Pointer[Settings]
 	navSeq  atomic.Uint64
@@ -258,7 +259,9 @@ func New(b Backend, h Hooks, set Settings) *App {
 }
 
 // View builds the window's content, once.
-func (a *App) View() {
+func (a *App) View() { a.view(true) }
+
+func (a *App) view(warm bool) {
 	c := ui.Current()
 	c.SetThemes(themeOf(a.Settings().Grey, false), themeOf(a.Settings().Grey, true))
 	ui.Watch(func() bool {
@@ -315,7 +318,7 @@ func (a *App) View() {
 			return
 		}
 		a.chordsAnywhere()
-		a.shell()
+		a.shell(warm)
 	})
 	a.beat(c)
 	if pending || slices.ContainsFunc(a.eligible, func(m Machine) bool { return !m.Up() && !m.State.Up }) {

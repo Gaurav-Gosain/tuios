@@ -5,6 +5,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
@@ -68,7 +69,7 @@ func checkPageReads(t *testing.T, kind routeKind, w, h float32) {
 		change()
 		for range 5 {
 			r.Advance(100 * time.Millisecond)
-			time.Sleep(2 * time.Millisecond)
+			synctest.Wait()
 		}
 		if visible {
 			r.until(name, func() bool { return count() > before })
@@ -79,7 +80,7 @@ func checkPageReads(t *testing.T, kind routeKind, w, h float32) {
 		}
 		for range 25 {
 			r.Advance(time.Second)
-			time.Sleep(2 * time.Millisecond)
+			synctest.Wait()
 		}
 		if got := count() - before; got != 0 {
 			t.Errorf("%s made %d hidden reads", name, got)
@@ -115,14 +116,14 @@ func checkPageReads(t *testing.T, kind routeKind, w, h float32) {
 
 func checkListsOutOfSight(t *testing.T) {
 	for name, kind := range map[string]routeKind{"Messages": routeThread, "Checkpoints": routeCheckpoints} {
-		t.Run(name+"/phone", func(t *testing.T) { checkPageReads(t, kind, 393, 852) })
-		t.Run(name+"/tablet", func(t *testing.T) { checkPageReads(t, kind, 1194, 834) })
+		t.Run(name+"/phone", WithWorkers(func(t *testing.T) { checkPageReads(t, kind, 393, 852) }))
+		t.Run(name+"/tablet", WithWorkers(func(t *testing.T) { checkPageReads(t, kind, 1194, 834) }))
 	}
 }
 
 func TestLatePageRead(t *testing.T) {
 	for name, kind := range map[string]routeKind{"Messages": routeThread, "Checkpoints": routeCheckpoints} {
-		t.Run(name, func(t *testing.T) {
+		t.Run(name, WithWorkers(func(t *testing.T) {
 			r := openTalk(t, 2, 393, 852)
 			r.SetClipboard("")
 			b := &pageReads{talkBack: r.b, delay: make(chan struct{}), fresh: make(chan struct{})}
@@ -156,7 +157,7 @@ func TestLatePageRead(t *testing.T) {
 			release()
 			for range 5 {
 				r.Advance(100 * time.Millisecond)
-				time.Sleep(2 * time.Millisecond)
+				synctest.Wait()
 			}
 			if !shows(3) || shows(2) {
 				t.Fatal("late response replaced the list")
@@ -177,6 +178,6 @@ func TestLatePageRead(t *testing.T) {
 			if count() != 5 {
 				t.Fatalf("got %d reads, want 5", count())
 			}
-		})
+		}))
 	}
 }

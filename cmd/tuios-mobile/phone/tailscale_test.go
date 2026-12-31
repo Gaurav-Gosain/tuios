@@ -13,17 +13,14 @@ import (
 func openTailnet(r *rig, st phone.TailnetState) *phonetest.Tailnet {
 	n := phonetest.NewTailnet(st)
 	n.Changed = r.a.Redraw
+	n.Now = r.Now
 	r.a.Hooks.Tailnet = n
 	r.a.OpenTailscale()
-	r.wait()
-	return n
-}
-
-func (r *rig) wait() {
-	for range 5 {
-		r.settle()
-		time.Sleep(5 * time.Millisecond)
+	r.settle()
+	if st.Phase == phone.TailnetOn {
+		r.shows("Ready to connect")
 	}
+	return n
 }
 
 // TestTailscaleSignIn goes from the first sentence to the pairing of a machine
@@ -37,6 +34,8 @@ func TestTailscaleSignIn(t *testing.T) {
 			r.tap("Sign in with Tailscale")
 			r.sees("Sign in on the page of Tailscale")
 			r.sees("Waiting for the sign-in 0:12")
+			r.Advance(time.Second)
+			r.sees("Waiting for the sign-in 0:13")
 			var copied string
 			r.a.Hooks.Copy = func(text string) { copied = text }
 			r.tap("Copy the link")
@@ -47,20 +46,17 @@ func TestTailscaleSignIn(t *testing.T) {
 			r.sees("Reach your machines from anywhere")
 			r.tap("Sign in with Tailscale")
 			n.Set(phone.TailnetState{Phase: phone.TailnetSignIn, Asked: true, Since: phonetest.Now.Add(-time.Minute)})
-			r.wait()
-			r.sees("Tailscale does not answer")
+			r.shows("Tailscale does not answer")
 			r.hides("Copy the link")
 			n.Set(phone.TailnetState{Phase: phone.TailnetSignIn, Asked: true, Problem: "not allowed"})
-			r.wait()
-			r.sees("Tailscale refused the sign-in")
+			r.shows("Tailscale refused the sign-in")
 			r.sees("It says: not allowed.")
 			r.tap("Try again")
 			r.sees("Waiting for the sign-in 0:12")
 			n.Set(phone.TailnetState{Phase: phone.TailnetApproval, Asked: true})
-			r.wait()
-			r.sees("An admin must approve this device")
+			r.shows("An admin must approve this device")
 			n.Set(phonetest.SignedIn())
-			r.wait()
+			r.shows("Ready to connect")
 			r.sees("Signed in as ada\x40example.com")
 			r.sees("Ready to connect")
 			r.sees("Last seen yesterday")
@@ -101,8 +97,7 @@ func TestTailscaleSignInEnds(t *testing.T) {
 		t.Errorf("months before the end it says %q", words)
 	}
 	n.Set(phone.TailnetState{Phase: phone.TailnetSignIn, Expired: true})
-	r.wait()
-	r.sees("The sign-in ended")
+	r.shows("The sign-in ended")
 	r.tap("Sign in with Tailscale")
 	r.sees("Sign in on the page of Tailscale")
 	r.tap("Cancel")

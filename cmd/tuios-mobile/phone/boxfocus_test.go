@@ -23,7 +23,7 @@ var writing = []screen{
 		to.Kind = phone.RouteReview
 		r.a.Open(to, false)
 		r.settle()
-		r.until("the changes load", func() bool { return !r.HasText("Loading") })
+		r.until("the changes load", func() bool { return r.a.ReviewReady(to) && !r.HasText("Loading") })
 		r.tap("Added line 1: " + phonetest.AddedText(path, 1))
 		r.tap("Write note")
 	}},

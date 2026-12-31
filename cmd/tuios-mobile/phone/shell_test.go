@@ -3,7 +3,6 @@ package phone_test
 import (
 	"image/color"
 	"math"
-	"runtime"
 	"slices"
 	"testing"
 	"time"
@@ -48,7 +47,7 @@ func openWith(t *testing.T, d device, h phone.Hooks, prep ...func(*phonetest.Bac
 func openSet(t *testing.T, d device, h phone.Hooks, set phone.Settings, prep ...func(*phonetest.Backend)) *rig {
 	t.Helper()
 	r := newRig(t, h, set, prep...)
-	r.Tester = ui.NewTesterWith(r.a.View, d.w, d.h, ui.TesterOptions{Dark: true})
+	r.Tester = ui.NewTesterWith(r.a.ClockView, d.w, d.h, ui.TesterOptions{Dark: true, Now: phonetest.Now})
 	t.Cleanup(r.Close)
 	r.SetInsets(d.top, d.right, d.bottom, d.left)
 	r.settle()
@@ -64,7 +63,7 @@ func newRig(t *testing.T, h phone.Hooks, set phone.Settings, prep ...func(*phone
 	h.Files = f
 	a := phone.New(b, h, set)
 	f.Moved = a.FilesChanged
-	a.Now = func() time.Time { return phonetest.Now }
+
 	return &rig{nil, t, a, b, f}
 }
 
@@ -73,10 +72,10 @@ func testWindow(t *testing.T) func(*testing.T, device, ...func(*phonetest.Backen
 	tt := ui.NewTesterWith(func() {
 		ui.DynamicOn(current.Get, func(a *phone.App) {
 			if a != nil {
-				a.View()
+				a.ClockView()
 			}
 		})
-	}, aPhone.w, aPhone.h, ui.TesterOptions{Dark: true})
+	}, aPhone.w, aPhone.h, ui.TesterOptions{Dark: true, Now: phonetest.Now})
 	t.Cleanup(tt.Close)
 	return func(t *testing.T, d device, prep ...func(*phonetest.Backend)) *rig {
 		r := newRig(t, phone.Hooks{}, phone.Settings{Notifications: true}, prep...)
@@ -98,16 +97,11 @@ func testWindow(t *testing.T) func(*testing.T, device, ...func(*phonetest.Backen
 	}
 }
 
-func (r *rig) settle() { r.Advance(time.Second) }
+func (r *rig) settle() { phone.Settle(r.Tester) }
 
 func (r *rig) until(what string, ok func() bool) {
 	r.t.Helper()
-	for end := time.Now().Add(10 * time.Second); !ok(); r.settle() {
-		if time.Now().After(end) {
-			r.t.Fatalf("%s: %q", what, r.Texts())
-		}
-		runtime.Gosched()
-	}
+	phone.Until(r.t, r.Tester, what, ok)
 }
 
 func (r *rig) tap(name string) {
