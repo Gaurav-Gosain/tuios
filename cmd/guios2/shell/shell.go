@@ -16,6 +16,7 @@ import (
 
 // Options change what the shell shows.
 type Options struct {
+	LineHeight func() float32
 	// Sidebar makes the sidebar's content. Nil shows the session list.
 	Sidebar func(st *store.Store)
 	// Workspaces makes the workspace control of the top bar. Nil shows a
@@ -173,7 +174,7 @@ func (sh *Shell) View() {
 					ui.Show(func() bool { return sh.Store.Conn.Get().Phase != store.Connected }, func() {
 						connView(sh.Store.Conn.Get, sh.opts.RetryConnect)
 					}, func() {
-						stage(sh.Store, stageSize, sh.opts.Empty, sh.opts.LabelsActive)
+						stage(sh.Store, stageSize, sh.opts.Empty, sh.opts.LabelsActive, sh.opts.LineHeight)
 					})
 				})
 				ui.Show(showPage, func() {
@@ -196,7 +197,7 @@ func (sh *Shell) View() {
 				ui.Show(func() bool { return sh.Store.Conn.Get().Phase != store.Connected }, func() {
 					connView(sh.Store.Conn.Get, sh.opts.RetryConnect)
 				}, func() {
-					stage(sh.Store, stageSize, sh.opts.Empty, sh.opts.LabelsActive)
+					stage(sh.Store, stageSize, sh.opts.Empty, sh.opts.LabelsActive, sh.opts.LineHeight)
 				})
 			}
 		})

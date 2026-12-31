@@ -67,15 +67,16 @@ type Result struct {
 	Rects map[string]Rect
 	// Order is the paint order: tiled panes first, floating panes after
 	// in the daemon's order, top last.
-	Order   []string
-	Splits  []Split
-	Master  *Master
-	Preview Rect
+	Order           []string
+	Splits          []Split
+	Master          *Master
+	Preview         Rect
+	First, PageSize int
 }
 
 // Equal tells whether two results place every pane and bar alike.
 func (r Result) Equal(o Result) bool {
-	if r.Preview != o.Preview || !maps.Equal(r.Rects, o.Rects) || !slices.Equal(r.Order, o.Order) || !slices.Equal(r.Splits, o.Splits) {
+	if r.First != o.First || r.PageSize != o.PageSize || r.Preview != o.Preview || !maps.Equal(r.Rects, o.Rects) || !slices.Equal(r.Order, o.Order) || !slices.Equal(r.Splits, o.Splits) {
 		return false
 	}
 	if (r.Master == nil) != (o.Master == nil) {

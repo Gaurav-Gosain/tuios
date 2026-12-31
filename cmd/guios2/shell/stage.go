@@ -1,6 +1,7 @@
 package shell
 
 import (
+	"fmt"
 	"slices"
 	"strconv"
 	"time"
@@ -33,7 +34,7 @@ type stageKey struct {
 	waiting   string
 }
 
-func stage(st *store.Store, size func() ui.Size, start func(), labels func() bool) {
+func stage(st *store.Store, size func() ui.Size, start func(), labels func() bool, lineHeight func() float32) {
 	var prev stageKey
 	ui.Box().Style(stageHost).Children(func() {
 		ui.DynamicOn(func() stageKey {
@@ -81,19 +82,23 @@ func stage(st *store.Store, size func() ui.Size, start func(), labels func() boo
 				})
 				return
 			}
-			sessionStage(st, sess, size, sameSession, forward, labels)
+			sessionStage(st, sess, size, sameSession, forward, labels, lineHeight)
 		})
 	})
 }
 
-func sessionStage(st *store.Store, sess *store.Session, size func() ui.Size, animateWS, forward bool, labels func() bool) {
+func sessionStage(st *store.Store, sess *store.Session, size func() ui.Size, animateWS, forward bool, labels func() bool, lineHeight func() float32) {
 	res := ui.NewMemoFunc(func() layout.Result {
 		sz := size()
 		in := layout.Input{
 			Tree: sess.Layout.Get(), Panes: sess.Panes.Get(), Focus: sess.Focus.Get(), Zoomed: sess.Zoomed.Get(),
 			Arrange: sess.Arrange.Get(), W: max(sz.Width-2*theme.PaneOuter, 0), H: max(sz.Height-theme.PaneOuter, 0), Gap: theme.PaneGap, Outer: 0,
 		}
-		return splitPreview(in, sess.PendingSplit.Get())
+		line := float32(19)
+		if lineHeight != nil {
+			line = lineHeight()
+		}
+		return layout.Fit(in, splitPreview(in, sess.PendingSplit.Get()), line)
 	}, layout.Result.Equal)
 	c := ui.Current()
 	ui.Watch(sess.PendingSplit.Get, func(p, _ *proto.CreateParams) {
@@ -132,6 +137,32 @@ func sessionStage(st *store.Store, sess *store.Session, size func() ui.Size, ani
 				s.Left(func() float32 { return res.Get().Preview.X }), s.Top(func() float32 { return res.Get().Preview.Y }),
 				s.Width(func() float32 { return res.Get().Preview.W }), s.Height(func() float32 { return res.Get().Preview.H }),
 				s.Padding(18, 22), s.FontSize(13), s.ZIndex(999)).Children(func() { ui.Text("Opening the pane.") })
+		})
+		ui.Show(func() bool { return res.Get().PageSize > 0 }, func() {
+			ui.Row().Style(s.Position(s.Absolute), s.Bottom(0), s.Left(0), s.Right(0), s.Height(layout.PageBar), s.Justify(s.Center), s.Align(s.Center), s.Gap(12), s.FontSize(13), s.TextColor(theme.Text2)).Children(func() {
+				button := func(name string, delta int) {
+					ui.ButtonBase().Style(s.Padding(5, 10), s.Radius(6), s.Background(theme.Pane), s.TextColor(theme.AccentText)).Label(name).OnClick(func() {
+						r, ids := res.Peek(), sess.Panes.Peek()
+						if len(ids) == 0 || r.PageSize == 0 {
+							return
+						}
+						i := r.First + delta*r.PageSize
+						if i < 0 {
+							i = (len(ids) - 1) / r.PageSize * r.PageSize
+						}
+						if i >= len(ids) {
+							i = 0
+						}
+						st.FocusPane(sess.ID, ids[i])
+					}).Children(func() { ui.Text(name) })
+				}
+				button("Previous", -1)
+				ui.Text(func() string {
+					r := res.Get()
+					return fmt.Sprintf("Panes %d–%d of %d", r.First+1, r.First+len(r.Order), len(sess.Panes.Get()))
+				})
+				button("Next", 1)
+			})
 		})
 		ui.For(paths, func(p string) string { return p }, func(path string) {
 			splitBar(st, sess, path, res)

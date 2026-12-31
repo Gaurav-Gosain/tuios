@@ -339,8 +339,9 @@ func newApp(opts appOptions) *app {
 	})
 
 	a.sh = shell.New(a.st, shell.Options{
-		Sidebar: a.sb.View,
-		Empty:   func() { a.ch.start.Screen() },
+		LineHeight: func() float32 { set := pr.Settings.Get(); return set.FontSize * set.LineHeight },
+		Sidebar:    a.sb.View,
+		Empty:      func() { a.ch.start.Screen() },
 		RetryConnect: func() {
 			if a.retryConnect != nil {
 				a.retryConnect()

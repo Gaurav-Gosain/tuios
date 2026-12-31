@@ -178,6 +178,21 @@ func paneSubtitle(p Pane) string {
 // smart program or shortened folder subtitle, and crisp controls on both
 // focused and unfocused panes.
 func Header(p Pane) {
+	ui.Show(func() bool {
+		return p.Rect != nil && p.Rect.Get().H > 0 && (p.Rect.Get().H < 170 || p.Rect.Get().W < 190)
+	}, func() {
+		ui.Row().Style(s.Height(21), s.Padding(0, 9), s.NoShrink(true), s.Align(s.Center), s.Background(theme.PaneHdr)).Children(func() {
+			ui.Text(p.Title).Style(title, s.FontSize(12), s.TextColor(func() s.Color {
+				if p.Focused.Get() {
+					return theme.AccentText()
+				}
+				return theme.Text2()
+			}))
+		})
+	}, func() { fullHeader(p) })
+}
+
+func fullHeader(p Pane) {
 	hovered := ui.NewSignal(false)
 	multi := ui.NewMemo(func() bool { return len(p.Session.Panes.Get()) > 1 })
 	tiny := func() bool { return multi.Get() && p.Rect != nil && p.Rect.Get().W < 108 }
