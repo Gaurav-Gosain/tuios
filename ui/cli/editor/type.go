@@ -430,7 +430,7 @@ func (e *Editor) hitSpot(s *spot, p image.Point) bool {
 func (s *spot) caret(p image.Point) int {
 	best := 0
 	for i, a := range s.at {
-		if (s.tall || a.Y == p.Y) && a.X <= p.X {
+		if (s.tall || a.Y == p.Y) && a.X <= p.X && (i == 0 || s.at[i-1] != a) {
 			best = i
 		}
 	}

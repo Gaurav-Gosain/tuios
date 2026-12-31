@@ -71,24 +71,27 @@ func sort(r rune) int {
 }
 
 func (f *field) word(i int) {
-	n := len(f.text)
+	starts := f.starts()
+	n := len(starts) - 1
 	if n == 0 {
 		return
 	}
-	i = min(max(i, 0), n-1)
-	if sort(f.text[i]) == 0 && i+1 < n {
+	i, _ = slices.BinarySearch(starts, min(max(i, 0), len(f.text)))
+	i = min(i, n-1)
+	kind := func(j int) int { return sort(f.text[starts[j]]) }
+	if kind(i) == 0 && i+1 < n {
 		i++
-	} else if sort(f.text[i]) == 0 && i > 0 {
+	} else if kind(i) == 0 && i > 0 {
 		i--
 	}
-	from, to := i, i
-	for from > 0 && sort(f.text[from-1]) == sort(f.text[i]) {
+	from, to := i, i+1
+	for from > 0 && kind(from-1) == kind(i) {
 		from--
 	}
-	for to < n && sort(f.text[to]) == sort(f.text[i]) {
+	for to < n && kind(to) == kind(i) {
 		to++
 	}
-	f.mark, f.at = from, to
+	f.mark, f.at = starts[from], starts[to]
 }
 
 func (f *field) cut(from, to int) {
