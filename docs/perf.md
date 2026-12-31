@@ -8158,3 +8158,22 @@ tell from the time of a folder if the folder changed.
 after each of 120 random saves, packs, removals, archive moves and migrations.
 `TestReviewDiffSaysThatAuthorsArePending` holds git in the first read.
 `BenchmarkTurnsOfAWorktree` measures both ways.
+
+## 2026-12 the archive step skips recent checkpoints from memory
+
+After each saved turn the daemon moves old checkpoints of closed panes to the
+archive. To find them it read every group in batches of 128, only to skip those
+with a checkpoint of the last 14 days. A repository with thousands of recent
+checkpoints paid that after each turn, for as long as it had them.
+
+The step now takes the time of each checkpoint from `worktree.CheckpointIndex`
+and drops the recent groups first. It still reads a group from git before it
+moves it, and the transaction still checks each ref.
+
+| 8,248 recent checkpoints, nothing to move, 9 steps after the first | Before | After |
+|---|---|---|
+| One step, two alternating pairs | 650 to 1,530 ms | 105 to 176 ms |
+| git commands in one step | 67 | 2 |
+
+`TestArchiveMovesTheSameGroupsFromMemory` compares the moved groups with those
+that a full read by git finds. The binary does not grow.

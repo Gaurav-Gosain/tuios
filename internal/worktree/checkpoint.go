@@ -12,9 +12,8 @@ import (
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
-	"github.com/Gaurav-Gosain/tuios/internal/sortx"
-
 	"github.com/Gaurav-Gosain/tuios/internal/plural"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 // CheckpointRefPrefix is the prefix for numbered checkpoints.

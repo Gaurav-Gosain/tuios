@@ -96,7 +96,7 @@ func TestCheckpointIndexAgreesWithGit(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, _, err := ArchiveCheckpoints(t.Context(), repo, pane, nil, policy, time.Now()); err != nil {
+			if _, _, err := new(CheckpointIndex).Archive(t.Context(), repo, pane, nil, policy, time.Now()); err != nil {
 				t.Fatal(err)
 			}
 			if len(before) > 0 && rng.IntN(2) == 0 {
@@ -159,7 +159,7 @@ func TestCheckpointIndexKeepsACommitThatTwoPanesHave(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n, _, err := ArchiveCheckpoints(t.Context(), repo, "one", nil, archiveDefaults, time.Now()); err != nil || n != 1 {
+	if n, _, err := new(CheckpointIndex).Archive(t.Context(), repo, "one", nil, archiveDefaults, time.Now()); err != nil || n != 1 {
 		t.Fatalf("moved %d, %v", n, err)
 	}
 	testutil.Git(t, repo, "update-ref", CheckpointRefPrefix+"two/1", cp.Commit)

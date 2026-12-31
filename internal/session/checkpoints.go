@@ -313,7 +313,7 @@ func (d *Daemon) maintainCheckpoints(root, window string) {
 	ctx, cancel := context.WithTimeout(d.ctx, checkpointTimeout)
 	defer cancel()
 	for attempt := 0; attempt < 3; attempt++ {
-		moved, expired, err := worktree.ArchiveCheckpoints(ctx, root, window, live, policy, time.Now())
+		moved, expired, err := c.index.Archive(ctx, root, window, live, policy, time.Now())
 		if expired > 0 || moved > 0 {
 			LogBasic("Archived %d checkpoints in %s. Removed %d expired checkpoints.", moved, root, expired)
 		}

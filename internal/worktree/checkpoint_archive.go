@@ -281,17 +281,19 @@ func (a checkpointArchive) prune(now time.Time, policy CheckpointRetention, live
 	return len(drop)
 }
 
-// ArchiveCheckpoints moves one closed pane, or at most 128 numbered refs
-// from groups unowned here with no checkpoint in the last 14 days. Each
+// Archive moves one closed pane, or at most 128 numbered refs from groups
+// unowned here with no checkpoint in the last 14 days. Each
 // archive commit indexes its checkpoint parents. It never parents the
 // previous index, so Git can collect expired snapshots. A pane lookup reads
 // just one of the 16 indexes. No repository lock spans the two writes.
 // Publishing first protects every commit even if the process dies between
 // writes. The second transaction verifies the indexes and the original refs.
 // Both transactions check for a concurrent save at the next number.
-// Read complete groups before testing their timestamps, even across a
-// batch boundary. Keep the largest number until last for older writers.
-func ArchiveCheckpoints(ctx context.Context, dir, pane string, live map[string]bool, policy CheckpointRetention, now time.Time) (int, int, error) {
+// The index remembers when each checkpoint was taken, so a group with a
+// recent one costs no read. The other groups are read in full before their
+// timestamps are tested, even across a batch boundary. Keep the largest
+// number until last for older writers.
+func (x *CheckpointIndex) Archive(ctx context.Context, dir, pane string, live map[string]bool, policy CheckpointRetention, now time.Time) (int, int, error) {
 	if pane != "" {
 		if err := ValidPaneKey(pane); err != nil {
 			return 0, 0, err
@@ -309,7 +311,7 @@ func ArchiveCheckpoints(ctx context.Context, dir, pane string, live map[string]b
 	if pane == "" {
 		limit = archiveBatch
 	}
-	plan, err := archiveCandidates(ctx, dir, pane, live, now, limit)
+	plan, err := x.archiveCandidates(ctx, dir, pane, live, now, limit)
 	if err != nil {
 		return 0, 0, err
 	}
@@ -388,7 +390,7 @@ type CheckpointMigration struct {
 // PlanCheckpointMigration previews all unowned groups, including recent ones.
 // It neither writes Git objects nor runs retention.
 func PlanCheckpointMigration(ctx context.Context, dir string, live map[string]bool) (*CheckpointMigration, error) {
-	return archiveCandidates(ctx, dir, "", live, time.Now(), 0)
+	return new(CheckpointIndex).archiveCandidates(ctx, dir, "", live, time.Now(), 0)
 }
 
 // Counts reports the number of checkpoints and panes in the preview.
@@ -414,17 +416,28 @@ func (p *CheckpointMigration) Apply(ctx context.Context) (int, error) {
 	return moved, nil
 }
 
-func archiveCandidates(ctx context.Context, dir, pane string, live map[string]bool, now time.Time, limit int) (*CheckpointMigration, error) {
+func (x *CheckpointIndex) archiveCandidates(ctx context.Context, dir, pane string, live map[string]bool, now time.Time, limit int) (*CheckpointMigration, error) {
 	prefix := CheckpointRefPrefix
 	if pane != "" {
 		prefix += pane + "/"
 	}
-	out, err := runCtx(ctx, dir, nil, "for-each-ref", "--sort=refname", "--format=%(refname) %(objectname) %(symref)", prefix)
+	names, err := checkpointNames(ctx, dir, prefix)
 	if err != nil {
 		return nil, err
 	}
+	names = sortx.DeleteFunc(names, func(cp Checkpoint) bool { return live[cp.Pane] })
 	plan := &CheckpointMigration{dir: dir, next: map[string]string{}}
 	cutoff := now.Add(-14 * 24 * time.Hour).UnixNano()
+	if limit > 0 {
+		if err := x.learn(ctx, dir, names); err != nil {
+			return nil, err
+		}
+		recent := map[string]bool{}
+		for _, cp := range names {
+			recent[cp.Pane] = recent[cp.Pane] || cp.At >= cutoff
+		}
+		names = sortx.DeleteFunc(names, func(cp Checkpoint) bool { return recent[cp.Pane] })
+	}
 	var pending []archivedCheckpoint
 	flush := func() error {
 		refs := make(map[string]string, len(pending))
@@ -464,16 +477,8 @@ func archiveCandidates(ctx context.Context, dir, pane string, live map[string]bo
 		return nil
 	}
 	var last string
-	for line := range strings.SplitSeq(out, "\n") {
-		fields := strings.Fields(line)
-		if len(fields) != 2 {
-			continue
-		}
-		key, _, ok := checkpointKey(fields[0])
-		if !ok || live[key] {
-			continue
-		}
-		if key != last && len(pending) >= archiveBatch {
+	for _, cp := range names {
+		if cp.Pane != last && len(pending) >= archiveBatch {
 			if err := flush(); err != nil {
 				return nil, err
 			}
@@ -481,8 +486,8 @@ func archiveCandidates(ctx context.Context, dir, pane string, live map[string]bo
 				return plan, nil
 			}
 		}
-		last = key
-		pending = append(pending, archivedCheckpoint{ref: fields[0], commit: fields[1]})
+		last = cp.Pane
+		pending = append(pending, archivedCheckpoint{ref: cp.Ref, commit: cp.Commit})
 	}
 	return plan, flush()
 }
