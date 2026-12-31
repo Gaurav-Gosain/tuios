@@ -844,7 +844,9 @@ func (m *OS) reviewDiffLines(width, paneH int, look *reviewLook) []string {
 			continue
 		case r.diff != nil && len(r.files) == 0 && i == 0:
 			text := "No changes against " + reviewText(r.diff.Base) + "."
-			if r.diff.Against != "" {
+			if r.reviewFiltered() && len(r.diff.Files) > 0 {
+				text = "The filter hides all files. Press @ to change it."
+			} else if r.diff.Against != "" {
 				text = "No difference between the two attempts."
 			} else if r.diff.Uncommitted {
 				text = "No uncommitted changes. Press b to set a base."
