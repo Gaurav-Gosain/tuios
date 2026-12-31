@@ -366,3 +366,18 @@ func TestMotionGolden(t *testing.T) {
 		}
 	}
 }
+
+func TestASCIIMarksInFormsAndLoadingRows(t *testing.T) {
+	for _, c := range []goldenCase{
+		{path: "testdata/components/kit-forms.tml", w: 72, h: 40},
+		{path: "testdata/motion/skeleton.tml", w: 40, h: 9},
+	} {
+		buf := c.render(t, ASCII)
+		for _, ch := range buf.String() {
+			if ch > 127 {
+				t.Errorf("%s: unexpected mark %U", c.path, ch)
+				break
+			}
+		}
+	}
+}
