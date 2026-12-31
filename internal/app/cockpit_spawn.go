@@ -86,6 +86,7 @@ type spawnSheet struct {
 	field                      spawnField
 	agents                     []spawnAgent
 	agent                      int
+	agentPicked                bool
 	list                       bool
 	listFor                    spawnField
 	dd                         *dropdown
@@ -458,7 +459,7 @@ func (m *OS) spawnSeen(s *spawnSheet) {
 
 func (m *OS) spawnSortAgents(s *spawnSheet) {
 	picked := m.Inbox.ck.spawnLast
-	if s.agent < len(s.agents) && s.read {
+	if s.agent < len(s.agents) && (s.read || s.agentPicked) {
 		picked = s.agents[s.agent].id
 	}
 	vary := make([]string, len(s.vary))
@@ -817,6 +818,12 @@ func (m *OS) CockpitSpawnKey(msg tea.KeyPressMsg) tea.Cmd {
 	return cmd
 }
 
+func (s *spawnSheet) pickAgent(i int) {
+	if i >= 0 && i < len(s.agents) {
+		s.agent, s.agentPicked = i, true
+	}
+}
+
 func (s *spawnSheet) agentID() string {
 	if s.agent < len(s.agents) {
 		return s.agents[s.agent].id
@@ -881,9 +888,9 @@ func (m *OS) spawnKey(s *spawnSheet, msg tea.KeyPressMsg) tea.Cmd {
 	case spAgent:
 		switch {
 		case left:
-			s.agent = (s.agent - 1 + len(s.agents)) % max(len(s.agents), 1)
+			s.pickAgent((s.agent - 1 + len(s.agents)) % max(len(s.agents), 1))
 		case right:
-			s.agent = (s.agent + 1) % max(len(s.agents), 1)
+			s.pickAgent((s.agent + 1) % max(len(s.agents), 1))
 		case key == "space" || down:
 			s.openList(spAgent)
 		}
@@ -1057,7 +1064,7 @@ func (m *OS) pickList(s *spawnSheet, i int) tea.Cmd {
 	}
 	switch s.listFor {
 	case spAgent:
-		s.agent = i
+		s.pickAgent(i)
 	case spModel:
 		s.model.SetText(items[i].value)
 	case spEffort:
@@ -1606,7 +1613,8 @@ func (m *OS) spawnClickAt(s *spawnSheet, x, y int) tea.Cmd {
 		case "field":
 			s.field, s.list = spawnField(n), false
 		case "agent":
-			s.field, s.agent, s.list = spAgent, n, false
+			s.field, s.list = spAgent, false
+			s.pickAgent(n)
 		case "list":
 			if s.list && s.listFor == spawnField(n) {
 				s.list = false
