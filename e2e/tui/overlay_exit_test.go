@@ -60,7 +60,7 @@ func closePaletteFrames(t *testing.T, term *tuitest.Terminal, tape *hostTape, du
 	if err := term.WaitStable(uiTimeout); err != nil {
 		t.Fatalf("the screen never settled after the close: %v", err)
 	}
-	raw, full := tape.bytes()
+	raw, full := tape.shown(t, term)
 	if full {
 		t.Fatalf("the host tape filled up")
 	}

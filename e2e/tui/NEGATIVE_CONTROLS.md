@@ -14675,6 +14675,13 @@ Frames, the settled screens and PNGs are under `TUIOS_E2E_FRAMES`, in the
 test's folder. Repeat from `e2e/tui` with
 `TUIOS_E2E=1 TUIOS_E2E_BIN=/path/to/tuios go test -count=1 -run '^TestWorkspaceSwitchSlides$' -v .`.
 
+The test records what the terminal shows, and the record is written after the
+screen changes. On 2026-12-31 a slow CI runner read it too early: "the last
+presented frame is not the settled screen" and "no frame was presented after
+the switch". With 400 ms before each write of the record, the test fails with
+the second message. It now waits until the record holds what the screen shows,
+and passes with the same delay.
+
 ## Motion aspects: zoom off, workspace slide on
 
 `TestMotionZoomOffKeepsWorkspaceSlide` runs a client with `motion.zoom` on and
@@ -24026,3 +24033,18 @@ copy tests for the new folder rules":
 | A TRP copy replaces a different file | `publishCopy` removes the target first | `TestTRPResumesACutCopy`: "the copy changed the different file that had its name" | **caught** |
 | A token has the whole home folder | the folders of the token replaced by `~` | `TestTRPAgentTokens`: "mover uploads outside its folders was not refused" | **caught** |
 | A token reaches protected files | `DeniedPath` answers false | `TestTRPAgentTokens`: "wide downloads a private key was not refused" | **caught** |
+## Typed keys wait for a slow server
+
+`TestTRPRelayBetweenTwoNetworks` types 60 lines over a relay restart. The
+client keeps 4096 inputs that the server has not answered. It dropped the next
+keys and then took later ones, so the far shell ran a command with its middle
+missing. The keys now wait in the client. Run on 2026-12-31 on Linux, with 1 ms
+before each input in `ServeInput` and 400 keys in each line:
+
+| Control | How | Failure | Verdict |
+| --- | --- | --- | --- |
+| The client drops keys over 4096 inputs | `internal/trpclient/attach.go` before the change | "the lines typed over a relay restart did not all run once and in order", with lines 0 to 9 only | **caught** |
+
+The client with the change passes 2 of 2 runs with the same delay.
+`TestKeysTypedWhileTheServerIsSlowKeepTheirOrder` in `internal/trpclient` holds
+the same rule with no network.

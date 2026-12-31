@@ -132,7 +132,7 @@ func TestScrollingGuestPresentsWholeFrames(t *testing.T) {
 			if err := term.WaitStable(uiTimeout); err != nil {
 				t.Fatal(err)
 			}
-			b, full := tape.bytes()
+			b, full := tape.shown(t, term)
 			if full {
 				t.Fatal("the host tape is full")
 			}

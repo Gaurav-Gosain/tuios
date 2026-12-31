@@ -391,6 +391,12 @@ func (h *hostTape) mark(t failer, term *tuitest.Terminal) int {
 	return int(read)
 }
 
+func (h *hostTape) shown(t failer, term *tuitest.Terminal) ([]byte, bool) {
+	t.Helper()
+	h.mark(t, term)
+	return h.bytes()
+}
+
 func (h *hostTape) bytes() ([]byte, bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -642,7 +648,7 @@ func TestTiledPanesMoveOneWay(t *testing.T) {
 		t.Errorf("open: no state sync for the first pane landed during its slide, so this run proves nothing")
 	}
 
-	raw, full2 := tape.bytes()
+	raw, full2 := tape.shown(t, term)
 	if full2 {
 		t.Fatalf("the host tape filled up")
 	}
@@ -883,7 +889,7 @@ func runSlideBy(t *testing.T, term *tuitest.Terminal, tape *hostTape, switchFn f
 	if err := term.WaitStable(uiTimeout); err != nil {
 		t.Fatalf("screen never settled after the switch: %v", err)
 	}
-	raw, full := tape.bytes()
+	raw, full := tape.shown(t, term)
 	if full {
 		t.Fatalf("the host tape filled up")
 	}
@@ -1007,7 +1013,7 @@ func switchOnce(t *testing.T, extra string) switchResult {
 	if err := term.WaitStable(uiTimeout); err != nil {
 		t.Fatalf("screen never settled: %v", err)
 	}
-	raw, full := tape.bytes()
+	raw, full := tape.shown(t, term)
 	if full {
 		t.Fatalf("the host tape filled up")
 	}
@@ -1248,7 +1254,7 @@ func zoomFrames(t *testing.T, extra string) (zoomMid, slideMid int) {
 	if err := term.WaitStable(uiTimeout); err != nil {
 		t.Fatalf("screen never settled: %v", err)
 	}
-	raw, _ := tape.bytes()
+	raw, _ := tape.shown(t, term)
 	frames := presentedScreens(raw, slideCols, slideRows, from)
 	zoomed := body(term.Screen())
 	for _, f := range frames {
