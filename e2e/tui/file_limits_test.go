@@ -40,13 +40,23 @@ func farTransfer(t *testing.T, c *fileVerbConn, id string, within time.Duration)
 // TestALinkTransferStartKeepsToTheLinkPolicy is the third review's finding
 // 1: transfer-start and drop-files read and write this machine's disk, so a
 // linked machine that calls them is held to the rules its own file verbs
-// keep. build keeps the default write root, the receive folder.
+// keep. In the narrow case files_roots names only the receive folder. In the
+// wide case build keeps the default rules, so the person may write in all of
+// the home folder, and the keys and shell start files stay out of reach.
 func TestALinkTransferStartKeepsToTheLinkPolicy(t *testing.T) {
 	requireReal(t, "asserts on OS processes (pids, signals, /proc)")
+	t.Run("narrow", func(t *testing.T) {
+		linkTransferStartCase(t, relayFilesPolicy+"files_roots = [\"~/Downloads/tuios\"]\n", false)
+	})
+	t.Run("wide", func(t *testing.T) { linkTransferStartCase(t, relayFilesPolicy, true) })
+}
+
+func linkTransferStartCase(t *testing.T, policy string, wide bool) {
+	t.Helper()
 	base := t.TempDir()
 	remote := remoteMachine(t)
 	farHome := xdgDir(remote, "HOME")
-	writeRemoteConfig(t, remote, relayFilesPolicy)
+	writeRemoteConfig(t, remote, policy)
 	if err := os.MkdirAll(filepath.Join(farHome, ".ssh"), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -78,6 +88,15 @@ func TestALinkTransferStartKeepsToTheLinkPolicy(t *testing.T) {
 		"a move of a file outside the write roots": {
 			"src": map[string]any{"path": "~/notes.txt"}, "dst": map[string]any{"path": "~/Downloads/tuios/moved.txt"}, "conflict": "replace", "move": true,
 		},
+	}
+	outside := map[string]map[string]any{}
+	if wide {
+		for what, params := range refused {
+			if strings.Contains(what, "outside the write roots") {
+				outside[what] = params
+				delete(refused, what)
+			}
+		}
 	}
 	for what, params := range refused {
 		raw, err := far.call("transfer-start", params)
@@ -119,7 +138,29 @@ func TestALinkTransferStartKeepsToTheLinkPolicy(t *testing.T) {
 	if ok.State != "done" || !ok.Verified {
 		t.Errorf("ASSERTION: a copy into the receive folder ended %s (%s): %s", ok.State, ok.Code, ok.Error)
 	}
-	saveTransferArtifact(t, "link-transfer-start", record)
+	for _, what := range []string{"a file outside the write roots", "a move of a file outside the write roots"} {
+		if !wide {
+			break
+		}
+		var row transferRow
+		far.must("transfer-start", outside[what], &row)
+		row = farTransfer(t, far, row.ID, 30*time.Second)
+		record[what] = row
+		if row.State != "done" {
+			t.Errorf("ASSERTION: %s ended %s with the default rules: %s", what, row.State, row.Error)
+		}
+	}
+	if wide {
+		for _, path := range []string{"elsewhere.txt", "Downloads/tuios/moved.txt"} {
+			if got, err := os.ReadFile(filepath.Join(farHome, path)); err != nil || string(got) != "ordinary\n" {
+				t.Errorf("ASSERTION: %s holds %q, %v", path, got, err)
+			}
+		}
+		if _, err := os.Stat(filepath.Join(farHome, "notes.txt")); err == nil {
+			t.Errorf("ASSERTION: the move left the original")
+		}
+	}
+	saveTransferArtifact(t, "link-transfer-start-"+filepath.Base(t.Name()), record)
 }
 
 // TestALinkJobKeepsItsPolicyAcrossARestart: a job a linked machine started

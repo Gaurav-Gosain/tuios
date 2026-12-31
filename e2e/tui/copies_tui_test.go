@@ -378,8 +378,8 @@ func TestSendFromTheRailFilesList(t *testing.T) {
 	if err := term.SendKeys(tuitest.Enter); err != nil {
 		t.Fatal(err)
 	}
-	if err := term.WaitForText("~/Downloads/tuios/", uiTimeout); err != nil {
-		t.Fatalf("ASSERTION: the folder field is not filled with the receive folder: %v\n%s", err, term.Snapshot())
+	if err := term.WaitForText("Leave this blank for the receive folder", uiTimeout); err != nil {
+		t.Fatalf("ASSERTION: the folder question does not name the receive folder: %v\n%s", err, term.Snapshot())
 	}
 	copiesFrame(t, term, "copies-send-folder")
 	to := filepath.Join(remote, "inbox")
@@ -400,6 +400,24 @@ func TestSendFromTheRailFilesList(t *testing.T) {
 	if got, err := os.ReadFile(filepath.Join(to, "send-me.txt")); err != nil || string(got) != "sent from the rail\n" {
 		t.Fatalf("ASSERTION: the file on build holds %q (%v)", got, err)
 	}
+	mouseClick(t, term, col, row, tuitest.MouseRight, 0)
+	waitText(t, term, "the menu of the file row", "Send to host")
+	mcol, mrow, _ = findOnGrid(term.Screen(), "Send to host")
+	mouseClick(t, term, mcol+2, mrow, tuitest.MouseLeft, 0)
+	waitText(t, term, "the machine question", "Send send-me.txt to which host?")
+	dialogReady(t)
+	if err := term.SendKeys(tuitest.Enter); err != nil {
+		t.Fatal(err)
+	}
+	waitText(t, term, "the folder question", "Leave this blank for the receive folder")
+	dialogReady(t)
+	if err := term.SendKeys(tuitest.Enter); err != nil {
+		t.Fatal(err)
+	}
+	waitUntil(t, "ASSERTION: a blank folder did not send the file to the receive folder of build", 30*time.Second, func() (bool, string) {
+		got, err := os.ReadFile(filepath.Join(farHome(remote), "send-me.txt"))
+		return string(got) == "sent from the rail\n", fmt.Sprintf("%q %v\n%s", got, err, term.Snapshot())
+	})
 	alive(t, term, "after a send from the rail")
 }
 

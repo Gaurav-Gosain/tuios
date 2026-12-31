@@ -28,6 +28,10 @@ import (
 //   - A stream the token does not name could open: the reader is refused a
 //     download and an upload with tuios cp, and an admin token with transfer
 //     copies a file, as a control.
+//   - A transfer token could leave its folders, or replace a file with no
+//     word: the mover is refused outside its folder and over a file. A token
+//     for the whole home folder writes there, and is refused a private key,
+//     a shell start file and the tuios config.
 //   - A revoked token could keep its session: the typist holds a subscribe
 //     open, the person revokes it, and the client must lose the session with
 //     the reason within a few seconds. A new call with it is then refused.
@@ -164,14 +168,66 @@ func TestTRPAgentTokens(t *testing.T) {
 	if _, err := os.Stat(remote); err == nil {
 		t.Fatalf("ASSERTION: the refused upload wrote %s", remote)
 	}
-	if out, err := as(mover, "cp", src, srv.uri("/payload.txt")); err != nil {
-		t.Fatalf("ASSERTION: the admin token with transfer could not upload: %v\n%s", err, out)
+	moverRefused := func(name, tok, want string, args ...string) {
+		t.Helper()
+		out, err := as(tok, append([]string{"cp"}, args...)...)
+		fmt.Fprintf(&report, "%s: %v\n%s\n", name, err, out)
+		if err == nil || !strings.Contains(out, want) {
+			t.Fatalf("ASSERTION: %s was not refused with %q: %v\n%s", name, want, err, out)
+		}
 	}
-	if b, _ := os.ReadFile(remote); string(b) != "agent token payload\n" {
-		t.Fatalf("ASSERTION: the upload of the admin token wrote %q", b)
+	holds := func(name, path, want string) {
+		t.Helper()
+		if b, _ := os.ReadFile(path); string(b) != want {
+			t.Fatalf("ASSERTION: %s: %s holds %q, want %q", name, path, b, want)
+		}
 	}
+	home := xdgDir(base, "HOME")
+	moverRefused("mover uploads outside its folders", mover, "outside the token folders", src, srv.uri("/payload.txt"))
+	if _, err := os.Stat(remote); err == nil {
+		t.Fatalf("ASSERTION: the upload outside the token folders wrote %s", remote)
+	}
+	if out, err := as(mover, "cp", src, srv.uri("/Downloads/tuios/payload.txt")); err != nil {
+		t.Fatalf("ASSERTION: the admin token with transfer could not upload into its folder: %v\n%s", err, out)
+	}
+	received := filepath.Join(home, "Downloads", "tuios", "payload.txt")
+	holds("mover uploads into its folder", received, "agent token payload\n")
 	report.WriteString("control: the admin token with transfer uploads, and the file is on the server\n")
-	cpRefused("reader downloads", srv.uri("/payload.txt"), filepath.Join(t.TempDir(), "got.txt"))
+	cpRefused("reader downloads", srv.uri("/Downloads/tuios/payload.txt"), filepath.Join(t.TempDir(), "got.txt"))
+
+	next := filepath.Join(t.TempDir(), "payload.txt")
+	writeFarFile(t, next, "a newer payload\n", 0o600)
+	moverRefused("mover uploads over a file", mover, "This file exists", next, srv.uri("/Downloads/tuios/payload.txt"))
+	holds("mover uploads over a file", received, "agent token payload\n")
+	if names, _ := os.ReadDir(filepath.Dir(received)); len(names) != 1 {
+		t.Fatalf("ASSERTION: a refused upload left another file: %v", names)
+	}
+
+	wide := mint("--stream", "transfer", "--files-roots", "~", "--label", "wide")
+	if out, err := as(wide, "cp", src, srv.uri("/payload.txt")); err != nil {
+		t.Fatalf("ASSERTION: a token for the home folder could not upload there: %v\n%s", err, out)
+	}
+	holds("wide uploads into home", remote, "agent token payload\n")
+	writeFarFile(t, filepath.Join(home, ".ssh", "id_test"), "the private key\n", 0o600)
+	stolen := filepath.Join(t.TempDir(), "stolen")
+	moverRefused("wide downloads a private key", wide, "This path is protected", srv.uri("/.ssh/id_test"), stolen)
+	if _, err := os.Stat(stolen); err == nil {
+		t.Fatalf("ASSERTION: a token read a private key")
+	}
+	for _, path := range []string{
+		filepath.Join(home, ".ssh", "authorized_keys2"),
+		filepath.Join(home, ".bash_login"),
+		filepath.Join(xdgDir(base, "XDG_CONFIG_HOME"), "tuios", "new.toml"),
+	} {
+		tok := wide
+		if !strings.HasPrefix(path, home) {
+			tok = mint("--stream", "transfer", "--files-roots", base, "--label", "machine")
+		}
+		moverRefused("a token uploads "+path, tok, "This path is protected", src, srv.uri("/"+path))
+		if _, err := os.Lstat(path); err == nil {
+			t.Fatalf("ASSERTION: a token wrote %s", path)
+		}
+	}
 
 	hold := exec.Command(tuiosBin, "connect", "--pin", srv.pin, srv.uri(""), "--call", "subscribe")
 	hold.Dir = workDirIn(t, base)

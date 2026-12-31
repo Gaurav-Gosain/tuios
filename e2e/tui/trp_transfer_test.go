@@ -65,6 +65,8 @@ func resumedAt(t *testing.T, what, out string, size int64) int64 {
 //   - A target of the same size with other bytes is not taken as the file:
 //     the offer carries no hash, so the receiver compares the hash of the
 //     target with the hash the sender makes, and the copy sends every byte.
+//     The target keeps its bytes. The copy gets the name "up (2).bin", and
+//     the sender prints that name.
 //   - A kept file with wrong bytes for the hash cannot make a wrong copy: the
 //     receiver finds the mismatch at the end, removes the kept bytes, and the
 //     copy starts again at byte 0 and ends with the right hash.
@@ -130,13 +132,29 @@ func TestTRPResumesACutCopy(t *testing.T) {
 	})
 
 	writeRandomFile(t, filepath.Join(farHome, "up.bin"), size)
+	other := fileHash(t, filepath.Join(farHome, "up.bin"))
 	out, err = trpCLI(t, base, nil, "cp", src, srv.uri("/up.bin"))
 	record("cp big.bin far:/up.bin over a target of the same size with other bytes", out)
 	if err != nil || strings.Contains(out, "Nothing to copy") || strings.Contains(out, "Resumed at byte") {
 		t.Fatalf("ASSERTION: a target of the same size with other bytes was taken as the file, or as kept bytes: %v: %s", err, out)
 	}
-	if got := fileHash(t, filepath.Join(farHome, "up.bin")); got != want {
-		t.Fatalf("ASSERTION: the copy over a target of the same size differs: %s, want %s", got, want)
+	if got := fileHash(t, filepath.Join(farHome, "up.bin")); got != other {
+		t.Fatalf("ASSERTION: the copy changed the different file that had its name: %s, want %s", got, other)
+	}
+	second := filepath.Join(farHome, "up (2).bin")
+	if got := fileHash(t, second); got != want {
+		t.Fatalf("ASSERTION: the copy beside a target of the same size differs: %s, want %s", got, want)
+	}
+	if !strings.Contains(out, `The new copy is "up (2).bin".`) {
+		t.Fatalf("ASSERTION: the sender was not told the new name of the copy:\n%s", out)
+	}
+	out, err = trpCLI(t, base, nil, "cp", "--conflict", "replace", src, srv.uri("/up.bin"))
+	record("cp --conflict replace big.bin far:/up.bin", out)
+	if err == nil || !strings.Contains(out, "cannot replace files") || fileHash(t, filepath.Join(farHome, "up.bin")) != other {
+		t.Fatalf("ASSERTION: a replace that TRP cannot do was not refused: %v: %s", err, out)
+	}
+	if err := os.Rename(second, filepath.Join(farHome, "up.bin")); err != nil {
+		t.Fatal(err)
 	}
 
 	downDir := t.TempDir()

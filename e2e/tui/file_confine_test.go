@@ -71,9 +71,12 @@ func streamCode(reply map[string]any, err error) string {
 }
 
 // TestALinkCannotWriteThroughAHardLinkedPart is the review's finding 1. A
-// part file in the receive folder that is a hard link to a file elsewhere,
-// such as one an archive put there, must not be written: its truncate and
-// write would land in the other file. A linked machine must not rename a file
+// part file that is a hard link to a file elsewhere must not be written: its
+// truncate and write would land in the other file. Parts are in the private
+// folder of the receiver. A hard link beside the destination, where parts
+// were before and where an archive can put one, is not used and not changed.
+// A hard link at the part in the private folder makes the write forbidden.
+// A linked machine must not rename a file
 // onto a part name or off one either, so it cannot make such a part itself.
 func TestALinkCannotWriteThroughAHardLinkedPart(t *testing.T) {
 	requireReal(t, "asserts on OS processes (pids, signals, /proc)")
@@ -100,6 +103,28 @@ func TestALinkCannotWriteThroughAHardLinkedPart(t *testing.T) {
 
 	reply, err := writeStream(dialHostVerbs(t, base), "~/Downloads/tuios/out", "abc", int64(len(payload)), payload)
 	record["write into the hard-linked part"] = map[string]any{"reply": reply, "error": errString(err)}
+	if err != nil || reply["error"] != nil {
+		t.Errorf("ASSERTION: a hard link beside the destination stopped a copy that does not use it: %v %v", reply, err)
+	}
+	if got, _ := os.ReadFile(protected); string(got) != protectedMarker {
+		t.Errorf("ASSERTION: the copy wrote through the hard link beside the destination: %q", got)
+	}
+	parts := partsIn(t, privateParts(remote))
+	if len(parts) != 1 || !strings.HasSuffix(parts[0], ".tuios-part-abc") {
+		t.Fatalf("ASSERTION: the private folder holds %v, want the one part of the copy", parts)
+	}
+	private := filepath.Join(privateParts(remote), parts[0])
+	if got, _ := os.ReadFile(private); string(got) != string(payload) {
+		t.Errorf("ASSERTION: the private part holds %q, want the payload", got)
+	}
+	if err := os.Remove(private); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Link(protected, private); err != nil {
+		t.Fatal(err)
+	}
+	reply, err = writeStream(dialHostVerbs(t, base), "~/Downloads/tuios/out", "abc", int64(len(payload)), payload)
+	record["write into the hard-linked private part"] = map[string]any{"reply": reply, "error": errString(err)}
 	if got := streamCode(reply, err); got != "forbidden" {
 		t.Errorf("ASSERTION: a write into a hard-linked part was not refused as forbidden: %v %v", reply, err)
 	}
@@ -122,8 +147,15 @@ func TestALinkCannotWriteThroughAHardLinkedPart(t *testing.T) {
 	if err != nil || reply["error"] != nil {
 		t.Errorf("ASSERTION: a write into a new part failed: %v %v", reply, err)
 	}
-	if got, _ := os.ReadFile(filepath.Join(recv, ".out2.tuios-part-abd")); string(got) != string(payload) {
-		t.Errorf("ASSERTION: the new part holds %q, want the payload", got)
+	found := false
+	for _, name := range partsIn(t, privateParts(remote)) {
+		if strings.HasSuffix(name, ".tuios-part-abd") {
+			got, _ := os.ReadFile(filepath.Join(privateParts(remote), name))
+			found = string(got) == string(payload)
+		}
+	}
+	if !found {
+		t.Errorf("ASSERTION: no new part in the private folder holds the payload")
 	}
 
 	got, err := os.ReadFile(protected)

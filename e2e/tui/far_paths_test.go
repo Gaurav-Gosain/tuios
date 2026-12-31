@@ -268,7 +268,7 @@ func TestFarPathsOpenWhereThePaneRuns(t *testing.T) {
 	if err := term.SendKeys(tuitest.Esc); err != nil {
 		t.Fatal(err)
 	}
-	downloads := filepath.Join(xdgDir(r.base, "HOME"), "Downloads", "tuios")
+	downloads := filepath.Join(xdgDir(r.base, "HOME"), "Downloads")
 	stayTrue(t, "esc on the copy question copies nothing", time.Second, func() (bool, string) {
 		_, err := os.Stat(filepath.Join(downloads, "huge.bin"))
 		return err != nil, term.Snapshot()

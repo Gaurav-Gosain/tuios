@@ -475,6 +475,15 @@ func TestCopyExitCodes(t *testing.T) {
 	}
 
 	applyRemoteConfig(t, remote, "[hosts.\"*\"]\n")
+	expect("0 into build's home by default", runTuios(t, base, "cp", small, "build:~/anywhere.txt"), 0)
+	if got, err := os.ReadFile(filepath.Join(farHome(remote), "anywhere.txt")); err != nil || string(got) != "small\n" {
+		t.Fatalf("ASSERTION: the default rules did not put the file in build's home: %q %v", got, err)
+	}
+	expect("0 into Downloads by default", runTuios(t, base, "cp", small, "build:"), 0)
+	if got, err := os.ReadFile(filepath.Join(farHome(remote), "Downloads", "small.txt")); err != nil || string(got) != "small\n" {
+		t.Fatalf("ASSERTION: build: did not put the file in build's Downloads folder: %q %v", got, err)
+	}
+	applyRemoteConfig(t, remote, "[hosts.\"*\"]\nfiles_roots = [\"~/Downloads/tuios\"]\n")
 	home := runTuios(t, base, "cp", "--conflict", "replace", small, "build:~/rootless.txt")
 	expect("4 outside build's write roots", home, 4)
 	if !strings.Contains(home.Stderr, "files_roots") || !strings.Contains(home.Stderr, "Downloads/tuios") {

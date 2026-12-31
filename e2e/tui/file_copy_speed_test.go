@@ -312,7 +312,7 @@ func TestACopysRateIsWhatTheFarSideTook(t *testing.T) {
 	worst, worstShown, worstTrue := 0.0, 0.0, 0.0
 	waitUntil(t, "the copy did not end", 3*time.Minute, func() (bool, string) {
 		row = transferNow(t, base, row.ID)
-		landed = append(landed, point{time.Now(), treeBytes(dst)})
+		landed = append(landed, point{time.Now(), treeBytes(dst) + treeBytes(privateParts(remote))})
 		if row.State == "done" || row.State == "failed" || row.State == "cancelled" {
 			return true, ""
 		}

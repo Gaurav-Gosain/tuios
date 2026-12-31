@@ -325,9 +325,11 @@ func TestATransferStoppedWhileQueuedStaysStopped(t *testing.T) {
 // part file goes, pointing at a file that must not change, on this machine
 // and on build. A part is named by its copy's id, so the link goes in while
 // the copy waits for a running slot behind three slow copies, once its id is
-// known. On build one link is relative, which the os.Root that confines a
-// link's writes would follow. The copy must refuse to write through either link, and the file the
-// links point at must keep its bytes.
+// known. Parts are in the private transfer folder. A link at that place makes
+// the copy fail. One of those links is relative and names a file inside the
+// private folder, which an os.Root at that folder would follow. A link beside
+// the destination, where parts were before, is not used: the copy ends done
+// and the link stays as it is. The files the links point at keep their bytes.
 func TestACopyDoesNotWriteThroughALinkAtItsPart(t *testing.T) {
 	base := t.TempDir()
 	remote := remoteMachine(t)
@@ -360,6 +362,8 @@ func TestACopyDoesNotWriteThroughALinkAtItsPart(t *testing.T) {
 		src, dst map[string]any
 		dir      string
 		relative bool
+		private  bool
+		link     string
 		row      transferRow
 	}{
 		{
@@ -385,6 +389,28 @@ func TestACopyDoesNotWriteThroughALinkAtItsPart(t *testing.T) {
 			relative: true,
 		},
 	}
+	for _, tc := range cases[:3:3] {
+		tc.name += ", private folder"
+		tc.private = true
+		parts := privateParts(base)
+		if tc.dst["host"] != nil {
+			parts = privateParts(remote)
+		}
+		if err := os.MkdirAll(parts, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		tc.precious = filepath.Join(filepath.Dir(tc.precious), "private-"+filepath.Base(tc.precious))
+		if tc.relative {
+			tc.precious = filepath.Join(parts, "precious")
+		}
+		tc.dir += "-private"
+		dst := map[string]any{"path": filepath.Join(tc.dir, "report.txt")}
+		if host := tc.dst["host"]; host != nil {
+			dst["host"] = host
+		}
+		tc.dst = dst
+		cases = append(cases, tc)
+	}
 	for i := range cases {
 		tc := &cases[i]
 		if err := os.WriteFile(tc.precious, []byte("keep me\n"), 0o600); err != nil {
@@ -401,7 +427,28 @@ func TestACopyDoesNotWriteThroughALinkAtItsPart(t *testing.T) {
 		if tc.relative {
 			target = filepath.Join("..", filepath.Base(tc.precious))
 		}
-		if err := os.Symlink(target, filepath.Join(tc.dir, ".report.txt.tuios-part-"+tc.row.ID)); err != nil {
+		tc.link = filepath.Join(tc.dir, ".report.txt.tuios-part-"+tc.row.ID)
+		if tc.private {
+			owner, parts := "local", privateParts(base)
+			if tc.dst["host"] != nil {
+				host, _ := os.Hostname()
+				host, _, _ = strings.Cut(host, ".")
+				owner, parts = "link:"+host, privateParts(remote)
+			}
+			dir, err := filepath.EvalSymlinks(tc.dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if owner == "local" {
+				dir = tc.dir
+			}
+			if tc.relative {
+				target = filepath.Base(tc.precious)
+			}
+			sum := sha256.Sum256([]byte(owner + "\x00" + filepath.Join(dir, "report.txt")))
+			tc.link = filepath.Join(parts, "."+hex.EncodeToString(sum[:])+".tuios-part-"+tc.row.ID)
+		}
+		if err := os.Symlink(target, tc.link); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -419,8 +466,21 @@ func TestACopyDoesNotWriteThroughALinkAtItsPart(t *testing.T) {
 		if fi != nil && fi.Mode()&os.ModeSymlink != 0 {
 			t.Errorf("ASSERTION: %s, the copy put the link in place of the file", tc.name)
 		}
-		if row.State != "failed" {
-			t.Errorf("ASSERTION: %s, the copy ended %s, want failed with a reason", tc.name, row.State)
+		if tc.private {
+			if row.State != "failed" || row.Error == "" {
+				t.Errorf("ASSERTION: %s, the copy ended %s, want failed with a reason", tc.name, row.State)
+			}
+			if fi != nil {
+				t.Errorf("ASSERTION: %s, a failed copy put a file in place", tc.name)
+			}
+			continue
+		}
+		body, _ := os.ReadFile(tc.dst["path"].(string))
+		if row.State != "done" || string(body) != "the copy's bytes\n" {
+			t.Errorf("ASSERTION: %s, the copy ended %s with %q, want done with the bytes", tc.name, row.State, body)
+		}
+		if li, err := os.Lstat(tc.link); err != nil || li.Mode()&os.ModeSymlink == 0 {
+			t.Errorf("ASSERTION: %s, the link beside the destination is gone or changed: %v", tc.name, err)
 		}
 	}
 }
