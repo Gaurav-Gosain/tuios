@@ -65,14 +65,19 @@ func (k *stateKeeper) layoutOf(sid, name string, wins []windowRow, focus string,
 	k.prevFocus[sid] = focus
 	ps := k.pending[sid]
 	k.mu.Unlock()
+	asked := ps.at.After(time.Now().Add(-5 * time.Second))
 	if !ti.UseTree {
+		ti.After = prev
+		if asked && ps.target != "" {
+			ti.After = ps.target
+		}
 		return nil
 	}
 	if ti.TUI && ti.ZoomByTUI != "" {
 		focus = ti.ZoomByTUI
 	}
 	pc := session.PlaceContext{Prev: prev}
-	if ps.at.After(time.Now().Add(-5 * time.Second)) {
+	if asked {
 		pc.Asked, pc.Target, pc.Side = true, ps.target, ps.side
 	}
 	k.mu.Lock()

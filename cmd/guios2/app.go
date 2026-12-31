@@ -355,6 +355,7 @@ func newApp(opts appOptions) *app {
 
 	a.sh = shell.New(a.st, shell.Options{
 		LineHeight: func() float32 { set := pr.Settings.Get(); return set.FontSize * set.LineHeight },
+		CellWidth:  func() float32 { return pr.Settings.Get().FontSize * 0.6 },
 		Sidebar:    a.sb.View,
 		Empty:      func() { a.ch.start.Screen() },
 		RetryConnect: func() {
@@ -497,7 +498,12 @@ func newApp(opts appOptions) *app {
 	})
 	slot.Register(slot.Terminal, a.panes.Slot)
 	slot.Register(slot.TML, a.tmlSlot)
-	a.ch = newChrome(a.st, a.sh, pr, cfg, func(updated *config.UserConfig) { a.cfg = updated; a.router.Load(updated) })
+	follow := func(c *config.UserConfig) {
+		rules := config.Resolve(c, config.Overrides{})
+		a.st.Rules = &rules
+	}
+	follow(cfg)
+	a.ch = newChrome(a.st, a.sh, pr, cfg, func(updated *config.UserConfig) { a.cfg = updated; follow(updated); a.router.Load(updated) })
 	a.ch.palette.Extra = a.paletteExtras
 	a.ch.palette.Facts = a.commandFacts
 	a.ch.reg.Handle(func() { quit() }, "app.quit", "gui_quit", "app_quit", "app_close_window")

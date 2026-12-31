@@ -68,12 +68,14 @@ type Pane struct {
 	armed   *ui.Signal[string]
 	waiting string
 
-	hooks *Hooks
-	group *Panes
-	ctx   *ui.Context
-	view  ui.Element
-	set   settings.Settings
-	open  func() (link, error)
+	hooks  *Hooks
+	group  *Panes
+	ctx    *ui.Context
+	view   ui.Element
+	scroll func(ui.ScrollEvent) bool
+	click  func()
+	set    settings.Settings
+	open   func() (link, error)
 
 	themeMu     sync.Mutex
 	light, dark *terminal.Theme
@@ -197,12 +199,36 @@ func (p *Pane) body(c *ui.Context, focus func() bool) {
 			p.view = p.copyView(c, t, m)
 		} else {
 			p.view = terminal.View(t).Style(fill)
+			p.outer(p.view)
 		}
 		if focus() {
 			p.view.Focus()
 		}
 	})
 }
+
+func (p *Pane) outer(view ui.Element) {
+	if p.click != nil {
+		var from ui.Point
+		down := false
+		view.OnPointer(func(e ui.PointerEvent) {
+			switch e.Kind {
+			case ui.PointerPress:
+				from, down = e.Window, e.Button == 0
+			case ui.PointerRelease:
+				if down && max(e.Window.X-from.X, from.X-e.Window.X, e.Window.Y-from.Y, from.Y-e.Window.Y) < 4 {
+					p.click()
+				}
+				down = false
+			}
+		})
+	}
+	if p.scroll != nil {
+		view.Children(func() { ui.Box().Style(cover).OnScroll(p.scroll) })
+	}
+}
+
+var cover = s.Of(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Top(0), s.Bottom(0))
 
 func stateText(st State, err string) string {
 	switch st {

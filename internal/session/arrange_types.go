@@ -17,6 +17,17 @@ type ArrangeView struct {
 	// master-stack layout, which a drag moves; nil when there is none to
 	// move, as in the grid.
 	Master *MasterLine `json:"master,omitempty"`
+	// Strip is where the scrolling layout is scrolled to; nil in the other
+	// layouts.
+	Strip *StripLine `json:"strip,omitempty"`
+}
+
+// StripLine is the strip of the scrolling layout in cells: the Width of all
+// its columns, and the Offset the box is scrolled to. The rectangles of the
+// panes have the offset taken off already.
+type StripLine struct {
+	Offset int `json:"offset"`
+	Width  int `json:"width"`
 }
 
 // MasterLine is where the masters end: the cell At across the box, a
@@ -48,7 +59,10 @@ type ArrangeResult struct {
 // "master.swap", "master.ratio" (Ratio), "scroll.left", "scroll.right",
 // "scroll.width", "scroll.max", "scroll.consume", "scroll.expel",
 // "scroll.moveLeft", "scroll.moveRight", "scroll.view" (Delta cells),
-// "scroll.reveal", "rect" (Pane to Rect, snapped when At is at an edge),
+// "scroll.reveal" (only a hidden column), "scroll.show" (the whole column),
+// "scroll.settle" (keep the columns, a new one to the right of Target),
+// "scroll.size" (the column Delta cells wide), "scroll.put" (the column of
+// Pane beside the one of Target, Mode "left" or "right"), "rect" (Pane to Rect, snapped when At is at an edge),
 // "snap" (Mode "left", "right", "top-left", "top-right", "bottom-left",
 // "bottom-right", "full" or "unsnap"), "float", "swap" (Pane and
 // Target), "minimize" or "restore" (Pane when it is minimized, else the

@@ -313,7 +313,7 @@ func (p *Palette) sessionItems() []*Item {
 				Current: id == sel && pid == ss.Focus.Peek(),
 				run: func() {
 					st.Select(id)
-					st.FocusPane(id, pid)
+					st.ShowPane(id, pid)
 				}}
 			if w.state = pn.Data.Peek().AgentState; w.state == "none" || w.state == "unknown" {
 				w.state = ""

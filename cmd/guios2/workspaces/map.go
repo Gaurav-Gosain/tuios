@@ -39,7 +39,7 @@ func MapCells(w proto.Workspace, width, height float32) []MapCell {
 	if len(paneIDs) == 0 {
 		return nil
 	}
-	res := layout.Compute(layout.Input{
+	res := layout.Picture(layout.Input{
 		Tree:  tree,
 		Panes: paneIDs,
 		Focus: w.Focus,

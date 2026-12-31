@@ -354,8 +354,14 @@ func (k *stateKeeper) buildChanged(dirty map[string]bool, placements *[]func()) 
 		ks.Zoomed = ti.ZoomByTUI
 		if ks.Zoomed == "" {
 			k.mu.Lock()
-			if z := k.zoom[s.ID]; z != "" && contains(ids(shown), z) {
-				ks.Zoomed = z
+			if z := k.zoom[s.ID]; z != "" {
+				if z != wl.Focus && contains(ids(shown), wl.Focus) && session.ZoomFollowsFocus() {
+					z = wl.Focus
+					k.zoom[s.ID] = z
+				}
+				if contains(ids(shown), z) {
+					ks.Zoomed = z
+				}
 			}
 			k.mu.Unlock()
 		}

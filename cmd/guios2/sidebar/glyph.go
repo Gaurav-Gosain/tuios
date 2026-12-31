@@ -24,7 +24,7 @@ type cell struct {
 }
 
 func glyphCells(tree *proto.Layout, panes []string, zoomed string, arr *proto.Arrange, size float32, state func(string) proto.Status) []cell {
-	res := layout.Compute(layout.Input{Tree: tree, Panes: panes, Zoomed: zoomed, Arrange: arr, W: size, H: size, Gap: glyphGap})
+	res := layout.Picture(layout.Input{Tree: tree, Panes: panes, Zoomed: zoomed, Arrange: arr, W: size, H: size, Gap: glyphGap})
 	out := make([]cell, 0, len(res.Rects))
 	thin := false
 	for _, id := range panes {

@@ -195,7 +195,7 @@ func gotoItems(st *store.Store, d GotoDeps) []*Item {
 					if ws != shown {
 						st.ShowWorkspace(id, ws)
 					}
-					st.FocusPane(id, pid)
+					st.ShowPane(id, pid)
 				}}
 			if IsAgent(pn) {
 				it.Kind = GotoAgent

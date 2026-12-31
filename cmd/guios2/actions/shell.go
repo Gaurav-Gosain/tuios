@@ -253,24 +253,14 @@ func (sh *Handlers) register(r *Registry) {
 			st.Zoom(s.ID, f)
 		}
 	}), "pane.zoom", "toggle_zoom")
-	r.Handle(sh.cyclePane(1), "pane.next", "next_window", "terminal_next_window")
-	r.Handle(sh.cyclePane(-1), "pane.previous", "prev_window", "terminal_prev_window")
+	r.Handle(sh.cyclePane(1), "pane.next", "next_window")
+	r.Handle(sh.cyclePane(-1), "pane.previous", "prev_window")
+	r.Handle(sh.with(func(s *store.Session, _ string) { st.CycleColumn(s.ID, 1) }), "terminal_next_window")
+	r.Handle(sh.with(func(s *store.Session, _ string) { st.CycleColumn(s.ID, -1) }), "terminal_prev_window")
 	for _, dir := range []string{"left", "right", "up", "down"} {
 		d := dir
-		r.Handle(sh.with(func(s *store.Session, f string) {
-			if l := s.Layout.Peek(); l != nil && s.Zoomed.Peek() == "" {
-				if n := l.Neighbor(f, d); n != "" {
-					st.FocusPane(s.ID, n)
-				}
-			}
-		}), "pane."+d)
-		r.Handle(sh.with(func(s *store.Session, f string) {
-			if l := s.Layout.Peek(); l != nil && f != "" {
-				if n := l.Neighbor(f, d); n != "" {
-					st.SwapPanes(s.ID, f, n)
-				}
-			}
-		}), "swap_"+d)
+		r.Handle(sh.with(func(s *store.Session, _ string) { st.FocusDirection(s.ID, d) }), "pane."+d)
+		r.Handle(sh.with(func(s *store.Session, _ string) { st.SwapDirection(s.ID, d) }), "swap_"+d)
 		r.Handle(sh.with(func(s *store.Session, f string) {
 			if f != "" {
 				st.ResizePane(s.ID, f, d)
@@ -436,14 +426,7 @@ func (sh *Handlers) stepSession(d int) func() {
 }
 
 func (sh *Handlers) cyclePane(d int) func() {
-	return sh.with(func(s *store.Session, f string) {
-		ids := s.Panes.Peek()
-		if len(ids) < 2 {
-			return
-		}
-		i := max(slices.Index(ids, f), 0)
-		sh.d.Store.FocusPane(s.ID, ids[(i+d+len(ids))%len(ids)])
-	})
+	return sh.with(func(s *store.Session, _ string) { sh.d.Store.CyclePane(s.ID, d) })
 }
 
 func (sh *Handlers) stepWorkspace(d int) func() {

@@ -27,7 +27,7 @@ func (sh *Handlers) stepRecentPane(delta int) func() {
 			cand := sh.focusHist[pos]
 			if slices.Contains(s.Panes.Peek(), cand) && cand != s.Focus.Peek() {
 				sh.focusPos = pos
-				sh.d.Store.FocusPane(s.ID, cand)
+				sh.d.Store.ShowPane(s.ID, cand)
 				return
 			}
 		}

@@ -209,7 +209,7 @@ func (n *Navigator) jump(r Row) {
 		n.st.RestorePane(r.Session, r.Pane)
 	}
 	n.st.Select(r.Session)
-	n.st.FocusPane(r.Session, r.Pane)
+	n.st.ShowPane(r.Session, r.Pane)
 	if n.o.Done != nil {
 		n.o.Done()
 	}

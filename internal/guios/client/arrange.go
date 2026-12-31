@@ -47,12 +47,15 @@ func (k *stateKeeper) settle(name string, ti *treeInfo, wins []windowRow, focus 
 	case modeScroll:
 		sl, ids := ti.Strip(tiled(wins), focus)
 		cols := session.ArrangeColumns(sl, ids)
-		same := len(cols) == len(ti.LS.Scroll.Columns)
+		same := len(cols) == len(ti.LS.Scroll.Columns) && (ti.LS.Scroll.ViewportX == nil || *ti.LS.Scroll.ViewportX == sl.ViewportX)
 		for i := 0; same && i < len(cols); i++ {
 			same = slices.Equal(cols[i].Windows, ti.LS.Scroll.Columns[i].Windows)
 		}
+		if !same && k.settleStrip(name, ti) {
+			return
+		}
 		if !same {
-			params["scroll_columns"] = cols
+			params["scroll_columns"], params["viewport_x"] = cols, sl.ViewportX
 		}
 	case modeFloating:
 		var rs []session.WindowRect
@@ -70,6 +73,15 @@ func (k *stateKeeper) settle(name string, ti *treeInfo, wins []windowRow, focus 
 	}
 	params["session"], params["workspace"] = name, ti.WS
 	go func() { _, _ = k.c.verb("set-layout-state", params) }()
+}
+
+func (k *stateKeeper) settleStrip(name string, ti *treeInfo) bool {
+	if noArrange.Load() {
+		return false
+	}
+	g := currentGrid()
+	_, err := k.c.verb("arrange", map[string]any{"session": name, "workspace": ti.WS, "op": "scroll.settle", "target": ti.After, "cols": g.W, "rows": g.H})
+	return err == nil
 }
 
 var grid struct {

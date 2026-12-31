@@ -2,6 +2,7 @@ package store
 
 import (
 	"encoding/json"
+	"slices"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/layout"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
@@ -38,6 +39,26 @@ func (st *Store) StopWaiting() {
 	}
 }
 
+// ShowPane moves the focus to a pane the person asked for by name or by key.
+// In the scrolling layout it also brings the whole column on the stage.
+func (st *Store) ShowPane(session, pane string) {
+	st.FocusPane(session, pane)
+	st.RevealColumn(session, pane)
+}
+
+// RevealColumn brings the whole column of a tiled pane on the stage in the
+// scrolling layout. Other layouts have nothing to reveal.
+func (st *Store) RevealColumn(session, pane string) {
+	s := st.sessions[session]
+	if s == nil || s.Offline.Peek() || s.LayoutMode.Peek() != "scrolling" {
+		return
+	}
+	if a := s.Arrange.Peek(); a != nil && slices.Contains(a.Float, pane) {
+		return
+	}
+	st.Arrange(proto.ArrangeParams{Session: session, Op: "scroll.show", Pane: pane})
+}
+
 // FocusPane moves the focus to a pane of a session.
 func (st *Store) FocusPane(session, pane string) {
 	if s := st.sessions[session]; s != nil {
@@ -66,11 +87,35 @@ func (st *Store) LastPane(session string) {
 // Zoom has the pane fill the stage, or its tile again when it does.
 func (st *Store) Zoom(session, pane string) {
 	st.change(session, "zoom", proto.FocusParams{Session: session, Pane: pane}, nil)
+	st.RevealColumn(session, pane)
 }
 
 // ShowWorkspace shows the workspace n of a session.
 func (st *Store) ShowWorkspace(session string, n int) {
 	st.change(session, "workspace", proto.WorkspaceParams{Session: session, Workspace: n}, nil)
+}
+
+// SetGrid tells the daemon connections how many cells the pane area holds.
+// The daemon lays out a session in this box while no terminal client shows it.
+func (st *Store) SetGrid(cols, rows int) {
+	p := proto.GridParams{Cols: cols, Rows: rows}
+	if cols < 4 || rows < 2 || st.grid == p {
+		return
+	}
+	st.grid = p
+	st.sendGrid(st.cmd)
+	for _, c := range st.hostCmd {
+		st.sendGrid(c)
+	}
+}
+
+// Grid is the pane area last sent with SetGrid.
+func (st *Store) Grid() (cols, rows int) { return st.grid.Cols, st.grid.Rows }
+
+func (st *Store) sendGrid(c Commander) {
+	if c != nil && st.grid.Cols > 0 {
+		c.Go("grid", st.grid, nil)
+	}
 }
 
 // Arrange runs a layout op of the daemon (proto.ArrangeParams names them).

@@ -228,7 +228,7 @@ func previewSessionCells(st *store.Store, sess *store.Session, highlight, zoomed
 }
 
 func layoutPreviewCells(st *store.Store, tree *proto.Layout, panes []string, highlight, added, zoomed string, width, height float32) []PreviewCell {
-	res := layout.Compute(layout.Input{
+	res := layout.Picture(layout.Input{
 		Tree:   tree,
 		Panes:  panes,
 		Focus:  highlight,

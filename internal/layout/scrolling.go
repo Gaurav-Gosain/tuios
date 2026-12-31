@@ -429,6 +429,26 @@ func (s *ScrollingLayout) ScrollToFocusedColumn(screenWidth int) {
 	s.reveal(screenWidth, scrollPeek)
 }
 
+// PutColumn moves the column that holds window a beside the column that holds
+// window b, to its right when after, and focuses it.
+func (s *ScrollingLayout) PutColumn(a, b int, after bool) bool {
+	i, j := s.ColumnContaining(a), s.ColumnContaining(b)
+	if i < 0 || j < 0 || i == j {
+		return false
+	}
+	col := s.Columns[i]
+	s.Columns = slices.Delete(s.Columns, i, i+1)
+	if i < j {
+		j--
+	}
+	if after {
+		j++
+	}
+	s.Columns = slices.Insert(s.Columns, j, col)
+	s.FocusColumnContaining(a)
+	return true
+}
+
 // SwapWindows exchanges two slots without moving column widths or other rows.
 func (s *ScrollingLayout) SwapWindows(a, b int) bool {
 	if a == b {

@@ -89,6 +89,21 @@ func sameFrames(t *testing.T, dir string, dark bool) {
 		settle()
 		shot(fmt.Sprintf("scrolling-%d", i))
 	}
+	p.trigger("prev_window", "")
+	settle()
+	p.trigger("prev_window", "")
+	settle()
+	shot("scrolling-peek")
+	if b, ok := frameBox(p, p.current().Focus.Peek()); ok {
+		at := ui.Point{X: b.X + 80, Y: b.Y + 14}
+		p.tt.Press(at, 0)
+		p.tt.MoveTo(ui.Point{X: at.X + 40, Y: at.Y + 10})
+		p.tt.MoveTo(ui.Point{X: 930, Y: at.Y + 40})
+		p.tt.Frame()
+		shot("scrolling-drag")
+		p.tt.Release(ui.Point{X: 930, Y: at.Y + 40})
+		settle()
+	}
 	p.layoutMode("bsp")
 	p.focus(panes()[1])
 	p.trigger("window_prefix_float", "")
@@ -106,4 +121,14 @@ func sameFrames(t *testing.T, dir string, dark bool) {
 	settle()
 	shot("scratch")
 	p.tt.Key(0, ui.KeyEscape)
+}
+
+func frameBox(p *parityRig, id string) (ui.Rect, bool) {
+	var best ui.Rect
+	for _, n := range p.tt.AccessAll() {
+		if b := n.Bounds; n.Name == p.st.Pane(id).Title.Peek() && b.W*b.H > best.W*best.H {
+			best = b
+		}
+	}
+	return best, best.W > 100 && best.H > 100
 }

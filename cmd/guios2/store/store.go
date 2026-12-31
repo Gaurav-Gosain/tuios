@@ -21,6 +21,7 @@ import (
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/layout"
+	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
 )
 
@@ -63,6 +64,9 @@ type Store struct {
 	// canonical agent-state source when set.
 	ResolvePaneStatus func(paneID string) (proto.Status, bool)
 
+	// Rules are the settings of config.toml the terminal lays out by. Nil
+	// stands for the defaults.
+	Rules          *config.Settings
 	Notify         func(string)
 	ForgetPane     func(string)
 	Post           func(func())
@@ -81,6 +85,7 @@ type Store struct {
 	lastClosed     map[string]proto.CreateParams
 	viewSent       *string
 	chose          bool
+	grid           proto.GridParams
 	creating       map[string]bool
 	OpeningSession *ui.Signal[string]
 	request        *sessionRequest
@@ -180,6 +185,7 @@ func (st *Store) SetHostCommander(host string, cmd Commander) {
 		return
 	}
 	st.hostCmd[host] = cmd
+	st.sendGrid(cmd)
 }
 
 // SetPaneAccent sets or clears the accent color for pane id.
@@ -224,6 +230,7 @@ func (st *Store) SetCommander(cmd Commander) {
 	st.viewSent = nil
 	if cmd != nil {
 		st.reportView()
+		st.sendGrid(cmd)
 	}
 }
 

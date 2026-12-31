@@ -16,6 +16,9 @@ const (
 // Fit keeps the split tree whenever the smallest tile can show three rows.
 // A crowded tree gets a temporary grid. Its page follows keyboard focus.
 func Fit(in Input, r Result, line float32) Result {
+	if in.Arrange != nil && (r.Strip != nil || r.Floats == len(r.Order)) {
+		return r
+	}
 	if in.Zoomed != "" || len(in.Panes) < 2 || in.W <= 0 || in.H <= 0 {
 		return r
 	}

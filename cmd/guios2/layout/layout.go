@@ -5,6 +5,7 @@
 package layout
 
 import (
+	"cmp"
 	"maps"
 	"slices"
 
@@ -67,16 +68,89 @@ type Result struct {
 	Rects map[string]Rect
 	// Order is the paint order: tiled panes first, floating panes after
 	// in the daemon's order, top last.
-	Order           []string
+	Order []string
+	// Floats is how many panes at the end of Order float.
+	Floats int
+	// Strip is the strip of the scrolling layout. The rectangles of its
+	// panes are then where they are on the strip, which the shell scrolls.
+	// Nil in the other layouts and under a zoomed pane.
+	Strip           *Strip
 	Splits          []Split
 	Master          *Master
 	Preview         Rect
 	First, PageSize int
 }
 
+// Strip is the strip of the scrolling layout in DIPs: where it is scrolled
+// to, how wide its columns are together, and how much of it shows.
+type Strip struct {
+	Offset, Width, View float32
+	// Cell is the width of a cell and Cells the offset in cells, which the
+	// daemon counts in.
+	Cell  float32
+	Cells int
+}
+
+// End is the farthest the strip scrolls.
+func (s Strip) End() float32 { return max(s.Width-s.View, 0) }
+
+// Column is a column of the strip: its panes from top to bottom.
+type Column struct {
+	Panes []string
+	X, W  float32
+}
+
+// Columns returns the columns of a scrolling layout from left to right.
+func (r Result) Columns() []Column {
+	if r.Strip == nil {
+		return nil
+	}
+	var out []Column
+	for _, id := range r.Order[:len(r.Order)-r.Floats] {
+		b := r.Rects[id]
+		i := slices.IndexFunc(out, func(c Column) bool { return c.X == b.X })
+		if i < 0 {
+			out = append(out, Column{X: b.X, W: b.W})
+			i = len(out) - 1
+		}
+		out[i].Panes = append(out[i].Panes, id)
+	}
+	slices.SortFunc(out, func(a, b Column) int { return cmp.Compare(a.X, b.X) })
+	for _, c := range out {
+		slices.SortFunc(c.Panes, func(a, b string) int { return cmp.Compare(r.Rects[a].Y, r.Rects[b].Y) })
+	}
+	return out
+}
+
+// Widen returns r with the column of pane w DIPs wide and the columns after
+// it moved along, as while a drag of its edge runs.
+func (r Result) Widen(pane string, w float32) Result {
+	b, ok := r.Rects[pane]
+	if r.Strip == nil || !ok {
+		return r
+	}
+	d, strip := w-b.W, *r.Strip
+	strip.Width += d
+	r.Strip, r.Rects = &strip, maps.Clone(r.Rects)
+	for _, id := range r.Order[:len(r.Order)-r.Floats] {
+		o := r.Rects[id]
+		switch {
+		case o.X == b.X:
+			o.W = w
+		case o.X > b.X:
+			o.X += d
+		}
+		r.Rects[id] = o
+	}
+	return r
+}
+
 // Equal tells whether two results place every pane and bar alike.
 func (r Result) Equal(o Result) bool {
 	if r.First != o.First || r.PageSize != o.PageSize || r.Preview != o.Preview || !maps.Equal(r.Rects, o.Rects) || !slices.Equal(r.Order, o.Order) || !slices.Equal(r.Splits, o.Splits) {
+		return false
+	}
+	if r.Floats != o.Floats || (r.Strip == nil) != (o.Strip == nil) || r.Strip != nil && *r.Strip != *o.Strip {
 		return false
 	}
 	if (r.Master == nil) != (o.Master == nil) {
@@ -117,8 +191,14 @@ func Compute(in Input) Result {
 		for _, id := range ar.Float {
 			floats[id] = true
 		}
+		scrolled := 0
+		if ar.Strip != nil {
+			scrolled = ar.Strip.Offset
+			res.Strip = &Strip{Offset: float32(scrolled) * sx, Cells: scrolled, Cell: sx, Width: float32(ar.Strip.Width) * sx, View: area.W}
+		}
 		for _, id := range in.Panes {
 			if c, ok := ar.Rects[id]; ok && !floats[id] {
+				c.X += scrolled
 				res.Rects[id] = inset(cell(c))
 				res.Order = append(res.Order, id)
 			}
@@ -133,7 +213,7 @@ func Compute(in Input) Result {
 			res.Master = masterBar(m, ar.Box, area, in.Gap)
 		}
 		if len(res.Order) > 0 || in.Tree == nil {
-			res.Order = append(res.Order, float...)
+			res.Order, res.Floats = append(res.Order, float...), len(float)
 			return res
 		}
 	}
@@ -148,7 +228,28 @@ func Compute(in Input) Result {
 		res.Rects[id] = inset(area)
 		res.Order = append(res.Order, id)
 	}
-	res.Order = append(res.Order, float...)
+	res.Order, res.Floats = append(res.Order, float...), len(float)
+	return res
+}
+
+// Picture lays out in as Compute does for a small drawing of the workspace:
+// a strip wider than the stage is drawn whole, its columns made narrower.
+func Picture(in Input) Result {
+	res := Compute(in)
+	if res.Strip == nil {
+		return res
+	}
+	k := float32(1)
+	if res.Strip.Width > res.Strip.View {
+		k = res.Strip.View / res.Strip.Width
+	}
+	g := in.Gap
+	for _, id := range res.Order[:len(res.Order)-res.Floats] {
+		r := res.Rects[id]
+		r.X, r.W = (r.X-in.Outer)*k+in.Outer, max((r.W+g)*k-g, 1)
+		res.Rects[id] = r
+	}
+	res.Strip = nil
 	return res
 }
 

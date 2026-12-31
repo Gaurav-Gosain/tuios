@@ -46,18 +46,13 @@ func StoreActions(r *Router, st *store.Store) {
 			st.ClosePane(f)
 		}
 	}), "close_window", "prefix_close_window", "window_prefix_close")
-	cycle := func(d int) func(Action) {
-		return with(func(s *store.Session, f string) {
-			ids := s.Panes.Peek()
-			if len(ids) < 2 {
-				return
-			}
-			i := max(slices.Index(ids, f), 0)
-			st.FocusPane(s.ID, ids[(i+d+len(ids))%len(ids)])
-		})
+	cycle := func(d int, move func(string, int)) func(Action) {
+		return with(func(s *store.Session, _ string) { move(s.ID, d) })
 	}
-	r.Handle(cycle(1), "next_window", "prefix_next_window", "window_prefix_next", "terminal_next_window")
-	r.Handle(cycle(-1), "prev_window", "prefix_prev_window", "window_prefix_prev", "terminal_prev_window")
+	r.Handle(cycle(1, st.CyclePane), "next_window", "prefix_next_window", "window_prefix_next")
+	r.Handle(cycle(-1, st.CyclePane), "prev_window", "prefix_prev_window", "window_prefix_prev")
+	r.Handle(cycle(1, st.CycleColumn), "terminal_next_window")
+	r.Handle(cycle(-1, st.CycleColumn), "terminal_prev_window")
 	for n := range 10 {
 		r.Handle(with(func(s *store.Session, _ string) {
 			ids, i := s.Panes.Peek(), n-1
@@ -65,21 +60,12 @@ func StoreActions(r *Router, st *store.Store) {
 				i = 9
 			}
 			if i < len(ids) {
-				st.FocusPane(s.ID, ids[i])
+				st.ShowPane(s.ID, ids[i])
 			}
 		}), "prefix_select_"+strconv.Itoa(n))
 	}
 	for _, dir := range []string{"left", "right", "up", "down"} {
-		r.Handle(with(func(s *store.Session, f string) {
-			if s.Zoomed.Peek() != "" {
-				return
-			}
-			if l := s.Layout.Peek(); l != nil {
-				if n := l.Neighbor(f, dir); n != "" {
-					st.FocusPane(s.ID, n)
-				}
-			}
-		}), "terminal_focus_"+dir)
+		r.Handle(with(func(s *store.Session, _ string) { st.FocusDirection(s.ID, dir) }), "terminal_focus_"+dir)
 	}
 	r.Handle(with(func(s *store.Session, f string) {
 		if f != "" && len(s.Panes.Peek()) > 1 {
@@ -151,11 +137,7 @@ func StoreActions(r *Router, st *store.Store) {
 				st.Arrange(proto.ArrangeParams{Session: s.ID, Op: "snap", Pane: f, Mode: side})
 				return
 			}
-			if l := s.Layout.Peek(); l != nil {
-				if n := l.Neighbor(f, side); n != "" {
-					st.FocusPane(s.ID, n)
-				}
-			}
+			st.FocusDirection(s.ID, side)
 		}), "snap_"+side)
 	}
 	r.Handle(with(func(s *store.Session, f string) {

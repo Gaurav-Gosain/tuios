@@ -136,6 +136,7 @@ var body = s.Of(s.Grow(1), s.MinHeight(0), s.Width(s.Fill))
 func (ps *Panes) Slot(sp slot.Pane) {
 	p := ps.Pane(sp.ID)
 	id := sp.ID
+	p.scroll, p.click = sp.Scroll, sp.Click
 	sp.Multifocus = func() bool { return ps.Multifocused(id) }
 	if sp.Session != nil {
 		session := sp.Session.ID

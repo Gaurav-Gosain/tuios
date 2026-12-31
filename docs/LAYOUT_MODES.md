@@ -204,9 +204,10 @@ moves focus to its left.
 | `<` and `>` (window mode) | Shrink and grow the focused column |
 
 Keyboard navigation scrolls the focused column into view, centered, so the
-neighboring columns peek in at the edges. Clicking a partially visible column
-does not recenter, on the reasoning that a column you can already see and click
-does not need the viewport to jump.
+neighboring columns peek in at the edges. Clicking a column that shows whole
+does not move the strip. Clicking a column that is cut off brings all of it
+into view when you release the button. Set `niri_click_reveals = false` in
+`[appearance]` to keep the strip where it is.
 
 Where the strip is scrolled to is part of the session, not of one window onto
 it. Every client attached to the session shares the offset, the way they share
@@ -245,6 +246,12 @@ trackpad do not say when a gesture ends, so with them the strip snaps after it
 has been still for a moment, to the next column in the way it was going. One
 notch is then one column. A finger on tuios-web snaps it when the finger
 lifts, to the nearest column. The default is `false`.
+
+In guios, a sideways swipe with two fingers moves the strip and does not need a
+modifier. Drag a column by its title to move it. The other columns make room to
+show where it lands. Drag the edge between two columns to change the width of
+the column on the left. The daemon keeps the offset in cells for guios too, so
+it and a terminal client show the same place.
 
 By default, the zoom moves with focus and resizes both columns.
 To keep their widths as you move between columns, set

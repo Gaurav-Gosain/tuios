@@ -108,6 +108,7 @@ func stage(st *store.Store, size func() ui.Size, start func(), labels func() boo
 }
 
 func sessionStage(st *store.Store, sess *store.Session, size func() ui.Size, animateWS, forward bool, labels func() bool, lineHeight func() float32, paneMenu PaneMenu) {
+	strip := newStrip(st, sess)
 	res := ui.NewMemoFunc(func() layout.Result {
 		sz := size()
 		in := layout.Input{
@@ -118,8 +119,14 @@ func sessionStage(st *store.Store, sess *store.Session, size func() ui.Size, ani
 		if lineHeight != nil {
 			line = lineHeight()
 		}
-		return fitPreview(in, sess.PendingSplit.Get(), line)
+		r := fitPreview(in, sess.PendingSplit.Get(), line)
+		if id := strip.sizing.Get(); id != "" {
+			r = r.Widen(id, strip.width.Get())
+		}
+		return r
 	}, layout.Result.Equal)
+	strip.follow(res)
+	strip.watchDrag()
 	c := ui.Current()
 	ui.Watch(sess.PendingSplit.Get, func(p, _ *proto.CreateParams) {
 		if p != nil {
@@ -151,16 +158,16 @@ func sessionStage(st *store.Store, sess *store.Session, size func() ui.Size, ani
 			previewing = true
 		}
 	})
-	ui.Box().Style(stageStyle, motion).Children(func() {
+	ui.Box().Style(stageStyle, motion).OnScroll(strip.scroll).Children(func() {
 		ui.For(sess.Panes, func(id string) string { return id }, func(id string) {
-			paneSlot(st, sess, id, res, labels, !initialPanes[id] && !previewing, paneMenu)
+			paneSlot(st, sess, id, res, strip, labels, !initialPanes[id] && !previewing, paneMenu)
 			previewing = false
 			delete(initialPanes, id)
 		})
-		type overlays struct{ preview, page, master bool }
+		type overlays struct{ preview, page, master, strip, mark bool }
 		ui.DynamicOn(func() overlays {
 			r := res.Get()
-			return overlays{r.Preview.W > 0, r.PageSize > 0, r.Master != nil}
+			return overlays{r.Preview.W > 0, r.PageSize > 0, r.Master != nil, r.Strip != nil, strip.drag.mark.Get().W > 0}
 		}, func(show overlays) {
 			if show.preview {
 				ui.Column().Style(paneBox, s.Background(theme.Pane), s.BorderWidth(1.5), s.BorderColor(theme.FocusLine), s.TextColor(theme.Text3),
@@ -229,6 +236,12 @@ func sessionStage(st *store.Store, sess *store.Session, size func() ui.Size, ani
 			if show.master {
 				masterBar(st, sess, res)
 			}
+			if show.strip {
+				strip.edges()
+			}
+			if show.mark {
+				strip.marker()
+			}
 		})
 		ui.For(paths, func(p string) string { return p }, func(path string) {
 			splitBar(st, sess, path, res)
@@ -248,7 +261,9 @@ func fitPreview(in layout.Input, p *proto.CreateParams, line float32) layout.Res
 	in.Focus = next
 	in.Panes = append(slices.Clone(in.Panes), next)
 	var r layout.Result
-	if target, ok := base.Rects[p.Split]; in.Arrange != nil && ok {
+	if in.Arrange != nil && (base.Strip != nil || slices.Index(base.Order, p.Split) >= len(base.Order)-base.Floats) {
+		return base
+	} else if target, ok := base.Rects[p.Split]; in.Arrange != nil && ok {
 		pair := layout.Input{Panes: []string{p.Split, next}, W: target.W, H: target.H, Gap: in.Gap}
 		pair.Tree = pair.Tree.Split(p.Split, next, p.Direction, p.Ratio)
 		r = base
@@ -278,7 +293,7 @@ func fitPreview(in layout.Input, p *proto.CreateParams, line float32) layout.Res
 	return r
 }
 
-func paneSlot(st *store.Store, sess *store.Session, id string, res *ui.Memo[layout.Result], labels func() bool, animateEnter bool, paneMenu PaneMenu) {
+func paneSlot(st *store.Store, sess *store.Session, id string, res *ui.Memo[layout.Result], strip *strip, labels func() bool, animateEnter bool, paneMenu PaneMenu) {
 	p := st.Pane(id)
 	if p == nil {
 		return
@@ -299,17 +314,27 @@ func paneSlot(st *store.Store, sess *store.Session, id string, res *ui.Memo[layo
 	})
 	z := ui.NewMemo(func() int { return slices.Index(res.Get().Order, id) + 1 })
 	focused := ui.NewMemo(func() bool { return sess.Focus.Get() == id && sess.PendingSplit.Get() == nil })
-	paneMotion := theme.MotionPaneSteadyStyle(func() bool { return st.IsDragging(sess.ID) || sess.PendingSplit.Get() != nil })
-	if animateEnter {
-		paneMotion = theme.MotionPaneStyle(func() bool { return st.IsDragging(sess.ID) || sess.PendingSplit.Get() != nil })
+	still := func() bool {
+		return st.IsDragging(sess.ID) || sess.PendingSplit.Get() != nil || strip.sizing.Get() != "" || strip.drag.placed.Get()
 	}
+	paneMotion := theme.MotionPaneSteadyStyle(still)
+	if animateEnter {
+		paneMotion = theme.MotionPaneStyle(still)
+	}
+	pose, moved := strip.pose(id)
+	kind := slot.KindOf(p.Data.Peek())
 	ui.Column().Style(paneBox,
-		paneMotion,
+		paneMotion, pose,
 		s.Left(func() float32 { return rect.Get().X }),
 		s.Top(func() float32 { return rect.Get().Y }),
 		s.Width(func() float32 { return rect.Get().W }),
 		s.Height(func() float32 { return rect.Get().H }),
-		s.ZIndex(z.Get),
+		s.ZIndex(func() int {
+			if moved() {
+				return 950
+			}
+			return z.Get()
+		}),
 		s.Background(theme.Pane),
 		s.BorderWidth(1.5),
 		s.BorderColor(func() s.Color {
@@ -323,11 +348,16 @@ func paneSlot(st *store.Store, sess *store.Session, id string, res *ui.Memo[layo
 		OnPressInside(func() {
 			if !focused.Peek() {
 				st.FocusPane(sess.ID, id)
+				if kind != slot.Terminal {
+					st.RevealColumn(sess.ID, id)
+				}
 			}
 		}).
 		Children(func() {
-			slot.FuncFor(slot.KindOf(p.Data.Peek()))(slot.Pane{
-				Pane: p, Session: sess, Store: st, Focused: focused, Rect: rect, Menu: func(m *ui.Menu) {
+			slot.FuncFor(kind)(slot.Pane{
+				Pane: p, Session: sess, Store: st, Focused: focused, Rect: rect,
+				Scroll: strip.scroll, DragTitle: func(e ui.PointerEvent) { strip.title(id, e) }, Click: func() { strip.click(id) },
+				Menu: func(m *ui.Menu) {
 					if paneMenu != nil {
 						paneMenu(m, sess.ID, id)
 					}

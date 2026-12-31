@@ -172,7 +172,9 @@ func Header(p Pane) {
 	}, func() {
 		hovered := ui.NewSignal(false)
 		hideTitle := func() bool { return p.ID != "" && hovered.Get() && p.Rect.Get().W < 80 }
-		ui.Row().Style(s.Height(layout.ThinHeader), s.Padding(0, 4), s.Justify(s.Center), s.NoShrink(true), s.Align(s.Center), s.Background(theme.PaneHdr)).OnHover(hovered.Set).ContextMenu(paneMenu(p)).Children(func() {
+		thin := ui.Row().Style(s.Height(layout.ThinHeader), s.Padding(0, 4), s.Justify(s.Center), s.NoShrink(true), s.Align(s.Center), s.Background(theme.PaneHdr)).OnHover(hovered.Set).ContextMenu(paneMenu(p))
+		titleDrag(thin, p)
+		thin.Children(func() {
 			ui.Text(p.Title).Hidden(hideTitle).Style(title, s.Grow(1), s.Margin(0, 5), s.FontSize(12), s.TextColor(func() s.Color {
 				if p.Focused.Get() {
 					return theme.AccentText()
@@ -184,6 +186,28 @@ func Header(p Pane) {
 			}
 		})
 	}, func() { fullHeader(p, multi) })
+}
+
+func titleDrag(row ui.Element, p Pane) {
+	var from ui.Point
+	click := false
+	if p.DragTitle == nil && p.Click == nil {
+		return
+	}
+	row.OnPointer(func(e ui.PointerEvent) {
+		if p.DragTitle != nil {
+			p.DragTitle(e)
+		}
+		switch {
+		case e.Kind == ui.PointerPress:
+			from, click = e.Window, e.Button == 0
+		case e.Kind == ui.PointerRelease && click && p.Click != nil:
+			if x, y := e.Window.X-from.X, e.Window.Y-from.Y; x*x+y*y < 16 {
+				p.Click()
+			}
+			click = false
+		}
+	})
 }
 
 func fullHeader(p Pane, multi ui.Reader[bool]) {
@@ -202,6 +226,7 @@ func fullHeader(p Pane, multi ui.Reader[bool]) {
 		return theme.PaneHdr()
 	})).OnHover(hovered.Set)
 	row.ContextMenu(paneMenu(p))
+	titleDrag(row, p)
 	if p.ToggleMultifocus != nil {
 		row.OnClick(func() {
 			if c.Modifiers() == ui.Cmd|ui.Shift {

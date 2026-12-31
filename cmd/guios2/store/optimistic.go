@@ -76,6 +76,12 @@ func (st *Store) submit(s *Session) {
 	}
 }
 
+func (st *Store) zoomFollows(s *Session, pane string) {
+	if z := s.Zoomed.Peek(); z != "" && z != pane && (st.Rules == nil || st.Rules.ZoomFollowsFocus) {
+		s.Zoomed.Set(pane)
+	}
+}
+
 func (st *Store) preview(s *Session, op *change) {
 	switch p := op.params.(type) {
 	case proto.FocusParams:
@@ -84,6 +90,7 @@ func (st *Store) preview(s *Session, op *change) {
 		}
 		if op.method == "focus" {
 			s.Focus.Set(p.Pane)
+			st.zoomFollows(s, p.Pane)
 			return
 		}
 		if s.Zoomed.Peek() == p.Pane {
@@ -169,6 +176,37 @@ func adjust(t *proto.Layout, p proto.ArrangeParams) {
 	adjust(t.B, p)
 }
 
+func columnLeft(s *Session, id string) string {
+	a := s.Arrange.Peek()
+	if a == nil || s.LayoutMode.Peek() != "scrolling" || slices.Contains(a.Float, id) {
+		return ""
+	}
+	gone, ok := a.Rects[id]
+	if !ok {
+		return ""
+	}
+	best, first := "", ""
+	for _, p := range s.Panes.Peek() {
+		r, ok := a.Rects[p]
+		if !ok || p == id || slices.Contains(a.Float, p) {
+			continue
+		}
+		if r.X == gone.X {
+			return p
+		}
+		if r.X < gone.X && (best == "" || r.X > a.Rects[best].X) {
+			best = p
+		}
+		if first == "" || r.X < a.Rects[first].X {
+			first = p
+		}
+	}
+	if best == "" {
+		return first
+	}
+	return best
+}
+
 func removeTile(s *Session, id string) {
 	ids := s.Panes.Peek()
 	i := slices.Index(ids, id)
@@ -185,6 +223,9 @@ func removeTile(s *Session, id string) {
 		focus := ""
 		if len(ids) > 0 {
 			focus = ids[min(i, len(ids)-1)]
+		}
+		if near := columnLeft(s, id); near != "" {
+			focus = near
 		}
 		s.Focus.Set(focus)
 	}

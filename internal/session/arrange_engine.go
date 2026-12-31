@@ -93,6 +93,10 @@ func loadLayoutConf() *layoutConf {
 	return conf
 }
 
+// ZoomFollowsFocus reports appearance.zoom_follows_focus: a focus change
+// moves the zoom of the workspace to the newly focused pane.
+func ZoomFollowsFocus() bool { return loadLayoutConf().set.ZoomFollowsFocus }
+
 // mode is the layout the workspace shows. A session no client has laid out
 // says neither a mode nor tiling, and takes [startup] as a TUI attaching to
 // it would.
@@ -262,8 +266,15 @@ func (ti *ArrangeTree) Strip(wins []WindowRow, focus string) (*layout.ScrollingL
 		}
 		sl.Columns = append(sl.Columns, layout.ScrollColumn{WindowIDs: wids, Proportion: col.Proportion, FixedWidth: col.FixedWidth, Active: min(max(col.Active, 0), len(wids)-1)})
 	}
-	if n := num[focus]; n > 0 {
-		sl.FocusColumnContaining(n)
+	added, dropped := false, false
+	for _, col := range ti.LS.Scroll.Columns {
+		dropped = dropped || slices.ContainsFunc(col.Windows, func(id string) bool { return num[id] == 0 })
+	}
+	if n := num[focus]; n > 0 && !sl.FocusColumnContaining(n) {
+		added = len(sl.Columns) > 0
+		if a := num[ti.After]; a > 0 {
+			sl.FocusColumnContaining(a)
+		}
 	}
 	for i := range wins {
 		if !sl.HasWindow(i + 1) {
@@ -273,9 +284,14 @@ func (ti *ArrangeTree) Strip(wins []WindowRow, focus string) (*layout.ScrollingL
 	if n := num[focus]; n > 0 {
 		sl.FocusColumnContaining(n)
 	}
-	if v := ti.LS.Scroll.ViewportX; v != nil {
+	v := ti.LS.Scroll.ViewportX
+	if v != nil {
 		sl.ViewportX = *v
-	} else {
+	}
+	switch {
+	case added && !ti.Restored:
+		sl.ScrollToFocusedColumn(ti.Bounds().W)
+	case added, v == nil, dropped, ti.After != "" && ti.After != focus:
 		sl.EnsureFocusedVisible(ti.Bounds().W)
 	}
 	return sl, ids
@@ -332,6 +348,7 @@ func (ti *ArrangeTree) Arrange(wins []WindowRow, focus string) *ArrangeView {
 	case ArrangeModeScroll:
 		sl, ids := ti.Strip(t, focus)
 		sl.ClampViewport(b.W)
+		a.Strip = &StripLine{Offset: sl.ViewportX, Width: sl.TotalStripWidth(b.W)}
 		for n, r := range sl.ComputePositions(b.W, b.H, b.Y) {
 			if n >= 1 && n <= len(ids) {
 				r.X += b.X
@@ -527,7 +544,8 @@ func (e *engine) run(p ArrangeParams) error {
 	case "master.position", "master.add", "master.remove", "master.swap", "master.ratio":
 		return e.masterOp(p)
 	case "scroll.left", "scroll.right", "scroll.width", "scroll.max", "scroll.consume", "scroll.expel",
-		"scroll.moveLeft", "scroll.moveRight", "scroll.view", "scroll.reveal":
+		"scroll.moveLeft", "scroll.moveRight", "scroll.view", "scroll.reveal",
+		"scroll.show", "scroll.settle", "scroll.size", "scroll.put":
 		return e.scrollOp(p)
 	case "rect":
 		return e.setRect(p)
@@ -745,6 +763,10 @@ func (e *engine) swap(a, b string) error {
 		if !sl.SwapWindows(ia, ib) {
 			return errors.New("choose two tiled panes in the scrolling layout")
 		}
+		if e.focus == a || e.focus == b {
+			sl.ScrollToFocusedColumn(e.ti.Bounds().W)
+			e.set("viewport_x", sl.ViewportX)
+		}
 		e.set("scroll_columns", ArrangeColumns(sl, ids))
 		return e.flush()
 	}
@@ -768,6 +790,9 @@ func (e *engine) scrollOp(p ArrangeParams) error {
 		return nil
 	}
 	t := ArrangeTiled(e.wins)
+	if p.Op == "scroll.settle" {
+		e.ti.After = p.Target
+	}
 	sl, ids := e.ti.Strip(t, e.focus)
 	w := e.ti.Bounds().W
 	moves := false
@@ -792,11 +817,21 @@ func (e *engine) scrollOp(p ArrangeParams) error {
 		sl.MoveColumnLeft()
 	case "scroll.moveRight":
 		sl.MoveColumnRight()
+	case "scroll.size":
+		if p.Delta <= 0 {
+			return nil
+		}
+		sl.Columns[sl.FocusedCol].FixedWidth = min(max(p.Delta, config.DefaultWindowWidth), sl.MaxColumnWidth(w))
+	case "scroll.put":
+		if !sl.PutColumn(slices.Index(ids, p.Pane)+1, slices.Index(ids, p.Target)+1, p.Mode == "right") {
+			return nil
+		}
 	}
 	switch p.Op {
 	case "scroll.view":
 		sl.ViewportX += p.Delta
-	case "scroll.reveal":
+	case "scroll.settle":
+	case "scroll.reveal", "scroll.size":
 		sl.EnsureFocusedVisible(w)
 	default:
 		sl.ScrollToFocusedColumn(w)
@@ -855,28 +890,51 @@ func (e *engine) minimize(p ArrangeParams) error {
 			}
 		}
 	}
+	inOrder := slices.Clone(rows)
 	sort.SliceStable(rows, func(i, j int) bool { return rows[i].MinimizedAt < rows[j].MinimizedAt })
 	mins := make([]string, len(rows))
 	for i, w := range rows {
 		mins[i] = w.ID
 	}
 	if p.Pane != "" && slices.Contains(mins, p.Pane) {
-		e.result.Focus = p.Pane
-		return set(p.Pane, false)
+		inOrder = slices.DeleteFunc(inOrder, func(w WindowRow) bool { return w.ID != p.Pane })
+		return e.restore(inOrder)
 	}
 	if p.Delta > 0 {
 		if p.Delta > len(mins) {
 			return nil
 		}
-		e.result.Focus = mins[p.Delta-1]
-		return set(mins[p.Delta-1], false)
+		inOrder = slices.DeleteFunc(inOrder, func(w WindowRow) bool { return w.ID != mins[p.Delta-1] })
 	}
-	for _, id := range mins {
-		if err := set(id, false); err != nil {
+	return e.restore(inOrder)
+}
+
+func (e *engine) restore(rows []WindowRow) error {
+	if len(rows) == 0 {
+		return nil
+	}
+	focus := e.focus
+	e.ti.Restored = true
+	for _, w := range rows {
+		if _, err := e.call("set-window", map[string]any{"session": e.name, "window": w.ID, "minimized": false}); err != nil {
 			return err
 		}
+		if e.ti.Mode() == ArrangeModeScroll && !w.Floating {
+			e.wins = append(e.wins, w)
+			e.ti.After = focus
+			sl, ids := e.ti.Strip(ArrangeTiled(e.wins), w.ID)
+			e.ti.LS.Scroll.Columns, e.ti.LS.Scroll.ViewportX = ArrangeColumns(sl, ids), &sl.ViewportX
+			e.set("scroll_columns", e.ti.LS.Scroll.Columns)
+			e.set("viewport_x", sl.ViewportX)
+		}
+		focus = w.ID
 	}
-	return nil
+	if err := e.flush(); err != nil {
+		return err
+	}
+	e.result.Focus = focus
+	_, err := e.call("focus-window", map[string]any{"session": e.name, "window": focus})
+	return err
 }
 
 var snapNames = map[string]layout.Snap{
@@ -948,6 +1006,8 @@ type ArrangeTree struct {
 	Leaves    map[int]string
 	LS        ArrangeLayout
 	Grid      layout.Rect // guios's pane area in cells (setGrid)
+	After     string      // the pane a new column goes to the right of
+	Restored  bool        // the new column holds a restored pane, which scrolls the strip only when it is out of view
 	UseTree   bool        // the tree arranges the panes, and guios's changes go back to it
 	TUI       bool        // a TUI client is attached
 	NumWS     int

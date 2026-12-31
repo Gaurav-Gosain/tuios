@@ -119,7 +119,48 @@ func firstVisibleOnWorkspace(windows []WindowState, workspace int) string {
 	return ""
 }
 
+func columnBeside(state *SessionState, workspace int, closed string) string {
+	if !state.AutoTiling || !state.scrollingWorkspace(workspace) {
+		return ""
+	}
+	shown := func(id string) bool {
+		return slices.ContainsFunc(state.Windows, func(w WindowState) bool {
+			return w.ID == id && w.Workspace == workspace && tiledPane(&w)
+		})
+	}
+	var cols []SerializedScrollColumn
+	at := -1
+	for _, col := range state.WorkspaceScrollColumns[workspace] {
+		had := slices.Index(col.Windows, closed)
+		kept := SerializedScrollColumn{Active: col.Active}
+		for _, id := range col.Windows {
+			if shown(id) {
+				kept.Windows = append(kept.Windows, id)
+			}
+		}
+		if had >= 0 {
+			if had < kept.Active {
+				kept.Active--
+			}
+			at = len(cols)
+			if len(kept.Windows) == 0 {
+				at = max(at-1, 0)
+			}
+		}
+		if len(kept.Windows) > 0 {
+			cols = append(cols, kept)
+		}
+	}
+	if at < 0 || at >= len(cols) {
+		return ""
+	}
+	return cols[at].Windows[min(max(cols[at].Active, 0), len(cols[at].Windows)-1)]
+}
+
 func focusAfterClose(state *SessionState, workspace int, closed string) string {
+	if id := columnBeside(state, workspace, closed); id != "" {
+		return id
+	}
 	if state.FocusHistory != nil {
 		history := state.FocusHistory[workspace]
 		kept := history[:0]

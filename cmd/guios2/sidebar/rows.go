@@ -327,7 +327,7 @@ func (sb *Sidebar) paneRow(sess *store.Session, id string) {
 	ui.Row().Style(paneRow, hover).Focusable().Role(ui.RoleButton).Label(p.Title).Tooltip(p.Dir).
 		OnClick(func() {
 			sb.st.Select(sess.ID)
-			sb.st.FocusPane(sess.ID, id)
+			sb.st.ShowPane(sess.ID, id)
 		}).
 		ContextMenu(menu.Of(func(m *ui.Menu) {
 			if sb.o.PaneMenu != nil {

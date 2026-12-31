@@ -5,6 +5,7 @@ package shell
 import (
 	"strconv"
 	"strings"
+	"time"
 
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
@@ -18,6 +19,9 @@ import (
 // Options change what the shell shows.
 type Options struct {
 	LineHeight func() float32
+	// CellWidth is the width of a terminal cell. Nil sends the daemon no pane
+	// area, so it lays panes out in a box of its own.
+	CellWidth func() float32
 	// Sidebar makes the sidebar's content. Nil shows the session list.
 	Sidebar func(st *store.Store)
 	// Workspaces makes the workspace control of the top bar. Nil shows a
@@ -125,6 +129,23 @@ func (sh *Shell) View() {
 		}
 		w.Height -= theme.TopBar
 		return ui.Size{Width: max(w.Width, 0), Height: max(w.Height, 0)}
+	}
+	if sh.opts.CellWidth != nil && sh.opts.LineHeight != nil {
+		var last func()
+		ui.Watch(func() [2]int {
+			sz, w, h := stageSize(), max(sh.opts.CellWidth(), 1), max(sh.opts.LineHeight(), 1)
+			return [2]int{int((sz.Width - 2*theme.PaneOuter + theme.PaneGap) / w), int((sz.Height - theme.PaneOuter + theme.PaneGap) / h)}
+		}, func(g, prev [2]int) {
+			if last != nil {
+				last()
+			}
+			last = nil
+			if prev == [2]int{} {
+				sh.Store.SetGrid(g[0], g[1])
+				return
+			}
+			last = c.After(80*time.Millisecond, func() { sh.Store.SetGrid(g[0], g[1]) })
+		})
 	}
 	ui.Shortcut(ui.Cmd, ui.KeyB, func() { sh.SidebarShown.Set(!sh.SidebarShown.Peek()) })
 	ui.Row().Style(root).Children(func() {

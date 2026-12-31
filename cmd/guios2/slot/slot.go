@@ -32,6 +32,13 @@ type Pane struct {
 	// layout and the window size. The slot fills it: read it only for
 	// what depends on the size, such as the terminal grid.
 	Rect ui.Reader[layout.Rect]
+	// Scroll takes the wheel and the touchpad before the slot does, and
+	// tells whether it did: a sideways scroll of the scrolling layout.
+	// DragTitle takes the presses and drags of the header, which move the pane.
+	// Click hears a click in the pane that dragged nothing. Each may be nil.
+	Scroll    func(ui.ScrollEvent) bool
+	DragTitle func(ui.PointerEvent)
+	Click     func()
 	// Multifocus tells whether the pane is in the multifocus set, the
 	// panes that take what is typed in the focused one. Nil means never.
 	Multifocus func() bool
