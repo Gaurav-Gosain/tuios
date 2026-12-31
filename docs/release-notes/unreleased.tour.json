@@ -1,0 +1,40 @@
+{
+  "id": "new",
+  "title": "What is new",
+  "about": "Copy files between your machines",
+  "note": "It takes less than one minute.",
+  "order": 0,
+  "track": "review",
+  "steps": [
+    {
+      "title": "Copy between machines",
+      "target": "files-side",
+      "page": "files",
+      "text": "The Files page copies files between your machines. Press {prefix_file_search} in any pane to open it."
+    },
+    {
+      "title": "Open a second side",
+      "target": "files-side",
+      "page": "files",
+      "wait": "two",
+      "text": "Press {files_two_sides} to see two folders side by side."
+    },
+    {
+      "title": "Choose a machine",
+      "target": "files-machine",
+      "page": "files",
+      "text": "Press {files_machine} to show the files of another machine on this side."
+    },
+    {
+      "title": "Copy or drag",
+      "target": "files-side",
+      "page": "files",
+      "text": "Drag a file to the other side, or press {files_copy} to copy it."
+    },
+    {
+      "title": "Choose the folders",
+      "target": "",
+      "text": "Copies go to Downloads. You can choose other folders when you pair a device."
+    }
+  ]
+}

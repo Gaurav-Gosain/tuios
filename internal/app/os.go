@@ -380,6 +380,7 @@ type OS struct {
 	msgView                messageViewState
 	relNotes               releaseNotesState
 	tour                   tourState
+	tourOffer              string
 	tutor                  tutorPane
 	whichKeyRect           image.Rectangle
 	releaseNotesSeen       string

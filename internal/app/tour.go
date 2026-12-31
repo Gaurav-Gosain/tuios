@@ -21,6 +21,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/kitlook"
 	"github.com/Gaurav-Gosain/tuios/internal/learn/lessons"
+	"github.com/Gaurav-Gosain/tuios/internal/releasenotes"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 	"github.com/Gaurav-Gosain/tuios/internal/tour"
 )
@@ -702,7 +703,11 @@ func (m *OS) tours() []*tour.Tour {
 
 func (m *OS) tourPaletteItems() []CommandPaletteItem {
 	var out []CommandPaletteItem
-	for _, t := range m.tours() {
+	list := m.tours()
+	if t := m.newsTour(); t != nil {
+		list = append(list, t)
+	}
+	for _, t := range list {
 		out = append(out, CommandPaletteItem{
 			Name:     "Show me around: " + strings.ToLower(t.Title[:1]) + t.Title[1:],
 			Also:     "tour, guide, learn, tutorial, " + t.About,
@@ -711,6 +716,15 @@ func (m *OS) tourPaletteItems() []CommandPaletteItem {
 		})
 	}
 	return out
+}
+
+func (m *OS) newsTour() *tour.Tour {
+	running, _ := buildIdentity()
+	if _, ok := releasenotes.For(running); !ok || m.LearnMode {
+		return nil
+	}
+	version, _ := releasenotes.Current()
+	return tour.News(version)
 }
 
 const learnURL = "https://tuios.dev/learn?track="
@@ -751,7 +765,41 @@ func (m *OS) syncTutor() {
 	}
 }
 
+func (m *OS) toursOnStart(cfg *config.UserConfig, local bool) {
+	m.queueTourOffer(cfg, local, m.newsTour())
+}
+
+func (m *OS) queueTourOffer(cfg *config.UserConfig, local bool, news *tour.Tour) {
+	offer := ""
+	if news != nil && !m.noticeSeen("tour\x00"+news.Version) {
+		m.markNoticeSeen("tour\x00" + news.Version)
+		offer = "new"
+	}
+	if cfg.FirstRun {
+		offer = "start"
+	}
+	if local && (cfg.Startup.Tours == nil || *cfg.Startup.Tours) {
+		m.tourOffer = offer
+	}
+}
+
+func (m *OS) offerTour() {
+	if m.welcomeAsk || m.GetFocusedWindow() == nil || m.AnyModalKeyOwner() || m.tour.on {
+		return
+	}
+	lead := map[string]string{"start": "New to tuios? ", "new": "See what is new in one minute. "}[m.tourOffer]
+	m.tourOffer = ""
+	how, ok := m.tourText("Press {command_palette} and type tour.")
+	if !ok {
+		how = "Type tuios tour in a pane."
+	}
+	m.showAmbientNotification(lead+strings.ReplaceAll(how, "`", ""), "info", 3*m.Settings.NotificationDuration)
+}
+
 func (m *OS) tourUpkeep() {
+	if m.tourOffer != "" {
+		m.offerTour()
+	}
 	if m.tutor != (tutorPane{}) {
 		m.syncTutor()
 	}

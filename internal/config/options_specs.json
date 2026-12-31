@@ -2024,6 +2024,13 @@
     "default": "true"
   },
   {
+    "path": "startup.tours",
+    "type": "bool",
+    "section": "startup",
+    "description": "Offer a short tour once on the first start, and once after tuios updates to a new version",
+    "default": "true"
+  },
+  {
     "path": "startup.daemon",
     "type": "bool",
     "section": "startup",

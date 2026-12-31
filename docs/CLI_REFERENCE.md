@@ -211,6 +211,9 @@ pages that it opened.
 The palette lists every tour. In the help, press `t` for the tour of that
 section. On the Files page and in the review, press `?`.
 
+On the first start, and after an update, one line offers a tour. Set
+`tours = false` in `[startup]` to turn that off.
+
 ### `tuios thanks`
 
 Show how to support tuios. The command prints two lines and exits. It needs

@@ -274,6 +274,9 @@ type StartupConfig struct {
 	// ReleaseNotes shows the release notes of a new version once, the first
 	// time a client of that version starts (default: true).
 	ReleaseNotes *bool `toml:"release_notes"`
+	// Tours offers a short tour in one line, once on the first start and once
+	// after an update (default: true).
+	Tours *bool `toml:"tours"`
 	// Layout is the tiling scheme a new session arranges its panes with: bsp,
 	// master-stack or scrolling. It only ever decides where a session starts.
 	// Once one is running the scheme is the session's own and travels in its

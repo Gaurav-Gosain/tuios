@@ -320,6 +320,7 @@ func NewOS(opts OSOptions) *OS {
 		if !os.tookOver {
 			os.releaseNotesOnStart(cfg, opts.Client == ClientLocal)
 			os.projectNoticeOnStart(opts.Client == ClientLocal)
+			os.toursOnStart(cfg, opts.Client == ClientLocal)
 		}
 		os.ListKeys = config.ListKeymap(cfg)
 		if opts.BrowserClient {

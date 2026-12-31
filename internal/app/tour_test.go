@@ -7,6 +7,7 @@ import (
 	kcell "tuios.dev/cell"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
+	"github.com/Gaurav-Gosain/tuios/internal/tour"
 )
 
 func tourOS(t *testing.T) *OS {
@@ -84,5 +85,46 @@ func TestTourPutsPagesBack(t *testing.T) {
 	m.endTour()
 	if m.ShowCommandPalette || !m.ShowHelp {
 		t.Fatalf("after the tour: palette %v, help %v", m.ShowCommandPalette, m.ShowHelp)
+	}
+}
+
+// TestTourOfferIsMadeOnce offers the first tour on a first start, and the
+// tour of a new version once for that version. The setting turns both off.
+func TestTourOfferIsMadeOnce(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	news := &tour.Tour{ID: "new", Version: "v9.9.9"}
+	off := false
+	m := tourOS(t)
+	offer := func(cfg *config.UserConfig, isNew bool) string {
+		m.tourOffer = ""
+		if isNew {
+			m.queueTourOffer(cfg, true, news)
+		} else {
+			m.queueTourOffer(cfg, true, nil)
+		}
+		return m.tourOffer
+	}
+	first, later, never := &config.UserConfig{FirstRun: true}, &config.UserConfig{}, &config.UserConfig{}
+	never.Startup.Tours = &off
+	if got := offer(later, false); got != "" {
+		t.Errorf("an ordinary start offers %q", got)
+	}
+	if got := offer(first, false); got != "start" {
+		t.Errorf("a first start offers %q", got)
+	}
+	if got := offer(later, true); got != "new" {
+		t.Errorf("the first start of a new version offers %q", got)
+	}
+	if got := offer(later, true); got != "" {
+		t.Errorf("the second start of a new version offers %q", got)
+	}
+	m.noticesSeen = nil
+	never.FirstRun = true
+	if got := offer(never, true); got != "" {
+		t.Errorf("with startup.tours = false, the start offers %q", got)
+	}
+	never.FirstRun = false
+	if got := offer(later, true); got != "" {
+		t.Errorf("a version that came while the offers were off offers %q", got)
 	}
 }

@@ -532,6 +532,7 @@ The defaults are the ones on Linux. Some defaults are different on macOS.
 | <a id="startup.session"></a>`startup.session` | string | empty | Session a bare "tuios" attaches to. tuios makes it when it is gone, as tuios attach NAME -c does. Empty attaches to the most recent session. |
 | <a id="startup.start_in_terminal_mode"></a>`startup.start_in_terminal_mode` | bool | `false` | Start focused in terminal mode, when a window is present |
 | <a id="startup.tiled"></a>`startup.tiled` | bool | `true` | Start a new session tiled instead of floating. False when the config file has no [startup] table. |
+| <a id="startup.tours"></a>`startup.tours` | bool | `true` | Offer a short tour once on the first start, and once after tuios updates to a new version |
 | <a id="startup.window"></a>`startup.window` | string | empty | Pane, by name or id, that a bare "tuios" focuses in startup.session before it attaches. It needs startup.session. When no pane has that name, the focus does not change. |
 
 ## style

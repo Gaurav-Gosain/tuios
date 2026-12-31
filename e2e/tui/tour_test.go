@@ -244,3 +244,36 @@ func TestTourStartsFromThePage(t *testing.T) {
 	waitGone(t, term, "the tour of the review page after esc", "Skip")
 	waitText(t, term, "the review page the person opened", "show me around")
 }
+
+// TestTourIsOfferedOnTheFirstStart shows one line on a new install and none
+// on the next start. It starts no tour. startup.tours = false hides the line.
+func TestTourIsOfferedOnTheFirstStart(t *testing.T) {
+	const line = "New to tuios?"
+	base := t.TempDir()
+	useShippedLooks(base)
+	first := startIn(t, base, startOpts{cols: 120, rows: 34, shippedLooks: true})
+	waitBoot(t, first)
+	waitText(t, first, "the welcome question", welcomeQuestion)
+	if strings.Contains(first.Screen().Text(), line) {
+		t.Fatalf("the offer is there before the welcome question has an answer:\n%s", first.Snapshot())
+	}
+	sendKeys(t, first, tuitest.Esc)
+	waitGone(t, first, "the welcome question", welcomeQuestion)
+	newWindow(t, first)
+	waitText(t, first, "the offer", line)
+	saveArtifact(t, first, artifactDir(t), "offer")
+	if strings.Contains(first.Screen().Text(), "Skip") {
+		t.Fatalf("a tour started by itself:\n%s", first.Snapshot())
+	}
+	first.Close()
+
+	second := startIn(t, base, startOpts{cols: 120, rows: 34, shippedLooks: true})
+	waitBoot(t, second)
+	newWindow(t, second)
+	if err := second.WaitStable(uiTimeout); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(second.Screen().Text(), line) {
+		t.Fatalf("the offer came a second time:\n%s", second.Snapshot())
+	}
+}

@@ -553,6 +553,7 @@ func init() {
 			{path: "startup.layout"},
 			{path: "startup.start_in_terminal_mode"},
 			{path: "startup.release_notes", label: "Release notes after an update"},
+			{path: "startup.tours", label: "Offer a tour to new people and after an update"},
 			{path: "startup.daemon", label: "Daemon by default"},
 			{path: "startup.session", label: "Start session"},
 			{path: "startup.window", label: "Start pane"},

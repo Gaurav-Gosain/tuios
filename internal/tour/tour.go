@@ -13,7 +13,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/tarpack"
 )
 
-//go:generate go run ../tarpack/gen.go tours.tar.bz2 tours
+//go:generate go run ../tarpack/gen.go tours.tar.bz2 tours ../../docs/release-notes/*.tour.json
 
 //go:embed tours.tar.bz2
 var archive []byte
