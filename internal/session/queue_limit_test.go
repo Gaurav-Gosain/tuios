@@ -40,6 +40,8 @@ func TestQueueUsesTheReportedReset(t *testing.T) {
 	}{
 		{"Usage limit reached. Try again at 2099-01-02T03:04:05Z.", false},
 		{"Usage limit reached. Try again at 2025-01-02T03:04:05Z.", true},
+		{"Usage limit reached. Try again " + time.Now().Add(-30*time.Minute).Format("Jan 2 at 3:04 PM") + ".", true},
+		{"Usage limit reached. Try again " + time.Now().Add(30*time.Minute).Format("Jan 2 at 3:04 PM") + ".", false},
 		{"Build failed", false},
 	} {
 		w.AgentMessage = tc.message

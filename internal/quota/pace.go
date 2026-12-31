@@ -105,6 +105,6 @@ func LimitResetAt(reset string, reported time.Time) time.Time {
 			return t
 		}
 	}
-	reset = strings.ReplaceAll(strings.ReplaceAll(reset, " PM", "pm"), " AM", "am")
+	reset = strings.NewReplacer(" PM", "pm", " AM", "am", " at ", ", ").Replace(reset)
 	return resetTime(reset, reported)
 }
