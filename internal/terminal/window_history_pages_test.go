@@ -17,8 +17,7 @@ import (
 func windowWithDaemonHistory(t testing.TB, rows int) (*Window, vt.Terminal) {
 	t.Helper()
 	src := vt.NewWithScrollback(80, 24, rows)
-	base, ok := src.ScrollbackBase()
-	if !ok {
+	if _, ok := src.ScrollbackBase(); !ok {
 		t.Skip("this backend does not number its history")
 	}
 	for i := range rows + 24 {
@@ -35,7 +34,7 @@ func windowWithDaemonHistory(t testing.TB, rows int) (*Window, vt.Terminal) {
 		w.UnlockIO()
 		t.Fatal(err)
 	}
-	base, _ = src.ScrollbackBase()
+	base, _ := src.ScrollbackBase()
 	w.NoteDaemonHistory(base, src.ScrollbackEpoch(), true)
 	w.UnlockIO()
 	w.SetHistorySource(func(before int64, limit int) (*snapshot.HistoryPage, error) {
