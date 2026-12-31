@@ -177,7 +177,10 @@ func (m *OS) renderCommandPalette() (string, overlay.Geometry, []overlayRowHit) 
 	}
 
 	count := ""
-	if len(filtered) > 0 && len(list) > visible {
+	_, command := commandLineQuery(m.paletteList.Query.String())
+	if command && !m.fileSearch && m.prompt.req == nil && len(filtered) > visible {
+		count = fmt.Sprintf("%d commands", len(filtered))
+	} else if len(filtered) > 0 && len(list) > visible {
 		kind := "commands"
 		switch {
 		case m.fileSearch:
