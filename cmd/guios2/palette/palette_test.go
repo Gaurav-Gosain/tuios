@@ -363,3 +363,12 @@ func TestExactPaneBeatSessionDetail(t *testing.T) {
 		t.Fatal("wrong pane")
 	}
 }
+
+func TestPaletteReadsSnapshot(t *testing.T) {
+	r := setup(t)
+	n := len(r.tt.Untracked())
+	r.search(t, "auth")
+	if reads := r.tt.Untracked(); len(reads) > n {
+		t.Fatalf("search added %d untracked reads", len(reads)-n)
+	}
+}

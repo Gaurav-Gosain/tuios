@@ -237,7 +237,7 @@ func (p *Palette) Items() []*Item {
 		if d.Process != "" {
 			parts = append(parts, d.Process)
 		}
-		it := &Item{Key: "s:" + id, Kind: KindSession, Title: ss.Caption(), Detail: strings.Join(parts, " · "), Status: ss.Status.Peek(),
+		it := &Item{Key: "s:" + id, Kind: KindSession, Title: ui.Untrack(ss.Caption), Detail: strings.Join(parts, " · "), Status: ss.Status.Peek(),
 			run: func() { st.Select(id) }}
 		if i < 9 {
 			it.Window = actions.ChordFor("mod+"+string(rune('1'+i)), p.OS)
@@ -249,7 +249,7 @@ func (p *Palette) Items() []*Item {
 		if ss == nil || ss.Offline.Peek() || len(ss.Panes.Peek()) < 2 {
 			continue
 		}
-		name := ss.Caption()
+		name := ui.Untrack(ss.Caption)
 		for _, pid := range ss.Panes.Peek() {
 			pn := st.Pane(pid)
 			if pn == nil {
