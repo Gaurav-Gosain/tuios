@@ -31,7 +31,7 @@ func (a *App) settings() {
 		a.columns(func() {
 			section("Features", "")
 			card(func() {
-				toggle("Agent features", "Off shows only terminals and files.", setting(a, func(x Settings) bool { return !x.OnlyTerminals }, func(x *Settings, v bool) { x.OnlyTerminals = !v }))
+				toggle("Only terminals", "Show terminals and files only.", setting(a, func(x Settings) bool { return x.OnlyTerminals }, func(x *Settings, v bool) { x.OnlyTerminals = v }))
 			})
 			section("Look", "")
 			card(func() {

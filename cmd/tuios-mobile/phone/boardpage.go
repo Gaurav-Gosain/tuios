@@ -22,13 +22,19 @@ const (
 	columnSide    = 8
 )
 
+type boardPlaces [appui.Columns]*ui.ScrollState
+
 func (a *App) boardPage() {
+	var places boardPlaces
+	for i := range places {
+		places[i] = ui.NewScrollState()
+	}
 	t := &a.tasks
 	safe := ui.Current().SafeArea()
 	wide := func() bool {
 		in := safe.Get()
 		room := a.width() - in.Left - in.Right - railWidth - 2*margin
-		return a.wide() && room >= 3*columnMin*max(1, a.scale())+2*columnGap
+		return a.wide() && !a.lay.Get().Short && room >= 3*columnMin*max(1, a.scale())+2*columnGap
 	}
 	tab := a.tab.Peek()
 	ui.Show(func() bool {
@@ -100,7 +106,7 @@ func (a *App) boardPage() {
 		}, func() {
 			column(s.Padding(12, margin), s.Grow(1)).Children(func() { waits("Loading cards", false) })
 		}, func() {
-			ui.Show(wide, func() { a.wideBoard(view) }, func() { a.narrowBoard(view) })
+			ui.Show(wide, func() { a.wideBoard(view, places) }, func() { a.narrowBoard(view, places) })
 		})
 	})
 	a.sheetAs(t.sheet, "Card", func() string {
@@ -414,7 +420,7 @@ const (
 	columnGap = 12
 )
 
-func (a *App) wideBoard(view *ui.Memo[boardView]) {
+func (a *App) wideBoard(view *ui.Memo[boardView], places boardPlaces) {
 	size, safe, scale := ui.Current().Size(), ui.Current().SafeArea(), textScale()
 	const tightGap = 6
 	room := func() float32 {
@@ -451,7 +457,12 @@ func (a *App) wideBoard(view *ui.Memo[boardView]) {
 					txt(col.String(), font.Header, tone.Text).Style(s.Shrink(1), s.MinWidth(0))
 					txt(a.columnCount(view, col), font.Line, tone.Text2).Style(tabular)
 				})
-				a.columnCards(view, col, columnSide, 16)
+				a.columnCards(view, col, columnSide, 16, places[col])
+				ui.Watch(places[col].Y, func(now, was float32) {
+					if now != was {
+						a.tasks.col.Set(int(col))
+					}
+				})
 			})
 			if col == appui.ColNeedsYou {
 				reveal := func() { el.ScrollIntoView(ui.ScrollIntoViewOptions{NearestContainer: true}) }
@@ -485,7 +496,7 @@ func waitDot() {
 	ui.Box().Style(s.Size(s.Px(8)), s.Radius(4), s.NoShrink(true), s.Background(tone.Need))
 }
 
-func (a *App) narrowBoard(view *ui.Memo[boardView]) {
+func (a *App) narrowBoard(view *ui.Memo[boardView], places boardPlaces) {
 	t := &a.tasks
 	large := func() bool { return a.scale() >= hugeText }
 	tabs := func() {
@@ -519,7 +530,7 @@ func (a *App) narrowBoard(view *ui.Memo[boardView]) {
 		}
 	})
 	withMark(mobile.PageView(t.col, int(appui.Columns), func(i int) {
-		column(s.Height(s.Fill)).Children(func() { a.columnCards(view, appui.Column(i), margin, barRoom+8) })
+		column(s.Height(s.Fill)).Children(func() { a.columnCards(view, appui.Column(i), margin, barRoom+8, places[i]) })
 	}), MarkPages)
 	ui.Show(func() bool { return t.held.Get() != "" }, func() {
 		safe := ui.Current().SafeArea()
@@ -603,30 +614,34 @@ func (a *App) columnTab(view *ui.Memo[boardView], col appui.Column, large bool) 
 	})
 }
 
-func (a *App) columnCards(view *ui.Memo[boardView], col appui.Column, side, end float32) {
-	list := ui.NewMemoFunc(func() []cardView {
-		l := view.Get()[col]
-		if col == appui.ColDone && !a.tasks.all.Get() {
-			l = l[:min(len(l), finishedShown)]
+func (a *App) columnCards(view *ui.Memo[boardView], col appui.Column, side, end float32, sc *ui.ScrollState) {
+	rows := ui.NewMemoFunc(func() []cardView {
+		cards := view.Get()[col]
+		if col == appui.ColDone && !a.tasks.all.Get() && len(cards) > finishedShown {
+			return append(cards[:finishedShown:finishedShown], cardView{})
 		}
-		return l
+		if col == appui.ColToDo || len(cards) == 0 {
+			return append(cards[:len(cards):len(cards)], cardView{})
+		}
+		return cards
 	}, slices.Equal)
-	more := func() int {
-		if col != appui.ColDone || a.tasks.all.Get() {
-			return 0
-		}
-		return max(0, len(view.Get()[col])-finishedShown)
-	}
 	column(s.Grow(1), s.Basis(0), s.MinHeight(0), s.Position(s.Relative)).Children(func() {
-		scroll := ui.ScrollView().Style(s.Grow(1), s.Basis(0), columnStyle).ScrollbarInsets(s.Edges{Right: 1, Bottom: 12, Top: 2})
-		sc := transientScroll(scroll, false)
-		scroll.Children(func() {
-			column(s.Gap(12), s.Padding(2, side, end, side)).Children(func() {
-				ui.For(list, func(v cardView) string { return v.key }, a.taskCard)
-				ui.Show(func() bool { return more() > 0 }, func() {
-					button(func() string { return "Show " + strconv.Itoa(more()) + " more" }, lookQuiet, func() { a.tasks.all.Set(true) })
+		list := ui.List(rows, func(v cardView) string { return v.key }, func(v cardView, _ ui.ListRow) {
+			if v.key != "" {
+				a.taskCard(v)
+				return
+			}
+			if col == appui.ColToDo {
+				tap("Add a card", a.writeCard).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Center), s.Gap(8), s.MinHeight(48), s.Radius(controlRadius), s.Background(tone.Fill)).Children(func() {
+					Icon("plus", 18, tone.Text2)
+					txt("Add a card", font.Button, tone.Text2)
 				})
-				ui.Show(func() bool { a.on(); return len(list.Get()) == 0 && col != appui.ColToDo && a.boardComplete() }, func() {
+				return
+			}
+			ui.Show(func() bool { return len(view.Get()[col]) > 0 }, func() {
+				button(func() string { return "Show " + strconv.Itoa(len(view.Get()[col])-finishedShown) + " more" }, lookQuiet, func() { a.tasks.all.Set(true) })
+			}, func() {
+				ui.Show(func() bool { a.on(); return a.boardComplete() }, func() {
 					txt(map[appui.Column]string{
 						appui.ColWorking:  "No agent is at work on a card.",
 						appui.ColNeedsYou: "Nothing needs you.",
@@ -634,15 +649,13 @@ func (a *App) columnCards(view *ui.Memo[boardView], col appui.Column, side, end 
 						appui.ColDone:     "Nothing is finished yet.",
 					}[col], font.Line, tone.Text3).Style(s.Padding(8, 4))
 				})
-				if col == appui.ColToDo {
-					tap("Add a card", a.writeCard).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Center), s.Gap(8), s.MinHeight(48), s.Radius(controlRadius), s.Background(tone.Fill)).Children(func() {
-						Icon("plus", 18, tone.Text2)
-						txt("Add a card", font.Button, tone.Text2)
-					})
-				}
 			})
-		})
-		if side == columnSide {
+		}).EstimatedRowHeight(180)
+		list.Style(s.Grow(1), s.Basis(0), s.MinHeight(0), s.Padding(2, side, end, side), s.Gap(12)).ScrollbarInsets(s.Edges{Right: 1, Bottom: 12, Top: 2})
+		trackTransient(list.Element, sc, false)
+		if side != columnSide {
+			a.pageEdges(list.Element, sc)
+		} else {
 			ui.Show(func() bool { return sc.MaxY()-sc.Y() > 1 }, func() {
 				ui.Box().IgnoreInput(true).Style(s.Position(s.Absolute), s.Bottom(0), s.Left(side), s.Right(side), s.Height(20)).Draw(func(p *ui.Painter, box ui.Rect) {
 					theme := p.Theme()

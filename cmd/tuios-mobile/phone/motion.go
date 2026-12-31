@@ -269,6 +269,11 @@ func list[T, K comparable](rows *ui.Memo[[]T], key func(T) K, row func(k K, now 
 
 func transientScroll(el ui.Element, horizontal bool) *ui.ScrollState {
 	sc := ui.NewScrollState()
+	trackTransient(el, sc, horizontal)
+	return sc
+}
+
+func trackTransient(el ui.Element, sc *ui.ScrollState, horizontal bool) {
 	el.TrackScroll(sc).Scrollbars(false)
 	position := sc.Y
 	if horizontal {
@@ -288,5 +293,22 @@ func transientScroll(el ui.Element, horizontal bool) *ui.ScrollState {
 		}
 		el.ScrollbarStyle(ui.ScrollbarStyle{ThumbWidth: 2, TrackWidth: 6, Thumb: tone.Text3.Alpha(0.65 * alpha), Flush: true})
 	})
-	return sc
+}
+
+func (a *App) pageEdges(el ui.Element, sc *ui.ScrollState) {
+	type edge struct {
+		top, bottom bool
+		ink         s.Color
+	}
+	ui.Watch(func() edge { return edge{sc.Y() > 1, sc.MaxY()-sc.Y() > 1, a.pageTone()} }, func(now, _ edge) {
+		el.DrawOver(func(p *ui.Painter, box ui.Rect) {
+			h := min(float32(12), box.H/4)
+			if now.top {
+				p.FillGradient(ui.Rect{X: box.X, Y: box.Y, W: box.W, H: h}, ui.LinearGradient{From: now.ink, To: now.ink.Alpha(0), Angle: 180}, 0)
+			}
+			if now.bottom {
+				p.FillGradient(ui.Rect{X: box.X, Y: box.Y + box.H - h, W: box.W, H: h}, ui.LinearGradient{From: now.ink.Alpha(0), To: now.ink, Angle: 180}, 0)
+			}
+		})
+	})
 }

@@ -655,7 +655,21 @@ func (a *App) nameAgain() {
 		machineHead(fixed(p.step.Machine), nil)
 	}
 	txt(ErrNameInUse.Error(), font.Body, tone.Text).Role(ui.RoleStatus)
-	exact(form("Name of this device", "tablet", "You can use the same code.", p.name)).ReturnKey(ui.ReturnGo).OnSubmit(a.sendName)
+	column(s.Gap(8)).Children(func() {
+		exact(form("Name of this device", "tablet", "", p.name)).ReturnKey(ui.ReturnGo).OnSubmit(a.sendName)
+		txt(func() string {
+			raw := p.name.Get()
+			name := DeviceName(raw)
+			switch {
+			case name == "":
+				return "Use a letter from A to Z or a number."
+			case name != raw:
+				return "The machine uses " + name + "."
+			default:
+				return "You can use the same code."
+			}
+		}, font.Small, tone.Text2).Role(ui.RoleStatus)
+	})
 	column(s.Gap(10)).Children(func() {
 		ui.Show(func() bool { return !a.pinned() }, a.nameOnce)
 		button("Use another code", lookQuiet, func() {

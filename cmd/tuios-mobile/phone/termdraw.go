@@ -74,7 +74,7 @@ func (f *faces) set(pt *ui.Painter, size float32) {
 }
 
 func (f *faces) index(run termview.Run, first rune) uint8 {
-	if moreRunes[first] && run.Cells == 1 {
+	if first >= 0x2010 && run.Cells == 1 && terminalFonts() == nil && moreRunes[first] {
 		return 4
 	}
 	var i uint8
@@ -141,6 +141,7 @@ func symbolInk(r rune) inkBox {
 }
 
 func drawSymbol(pt *ui.Painter, cell ui.Rect, room float32, r rune, size float32, c s.Color) {
+	_ = terminalFonts()
 	ink := symbolInk(r)
 	wide, high := ink.right-ink.left, ink.bottom-ink.top
 	if 0xe0c0 <= r && r <= 0xe0d7 {

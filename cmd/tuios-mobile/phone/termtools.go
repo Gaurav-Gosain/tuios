@@ -309,11 +309,12 @@ func (v *paneView) paste() {
 
 func (a *App) copySelection(p *openPane) {
 	t := p.Term()
-	if !t.HasSelection() {
+	text := t.SelectedText()
+	if text == "" {
 		a.say("Long press a word, then drag to choose text.", nil)
 		return
 	}
-	a.copyTerminalText(t.SelectedText())
+	a.copyTerminalText(text)
 	t.ClearSelection()
 	p.repaint()
 }

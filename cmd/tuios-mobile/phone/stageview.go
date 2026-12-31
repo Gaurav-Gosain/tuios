@@ -69,7 +69,8 @@ func (p *stagePart) bar(root bool) {
 			p.barActions(true)
 		})
 	}, func() {
-		narrow := func() bool { return p.phone() && a.terminalsOnly() && a.width() < max(370, 300*a.scale()) }
+		dense := func() bool { return p.phone() && a.terminalsOnly() && a.width() < 450*a.scale() }
+		narrow := func() bool { return dense() && a.width() < max(370, 360*a.scale()) }
 		place := func() {
 			line(func() string {
 				a.on()
@@ -82,14 +83,14 @@ func (p *stagePart) bar(root bool) {
 				return st.at.Machine
 			}, font.Small, tone.Text2)
 		}
-		row(s.Gap(8), s.NoShrink(true), s.MinHeight(56), s.Padding(4, 8), s.When(narrow, s.Padding(0, 4), s.Gap(0), s.MinHeight(48))).Children(func() {
+		row(s.Gap(8), s.NoShrink(true), s.MinHeight(56), s.Padding(4, 8), s.When(dense, s.Gap(0)), s.When(narrow, s.Padding(0, 4), s.MinHeight(48))).Children(func() {
 			ui.Show(func() bool { return !root || p.phone() }, func() {
 				tap("Back", func() { a.back() }).Style(s.Size(s.Px(48)), s.Radius(24), s.MarginRight(-8), s.When(narrow, s.Width(44), s.MarginRight(0)), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 					Icon("chevron-left", 22, tone.Text)
 				})
 			})
 			row(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(12)).Children(func() {
-				a.opens(tap(func() string { return "Other terminals, " + name() }, nil), p.titlePage).Style(s.MinWidth(0), s.NoShrink(false), s.Shrink(1), s.MinHeight(48), s.Direction(s.Vertical), s.Align(s.Stretch), s.Justify(s.Center), s.Radius(14), s.Padding(2, 8), s.When(narrow, s.Padding(2, 0), s.Grow(1))).Children(func() {
+				a.opens(tap(func() string { return "Other terminals, " + name() }, nil), p.titlePage).Style(s.MinWidth(0), s.NoShrink(false), s.Shrink(1), s.MinHeight(48), s.Direction(s.Vertical), s.Align(s.Stretch), s.Justify(s.Center), s.Radius(14), s.Padding(2, 8), s.When(dense, s.Padding(2, 0), s.Grow(1))).Children(func() {
 					row(s.Gap(5), s.MinWidth(0)).Children(func() {
 						normal, small := textSize(font.Header), textSize(font.Small)
 						line(name, font.Header, tone.Text).Style(s.SingleLine(true), s.MaxLines(1), s.Shrink(1), s.MinWidth(0), s.FontSize(func() float32 {

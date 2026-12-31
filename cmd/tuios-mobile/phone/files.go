@@ -587,6 +587,7 @@ func (p *folderPage) rows() {
 			p.row(r)
 		})
 		l.EstimatedRowHeight(rowHeight).Label("Files").Style(s.Grow(1), s.Basis(0), s.PaddingX(margin-12), s.PaddingBottom(12))
+		p.a.pageEdges(l.Element, transientScroll(l.Element, false))
 		c, pull := ui.Current(), ui.NewSignal(false)
 		l.PullToRefresh(pull, func() {
 			p.again()

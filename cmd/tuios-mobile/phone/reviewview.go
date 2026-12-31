@@ -363,7 +363,9 @@ func (a *App) changedFile(st *reviewState, wide bool) {
 					ui.Box().Style(s.Height(32))
 				}
 			}).EstimatedRowHeight(fontCode.Line + 2).Overscan(0)
-			list.Style(s.Grow(1), s.Basis(0), s.MinHeight(0)).TrackScroll(v.place)
+			list.Style(s.Grow(1), s.Basis(0), s.MinHeight(0))
+			trackTransient(list.Element, v.place, false)
+			a.pageEdges(list.Element, v.place)
 		})
 		a.linePicker(st, name, rows.Get, pick, list)
 		ui.Watch(func() reviewRowKey {

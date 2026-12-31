@@ -104,6 +104,7 @@ func (a *App) tabsShown() []Tab {
 }
 
 func (a *App) chooseMode() {
+	a.warmFonts()
 	a.scroll(false, func() {
 		column(s.Width(s.Fill), s.MaxWidth(readWidth), s.AlignSelf(s.Center), s.PaddingTop(40), s.Gap(12)).Children(func() {
 			a.lead(fixed("How do you want to use tuios?"), fixed("You can change this later in Settings."))
@@ -204,7 +205,13 @@ func (a *App) terminalMachine(name string, recent *ui.Memo[[]Machine]) {
 	column(s.PaddingTop(12), s.Gap(8)).Children(func() {
 		card(func() {
 			item{Icon: "laptop", Name: fixed(name), Line: func() string { return machineWords(of()) }, First: true, Dot: func() s.Color { return machineLamp(of()).color() }, Tap: func() { a.Open(Route{Kind: routeMachine, Machine: name, Title: name}, false) }}.show().Style(s.Background(tone.Accent.Alpha(0.07)))
-			ui.Show(func() bool { return of().Status.State == dc.TransportDown }, func() { hairline(16); button("Try again", lookQuiet, func() { a.B.Retry(name) }) })
+			ui.Show(func() bool {
+				state := of().Status.State
+				return state == dc.TransportDown || state == dc.TransportConnecting
+			}, func() {
+				hairline(16)
+				button("Try again", lookQuiet, func() { a.B.Retry(name) }).Disabled(func() bool { return of().Status.State != dc.TransportDown })
+			})
 			sessions := ui.NewMemoFunc(func() []dc.SessionRow {
 				for _, m := range recent.Get() {
 					if m.Name == name {

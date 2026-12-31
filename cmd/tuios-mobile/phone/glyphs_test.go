@@ -206,3 +206,19 @@ func TestPaneSymbols(t *testing.T) {
 		})
 	}
 }
+
+func TestTerminalLoadsSymbolFontsOnDemand(t *testing.T) {
+	load := terminalFonts
+	defer func() { terminalFonts = load }()
+	requested := false
+	terminalFonts = func() error { requested = true; return load() }
+	for _, screen := range []string{"ok  web/auth 0.025s", "\uf07b"} {
+		term := termview.New(24, 8, termview.Palette{}, nil)
+		_, _ = term.Write([]byte(screen))
+		_, tt := openWith(t, &artBackend{t: term}, onePane("build"), nil, 393, 280, 2)
+		_ = tt.Image()
+		if requested != (screen == "\uf07b") {
+			t.Fatalf("symbol font request for %q: %v", screen, requested)
+		}
+	}
+}

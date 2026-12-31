@@ -70,7 +70,6 @@ func (a *App) paneView(r Route, chosen, alone func() bool) ui.Element {
 }
 
 func (a *App) newPaneView(r Route, chosen, alone func() bool) *paneView {
-	_ = terminalFonts()
 	v := &paneView{a: a, r: r, p: a.pane(r), c: ui.Current(), win: ui.Current().Size(), chosen: chosen, alone: alone, tools: ui.NewSignal(paneTools{}), find: newPaneFind()}
 	v.ps.grown = 1
 	v.room = v.c.SafeArea()
