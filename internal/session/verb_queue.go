@@ -111,7 +111,7 @@ func (d *Daemon) verbQueuePrompt(cs *connState, params json.RawMessage) (any, *v
 	)
 	if p.ClientID != "" {
 		key := newQueueDedupKey(e.origin, target.ID, p.ClientID)
-		digest := requestDigest(p.Text, p.Parts)
+		digest := queueDigest(text, p.Parts)
 		e.client = key.client()
 		e.client.Digest = digest
 		res, repeat, verr = d.queueDedup.once(key, digest, queueDedupNow(), queue)

@@ -58,6 +58,11 @@ func requestDigest(fields ...any) string {
 	return hex.EncodeToString(sum[:16])
 }
 
+func queueDigest(text string, parts []queuePart) string {
+	blocks := slices.DeleteFunc(slices.Clone(parts), func(p queuePart) bool { return p.Kind == queuePartText })
+	return requestDigest(text, slices.Concat([]queuePart{}, blocks))
+}
+
 func requestIDReused(param, stored, digest string) *verbError {
 	if stored == "" || digest == "" || stored == digest {
 		return nil
