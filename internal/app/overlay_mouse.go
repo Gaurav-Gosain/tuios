@@ -387,12 +387,7 @@ func (m *OS) overlayRowClick(kind string, row overlayRowHit, lx, ly int) tea.Cmd
 		items := m.settingsCurrentItems()
 		if row.Idx < len(items) {
 			switch items[row.Idx].Control {
-			case controlString:
-				m.SettingsBeginEdit()
-				return nil
-			case controlStatus:
-				return m.SettingsActivate()
-			case controlColor:
+			case controlString, controlStatus, controlColor:
 				return m.SettingsActivate()
 			}
 		}
