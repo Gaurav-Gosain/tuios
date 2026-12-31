@@ -184,8 +184,8 @@ tuios.dev/trp v0.0.0-20261231122954-000c4841580d h1:mepFCuoEaXp1RRLScdPGQEh4FVYs
 tuios.dev/trp v0.0.0-20261231122954-000c4841580d/go.mod h1:ICPrVfk3VqGlAbjEbWG5NgUmRSiG5G4qvez4OIUd4HM=
 tuios.dev/ui v0.0.0-20261231123927-b5a9aa4c8b63 h1:lUdnztW4Znic9QXp/q33CjB622WGm+Lb2gw3fTt7ODM=
 tuios.dev/ui v0.0.0-20261231123927-b5a9aa4c8b63/go.mod h1:7K2PETBP9iHacgi01jhKUdYwkrKXH8tYowArSPOm5OU=
-tuios.dev/ui/chart v0.0.0-20261230195857-7f9c7f1215ca h1:8RGtwfngLSsJUX0wSch3BlTgtYGtXRo/pZHZhfAkcYY=
-tuios.dev/ui/chart v0.0.0-20261230195857-7f9c7f1215ca/go.mod h1:/bY2wQ16sZ3oKdbDtYmjhPsRoCV5E2x8kME+TDOTIH4=
+tuios.dev/ui/chart v0.0.0-20261231124018-a37bdfe88e6b h1:ZyaWVPbZtFK8C0nlRhQrB6sl8PS5eB66URC2Yx+zN9g=
+tuios.dev/ui/chart v0.0.0-20261231124018-a37bdfe88e6b/go.mod h1:gddgjuKvdLqRZ1SVdWY7EAFwNEgpAM1dYQWvuuZbJ9I=
 tuios.dev/ui/cli v0.0.0-20261230200038-e40c9f9ba847 h1:RALPNO13XM+pSXjkks05cmTNvBLPT4n+uNlA1qIJS7A=
 tuios.dev/ui/cli v0.0.0-20261230200038-e40c9f9ba847/go.mod h1:t5W+14jwcTbQsMiupoE4txwerqnUxQaa+aifSZ1xcio=
 tuios.dev/vt v0.3.4-0.20261231120229-e8114321bee5 h1:gedmbeaFu5H6hvwDBq8NVtvhIuyTQ1agNKzxSy7EHFY=
