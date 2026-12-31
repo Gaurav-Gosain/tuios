@@ -57,20 +57,20 @@ func TestQueuedTextsStayWithTheirAgent(t *testing.T) {
 }
 
 // TestDeleteWithoutTheWholeText: the app has only the start of the message, so
-// it offers no Take back, and it asks before it deletes.
+// it offers no Edit, and it asks before it deletes.
 func TestDeleteWithoutTheWholeText(t *testing.T) {
 	r := openTalk(t, 2, 393, 852, func(b *talkBack) { b.queue = []Queued{{ID: "q1", Preview: "only the start"}} })
 	r.until("the queue", func() bool { return len(r.talk().queue.list) > 0 })
 	r.settle()
 	r.openQueue()
-	if _, ok := r.AccessNamed("Take back: only the start"); ok {
-		t.Fatal("Take back shows")
+	if _, ok := r.AccessNamed("Edit: only the start"); ok {
+		t.Fatal("Edit shows")
 	}
-	r.tap("Delete: only the start")
+	r.tap("Remove: only the start")
 	if r.b.called("unqueue q1") {
 		t.Fatal("the message went before the person confirmed")
 	}
-	r.tap("Delete")
+	r.tap("Remove")
 	r.until("the message goes", func() bool { return r.b.called("unqueue q1") && !r.HasText("1 message waits") })
 }
 
@@ -91,7 +91,7 @@ func (b *lostCancel) Unqueue(t Target, id string, x dc.Expect) error {
 // it by itself.
 func TestLostCancelKeepsTheText(t *testing.T) {
 	for _, did := range []bool{true, false} {
-		for _, press := range []string{"Send now", "Take back"} {
+		for _, press := range []string{"Send now", "Edit"} {
 			t.Run(fmt.Sprint(press, did), func(t *testing.T) {
 				r := openTalk(t, 2, 393, 852, func(b *talkBack) { b.queue = []Queued{{ID: "q1", Preview: "the plan"}} })
 				r.a.B = &lostCancel{r.b, did}
@@ -323,11 +323,11 @@ func TestOldQueueTakesNoAction(t *testing.T) {
 	if !r.HasText("old words") || !r.HasText("Checking the queue") {
 		t.Errorf("the old row is gone: %q", r.Texts())
 	}
-	r.lacks("Send now: old words", "Take back: old words")
+	r.lacks("Send now: old words", "Edit: old words")
 	r.a.change(func() { r.a.unqueue(r.talk(), Queued{Daemon: "old", ID: "q1", Preview: "old words"}, true) })
 	close(b.finish)
 	r.until("the new queue", func() bool { return r.HasText("new words") && !r.HasText("old words") })
-	r.lacks("Send now: new words", "Take back: new words")
+	r.lacks("Send now: new words", "Edit: new words")
 	if r.b.called("unqueue q1") || r.b.called("send-now old words") {
 		t.Errorf("an old row acted: %q", r.b.calls)
 	}
@@ -345,11 +345,11 @@ func TestDeleteOfAnotherMessage(t *testing.T) {
 			r.until("the queue", func() bool { return len(r.talk().queue.list) > 0 })
 			r.settle()
 			r.openQueue()
-			r.tap("Delete: old words")
+			r.tap("Remove: old words")
 			r.queueIs(next)
 			r.Advance(4 * time.Second)
 			r.until("the other message", func() bool { l := r.talk().queue.list; return len(l) > 0 && l[0] == next })
-			r.tap("Delete")
+			r.tap("Remove")
 			r.until("the words", func() bool { return strings.Contains(strings.Join(r.Texts(), "\n"), says) })
 			if r.b.called("unqueue q1") {
 				t.Error("the other message is gone")
@@ -513,7 +513,7 @@ func TestClosedStaysClosedOffline(t *testing.T) {
 // queue and before the person takes the message back. The new queue stays, and
 // the text is in the message box.
 func TestTakeBackFromAnotherRun(t *testing.T) {
-	for _, press := range []string{"Send now", "Take back"} {
+	for _, press := range []string{"Send now", "Edit"} {
 		t.Run(press, func(t *testing.T) {
 			r := openTalk(t, 2, 393, 852, func(b *talkBack) { b.queue = []Queued{{Daemon: "old", ID: "q1", Preview: "old words"}} })
 			r.a.change(func() { r.a.keepText(readerAt, "old", "q1", "old words") })

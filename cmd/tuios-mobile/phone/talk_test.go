@@ -618,7 +618,7 @@ func TestStopStaysWhileThePersonTypes(t *testing.T) {
 }
 
 // TestQueueShowsAndGivesBack: the messages that wait on the machine show over
-// the box. Take back puts the words into it, and Send now sends them at once.
+// the box. Edit puts the words into it, and Send now sends them at once.
 func TestQueueShowsAndGivesBack(t *testing.T) {
 	r := openTalk(t, 5, 393, 852, atWork, func(b *talkBack) {
 		b.queue = []Queued{{ID: "q7", Preview: "then the docs", State: "waiting"}, {ID: "q8", Preview: "and the ch", State: "waiting"}}
@@ -632,7 +632,7 @@ func TestQueueShowsAndGivesBack(t *testing.T) {
 	r.a.change(func() { r.a.keepText(readerAt, "", "q7", "then the docs, please") })
 	r.settle()
 	r.openQueue()
-	r.tap("Take back: then the docs, please")
+	r.tap("Edit: then the docs, please")
 	d := r.a.draft(talkDraft + readerAt.key())
 	r.until("the words come back", func() bool { return d.Peek() == "then the docs, please" })
 	if r.HasText("messages wait") || r.HasText("message waits") {
