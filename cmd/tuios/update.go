@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"runtime/debug"
+	"syscall"
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/herdrplugin"
@@ -47,13 +48,15 @@ func runUpdate(opts updateOptions) error {
 		return refuseToReplace(prov, facts)
 	}
 	dir := filepath.Dir(facts.Path)
-	if !opts.check && !release.Writable(dir) {
-		return &diagnosticError{
-			What:  fmt.Sprintf("%s is not writable by you.", dir),
-			Cause: "The binary lives in a directory this user cannot write to, so it cannot be replaced in place.",
-			Fix: "re-run the installer, which asks for sudo when it needs it:\n" +
-				"  curl -fsSL https://raw.githubusercontent.com/" + release.Repo + "/main/install.sh | bash",
+	if !opts.check {
+		if err := release.CheckWritable(dir); err != nil {
+			return updateWriteError(dir, err)
 		}
+		unlock, err := lockUpdate(dir)
+		if err != nil {
+			return err
+		}
+		defer unlock()
 	}
 
 	src := opts.source
@@ -155,6 +158,19 @@ func ownerNoun(prov release.Provenance) string {
 	return "whatever installed it"
 }
 
+func updateWriteError(dir string, err error) error {
+	fix := "Check the folder permissions or install tuios in a folder you can write to."
+	if errors.Is(err, syscall.ENOSPC) {
+		fix = "Free space on this disk and run 'tuios update' again."
+	}
+	return &diagnosticError{
+		What:  fmt.Sprintf("Cannot update tuios in %s.", dir),
+		Cause: err.Error(),
+		Fix:   fix,
+		Err:   err,
+	}
+}
+
 func installRelease(ctx context.Context, src release.Source, rel release.Release,
 	facts *release.Facts, dir string, out io.Writer,
 ) error {
@@ -165,10 +181,16 @@ func installRelease(ctx context.Context, src release.Source, rel release.Release
 
 	wanted := []string{"tuios"}
 	webPath := filepath.Join(dir, release.ExecutableName("tuios-web"))
-	if _, err := os.Stat(webPath); err == nil {
-		wanted = append(wanted, "tuios-web")
-	} else {
+	info, err := os.Lstat(webPath)
+	switch {
+	case os.IsNotExist(err):
 		fmt.Fprintln(out, "No tuios-web beside it, so only tuios is being updated.")
+	case err != nil:
+		return &diagnosticError{What: "Cannot check " + webPath + ".", Cause: err.Error(), Fix: "Check the folder permissions and run 'tuios update' again.", Err: err}
+	case !info.Mode().IsRegular() || sameFile(webPath, facts.Path):
+		fmt.Fprintf(out, "Skipped %s. Update tuios-web separately with its installer.\n", webPath)
+	default:
+		wanted = append(wanted, "tuios-web")
 	}
 
 	var staged []*release.Staged
@@ -225,34 +247,58 @@ func installRelease(ctx context.Context, src release.Source, rel release.Release
 			}
 		}
 
-		target := filepath.Join(dir, exe)
+		target := facts.Path
+		if binary == "tuios-web" {
+			target = webPath
+		}
 		s, err := release.Stage(target, data, release.BinaryMode(target))
 		if err != nil {
-			return err
+			return updateWriteError(dir, err)
 		}
 		staged = append(staged, s)
 	}
 
-	for i, s := range staged {
-		if err := s.Commit(); err != nil {
-			if i > 0 {
-				return &diagnosticError{
-					What:  "The update was applied to only one of the two binaries.",
-					Cause: err.Error(),
-					Extra: []string{"tuios and tuios-web now report different versions."},
-					Fix: "re-run the installer to put both at the same version:\n" +
-						"  curl -fsSL https://raw.githubusercontent.com/" + release.Repo + "/main/install.sh | bash",
-				}
-			}
-			return err
-		}
+	if err := commitUpdate(staged); err != nil {
+		return updateWriteError(dir, err)
+	}
+	for _, s := range staged {
 		fmt.Fprintf(out, "Replaced %s\n", s.Target)
 	}
 
 	fmt.Fprintf(out, "\nUpdated to %s.\n", rel.Tag)
-	updateFirstPartyPlugins(filepath.Join(dir, release.ExecutableName("tuios")), out)
+	updateFirstPartyPlugins(facts.Path, out)
 	reportDaemonAfterUpdate(out)
 	return nil
+}
+
+func commitUpdate(staged []*release.Staged) error {
+	if len(staged) == 1 {
+		return staged[0].Commit()
+	}
+	main, web := staged[0], staged[1]
+	dir, err := os.MkdirTemp(filepath.Dir(main.Target), ".tuios-backup-*")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.Remove(dir) }()
+	backup := filepath.Join(dir, "tuios")
+	if err := os.Link(main.Target, backup); err != nil {
+		if err := main.Commit(); err != nil {
+			return err
+		}
+		return web.Commit()
+	}
+	if err := main.Commit(); err != nil {
+		_ = os.Remove(backup)
+		return err
+	}
+	if err := web.Commit(); err != nil {
+		if restore := os.Rename(backup, main.Target); restore != nil {
+			return fmt.Errorf("cannot restore tuios. Keep the previous copy at %s and reinstall both binaries: %w", backup, errors.Join(err, restore))
+		}
+		return err
+	}
+	return os.Remove(backup)
 }
 
 func updateFirstPartyPlugins(bin string, out io.Writer) {
@@ -406,7 +452,7 @@ func explainLookupError(err error, prerelease bool) error {
 }
 
 func reportDaemonAfterUpdate(out io.Writer) {
-	fmt.Fprintln(out, "The daemon is still running the old build. Sessions you have open keep working.")
+	fmt.Fprintln(out, "This update leaves any running daemon and its sessions unchanged.")
 	fmt.Fprintln(out, "To move it to the new one and keep every program running, run `"+serverCommand("daemon upgrade")+"` (experimental).")
 	fmt.Fprintln(out, "It says why when the daemon cannot be upgraded live. `"+serverCommand("restart-server")+"`, or \"Restart the daemon\" in the command palette, then restarts it: the panes come back, but the programs in them stop.")
 }

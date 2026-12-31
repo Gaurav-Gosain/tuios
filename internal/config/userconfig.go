@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
@@ -2298,18 +2299,26 @@ func createDefaultConfig() (*UserConfig, error) {
 	return createDefaultConfigOpts(false)
 }
 
+func firstConfigWarning(err error) string {
+	if errors.Is(err, syscall.ENOSPC) {
+		return "tuios could not save config.toml. Free disk space and start tuios again."
+	}
+	return "tuios could not save config.toml. Check the folder permissions or set XDG_CONFIG_HOME to a writable folder."
+}
+
 func createDefaultConfigOpts(skipKeybinds bool) (*UserConfig, error) {
 	configPath := configurePath()
 	if configPath == "" {
-		var err error
-		configPath, err = xdg.ConfigFile("tuios/config.toml")
-		if err != nil {
-			return nil, errfmt.Errorf("failed to get config path: %w", err)
+		if !filepath.IsAbs(xdg.ConfigHome) {
+			return nil, errors.New("cannot find the configuration folder. Set XDG_CONFIG_HOME to a writable folder with an absolute path")
 		}
+		configPath = filepath.Join(xdg.ConfigHome, "tuios", "config.toml")
 	}
 	first := FirstRunConfig(configPath, "")
+	var warning string
 	if err := writeFirstConfig(first, configPath); err != nil {
-		log.Printf("Warning: tuios could not write %s: %v", configPath, err)
+		warning = firstConfigWarning(err)
+		log.Printf("%s %s: %v", warning, configPath, err)
 	}
 	lc, err := loadLayered(configPath, true)
 	if err != nil {
@@ -2329,6 +2338,9 @@ func createDefaultConfigOpts(skipKeybinds bool) (*UserConfig, error) {
 	}
 	if !skipKeybinds {
 		cfg.LoadWarnings = append(cfg.LoadWarnings, DroppedWarnings(DropUnreadableKeys(cfg, lc))...)
+	}
+	if warning != "" {
+		cfg.LoadWarnings = append(cfg.LoadWarnings, warning)
 	}
 	cfg.FirstRun = true
 	firstConfigPath.Store(&configPath)

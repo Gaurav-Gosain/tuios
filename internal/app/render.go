@@ -824,9 +824,10 @@ func (m *OS) View() tea.View {
 	if notice := m.ExitNotice(); notice != "" {
 		view.SetContent(notice + "\n")
 		view.AltScreen = false
-		if m.screen != nil {
+		if m.screen != nil && !m.exitNoticePrinted {
 			m.screen.Close()
 			m.screen.Print(view.Content)
+			m.exitNoticePrinted = true
 		}
 		return view
 	}

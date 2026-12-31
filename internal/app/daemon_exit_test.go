@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/Gaurav-Gosain/tuios/internal/termio"
+	"github.com/charmbracelet/colorprofile"
 )
 
 // TestRemoteExitNoticeIsTheLastFrame checks what an SSH or web client leaves on
@@ -65,5 +67,20 @@ func TestQueuedDaemonExitReachesUpdate(t *testing.T) {
 	}
 	if m.ExitReason != ExitDaemonLost {
 		t.Fatalf("exit reason %v, want ExitDaemonLost", m.ExitReason)
+	}
+}
+
+func TestRemoteExitNoticePrintsOnce(t *testing.T) {
+	var out strings.Builder
+	m := &OS{RemoteClient: true, ExitReason: ExitDaemonUpgraded}
+	m.UseScreen(&out, nil, colorprofile.TrueColor, termio.Output{})
+	for range 5 {
+		if view := m.View(); view.AltScreen || !strings.Contains(view.Content, "Connect again") {
+			t.Fatalf("bad final view: %q", view.Content)
+		}
+	}
+	m.CloseScreen()
+	if n := strings.Count(out.String(), "Connect again"); n != 1 {
+		t.Fatalf("got %d reconnect messages, want one", n)
 	}
 }

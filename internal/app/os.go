@@ -484,6 +484,7 @@ type OS struct {
 	cachedViewContent    viewContent
 	renderSkipped        bool
 	screen               *termio.Screen
+	exitNoticePrinted    bool
 	stringConsole        *stringConsole
 	hostInput            HostInput
 	screenSeq            uint64

@@ -20,7 +20,7 @@ func newDoctorCommand() *cobra.Command {
 		Use:   "doctor",
 		Short: "Check that parts of tuios are set up and working",
 	}
-	cmd.AddCommand(newDoctorAgentsCommand(), newDoctorShellCommand(), newDoctorKeepAwakeCommand())
+	cmd.AddCommand(newDoctorInstallCommand(), newDoctorAgentsCommand(), newDoctorShellCommand(), newDoctorKeepAwakeCommand())
 	return cmd
 }
 

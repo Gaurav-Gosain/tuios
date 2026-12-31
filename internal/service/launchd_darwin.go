@@ -182,6 +182,18 @@ func Get(name string) Status {
 	return st
 }
 
+// InspectAgent also checks for an agent that remains loaded after uninstall.
+func InspectAgent(name string) Status {
+	st := Get(name)
+	if !st.Installed && checkHome() == nil {
+		if _, err := os.Stat(plistPath(name)); os.IsNotExist(err) {
+			loaded := loadedAgent(name)
+			st.Detail, st.Running, st.PID = loaded.Detail, loaded.Running, loaded.PID
+		}
+	}
+	return st
+}
+
 func loadedAgent(name string) Status {
 	st := Status{Name: name}
 	out, err := childproc.Command("/bin/launchctl", "print", domain()+"/"+label(name)).Output()
