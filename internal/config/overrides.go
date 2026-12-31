@@ -81,11 +81,164 @@ func WithEnv(cfg *UserConfig) *UserConfig {
 	return Overrides{Sets: EnvSets()}.Config(cfg)
 }
 
+var fastIntPaths = [...]string{
+	"daemon.agent_detect_seconds",
+	"daemon.agent_stall_seconds",
+	"daemon.subagent_fade_seconds",
+	"daemon.cleanup_seconds",
+	"daemon.pr_poll_seconds",
+	"daemon.transfer_keep_seconds",
+	"daemon.dispatch_ready_seconds",
+	"daemon.save_seconds",
+	"daemon.exec_timeout_seconds",
+	"daemon.host_heartbeat_seconds",
+	"daemon.host_heartbeat_timeout_seconds",
+	"daemon.host_call_timeout_seconds",
+	"daemon.trp_max_sessions",
+	"daemon.trp_max_verbs",
+	"daemon.trp_max_daemon_conns",
+	"daemon.trp_max_attaches",
+	"daemon.trp_attach_memory_mb",
+	"daemon.trp_hold_minutes",
+	"agents.ask_wait_seconds",
+	"agents.undo_window_seconds",
+	"files.drop_keep_hours",
+	"files.drop_keep_mb",
+}
+
+func fastIntValue(cfg *UserConfig, path string) (int, bool) {
+	var v, def, lo, hi int
+	zero := ZeroIsDefault
+	switch path {
+	case "daemon.agent_detect_seconds":
+		def = 2
+		if cfg != nil {
+			v = cfg.Daemon.AgentDetectSeconds
+		}
+	case "daemon.agent_stall_seconds":
+		def = 30
+		if cfg != nil {
+			v = cfg.Daemon.AgentStallSeconds
+		}
+	case "daemon.subagent_fade_seconds":
+		def = 60
+		if cfg != nil {
+			v = cfg.Daemon.SubagentFadeSeconds
+		}
+	case "daemon.cleanup_seconds":
+		def = 30
+		if cfg != nil {
+			v = cfg.Daemon.CleanupSeconds
+		}
+	case "daemon.pr_poll_seconds":
+		def = 60
+		if cfg != nil {
+			v = cfg.Daemon.PRPollSeconds
+		}
+	case "daemon.transfer_keep_seconds":
+		def = 1800
+		if cfg != nil {
+			v = cfg.Daemon.TransferKeepSeconds
+		}
+	case "daemon.dispatch_ready_seconds":
+		if cfg != nil {
+			v = cfg.Daemon.DispatchReadySeconds
+		}
+	case "daemon.save_seconds":
+		def, lo, hi = DefaultSaveSeconds, 10, 600
+		if cfg != nil {
+			v = cfg.Daemon.SaveSeconds
+		}
+	case "daemon.exec_timeout_seconds":
+		def, hi = DefaultExecTimeoutSeconds, 3600
+		if cfg != nil {
+			v = cfg.Daemon.ExecTimeoutSeconds
+		}
+	case "daemon.host_heartbeat_seconds":
+		def, hi = DefaultHostHeartbeatSeconds, 300
+		if cfg != nil {
+			v = cfg.Daemon.HostHeartbeatSeconds
+		}
+	case "daemon.host_heartbeat_timeout_seconds":
+		def, hi = DefaultHostHeartbeatTimeoutSeconds, 60
+		if cfg != nil {
+			v = cfg.Daemon.HostHeartbeatTimeoutSeconds
+		}
+	case "daemon.host_call_timeout_seconds":
+		def, hi = DefaultHostCallTimeoutSeconds, 120
+		if cfg != nil {
+			v = cfg.Daemon.HostCallTimeoutSeconds
+		}
+	case "daemon.trp_max_sessions":
+		def, lo, hi = 8, 1, 256
+		if cfg != nil {
+			v = cfg.Daemon.TRPMaxSessions
+		}
+	case "daemon.trp_max_verbs":
+		def, lo, hi = 64, 1, 4096
+		if cfg != nil {
+			v = cfg.Daemon.TRPMaxVerbs
+		}
+	case "daemon.trp_max_daemon_conns":
+		def, lo, hi = 64, 4, 4096
+		if cfg != nil {
+			v = cfg.Daemon.TRPMaxDaemonConns
+		}
+	case "daemon.trp_max_attaches":
+		def, lo, hi = 16, 1, 256
+		if cfg != nil {
+			v = cfg.Daemon.TRPMaxAttaches
+		}
+	case "daemon.trp_attach_memory_mb":
+		def, lo, hi = 256, 16, 65536
+		if cfg != nil {
+			v = cfg.Daemon.TRPAttachMemoryMB
+		}
+	case "daemon.trp_hold_minutes":
+		def, hi, zero = 1440, 525600, ZeroIsValue
+		if cfg != nil {
+			v = cfg.Daemon.TRPHoldMinutes
+		}
+	case "agents.ask_wait_seconds":
+		def, hi = DefaultAskWaitSeconds, 3600
+		if cfg != nil {
+			v = cfg.Agents.AskWaitSeconds
+		}
+	case "agents.undo_window_seconds":
+		def, hi = DefaultUndoWindowSeconds, 300
+		if cfg != nil {
+			v = cfg.Agents.UndoWindowSeconds
+		}
+	case "files.drop_keep_hours":
+		def, hi = DefaultDropKeepHours, 8760
+		if cfg != nil {
+			v = cfg.Files.DropKeepHours
+		}
+	case "files.drop_keep_mb":
+		def, hi = DefaultDropKeepMB, 65536
+		if cfg != nil {
+			v = cfg.Files.DropKeepMB
+		}
+	default:
+		return 0, false
+	}
+	if cfg == nil || (v == 0 && zero == ZeroIsDefault) {
+		v = def
+	}
+	if hi > 0 {
+		v = min(max(v, lo), hi)
+	}
+	return v, true
+}
+
 // IntValue is the int option at path as a reader uses it: 0 under
 // ZeroIsDefault reads as the default, and a value outside Min to Max moves to
 // the nearer end. A nil cfg is the default config. A path the registry does
 // not carry reads as 0.
 func IntValue(cfg *UserConfig, path string) int {
+	if v, ok := fastIntValue(cfg, path); ok {
+		return v
+	}
 	if cfg == nil {
 		cfg = DefaultConfig()
 	}

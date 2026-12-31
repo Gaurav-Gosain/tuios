@@ -279,16 +279,16 @@ func optionSpecsLoaded() []Option {
 
 var (
 	optionIndexOnce sync.Once
-	optionIndexMap  map[string]Option
+	optionIndexMap  map[string]int
 )
 
-func optionIndex() map[string]Option {
+func optionIndex() map[string]int {
 	optionIndexOnce.Do(func() {
 		specs := optionSpecsLoaded()
 		deriveOptionDefaults(specs, DefaultConfig())
-		byPath := make(map[string]Option, len(specs))
-		for _, opt := range specs {
-			byPath[opt.Path] = opt
+		byPath := make(map[string]int, len(specs))
+		for i := range specs {
+			byPath[specs[i].Path] = i
 		}
 		optionIndexMap = byPath
 	})
@@ -364,8 +364,19 @@ func Options() []Option {
 //
 //go:noinline
 func LookupOption(path string) (Option, bool) {
-	opt, ok := optionIndex()[path]
-	return opt, ok
+	i, ok := optionIndex()[path]
+	if !ok {
+		return Option{}, false
+	}
+	return optionSpecsList[i], true
+}
+
+func lookupOptionPtr(path string) (*Option, bool) {
+	i, ok := optionIndex()[path]
+	if !ok {
+		return nil, false
+	}
+	return &optionSpecsList[i], true
 }
 
 // OptionFlags returns the options that have a CLI flag, sorted by flag name.

@@ -12,7 +12,7 @@ import (
 
 type settingsOption struct {
 	index int
-	opt   Option
+	opt   *Option
 	keep  bool
 }
 
@@ -32,7 +32,7 @@ func settingsOptions() []settingsOption {
 				continue
 			}
 			path, flag, _ := strings.Cut(tag, ",")
-			opt, found := LookupOption(path)
+			opt, found := lookupOptionPtr(path)
 			if !found {
 				panic(errfmt.Errorf("config: Settings.%s: opt tag %q names no option", t.Field(i).Name, path))
 			}
@@ -50,7 +50,7 @@ func settingsOptions() []settingsOption {
 func applyOptionFields(cfg *UserConfig, s *Settings) {
 	v := reflect.ValueOf(s).Elem()
 	for _, f := range settingsOptions() {
-		if f.keep && optionUnset(cfg, f.opt) {
+		if f.keep && optionUnset(cfg, *f.opt) {
 			continue
 		}
 		text, _ := GetOptionValue(cfg, f.opt.Path)

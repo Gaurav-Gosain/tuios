@@ -15,8 +15,37 @@ func TestOptionSpecsDecodedLazily(t *testing.T) {
 		t.Fatal("OptionFlags returned empty")
 	}
 	_ = EnvSets()
+	for _, path := range fastIntPaths {
+		_ = IntValue(nil, path)
+	}
 	if optionSpecsDecoded.Load() {
-		t.Fatal("OptionFlags or EnvSets decoded options_specs.json.gz")
+		t.Fatal("OptionFlags, EnvSets, or startup IntValue decoded options_specs.json.gz")
+	}
+}
+
+func TestFastIntOptionsMatchSpecs(t *testing.T) {
+	def := DefaultConfig()
+	for _, path := range fastIntPaths {
+		opt, ok := LookupOption(path)
+		if !ok {
+			t.Fatalf("fastIntPaths path %q not in option registry", path)
+		}
+		textDef, _ := GetOptionValue(def, path)
+		wantNil := opt.resolveInt(textDef)
+		if got, ok := fastIntValue(nil, path); !ok || got != wantNil {
+			t.Fatalf("%s nil cfg: fast=(%d,%v), want=%d", path, got, ok, wantNil)
+		}
+		for _, sample := range []int{-5, 0, 1, 10, 999999} {
+			cfg := *def
+			if f, ok := resolveOptionField(&cfg, path); ok {
+				f.SetInt(int64(sample))
+			}
+			text, _ := GetOptionValue(&cfg, path)
+			want := opt.resolveInt(text)
+			if got, ok := fastIntValue(&cfg, path); !ok || got != want {
+				t.Fatalf("%s(%d): fast=(%d,%v), want=%d", path, sample, got, ok, want)
+			}
+		}
 	}
 }
 
