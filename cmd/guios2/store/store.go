@@ -54,6 +54,7 @@ type Store struct {
 	WaitingHost    *ui.Signal[string]
 	WaitingSession *ui.Signal[string]
 	placePath      string
+	nameSource     string
 	last           place
 	restoring      bool
 	Conn           *ui.Signal[Conn]
@@ -449,7 +450,7 @@ func newPane(id, session string) *Pane {
 }
 
 func (st *Store) applySession(r *Session, s *proto.Session) {
-	r.Name.Set(s.DisplayName(""))
+	r.Name.Set(s.DisplayName(st.nameSource))
 	r.Project.Set(s.Project)
 	r.Accent.Set(s.Accent)
 	r.Status.Set(s.Status)
@@ -511,4 +512,23 @@ func (st *Store) reportView() {
 	}
 	st.viewSent = &id
 	st.sendTo(id, "view", proto.ViewParams{ID: id}, nil)
+}
+
+// SetNameSource selects which pane supplies the folder of an unnamed session.
+func (st *Store) SetNameSource(source string) {
+	if source == st.nameSource {
+		return
+	}
+	st.nameSource = source
+	for _, state := range st.hostStates {
+		counts := map[string]int{}
+		for i := range state.Sessions {
+			d := &state.Sessions[i]
+			name := d.DisplayName(source)
+			counts[name]++
+			s := st.sessions[d.ID]
+			s.Name.Set(name)
+			s.ordinal.Set(counts[name])
+		}
+	}
 }

@@ -442,3 +442,12 @@ func TestThemeEditorSaves(t *testing.T) {
 		t.Fatalf("saved background = %q, want #101020", got)
 	}
 }
+
+func TestSessionLabelsStandAlone(t *testing.T) {
+	r := setup(t, "general")
+	for _, label := range []string{"Starting folder for new sessions", "Folder for session names"} {
+		if !r.tt.HasText(label) {
+			t.Fatal(r.tt.Texts())
+		}
+	}
+}

@@ -42,3 +42,16 @@ func TestNearestRemainingPane(t *testing.T) {
 		t.Fatal(p.nearest(s))
 	}
 }
+
+func TestNameSource(t *testing.T) {
+	st := New(nil)
+	st.Apply(&proto.State{Sessions: []proto.Session{{ID: "s", Focus: "b", Panes: []proto.Pane{{ID: "a", Dir: "/tmp/one"}, {ID: "b", Dir: "/tmp/two"}}}}})
+	st.SetNameSource(proto.NameFolder)
+	if st.Session("s").Caption() != "one" {
+		t.Fatal(st.Session("s").Caption())
+	}
+	st.SetNameSource(proto.NameFocused)
+	if st.Session("s").Caption() != "two" {
+		t.Fatal(st.Session("s").Caption())
+	}
+}

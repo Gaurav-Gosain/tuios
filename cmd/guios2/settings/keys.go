@@ -72,7 +72,7 @@ func (w *Window) kbData() *kbCache {
 	return k
 }
 
-const keysOf = "Show the keys of"
+const keysOf = "Shortcut group"
 
 func (k *kbCache) picks() []opt[string] {
 	var out []opt[string]

@@ -616,6 +616,8 @@ func shortMachineName() string {
 
 func (a *app) View() {
 	a.uiCtx = ui.Current()
+	a.st.SetNameSource(a.pr.Settings.Peek().SessionName)
+	ui.Watch(func() string { return a.pr.Settings.Get().SessionName }, func(source, _ string) { a.st.SetNameSource(source) })
 	ui.Watch(func() bool { return a.pr.Settings.Get().OptionAsAlt }, func(enabled, _ bool) {
 		a.panes.SetOptionAsAlt(enabled)
 	})

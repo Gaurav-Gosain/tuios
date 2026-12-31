@@ -205,7 +205,7 @@ func terminal(w *Window) []group {
 		{label: locales.SetLineHeight(), detail: locales.SetLineHeightDetail(), control: slide(w, locales.SetLineHeight(), func(s *settings.Settings) *float32 { return &s.LineHeight },
 			1, 2, 0.05, func(v float32) string { return strconv.FormatFloat(float64(v), 'f', 2, 32) + "×" })},
 		{label: locales.SetWeight(), words: "font bold", control: choose(w, locales.SetWeight(), func(s *settings.Settings) *int { return &s.FontWeight }, weights)},
-		{label: "Tab width", detail: "Columns per tab in preview and editor.", words: "tab indent spaces", control: choose(w, "Tab width", func(s *settings.Settings) *int { return &s.TabWidth }, func() []opt[int] { return []opt[int]{{2, "2"}, {4, "4"}, {8, "8"}} })},
+		{label: "Tab width", detail: "Set the number of columns per tab in the preview and editor.", words: "tab indent spaces", control: choose(w, "Tab width", func(s *settings.Settings) *int { return &s.TabWidth }, func() []opt[int] { return []opt[int]{{2, "2"}, {4, "4"}, {8, "8"}} })},
 		{label: locales.SetLigatures(), detail: locales.SetLigaturesDetail(), control: toggle(w, locales.SetLigatures(), func(s *settings.Settings) *bool { return &s.Ligatures })},
 		{label: locales.SetThicken(), detail: locales.SetThickenDetail(), control: toggle(w, locales.SetThicken(), func(s *settings.Settings) *bool { return &s.Thicken })},
 	}
@@ -308,8 +308,8 @@ func git(w *Window) []group {
 		{label: locales.SetDiffLayout(), detail: locales.SetDiffLayoutDetail(), control: choose(w, locales.SetDiffLayout(), func(s *settings.Settings) *string { return &s.DiffLayout }, func() []opt[string] {
 			return opts([]string{"auto", "unified", "split"}, locales.SetDiffAuto(), locales.ChangesUnified(), locales.ChangesSplit())
 		})},
-		{label: "New worktrees branch from", words: "worktree base", control: choose(w, "New worktrees branch from", func(s *settings.Settings) *string { return &s.WorktreeBase }, func() []opt[string] {
-			return opts([]string{"default", "current"}, "The default branch", "The branch you are on")
+		{label: "Base branch for new worktrees", words: "worktree base", control: choose(w, "Base branch for new worktrees", func(s *settings.Settings) *string { return &s.WorktreeBase }, func() []opt[string] {
+			return opts([]string{"default", "current"}, "Default branch", "Current branch")
 		})},
 	}}}
 }
