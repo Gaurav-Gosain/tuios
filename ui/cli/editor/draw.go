@@ -925,6 +925,25 @@ func (e *Editor) keys(keys []string, x, y int) {
 
 func (e *Editor) drawStart() {
 	p, h, w, height := &e.p, e.p.h, e.geo.w, e.geo.h
+	if height < 13 || w < 74 && height < 16 {
+		e.geo.cols = 1
+		x := (w - min(w-4, 38)) / 2
+		y := (height - len(ideas)) / 2
+		p.center(0, y-3, w, "Toffee", h.lilac, true)
+		p.center(0, y-2, w, "What do you want to make?", h.ink, true)
+		for i, it := range ideas {
+			ink := h.ink
+			if i == e.idea {
+				ink = h.green
+				p.text(x, y+i, "›", ink, true)
+			}
+			p.text(x+2, y+i, it.name, ink, true)
+			p.text(x+17, y+i, it.short, h.dim, false)
+			e.hit(cell.Rect{X: x, Y: y + i, W: w - 2*x, H: 1}, "idea", i, func() { e.start(i) })
+		}
+		e.startHints()
+		return
+	}
 	cardW, cardH, gapX, gapY := 42, 13, 4, 1
 	big := w >= 142 && height >= 42
 	y := 2
@@ -950,7 +969,11 @@ func (e *Editor) drawStart() {
 	}
 	p.center(0, y-1, w, "Toffee", h.lilac, true)
 	p.center(0, y, w, "What do you want to make?", h.ink, true)
-	p.center(0, y+1, w, cut("Pick one and change it, or start with an empty page.", w-2), h.dim, false)
+	prompt := "Pick one and change it, or start with an empty page."
+	if w < len(prompt)+2 {
+		prompt = "Choose a page to change."
+	}
+	p.center(0, y+1, w, prompt, h.dim, false)
 	cols := e.geo.cols
 	y += 3
 	x0 := (w - cols*cardW - (cols-1)*gapX) / 2
@@ -980,9 +1003,18 @@ func (e *Editor) drawStart() {
 		}
 		e.hit(r, "idea", i, func() { e.start(i) })
 	}
+	e.startHints()
+}
+
+func (e *Editor) startHints() {
+	p, h, w := &e.p, e.p.h, e.geo.w
 	x := e.geo.pad + 2
 	if e.note != "" {
 		p.text(x, e.geo.hint, cut(e.note, w-x-2), h.coral, true)
+		return
+	}
+	if w < 60 {
+		e.keys([]string{"Arrows", "to choose", "Enter", "to start", "Ctrl+C", "to leave"}, x, e.geo.hint)
 		return
 	}
 	e.keys([]string{"Click", "to pick", "Arrows", "to look around", "Enter", "to start", "F2", "for day or night", "Ctrl+C", "to leave"}, x, e.geo.hint)
