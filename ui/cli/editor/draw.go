@@ -339,10 +339,17 @@ func (e *Editor) drawCanvas() {
 	}
 	if len(e.sc.units) > 0 {
 		e.drawAdd()
-	} else if e.drag == nil {
+	} else if e.drag == nil && e.menu == nil {
 		y := e.canvas.Y + e.canvas.H/2 - 1
-		p.center(e.canvas.X, y, e.canvas.W, "Click here or drag a part here", h.ink, true)
-		p.center(e.canvas.X, y+1, e.canvas.W, "A number, some bars, a list. You can move it later.", h.dim, false)
+		prompt, detail := "Click here or drag a part here", "A number, some bars, a list. You can move it later."
+		if e.geo.list.W == 0 {
+			prompt = "Click here to add a part"
+		}
+		if e.canvas.W < len(detail)+4 {
+			detail = "You can move it later."
+		}
+		p.center(e.canvas.X, y, e.canvas.W, prompt, h.ink, true)
+		p.center(e.canvas.X, y+1, e.canvas.W, detail, h.dim, false)
 		e.hit(e.canvas, "add", -1, func() { e.openAdd(e.canvas.X+e.canvas.W/2-8, e.canvas.Y+3) })
 	}
 }
