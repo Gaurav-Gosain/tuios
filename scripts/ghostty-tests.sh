@@ -3,6 +3,9 @@
 set -euo pipefail
 export PKG_CONFIG_PATH="$PWD/.ghostty-vt/native/pkgconfig"
 export GOFLAGS=-tags=ghostty
+if [[ $1 == vt ]]; then
+	exec go test -count=1 -short ./vt/...
+fi
 pkgs=$(go list -test -f '{{.ForTest}} {{join .Deps " "}}' ./... ./vt/... |
 	awk '$1 ~ /^(github.com\/Gaurav-Gosain\/tuios\/|tuios.dev\/vt)/ &&
 	     / tuios.dev\/vt( |$)/ {print $1}' | sort -u)
