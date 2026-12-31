@@ -108,6 +108,7 @@ type CommandPaletteItem struct {
 	promptID    string
 	promptOther bool
 	promptMark  int8
+	tour        int
 	// AgentSeen is the unread bit behind a done AgentState: true once the
 	// person has looked at the pane, which draws idle's mark (agentMark).
 	AgentSeen bool
@@ -526,6 +527,9 @@ func matchPaletteItems(items []CommandPaletteItem, query string) []CommandPalett
 			item.Match = h.Positions
 		}
 		out = append(out, item)
+	}
+	if fuzzy.Match(query, tourPalettePrefix+tourPaletteWords) {
+		tourPaletteOrder(out)
 	}
 
 	for i, item := range items {

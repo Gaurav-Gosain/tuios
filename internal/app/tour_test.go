@@ -1,6 +1,7 @@
 package app
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -126,5 +127,35 @@ func TestTourOfferIsMadeOnce(t *testing.T) {
 	never.FirstRun = false
 	if got := offer(later, true); got != "" {
 		t.Errorf("a version that came while the offers were off offers %q", got)
+	}
+}
+
+// TestTourPaletteOrder lists the tours in the order of a beginner, with the
+// first five minutes on top, for words that fit every tour. A word of one tour
+// still puts that tour first.
+func TestTourPaletteOrder(t *testing.T) {
+	m := tourOS(t)
+	m.IsDaemonSession = true
+	for query, want := range map[string]string{
+		"":               "start workspaces copy files sessions review",
+		"tour":           "start workspaces copy files sessions review",
+		"show me around": "start workspaces copy files sessions review",
+		"learn":          "start workspaces copy files sessions review",
+		"sessions":       "sessions",
+	} {
+		var got []string
+		for _, it := range FilterCommandPalette(m.tourPaletteItems(), query) {
+			for _, tr := range tour.All() {
+				if strings.EqualFold(it.Name, tourPalettePrefix+tr.Title) {
+					got = append(got, tr.ID)
+				}
+			}
+		}
+		if query == "sessions" && len(got) > 0 {
+			got = got[:1]
+		}
+		if s := strings.Join(got, " "); s != want {
+			t.Errorf("%q lists %q, want %q", query, s, want)
+		}
 	}
 }

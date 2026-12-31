@@ -707,15 +707,31 @@ func (m *OS) tourPaletteItems() []CommandPaletteItem {
 	if t := m.newsTour(); t != nil {
 		list = append(list, t)
 	}
-	for _, t := range list {
+	for i, t := range list {
 		out = append(out, CommandPaletteItem{
-			Name:     "Show me around: " + strings.ToLower(t.Title[:1]) + t.Title[1:],
-			Also:     "tour, guide, learn, tutorial, " + t.About,
+			tour:     i + 1,
+			Name:     tourPalettePrefix + strings.ToLower(t.Title[:1]) + t.Title[1:],
+			Also:     tourPaletteWords + t.About,
 			Category: "Session",
 			Action:   func(m *OS) (*OS, tea.Cmd) { return m, m.StartTour(t.ID) },
 		})
 	}
 	return out
+}
+
+const (
+	tourPalettePrefix = "Show me around: "
+	tourPaletteWords  = "tour, guide, learn, tutorial, "
+)
+
+func tourPaletteOrder(rows []CommandPaletteItem) {
+	for i := range rows {
+		for j := i + 1; rows[i].tour > 0 && j < len(rows); j++ {
+			if t := rows[j].tour; t > 0 && t < rows[i].tour {
+				rows[i], rows[j] = rows[j], rows[i]
+			}
+		}
+	}
 }
 
 func (m *OS) newsTour() *tour.Tour {
