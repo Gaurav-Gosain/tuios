@@ -81,6 +81,10 @@ jobs:
           go-version-file: ${{ matrix.id == 'small' && 'swatch/go.mod' || format('{0}/go.mod', matrix.id) }}
           cache-id: lib-${{ matrix.id }}
 
+      - name: Allow user namespaces
+        # The silent connection test of trp shapes a line in a network of its own.
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
       - name: Tidy, vet and test
         env:
           DIRS: ${{ matrix.id == 'small' && 'progstatus swatch shot tml plot loom acp harness nitpick progresume trp glint cell cellstr ui plugins/ci' || matrix.id }}
