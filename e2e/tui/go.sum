@@ -164,8 +164,8 @@ tuios.dev/glint v0.0.0-20261225233215-9d9e656a6cff h1:SQplZ1Rk1hV/j6hy1iGFoLCIBX
 tuios.dev/glint v0.0.0-20261225233215-9d9e656a6cff/go.mod h1:fpHLKxEQDo8YjcmFJEuAgyRu2EnrkPZYtE76IAjXBsk=
 tuios.dev/harness v0.0.0-20261231123651-959ec765d4ef h1:mcoB/RKuzLO0brKzRs0KhAA+p6lTgJ9mLY37JfTBQGE=
 tuios.dev/harness v0.0.0-20261231123651-959ec765d4ef/go.mod h1:nZuENAPHqs5deMf/IX00Gyp1+fwsnJ1RzhlAcaE/Eg8=
-tuios.dev/loom v0.2.3-0.20261230195928-5ba08490b9e4 h1:UbE5qhLumnRzg9MheCJHlk8gkMRArk4MZyryvl9IqMw=
-tuios.dev/loom v0.2.3-0.20261230195928-5ba08490b9e4/go.mod h1:NB5V+OU1MH0CvLZG5TwNtlqkcsIzHlrM5Nd6P36dHgk=
+tuios.dev/loom v0.2.3-0.20261231124117-e84e3c8f97ed h1:/hu/EzabIW2OKKtRtABQLL85IbfFEV379ThQhE+2dY4=
+tuios.dev/loom v0.2.3-0.20261231124117-e84e3c8f97ed/go.mod h1:bcgdWsfnbIe7Wu2pgwawr4HU8rdz8viaeApqkLakjEI=
 tuios.dev/plot v0.2.3-0.20261227004708-8739b3d31c81 h1:CEmAFRmwdFav8RDZX9zFB79T8rTwzUZd6K+6cppHH50=
 tuios.dev/plot v0.2.3-0.20261227004708-8739b3d31c81/go.mod h1:TRsYz2mXJnsqhmLiC2hHQCJRbwlByetvwY4RASlOLdA=
 tuios.dev/progresume v0.0.0-20261209141111-0b9fab40e3c8 h1:m+WPWnFcRPcQ6Xii7wK+8EMP0XfqOSzQ17EoYKzIu6k=
