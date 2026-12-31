@@ -176,7 +176,7 @@ func runPair(ctx context.Context, o pairOptions, stdout, stderr io.Writer, stdin
 		return err
 	}
 	if o.folders != nil && !slices.Contains(allow, config.LinkAllowFiles) {
-		return errors.New("The folder list needs file access. Add files to --allow.")
+		return errors.New("--files-roots needs file access, so add files to --allow")
 	}
 	if len(allow) == 0 {
 		allow = slices.Clone(pairDefaultAllow)
@@ -1205,9 +1205,11 @@ What may %[1]s do on this machine?
      and approves commands.
   3  Only look
      It sees terminals and agents. It sends nothing.
-
   4  Transfer files in selected folders
+     It sees and copies files in the folders you name.
 
+To change this later, edit allow in [hosts.%[2]s] in config.toml.
+Then run tuios config apply in a terminal outside tuios.
 Type 1, 2, 3 or 4 to add %[1]s. Press Enter to refuse it: `
 
 func (s *pairServer) confirm(device, keyType, fp, check, from string, old []string, choose bool) (bool, string) {
@@ -1227,7 +1229,7 @@ func (s *pairServer) confirm(device, keyType, fp, check, from string, old []stri
 	}
 	if choose {
 		fmt.Fprint(s.prompt, was)
-		fmt.Fprintf(s.prompt, pairChoiceText, device)
+		fmt.Fprintf(s.prompt, pairChoiceText, device, tomlHostKey(device))
 	} else {
 		fmt.Fprintf(s.prompt, "  Allow: %s\n%sCompare the check code and the key with the phone. %s [y/N] ", strings.Join(s.allow, ", "), was, ask)
 	}
