@@ -325,6 +325,12 @@ func TestAClosedPaneKeepsItsArtifactsInItsSession(t *testing.T) {
 	wantForbidden(t, "artifact-list of a pane nobody knows", callP(c, t, "artifact-list", map[string]any{"window": "no-such-pane"}))
 }
 
+func quietTimerOf(d *Daemon) *time.Timer {
+	d.dispatch.mu.Lock()
+	defer d.dispatch.mu.Unlock()
+	return d.dispatch.quietTimer
+}
+
 func TestDispatchRestoresQuietTimer(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		now := time.Now()
@@ -335,12 +341,12 @@ func TestDispatchRestoresQuietTimer(t *testing.T) {
 		}
 		d := &Daemon{ctx: t.Context()}
 		d.loadDispatch(path)
-		if d.dispatch.quietTimer == nil {
+		if quietTimerOf(d) == nil {
 			t.Fatal("the saved quiet hours have no timer")
 		}
 		time.Sleep(3 * time.Minute)
 		synctest.Wait()
-		if d.dispatch.quietTimer != nil {
+		if quietTimerOf(d) != nil {
 			t.Fatal("quiet hours ended but the timer is still active")
 		}
 	})
@@ -358,19 +364,19 @@ func TestDispatchUsesNewQuietEnd(t *testing.T) {
 		now := time.Now()
 		from := now.Add(-time.Hour).Format("15:04") + "-"
 		set(from + now.Add(4*time.Hour).Format("15:04"))
-		first := ds.quietTimer
+		first := quietTimerOf(d)
 		set(from + now.Add(2*time.Minute).Format("15:04"))
-		if first == nil || ds.quietTimer == nil || ds.quietTimer == first {
+		if first == nil || quietTimerOf(d) == nil || quietTimerOf(d) == first {
 			t.Fatal("the timer did not change with the end time")
 		}
 		time.Sleep(3 * time.Minute)
 		synctest.Wait()
-		if ds.quietTimer != nil {
+		if quietTimerOf(d) != nil {
 			t.Fatal("dispatch still waits for the old end time")
 		}
 		set(from + now.Add(time.Hour).Format("15:04"))
 		set("")
-		if ds.quietTimer != nil {
+		if quietTimerOf(d) != nil {
 			t.Fatal("the timer is still active after quiet hours were disabled")
 		}
 	})

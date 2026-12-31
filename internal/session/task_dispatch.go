@@ -407,11 +407,11 @@ func (d *Daemon) afterTaskEvent(sess *Session, action, window, reason string, ro
 	switch action {
 	case TaskActionAdded, TaskActionReleased, TaskActionStaged, TaskActionUnblocked, TaskActionVerified:
 		if row.Holder == nil && row.Blocked == nil && pullable(row.Stage) && d.dispatch.anyMode(DispatchPull) {
-			go d.offerPull()
+			d.goTracked(d.offerPull)
 		}
 	}
 	if action == TaskActionFinished && window != "" && !strings.HasPrefix(window, remoteHolderPrefix) && d.dispatch.anyMode(DispatchPull) {
-		go d.pullNext(sess, window, dispatchBoardKey(row.Session, row.Project), row.Project, false)
+		d.goTracked(func() { d.pullNext(sess, window, dispatchBoardKey(row.Session, row.Project), row.Project, false) })
 	}
 }
 
@@ -422,7 +422,7 @@ func (d *Daemon) noteDispatchAgentState(sess *Session, window, state string) {
 	if !d.dispatch.anyMode(DispatchPull, DispatchAuto) {
 		return
 	}
-	go func() {
+	d.goTracked(func() {
 		w, ok := findWindowState(sess.GetState(), window)
 		if !ok {
 			return
@@ -443,7 +443,7 @@ func (d *Daemon) noteDispatchAgentState(sess *Session, window, state string) {
 		for _, cs := range d.cardSessions(sess, window) {
 			d.blockErrored(cs, window, w.AgentMessage)
 		}
-	}()
+	})
 }
 
 func usageLimited(w WindowState) bool {

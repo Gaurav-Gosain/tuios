@@ -215,7 +215,7 @@ func (d *Daemon) startTaskVerify(sess *Session, id string) {
 		cancel()
 		return
 	}
-	go func() {
+	if !d.goTracked(func() {
 		defer close(done)
 		defer d.verifies.stop(key, token)
 		res := verifyResult{Note: "no verify command", unreached: true}
@@ -230,7 +230,11 @@ func (d *Daemon) startTaskVerify(sess *Session, id string) {
 			return
 		}
 		d.applyVerify(sess, id, token, res)
-	}()
+	}) {
+		cancel()
+		close(done)
+		d.verifies.stop(key, token)
+	}
 }
 
 func (d *Daemon) farVerify(ctx context.Context, work *TaskWork, command string, timeout time.Duration) verifyResult {
