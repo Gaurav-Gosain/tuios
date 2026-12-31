@@ -237,7 +237,7 @@ func (a *App) stagePage(st *stage, root bool) {
 		a.on()
 		return st.loaded && view.Get().pane == ""
 	}
-	p.slide.draw(func() {
+	p.slide.draw(func() bool { return a.wide() && !a.keyBarShown() }, func() {
 		ui.Show(loud, func() {
 			p.bar(root)
 		})

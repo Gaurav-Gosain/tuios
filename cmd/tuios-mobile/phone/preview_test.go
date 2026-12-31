@@ -156,11 +156,11 @@ func TestAStoppedServerSaysSo(t *testing.T) {
 	}
 }
 
-// TestAPageThatFailsGivesTheReason: the reason shows in its own words.
+// TestAPageThatFailsGivesTheReason: the page explains how to try again.
 func TestAPageThatFailsGivesTheReason(t *testing.T) {
 	r := openShop(t, aPhone, func(in *phonetest.WebState) { in.Page.Err = errors.New("the link closed") })
 	r.sees("The page did not load.")
-	r.sees("the link closed")
+	r.sees("The request failed. Check the connection and try again.")
 	r.tap("Try again")
 	r.hides("The page did not load.")
 	if n := r.did("reload"); n != 1 {
@@ -168,7 +168,7 @@ func TestAPageThatFailsGivesTheReason(t *testing.T) {
 	}
 	broken := openShop(t, aPhone, func(in *phonetest.WebState) { in.Broken = errors.New("no free port") })
 	broken.sees("The page did not open.")
-	broken.sees("no free port")
+	broken.sees("The request failed. Check the connection and try again.")
 	broken.web.Set(func(in *phonetest.WebState) { in.Broken = nil })
 	broken.tap("Try again")
 	broken.hides("The page did not open.")

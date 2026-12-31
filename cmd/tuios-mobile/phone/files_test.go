@@ -87,18 +87,19 @@ func TestLockedFolder(t *testing.T) {
 	r.asked("open build-01 /srv/infra/modules")
 }
 
-// TestFolderThatTakesNoFiles says it before the touch, and leads to one that
-// does.
+// TestFolderThatTakesNoFiles offers another folder when the person tries to send.
 func TestFolderThatTakesNoFiles(t *testing.T) {
 	r := open(t, aPhone)
 	r.f.Access["devbox"] = files.Access{Files: true, Roots: []string{"/home/me/Downloads"}}
 	r.walk("More", "Files", "web")
-	r.shows("This folder takes no files from this device.")
+	r.hides("This folder takes no files from this device.")
 	r.hides("Send files here")
 	r.walk("More for README.md")
 	r.hides("Rename")
 	r.hides("Move to the trash")
 	r.back()
+	r.walk("More for web", "Send files here")
+	r.shows("This folder takes no files from this device.")
 	r.walk("Open ~/Downloads")
 	r.asked("open devbox /home/me/Downloads")
 }
@@ -110,7 +111,7 @@ func TestAFolderThatIsNotThere(t *testing.T) {
 	r := open(t, aPhone)
 	r.f.Access["devbox"] = files.Access{Files: true, Roots: []string{"~/Downloads/tuios"}}
 	r.f.Gone = []string{"/home/me/Downloads/tuios"}
-	r.walk("More", "Files", "web", "Open ~/Downloads/tuios")
+	r.walk("More", "Files", "web", "More for web", "Send files here", "Open ~/Downloads/tuios")
 	r.shows("This folder is not on devbox. Make it there, or open another folder.")
 	r.asked("receive devbox")
 	r.asked("open devbox /home/me/Downloads/tuios")

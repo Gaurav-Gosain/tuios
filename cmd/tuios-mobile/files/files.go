@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/internal/feedback"
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
@@ -343,10 +344,13 @@ func Explain(machine string, err error) Problem {
 	if p, ok := known(machine, dc.VerbErrCode(err)); ok {
 		return p
 	}
-	if ve, ok := errors.AsType[*dc.VerbCallError](err); ok {
-		return Problem{Text: ve.Message}
+	if feedback.Older(dc.VerbErrCode(err), err.Error()) {
+		return Problem{Text: feedback.Update}
 	}
-	return Problem{Text: err.Error()}
+	if errors.Is(err, ErrTooLarge) {
+		return Problem{Text: "This file is too large. Choose a smaller file."}
+	}
+	return Problem{Text: "The file request failed. Check the connection and try again."}
 }
 
 // Why puts the error of a copy in words.
@@ -357,15 +361,18 @@ func Why(c Copy) Problem {
 	if p, ok := known(c.Machine(), c.Code); ok {
 		return p
 	}
-	if c.Error == "" {
-		return Problem{Text: "The copy stopped. Try again."}
+	if feedback.Older(c.Code, c.Error) {
+		return Problem{Text: feedback.Update}
 	}
-	return Problem{Text: strings.ToUpper(c.Error[:1]) + c.Error[1:]}
+	if c.Code == session.ErrVerbInvalidParams {
+		return Problem{Text: "The copy stopped. Choose a different folder and try again."}
+	}
+	return Problem{Text: "The copy stopped. Check the connection and try again."}
 }
 
 func known(machine, code string) (Problem, bool) {
 	words := map[string]string{
-		session.ErrVerbUnknownVerb:     "Update tuios on " + machine + " to use this.",
+		session.ErrVerbUnknownVerb:     feedback.Update,
 		session.ErrVerbForbidden:       machine + " keeps this folder from your other machines. Choose another folder.",
 		session.ErrVerbCrossDevice:     "The trash of " + machine + " is on another disk. Remove this file on the machine.",
 		session.ErrVerbNoTrash:         machine + " has no trash. Remove this file on the machine.",

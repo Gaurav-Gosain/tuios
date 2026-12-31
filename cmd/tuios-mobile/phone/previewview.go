@@ -65,7 +65,7 @@ func (a *App) webPage(r Route) {
 	open := func() {
 		page, err := a.Hooks.OpenPage(r.Machine, r.N)
 		if p.refused = err; err != nil {
-			p.why, p.failed = whyNoPreview(r.Machine, err), err.Error()
+			p.why, p.failed = whyNoPreview(r.Machine, err), refusedWords(r.Machine, "list", err)
 			return
 		}
 		p.page = page
@@ -188,11 +188,11 @@ func (a *App) webBody(p *webView, state *ui.Memo[PageState], f previewFace) {
 		}
 		a.sayWhy(*why, again)
 	case previewFailed:
-		a.sayWhy(whyNot{title: "The page did not load.", body: st.Err.Error()}, again)
+		a.sayWhy(whyNot{title: "The page did not load.", body: refusedWords(m, "list", st.Err)}, again)
 	case previewStopped:
 		a.sayWhy(whyNot{title: "The server on " + p.port() + " stopped.", body: "Start it again on " + m + ". The page opens again when the server answers."}, again)
 	case previewUnopened:
-		a.sayWhy(whyNot{title: "The page did not open.", body: p.refused.Error()}, again)
+		a.sayWhy(whyNot{title: "The page did not open.", body: refusedWords(m, "list", p.refused)}, again)
 	case previewShows:
 		box := column(s.Grow(1), s.Basis(0), s.MinHeight(0), s.Overflow(s.Clip))
 		box.Children(func() {

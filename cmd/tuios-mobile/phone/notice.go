@@ -79,7 +79,7 @@ func (a *App) runUndo(n int) {
 			a.later(func() { a.tellOld(err) })
 			return
 		} else if err != nil {
-			a.Toast("Not undone: " + err.Error())
+			a.Toast("The app could not undo the change. Check the result and try again.")
 			return
 		} else {
 			a.Toast("Undone.")
@@ -99,20 +99,20 @@ func (a *App) notices() {
 	}
 	size := c.Size()
 	stage := func() bool {
-		if a.wide() && a.note.Get().act != "" {
-			return false
-		}
 		top, ok := a.top()
 		return ok && (top.Kind == routePane || top.Kind == routeSession) || !ok && a.tab.Get() == TabTerminal
 	}
-	inBar := func() bool { return stage() && (a.wide() || a.note.Get().act == "" && !a.keyboardUp()) }
+	inBar := func() bool {
+		return stage() && (a.wide() || a.note.Get().act == "Open again" || a.note.Get().act == "" && !a.keyboardUp())
+	}
 	phoneBar := func() bool { return inBar() && !a.wide() }
 	height := func() float32 { return size.Get().Height - safe.Get().Top - safe.Get().Bottom }
 	pageWidth := func() float32 { return size.Get().Width - safe.Get().Left - safe.Get().Right - a.pageLeft() }
 	split := func() bool {
 		return a.tab.Get() == TabHome && a.homeSplit() && fewLetters(pageWidth(), a.scale())
 	}
-	overList := func() bool { return split() && a.note.Get().act == "" }
+	beside := func() bool { return a.tab.Get() == TabHome && a.keyboardUp() && talks() && a.homeSplit() }
+	overList := func() bool { return beside() || split() && a.note.Get().act == "" }
 	width := func() float32 {
 		if overList() {
 			return a.listWidth()
@@ -131,8 +131,9 @@ func (a *App) notices() {
 		return !over && fewLetters(width(), a.scale()) && height() < 440*a.scale()
 	}
 	high := func() bool {
-		return homeNotice() || talks() || stage() || overTitle() || split() && !overList()
+		return homeNotice() || talks() && !beside() || stage() || overTitle() || split() && !overList()
 	}
+	noticeHeight := ui.NewSignal(float32(52))
 	head := func() float32 {
 		if homeNotice() {
 			return 4
@@ -158,6 +159,16 @@ func (a *App) notices() {
 		if !talks() {
 			return pageGap + 8
 		}
+		a.on()
+		top, _ := a.top()
+		if t := a.talks[top.key()]; t != nil && t.bars != nil && t.page != nil {
+			room := t.bars.room()
+			end := t.page().Height - room.Bottom
+			need := noticeHeight.Get() + 20
+			if t.list != nil && t.list.Valid() && end-room.Top-t.list.ContentHeight() >= need {
+				return height() - room.Bottom - need
+			}
+		}
 		h := 72 * min(max(a.scale(), 1), 1.6)
 		if a.isWide() {
 			h += 2 * pageGap
@@ -175,7 +186,7 @@ func (a *App) notices() {
 				}
 				return 0
 			}
-			row(rises(), s.Position(s.Absolute), s.Left(func() s.Length {
+			bar := row(rises(), s.Position(s.Absolute), s.Left(func() s.Length {
 				if overList() {
 					return s.Px(safe.Get().Left + railWidth)
 				}
@@ -220,15 +231,16 @@ func (a *App) notices() {
 					}, overTitle, inBar)
 				})
 			})
+			tallOf(bar, noticeHeight)
 		})
 	})
 }
 
 func (a *App) noticeCard(now notice, width func() float32, overTitle, inBar func() bool) {
 	c := ui.Current()
-	stack := func() bool { return now.act != "" && !overTitle() && fewLetters(width(), a.scale()) }
+	stack := func() bool { return now.act != "" && !inBar() && !overTitle() && fewLetters(width(), a.scale()) }
 	lines := func() int {
-		if overTitle() {
+		if overTitle() || inBar() {
 			return 1
 		}
 		in := c.SafeArea().Get()

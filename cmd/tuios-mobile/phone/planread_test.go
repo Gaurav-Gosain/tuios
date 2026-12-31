@@ -60,3 +60,44 @@ func TestCodeOnAChangeIsReadable(t *testing.T) {
 		}
 	}
 }
+
+func TestPlanAfterCommand(t *testing.T) {
+	cmd := heldBash("cmd", "go test ./...")
+	cmd.Options = []string{"once", "always", "deny"}
+	cmd.AlwaysScope = []string{"Bash(go test:*)"}
+	r := askApp(t, 393, 852, cmd)
+	r.openItem(cmd.ID)
+	r.sees("each command that starts with go test")
+	r.b.mu.Lock()
+	r.b.approval = dc.Approval{Plan: strings.Repeat("Move the cache. Keep the old file for one release.\n\n", 24), PlanSHA: "p1"}
+	r.b.mu.Unlock()
+	plan := cmd
+	plan.Kind, plan.RequestID, plan.Summary, plan.PlanSHA = dc.AttentionPlan, "plan", "Move the cache", "p1"
+	plan.AlwaysScope = []string{"Mode accept edits, for this session"}
+	r.items(plan)
+	r.until("the new request", func() bool { return r.shows("Move the cache. Keep") })
+	r.settle()
+	if r.shows("go test") {
+		t.Fatal("The command followed the plan.")
+	}
+	primary := r.at("Read more")
+	sample := func(b ui.AccessInfo) int {
+		p := r.Image().RGBAAt(int(b.Bounds.X+13), int(b.Bounds.Y+b.Bounds.H/2))
+		return int(p.B) - int(p.G)
+	}
+	if primary.Disabled || sample(primary) < 20 {
+		t.Error("Read more lacks the main color")
+	}
+	if !r.shows("without asking again in this session") {
+		t.Error("The plan does not explain the edit permission.")
+	}
+	plan.RequestID = "mixed"
+	plan.AlwaysScope = cmd.AlwaysScope
+	r.items(plan)
+	r.settle()
+	r.sees("Move the cache. Keep")
+	if r.shows("go test") {
+		t.Error("A plan shows a command rule.")
+	}
+	r.answers()
+}

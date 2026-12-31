@@ -62,6 +62,11 @@ func (a *App) boardPage() {
 			}
 			return size()
 		}))
+		ui.Show(func() bool { a.on(); return slices.ContainsFunc(a.taskCards(), a.olderCard) }, func() {
+			ui.Show(wide, func() { boardChip("Older cards", "", t.older.Get, func() { t.older.Set(!t.older.Peek()) }) }, func() {
+				iconButton("history", "Older cards", func() { t.older.Set(!t.older.Peek()) }).AccessSelected(t.older.Get)
+			})
+		})
 		ui.Show(wide, a.boardFilters, a.boardFilterButton)
 		iconButton("search", "Search", func() { a.Open(Route{Kind: routeActions, Title: "All actions"}, false) })
 	})
@@ -89,7 +94,7 @@ func (a *App) boardPage() {
 	})
 	ui.Show(func() bool {
 		a.on()
-		return t.filter.Get() == (taskFilter{}) && view.Get().empty() && (a.boardComplete() || len(a.upMachines("")) == 0)
+		return t.filter.Get() == (taskFilter{}) && view.Get().empty() && len(a.taskCards()) == 0 && (a.boardComplete() || len(a.upMachines("")) == 0)
 	}, a.noTasks, func() {
 		ui.Show(func() bool {
 			a.on()

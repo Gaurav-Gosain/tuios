@@ -577,15 +577,15 @@ func (a *App) pairDone() {
 						return "Home shows its agents."
 					}
 					if !of().State.Fresh() {
-						return "Reading the sessions"
+						return "Reading the terminals"
 					}
 					switch sessions := of().State.Sessions; len(sessions) {
 					case 0:
-						return "This machine has no sessions."
+						return "No terminals are open."
 					case 1:
-						return "Session " + sessions[0].Name + " is ready."
+						return "The terminal " + sessions[0].Name + " is ready."
 					}
-					return "Choose a session on Home."
+					return "Choose a terminal on Home."
 				case down():
 					return whyAway(of())
 				}
@@ -801,7 +801,7 @@ func (a *App) pairFault(err error) {
 	p := &a.pair
 	f, ok := errors.AsType[*PairError](err)
 	if !ok {
-		f = &PairError{Text: err.Error(), Next: "Run tuios pair again. Use the new code.", Machine: p.step.Machine}
+		f = &PairError{Text: "The app could not pair with this machine.", Next: "Run tuios pair again. Use the new code.", Machine: p.step.Machine}
 	}
 	if f.Fault == PairNotACode {
 		p.note = f.Error()

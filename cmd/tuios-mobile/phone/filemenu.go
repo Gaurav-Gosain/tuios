@@ -147,6 +147,18 @@ func (a *App) copyPath(p string) {
 func (p *folderPage) menu() *fileMenu {
 	a, m, at := p.a, p.r.Machine, p.place.Peek()
 	var list []fileChoice
+	if !p.find && at.Known && at.Files && !at.Write {
+		list = append(list, fileChoice{"arrow-up", "Send files here", "", func() {
+			a.fs.show(&fileMenu{title: "Send files here", lines: 2, body: func() {
+				txt("This folder takes no files from this device.", font.Line, tone.Text2)
+				if at.Root != "" {
+					a.toReceive(m, "Open "+a.fs.short(m, at.Root), func(dir string) { a.fs.hide(); a.openFiles(m, dir) })
+				} else {
+					txt("Choose a different folder.", font.Line, tone.Text2)
+				}
+			}})
+		}})
+	}
 	if at.Write && !p.find {
 		list = append(list, fileChoice{"plus", "New folder", "", func() {
 			a.fs.show(a.fs.named("New folder", "", "Make the folder", func(name string) {

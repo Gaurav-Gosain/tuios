@@ -1,7 +1,6 @@
 package phone_test
 
 import (
-	"errors"
 	"slices"
 	"testing"
 	"time"
@@ -74,14 +73,15 @@ func TestOpenMakesTheFolder(t *testing.T) {
 		r := open(t, aPhone)
 		r.f.Access["devbox"] = files.Access{Files: true, Roots: []string{"~/Downloads/tuios"}}
 		r.walk("More", "Files", "web")
+		r.walk("More for web", "Send files here")
 		r.shows("This folder takes no files from this device.")
 		if fails {
-			r.f.Refused = errors.New("the disk of devbox is read only")
+			r.f.Refused = &dc.VerbCallError{Code: "no_permission", Message: "EACCES"}
 		}
 		r.walk("Open ~/Downloads/tuios")
 		r.asked("receive devbox")
 		if fails {
-			r.shows("the disk of devbox is read only")
+			r.shows("devbox does not let its own user do this here. Choose another folder.")
 			r.never("open devbox /home/me/Downloads/tuios")
 			continue
 		}

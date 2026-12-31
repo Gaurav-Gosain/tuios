@@ -102,7 +102,7 @@ func (a *App) readServers(p *servers, titles bool, then, next func()) {
 		defer next()
 		p.busy, p.loaded = false, true
 		if err != nil {
-			p.why, p.failed = whyNoPreview(r.Machine, err), err.Error()
+			p.why, p.failed = whyNoPreview(r.Machine, err), refusedWords(r.Machine, "list", err)
 			return
 		}
 		p.why, p.failed = nil, ""
@@ -165,7 +165,7 @@ func whyNoPreview(machine string, err error) *whyNot {
 	case dc.ErrVerbUnknownVerb:
 		return &whyNot{title: machine + " runs an older tuios.", body: "Update tuios on " + machine + " to open its pages here."}
 	case "forbidden":
-		return &whyNot{title: machine + " refused to open its pages.", body: err.Error(), grant: true}
+		return &whyNot{title: machine + " refused to open its pages.", body: "Ask for access and try again.", grant: true}
 	}
 	return nil
 }
@@ -307,7 +307,7 @@ func (a *App) refusedPages(p *servers) {
 		case a.Hooks.AskAccess == nil || dc.VerbErrCode(p.askErr) == dc.ErrVerbUnknownVerb:
 			return stage{"This tuios cannot ask for access.", ""}
 		case p.askErr != nil:
-			return stage{"The question did not reach " + m + ": " + p.askErr.Error(), "Try again"}
+			return stage{"The question did not reach " + m + ": " + refusedWords(m, "list", p.askErr), "Try again"}
 		case p.asked == accessWaits, p.asked == accessBusy:
 			return stage{"tuios shows the question on " + m + ". Choose Yes there. The page then opens here.", ""}
 		case p.asked == accessRefused:

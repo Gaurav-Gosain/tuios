@@ -95,6 +95,7 @@ func TestFirstSessionChoice(t *testing.T) {
 			t.Fatal("pairing started a shell")
 		}
 		if n == 0 {
+			r.sees("No terminals are open.")
 			r.tap("Start a terminal")
 			if created.next(r)["name"] != "home" {
 				t.Fatal("wrong session")

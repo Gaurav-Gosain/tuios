@@ -76,7 +76,12 @@ func (a *App) projects() {
 	only := ui.NewSignal("")
 	roomy := func() bool { return a.lay.Get().Width >= appui.Medium && a.scale() < hugeText }
 	a.mainWith(mainHead{title: fixed("Projects"), refresh: true, buttons: func() {
-		ui.Show(func() bool { return len(a.upMachines("")) > 0 }, func() {
+		ui.Show(func() bool {
+			a.on()
+			return slices.ContainsFunc(a.snap.Machines, Machine.Up) && slices.ContainsFunc(a.snap.Machines, func(m Machine) bool {
+				return len(m.State.Sessions) > 0 && (only.Get() == "" || only.Get() == m.Name)
+			})
+		}, func() {
 			fresh := func() { a.newProject(only.Peek()) }
 			ui.Show(roomy, func() {
 				tap("New project", fresh).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(10), s.MinHeight(48), s.Padding(8, 18, 8, 16), s.Radius(controlRadius), raisedStyle).Children(func() {
@@ -180,13 +185,14 @@ func (a *App) projectList(two func() bool, only *ui.Signal[string], to func(Rout
 		a.columns(cards(func(i int) bool { return i%2 == 0 }), cards(func(i int) bool { return i%2 == 1 }))
 	}, cards(func(int) bool { return true }))
 	ui.Show(func() bool { return known() && len(every.Get()) == 0 }, func() {
-		column(s.Padding(40, 0, 0, 0), s.Gap(8)).Children(func() {
+		column(s.Align(s.Center), s.PaddingTop(a.stepTop(40)), s.Gap(12)).Children(func() {
+			Icon("folder", 36, tone.Text2)
 			txt("No projects yet", font.Sheet, tone.Text)
-			txt("A project is a place on a machine where your agents and terminals work.", font.Body, tone.Text2)
+			txt("A project keeps your terminals and agents together in one folder.", font.Body, tone.Text2).Style(s.TextAlign(s.Center), s.MaxWidth(360))
 		})
 		if !foot {
 			ui.Show(func() bool { return len(a.upMachines(only.Get())) > 0 }, func() {
-				row(s.PaddingTop(20)).Children(func() { button("New project", lookMain, func() { a.newProject(only.Peek()) }) })
+				row(s.PaddingTop(20), s.Justify(s.Center)).Children(func() { button("New project", lookMain, func() { a.newProject(only.Peek()) }) })
 			})
 		}
 	})

@@ -66,6 +66,26 @@ func (a *App) whole(machine, file string, v files.View, most int64) ([]byte, err
 	return a.Hooks.Files.Bytes(ctx, machine, file, most)
 }
 
+func (a *App) firstPicture(ctx context.Context, machine string, r fileRow) fileShown {
+	const limit = 256 << 10
+	if strings.EqualFold(path.Ext(r.Name), ".png") && r.Size > 0 && r.Size <= limit {
+		ctx, stop := context.WithTimeout(ctx, readTime)
+		defer stop()
+		data, err := a.Hooks.Files.Bytes(ctx, machine, r.Path, limit)
+		if ctx.Err() != nil {
+			return fileShown{problem: a.explain(machine, ctx.Err())}
+		}
+		if err == nil {
+			if cfg, err := png.DecodeConfig(bytes.NewReader(data)); err == nil && cfg.Width <= mostPixels && cfg.Height <= mostPixels {
+				if picture, err := page.Decode(data); err == nil {
+					return fileShown{View: files.View{Kind: "image", Mime: "image/png", Size: int64(len(data)), Width: cfg.Width, Height: cfg.Height, MTime: r.Modified}, picture: picture}
+				}
+			}
+		}
+	}
+	return a.readFile(machine, r.Path, 1)
+}
+
 func (a *App) readMore(machine, file string, v files.View) fileShown {
 	out := fileShown{View: v}
 	name := path.Base(file)
@@ -120,6 +140,9 @@ func (a *App) readMore(machine, file string, v files.View) fileShown {
 	}
 	if !out.picture.Has() && len(v.Image) > 0 {
 		out.picture, _ = page.Decode(v.Image)
+		if out.picture.Has() {
+			out.problem = files.Problem{}
+		}
 	}
 	if v.Kind == "text" && v.Truncated {
 		out.next = int64(len(v.Text))

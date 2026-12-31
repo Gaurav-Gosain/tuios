@@ -251,7 +251,7 @@ func TestFailedMovePutsTheCardBack(t *testing.T) {
 	r.in("Review", "Keep the theme after a reload")
 	r.tap("More for Keep the theme after a reload")
 	r.tap("Finished")
-	r.shows("The check of this board failed.")
+	r.shows("The request failed. Check the connection and try again.")
 	r.in("Review", "Keep the theme after a reload")
 }
 
@@ -561,7 +561,7 @@ func TestBoardRetriesFailedRead(t *testing.T) {
 		}
 	})
 	r.shows("Try again")
-	r.sees("devbox · Cannot read the cards.")
+	r.sees("devbox · The request failed. Check the connection and try again.")
 	ready.Store(true)
 	r.tap("Try again")
 	r.in("Needs you", "Refresh the login before it ends")

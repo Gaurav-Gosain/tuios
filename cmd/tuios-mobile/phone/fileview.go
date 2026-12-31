@@ -27,7 +27,7 @@ func (a *App) filePage(r Route) {
 	if r.N == fileGone {
 		row.Git = "deleted"
 	}
-	a.fileView(r.Machine, row, false)
+	a.fileView(r.Machine, row, false, nil)
 }
 
 type fileShown struct {
@@ -122,7 +122,7 @@ const (
 	faceChanges
 )
 
-func (a *App) fileView(machine string, r fileRow, beside bool) {
+func (a *App) fileView(machine string, r fileRow, beside bool, firstView *fileShown) {
 	if r.Git == "deleted" {
 		where := fixed(machine + ", " + a.fs.short(machine, path.Dir(r.Path)))
 		if beside {
@@ -161,17 +161,37 @@ func (a *App) fileView(machine string, r fileRow, beside bool) {
 	again := ui.NewSignal(0)
 	at := ui.NewSignal(1)
 	type ask struct{ at, again int }
-	got := ui.NewAsync(func() ask { return ask{at.Get(), again.Get()} }, func(_ context.Context, k ask) (fileShown, error) {
+	loaded := ui.NewAsync(func() ask { return ask{at.Get(), again.Get()} }, func(_ context.Context, k ask) (fileShown, error) {
+		if firstView != nil && k == (ask{1, 0}) {
+			return fileShown{}, nil
+		}
 		return a.readFile(machine, r.Path, k.at), nil
 	})
-	ui.OnCleanup(func() { got.Peek().picture.Close() })
+	got := func() fileShown {
+		if firstView != nil && again.Get() == 0 && at.Get() == 1 {
+			return *firstView
+		}
+		return loaded.Get()
+	}
+	peek := func() fileShown {
+		if firstView != nil && again.Peek() == 0 && at.Peek() == 1 {
+			return *firstView
+		}
+		return loaded.Peek()
+	}
+	ui.OnCleanup(func() {
+		if firstView != nil {
+			firstView.picture.Close()
+		}
+		loaded.Peek().picture.Close()
+	})
 	change := ui.NewAsync(again.Get, func(context.Context, int) (fileChange, error) { return a.readChange(machine, r.Path), nil })
 	face := ui.NewSignal(faceFile)
 	wrap := ui.NewSignal(fewLetters(ui.Current().Size().Peek().Width, ui.Untrack(a.scale)) || !strings.Contains(" .go .rs .c .h .cc .cpp .py .js .ts .tsx .java .kt .swift .zig .csv .diff .patch ", " "+strings.ToLower(path.Ext(r.Name))+" "))
 
 	menu := func() {
 		list := []fileChoice{{"rotate-ccw", "Read it again", "", func() { again.Update(func(n int) int { return n + 1 }) }}}
-		if got.Peek().Kind == "text" {
+		if peek().Kind == "text" {
 			c := fileChoice{"rows-2", "Break long lines", "", func() { wrap.Set(true) }}
 			if wrap.Peek() {
 				c = fileChoice{"rows-2", "Keep long lines whole", "", func() { wrap.Set(false) }}
@@ -180,24 +200,24 @@ func (a *App) fileView(machine string, r fileRow, beside bool) {
 		}
 		list = append(list, fileChoice{"copy", "Copy the path", a.fs.short(machine, r.Path), func() { a.copyPath(r.Path) }})
 		all := a.fileChoices(machine, r)
-		a.fs.show(a.fs.choices(r.Name, append(list, all[len(all)-1])...))
+		more := a.fs.choices(r.Name, append(list, all[len(all)-1])...)
+		if beside {
+			if v := peek(); v.Size > 0 && v.MTime > 0 {
+				more.title = meta(r.Name, sizeWords(v.Size)+", "+whenWords(a.now(), time.UnixMilli(v.MTime)))
+			}
+		}
+		a.fs.show(more)
 	}
 	send := func() { a.fs.show(a.sendMenu(outgoing{machine: machine, row: r})) }
 	save := func() { a.want(machine, r.Path, files.ToSave) }
 	share := func() { a.want(machine, r.Path, files.ToShare) }
 	facts := func() string {
 		where := a.fs.short(machine, path.Dir(r.Path))
-		if !beside {
-			return machine + ", " + where
-		}
-		if v := got.Peek(); v.Size > 0 && v.MTime > 0 {
-			return sizeWords(v.Size) + ", " + whenWords(a.now(), time.UnixMilli(v.MTime)) + ", " + where
-		}
-		return where
+		return machine + ", " + where
 	}
 	blind := func() bool {
-		ui.IsPending(func() { got.Get() })
-		v := got.Peek()
+		ui.IsPending(func() { got() })
+		v := peek()
 		return v.faceless()
 	}
 	actions := func() {
@@ -223,35 +243,17 @@ func (a *App) fileView(machine string, r fileRow, beside bool) {
 		iconButton(fileSymbol("share", "external-link"), "Share", share).Style(s.Background(tone.Fill), s.Size(s.Px(52)))
 	}
 	if beside {
-		head := row(s.Gap(8), s.MinHeight(64), s.Padding(12, 20, 4, 20), s.NoShrink(true))
-		size := head.Size()
-		stacked := func() bool { return a.scale() >= largeText || size.Get().Width < 800*a.scale() }
-		deeds := func() {
-			ui.DynamicOn(blind, func(blind bool) {
-				if !a.agentsOn(machine) {
-					button("Save to this device", lookMain, save)
-					button("Share", lookPlain, share)
-					return
-				}
-				one, two := lookPlain, lookMain
-				if blind {
-					one, two = two, one
-				}
-				button("Save to this device", one, save)
-				button("Share", lookPlain, share)
-				a.arrowButton(fixed("Send to an agent"), two, send)
-			})
-		}
-		head.Children(func() {
-			column(s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(func() {
+		row(s.Gap(2), s.MinHeight(64), s.Padding(8, 12, 4, 20), s.NoShrink(true)).Children(func() {
+			column(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(2)).Children(func() {
 				pathLine(r.Name, font.Sheet, tone.Text).Role(ui.RoleHeading)
-				line(func() string { _ = got.Err(); ui.IsPending(func() { got.Get() }); return facts() }, font.Line, tone.Text2)
+				locationPath(func() string { return a.fs.short(machine, path.Dir(r.Path)) }).Style(s.Width(s.Fill))
 			})
-			ui.Show(func() bool { return !stacked() }, deeds)
+			if a.agentsOn(machine) {
+				iconButton("send-horizontal", "Send to an agent", send)
+			}
+			iconButton(fileSymbol("save", "arrow-down"), "Save to this device", save)
+			iconButton(fileSymbol("share", "external-link"), "Share", share)
 			iconButton("ellipsis", "More for "+r.Name, menu)
-		})
-		ui.Show(stacked, func() {
-			row(s.Gap(8), s.Padding(4, 12, 8, 12), s.NoShrink(true)).Children(actions)
 		})
 	} else {
 		a.fileHead(fixed(r.Name), facts, func() { iconButton("ellipsis", "More for "+r.Name, menu) })
@@ -324,10 +326,10 @@ func (a *App) fileView(machine string, r fileRow, beside bool) {
 					page                int
 				}
 				ui.DynamicOn(func() revision {
-					v := got.Get()
+					v := got()
 					return revision{v.Kind, v.problem.Text, v.Text, v.MTime, at.Peek()}
 				}, func(revision) {
-					v := got.Peek()
+					v := peek()
 					switch {
 					case v.problem.Text != "":
 						txt(v.problem.Text, font.Body, tone.Text2).Style(s.PaddingTop(20))
@@ -360,7 +362,7 @@ func (a *App) fileView(machine string, r fileRow, beside bool) {
 			})
 		})
 	})
-	a.awayNote(machine, side, func() bool { return got.Get().Kind != "" }, func() { again.Update(func(n int) int { return n + 1 }) })
+	a.awayNote(machine, side, func() bool { return got().Kind != "" }, func() { again.Update(func(n int) int { return n + 1 }) })
 	if beside {
 		return
 	}

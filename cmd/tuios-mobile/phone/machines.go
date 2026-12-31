@@ -40,7 +40,15 @@ func (a *App) machinePage(r Route) {
 			m := of()
 			return a.lay.Get().Width >= appui.Expanded && m.Up() && m.Rights.May != nil
 		}, func() {
-			a.columns(func() { section("Connection", ""); a.machineFacts(of); forget() }, func() { a.machineRights(of) })
+			a.columns(func() {
+				section("Connection", "")
+				a.machineFacts(of)
+				section("Files", "")
+				card(func() {
+					item{Icon: "folder", Name: fixed("Home folder"), Line: func() string { return "Browse files on " + r.Machine }, First: true, Tap: func() { a.openFiles(r.Machine, "") }}.show()
+				})
+				forget()
+			}, func() { a.machineRights(of) })
 		}, func() {
 			column(s.Width(s.Fill), s.MaxWidth(readWidth), s.AlignSelf(s.Center), s.PaddingTop(8)).Children(func() {
 				a.machineFacts(of)

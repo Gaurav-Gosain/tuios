@@ -204,7 +204,7 @@ func (a *App) loadReview(st *reviewState) {
 	fetch(a, r.Machine, func() (reviewReply, error) { return a.readReview(r, nil) }, func(out reviewReply, err error) {
 		st.busy = false
 		if err != nil {
-			st.why, st.failed = whyNoReview(r, err), err.Error()
+			st.why, st.failed = whyNoReview(r, err), refusedWords(r.Machine, "list", err)
 			if st.loaded = st.why != nil; !st.loaded {
 				st.waits = true
 				a.after(reviewRetry, func() { a.change(func() { st.waits = false }) })

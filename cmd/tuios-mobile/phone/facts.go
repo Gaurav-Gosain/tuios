@@ -13,6 +13,7 @@ import (
 
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
+	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/internal/feedback"
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/livecard"
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
@@ -70,9 +71,6 @@ func Refused(machine, grant string, err error) string { return refusedWords(mach
 
 func forbiddenWords(machine, grant string, err error) string {
 	g := appui.MissingGrant(err)
-	if ve, ok := errors.AsType[*dc.VerbCallError](err); ok && len(g.Missing) == 0 && ve.Hint != nil && ve.Hint.Detail != "" {
-		return machine + " refused this device. " + strings.TrimPrefix(ve.Hint.Detail, "Nothing was done. ")
-	}
 	if len(g.Missing) == 0 {
 		g.Missing = []string{grant}
 	}
@@ -796,6 +794,11 @@ func (o *outbox) has(id string) bool {
 }
 
 func refusedWords(machine, grant string, err error) string {
+	for _, known := range []error{errEnded, errClosed, errCard, errRetryExpired, errFileName, errMoved, errAsks, errNotSaved, appui.ErrStartUnsure} {
+		if errors.Is(err, known) {
+			return known.Error()
+		}
+	}
 	if errors.Is(err, dc.ErrNotPerson) || dc.VerbErrCode(err) == dc.ErrVerbNotHuman {
 		return machine + " cannot tell that this device is yours. Update tuios on " + machine + " and start its daemon again."
 	}
@@ -805,15 +808,26 @@ func refusedWords(machine, grant string, err error) string {
 	switch dc.VerbErrCode(err) {
 	case "window_not_found", "session_not_found", "pty_not_found":
 		return "The pane is closed."
+	case "disk_full":
+		return "The disk is full. Free some room, then try again."
 	case "queue_full":
 		return "Too many messages wait for this agent."
 	case "forbidden":
 		return forbiddenWords(machine, grant, err)
 	}
-	if ve, ok := errors.AsType[*dc.VerbCallError](err); ok {
-		return ve.Message
+	switch {
+	case feedback.Older(dc.VerbErrCode(err), err.Error()):
+		return feedback.Update
+	case isOther(err):
+		return "The program in this pane changed. Check the pane and try again."
+	case dc.VerbReplyLost(err):
+		return "The machine did not confirm the change. Check the result before you try again."
+	case dc.VerbErrCode(err) == "invalid_params":
+		return "The machine refused the request. Check your choices and try again."
+	case strings.Contains(strings.ToLower(err.Error()), "not in a git repo"):
+		return "This folder is not in a Git repository. Choose another folder."
 	}
-	return err.Error()
+	return "The request failed. Check the connection and try again."
 }
 
 // PairStep is how far a pairing is.

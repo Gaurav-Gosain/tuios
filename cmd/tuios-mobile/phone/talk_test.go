@@ -681,8 +681,16 @@ func TestNoticeLeavesTheNewestMessage(t *testing.T) {
 	r.a.Toast("Saved.")
 	r.settle()
 	at, ok := r.Find("Saved.")
-	if !ok || at.Y > 200 {
-		t.Fatalf("the notice is at %v", at)
+	last, seen := r.Find(lineOf(1))
+	field, writing := r.AccessNamed("Message reader")
+	if !ok || !seen || !writing || at.Y < last.Y+last.H+8 || at.Y+at.H+8 > field.Bounds.Y {
+		t.Fatalf("The last message is at %v, the notice at %v and the message box at %v", last, at, field.Bounds)
+	}
+	full := openTalk(t, 100, 393, 852)
+	full.a.Toast("Saved.")
+	full.settle()
+	if at, ok := full.Find("Saved."); !ok || at.Y > 200 {
+		t.Fatalf("The notice is at %v over a full conversation", at)
 	}
 }
 

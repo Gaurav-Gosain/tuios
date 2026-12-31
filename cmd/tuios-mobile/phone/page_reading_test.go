@@ -65,7 +65,7 @@ func TestNewNamesTheFolderAboveTheButtons(t *testing.T) {
 	r := openNew(t, device{"landscape", 1024, 768, 24, 0, 20, 0})
 	r.shows("The agent changes your files")
 	b, ok := r.Find("The agent changes your files in web")
-	btn, found := r.AccessNamed("Open Claude")
+	btn, found := r.AccessNamed("Start")
 	if !ok || !found || b.Y+b.H+20 > btn.Bounds.Y {
 		t.Fatalf("folder at %v fades under the buttons at %v", b, btn.Bounds)
 	}

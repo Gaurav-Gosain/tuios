@@ -35,6 +35,10 @@ func (a *App) closePane(r Route) {
 	a.closeSeen(r, a.stageTarget(a.stageOf(r), r.Window), paneWork{})
 }
 
+func quietShell(w dc.WindowRow) bool {
+	return w.ID != "" && w.Harness == "" && w.Agent == "" && programOf(w) == ""
+}
+
 func (a *App) closeSeen(r Route, t Target, saw paneWork) {
 	if w := a.workIn(r, dc.WindowRow{}); w.words != "" && !w.same(saw) {
 		a.askClose(r, t, w)
@@ -57,7 +61,7 @@ func (a *App) closeSeen(r Route, t Target, saw paneWork) {
 			}
 			name, dir := a.paneName(r), a.dirOf(r)
 			a.hidePane(r)
-			go a.shutPane(r, t, name, dir, saw)
+			go a.shutPane(r, t, name, dir, saw, quietShell(w) && saw.words == "")
 		})
 	}()
 }
@@ -115,8 +119,16 @@ func (a *App) hidePane(r Route) {
 	a.look()
 }
 
-func (a *App) shutPane(r Route, t Target, name, dir string, saw paneWork) {
+func (a *App) shutPane(r Route, t Target, name, dir string, saw paneWork, shell bool) {
 	_, err := a.actOn(t, "close-window", saw.closing().On(map[string]any{"window": r.Window}))
+	if shell && dc.ExpectFailed(err) == dc.ExpectAtRest {
+		if ws, readErr := a.B.Windows(r.Machine, r.Session); readErr == nil && slices.ContainsFunc(ws, func(w dc.WindowRow) bool {
+			return w.ID == r.Window && quietShell(w)
+		}) {
+			a.shutPane(r, t, name, dir, saw, false)
+			return
+		}
+	}
 	if dc.ExpectFailed(err) != "" {
 		a.closeChanged(r, t, name)
 		return

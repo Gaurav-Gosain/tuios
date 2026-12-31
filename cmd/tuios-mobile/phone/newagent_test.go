@@ -2,7 +2,6 @@ package phone_test
 
 import (
 	"encoding/json"
-	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -376,12 +375,14 @@ func TestNewNamesTheChoiceOfAgentWithoutTheList(t *testing.T) {
 
 func TestNewStaysAfterAFailedStart(t *testing.T) {
 	r := openNew(t, aPhone, func(b *phonetest.Backend) {
-		b.On["start-agent"] = func(string, map[string]any) (any, error) { return nil, errors.New("No room on the machine.") }
+		b.On["start-agent"] = func(string, map[string]any) (any, error) {
+			return nil, &dc.VerbCallError{Code: "disk_full", Message: "ENOSPC"}
+		}
 	})
 	r.shows("web")
 	r.write(newField, "Limit the login route")
 	r.tap("Start")
-	r.shows("No room on the machine.")
+	r.shows("The disk is full. Free some room, then try again.")
 	r.sees("Limit the login route")
 	r.sees("Start")
 }

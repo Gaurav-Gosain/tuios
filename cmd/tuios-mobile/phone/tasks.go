@@ -26,6 +26,7 @@ type tasks struct {
 	filter *ui.Signal[taskFilter]
 	held   *ui.Signal[string]
 	over   *ui.Signal[int]
+	older  *ui.Signal[bool]
 	all    *ui.Signal[bool]
 	sheet  *ui.Signal[bool]
 	card   *ui.Signal[string]
@@ -56,7 +57,7 @@ const savingID = "saving-"
 
 func newTasks() tasks {
 	return tasks{by: map[string]*machineTasks{}, moved: map[string]appui.Column{}, words: map[string]string{},
-		col: ui.NewSignal(int(appui.ColToDo)), filter: ui.NewSignal(taskFilter{}), held: ui.NewSignal(""), over: ui.NewSignal(-1), all: ui.NewSignal(false),
+		col: ui.NewSignal(int(appui.ColToDo)), filter: ui.NewSignal(taskFilter{}), held: ui.NewSignal(""), over: ui.NewSignal(-1), older: ui.NewSignal(false), all: ui.NewSignal(false),
 		sheet: ui.NewSignal(false), card: ui.NewSignal(""), adding: ui.NewSignal(false)}
 }
 
@@ -137,7 +138,51 @@ func agentIn(st appui.State, session, window string) *dc.Agent {
 	return nil
 }
 
-func (a *App) board() appui.Board { return appui.BoardOf(a.taskCards()) }
+func workingCard(c appui.Card) bool {
+	return c.Holder != nil && c.Holder.State == dc.AgentWorking || c.Stage == dc.StageVerify && c.Verify != nil && c.Verify.State == "running"
+}
+
+func (a *App) olderCard(c appui.Card) bool {
+	if workingCard(c) || c.Holder != nil && c.Holder.State == dc.AgentNeedsInput {
+		return false
+	}
+	at := max(c.StageAt, c.At)
+	if c.Blocked != nil {
+		at = max(at, c.Blocked.At)
+	}
+	if c.Holder != nil {
+		at = max(at, c.Holder.HeldAt)
+	}
+	return at > 0 && a.now().Sub(time.Unix(0, at)) >= 21*24*time.Hour
+}
+
+func onBoard(c appui.Card) appui.Card {
+	if c.Column() == appui.ColWorking && !workingCard(c) {
+		c.Stage = dc.StageTodo
+	}
+	return c
+}
+
+func (a *App) board() appui.Board {
+	cards := a.taskCards()
+	var earlier []appui.Card
+	show := a.tasks.older.Get()
+	recent := cards[:0]
+	for _, c := range cards {
+		if !a.olderCard(c) {
+			recent = append(recent, onBoard(c))
+		} else if show {
+			earlier = append(earlier, onBoard(c))
+		}
+	}
+	b := appui.BoardOf(recent)
+	if len(earlier) > 0 {
+		for col, list := range appui.BoardOf(earlier) {
+			b[col] = append(b[col], list...)
+		}
+	}
+	return b
+}
 
 func (a *App) cardOf(key string) (appui.Card, bool) {
 	for _, c := range a.taskCards() {
@@ -184,6 +229,7 @@ type cardView struct {
 }
 
 func (a *App) cardViewOf(c appui.Card, many bool) cardView {
+	c = onBoard(c)
 	v := cardView{key: c.Key(), title: c.Title, where: projectOf(c), col: c.Column(), words: c.Status(), locked: a.cardsLocked(c.Machine),
 		saving: strings.HasPrefix(c.ID, savingID)}
 	if many {
@@ -317,6 +363,10 @@ func (a *App) boardNow() boardView {
 func (a *App) moveCard(key string, to appui.Column) {
 	c, ok := a.cardOf(key)
 	if _, busy := a.tasks.moved[key]; !ok || busy {
+		return
+	}
+	if to == appui.ColWorking && c.Column() == to && c.Holder == nil && !workingCard(c) {
+		a.startCard(c)
 		return
 	}
 	m := c.MoveTo(to)

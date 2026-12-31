@@ -13,6 +13,7 @@ import (
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 	"github.com/Gaurav-Gosain/tuios/internal/dial"
 	"github.com/Gaurav-Gosain/tuios/internal/federation"
+	"github.com/Gaurav-Gosain/tuios/internal/pairclient"
 )
 
 // TestOldMachinesLoad: machines.json from before the app kept every address
@@ -79,7 +80,7 @@ func TestAdviceNamesTheNetwork(t *testing.T) {
 // TestAMachineWithoutADaemon: the app says in words that tuios does not run, and
 // never shows the state of the link as the program names it.
 func TestAMachineWithoutADaemon(t *testing.T) {
-	for status, want := range map[federation.Status]string{federation.StatusNoDaemon: "tuios is not running on devbox. Start tuios there.", federation.StatusDisconnected: ""} {
+	for status, want := range map[federation.Status]string{federation.StatusNoDaemon: "tuios is not running on devbox. Start tuios there.", federation.StatusDisconnected: "Check the address and the connection. Then try again."} {
 		c := &conn{b: &backend{changed: func() {}}, m: saved{Name: "devbox"}}
 		c.failed(fmt.Errorf("list: %w", &federation.UnreachableError{Host: "computer", Status: status}), "")
 		if c.advice != want || c.status.Text != "Not connected" {
@@ -109,5 +110,18 @@ func TestOlderDaemonRefusesYield(t *testing.T) {
 		} else if calls != 1 || err == nil {
 			t.Fatal("retried an unrelated error")
 		}
+	}
+}
+
+func TestMachineDetailsStayOffThePage(t *testing.T) {
+	const raw = "verb file-stat has no parameter hold"
+	c := &conn{b: &backend{changed: func() {}}, m: saved{Name: "desk"}}
+	c.failed(&dc.VerbCallError{Code: "invalid_params", Message: raw}, raw)
+	if !strings.Contains(c.advice, "Update tuios") || strings.Contains(c.advice+c.status.Text+c.status.Detail, "file-stat") {
+		t.Fatalf("connection: %q %v", c.advice, c.status)
+	}
+	err := pairError(pairclient.Link{Machine: "desk"}, &pairclient.Error{Status: 400, Text: raw})
+	if strings.Contains(err.Error(), "file-stat") || !strings.Contains(err.Error(), "tuios pair") {
+		t.Fatalf("pairing: %q", err)
 	}
 }

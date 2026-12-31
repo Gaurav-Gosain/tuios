@@ -695,6 +695,12 @@ func (p *stagePart) pane(id string, at func() arrange.Rect) {
 		if bare() {
 			return full
 		}
+		if p.slide.on.Get() && p.slide.tracksInset {
+			frame, h := at(), p.view.Get().box.H
+			if h > 0 {
+				return s.Of(s.Position(s.Absolute), s.Left(frame.X), s.Width(frame.W), s.Top(s.Percent(100*frame.Y/h)), s.Height(s.Percent(100*frame.H/h)))
+			}
+		}
 		return split
 	}), s.Overflow(s.Clip), s.Background(tone.Pane), s.Dynamic(func() s.Attr {
 		if bare() {

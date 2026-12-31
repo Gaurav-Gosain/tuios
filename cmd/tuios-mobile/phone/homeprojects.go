@@ -21,7 +21,7 @@ func (a *App) homeProjects() {
 		a.homeNotices()
 	})
 	a.sheet(open, "Questions", 0.62, func() {
-		rows := ui.NewMemoFunc(func() []entry { return a.entries(questions(a.inbox.Get())) }, equalEntries)
+		rows := ui.NewMemoFunc(func() []entry { return a.entries(a.openQuestions(a.inbox.Get())) }, equalEntries)
 		first := ui.NewMemo(func() string {
 			if es := rows.Get(); len(es) > 0 {
 				return es[0].key
@@ -66,17 +66,32 @@ func (a *App) homeProjects() {
 	})
 }
 
+func (a *App) openQuestions(b Inbox) []Row {
+	a.on()
+	var out []Row
+	for _, r := range questions(b) {
+		if !waitsForAnswer(r.Item) || r.Item.WithParentUntil != 0 || r.Item.Host != "" {
+			continue
+		}
+		if m := a.machineOf(r.Machine); m != nil && m.Up() {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
 func (a *App) questionsPill(open *ui.Signal[bool]) {
-	ui.Show(func() bool { return len(questions(a.inbox.Get())) > 0 }, func() {
-		tap(a.questionWords, func() {
-			if q := questions(a.inbox.Peek()); len(q) == 1 {
+	words := func() string { return questionCount(len(a.openQuestions(a.inbox.Get()))) }
+	ui.Show(func() bool { return len(a.openQuestions(a.inbox.Get())) > 0 }, func() {
+		tap(words, func() {
+			if q := a.openQuestions(a.inbox.Peek()); len(q) == 1 {
 				a.Open(routeOf(q[0]), a.isWide())
 				return
 			}
 			open.Set(true)
 		}).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Center), s.Gap(10), s.MinHeight(48), s.MarginTop(8), s.MarginBottom(8), s.Padding(10, 20), s.Radius(20), raisedStyle).Children(func() {
 			ui.Box().Style(s.Size(s.Px(8)), s.Radius(4), s.NoShrink(true), s.Background(tone.Need))
-			txt(a.questionWords, font.Button, tone.Text)
+			txt(words, font.Button, tone.Text)
 			Icon("chevron-right", 18, tone.Text3)
 		})
 	})
