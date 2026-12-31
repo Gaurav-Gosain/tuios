@@ -149,6 +149,7 @@ type notifier struct {
 	most     int
 	own      map[string]bool
 
+	work   sync.WaitGroup
 	mu     sync.Mutex
 	front  bool
 	seen   bool
@@ -238,7 +239,7 @@ func (n *notifier) setFront(front bool) {
 	}
 	n.front, n.seen = front, true
 	n.mu.Unlock()
-	go n.sync()
+	n.work.Go(n.sync)
 }
 
 func (n *notifier) flush() {
@@ -564,7 +565,8 @@ func (n *notifier) sync() {
 		}
 		if a.Prompt == nil && phone.AlertReads(&a.Item) {
 			a.asking = true
-			go n.read(id, a)
+			it := a.Item
+			n.work.Go(func() { n.read(id, a, it) })
 			continue
 		}
 		if held {
@@ -582,8 +584,7 @@ func (n *notifier) sync() {
 	}
 }
 
-func (n *notifier) read(id string, a *alert) {
-	it := a.Item
+func (n *notifier) read(id string, a *alert, it dc.AttentionItem) {
 	p, err := n.b.Prompt(a.Machine, it.Session, it.Window)
 	if err == nil && !p.Found {
 		time.Sleep(n.retry)
@@ -877,7 +878,7 @@ func (n *notifier) action(id, action, text string) {
 	n.saveLocked()
 	name := a.row().Name()
 	n.mu.Unlock()
-	go func() {
+	n.work.Go(func() {
 		n.say(id, name, "Sending your answer", "")
 		r, err := n.send(a, action, text)
 		if err == nil {
@@ -908,7 +909,7 @@ func (n *notifier) action(id, action, text string) {
 			title = tooLate
 		}
 		n.say(id, title, body, "")
-	}()
+	})
 }
 
 func (n *notifier) send(a *alert, action, text string) (r phone.Row, err error) {

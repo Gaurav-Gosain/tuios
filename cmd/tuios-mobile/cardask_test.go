@@ -4,7 +4,6 @@ import (
 	"slices"
 	"sync/atomic"
 	"testing"
-	"time"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/livecard"
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phone"
@@ -35,15 +34,12 @@ func (r *alertRig) ask() *livecard.Ask {
 func (r *alertRig) notes(what, want string) {
 	r.t.Helper()
 	got := ""
-	for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(time.Millisecond) {
-		if a := r.ask(); a != nil {
-			got = a.Note
-		}
-		if got == want {
-			return
-		}
+	if a := r.ask(); a != nil {
+		got = a.Note
 	}
-	r.t.Fatalf("%s: the card says %q, want %q", what, got, want)
+	if got != want {
+		r.t.Fatalf("%s: the card says %q, want %q", what, got, want)
+	}
 }
 
 var everything = phone.LockRule{Show: phone.LockFull}
@@ -58,10 +54,18 @@ func TestTheCardAnswersOnce(t *testing.T) {
 		t.Fatalf("the question: %+v", a)
 	}
 	gate, handled := make(chan struct{}), make(chan string, 4)
-	r.hold = gate
+	sending := make(chan struct{})
+	r.sending = func() {
+		close(sending)
+		select {
+		case <-gate:
+		case <-t.Context().Done():
+		}
+	}
 	r.n.handled = func(id string) { handled <- id }
 	r.n.cardAnswer(a.ID, livecard.Allow)
 	r.n.cardAnswer(a.ID, livecard.Deny)
+	<-sending
 	r.notes("while it goes", "Sending")
 	if got := r.ask(); got.May != nil {
 		t.Fatalf("the buttons stay after a press: %+v", got)
@@ -70,6 +74,7 @@ func TestTheCardAnswersOnce(t *testing.T) {
 		t.Fatal("the press counts as done while it is on its way")
 	}
 	close(gate)
+	r.n.work.Wait()
 	r.notes("after the machine took it", "Allowed")
 	if id := <-handled; id != a.ID || len(handled) != 0 {
 		t.Fatalf("the press %q is done, %d more", id, len(handled))
@@ -105,7 +110,7 @@ func TestTheCardAnswersOnlyWhatItShowed(t *testing.T) {
 		tc.change(r)
 		r.n.handled = func(string) { handled++ }
 		r.n.cardAnswer(id, livecard.Allow)
-		time.Sleep(10 * time.Millisecond)
+		r.n.work.Wait()
 		if len(r.sent) != 0 || handled != 1 {
 			t.Errorf("%s: sent %q, done %d times", name, r.sent, handled)
 		}
@@ -148,7 +153,6 @@ func TestAQuestionHasOnePlace(t *testing.T) {
 	card.Store(true)
 	r.n.holds = func(key phone.AgentKey) bool { return card.Load() && key.Window == "w1" }
 	r.items(approvalItem("1", "git push"))
-	time.Sleep(20 * time.Millisecond)
 	r.want("the card has it")
 	if a := r.ask(); !slices.Equal(a.May, []string{livecard.Allow, livecard.Deny}) || a.Item == "" {
 		t.Fatalf("the card has no buttons: %+v", a)
@@ -178,8 +182,8 @@ func TestTheCardAnswersWithoutNotifications(t *testing.T) {
 		t.Fatalf("the question: %+v", a)
 	}
 	r.n.cardAnswer(a.ID, livecard.Deny)
-	r.notes("after the machine took it", "Rejected")
 	r.want("no notification")
+	r.notes("after the machine took it", "Rejected")
 	if !slices.Equal(r.sent, []string{"r1 deny "}) {
 		t.Fatalf("sent %q", r.sent)
 	}

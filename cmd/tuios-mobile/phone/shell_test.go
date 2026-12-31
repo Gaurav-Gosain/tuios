@@ -68,8 +68,6 @@ func newRig(t *testing.T, h phone.Hooks, set phone.Settings, prep ...func(*phone
 	return &rig{nil, t, a, b, f}
 }
 
-// Keep the window and its fonts across a series of sizes. Remount the app
-// so each case starts with its own navigation, input and backend.
 func testWindow(t *testing.T) func(*testing.T, device, ...func(*phonetest.Backend)) *rig {
 	current := ui.NewSignal[*phone.App](nil)
 	tt := ui.NewTesterWith(func() {

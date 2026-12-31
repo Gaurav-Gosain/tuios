@@ -21,15 +21,15 @@ type Labels struct {
 
 type label struct {
 	el   ui.Element
-	text func() string
-	line func() float32
+	text *ui.Memo[string]
+	line *ui.Memo[float32]
 }
 
 // WatchLabels collects the texts of the app. Stop it when the app closes.
 func WatchLabels() (seen *Labels, stop func()) {
 	seen = &Labels{}
 	phone.Drawn = func(el ui.Element, text func() string, line func() float32) {
-		seen.made = append(seen.made, label{el, text, line})
+		seen.made = append(seen.made, label{el, ui.NewMemo(text), ui.NewMemo(line)})
 	}
 	return seen, func() { phone.Drawn = nil }
 }
@@ -111,8 +111,12 @@ func (l *Labels) Faults(tt *ui.Tester, win ui.Size, in ui.Insets, scale float32)
 	}
 	seats, order := map[string]seat{}, []string{}
 	for _, t := range l.made {
-		b, text := ui.Untrack(t.el.Bounds), ui.Untrack(t.text)
-		if b.W <= 0 || b.H <= 0 || text == "" {
+		b := shownAt(t.el)
+		if b.W <= 0 || b.H <= 0 {
+			continue
+		}
+		text := t.text.Peek()
+		if text == "" {
 			continue
 		}
 		at, found := ui.AccessInfo{}, false
@@ -138,8 +142,8 @@ func (l *Labels) Faults(tt *ui.Tester, win ui.Size, in ui.Insets, scale float32)
 	}
 	for _, key := range order {
 		at, t, b := seats[key].at, seats[key].label, seats[key].box
-		r, lines := at.UnclippedBounds, b.H/max(1, ui.Untrack(t.line))
-		if ui.Untrack(t.text) != at.Name {
+		r, lines := at.UnclippedBounds, b.H/max(1, t.line.Peek())
+		if t.text.Peek() != at.Name {
 			continue
 		}
 		row := r.W >= win.Width*0.6 || r.H > rowHigh*max(1, scale)
@@ -149,7 +153,7 @@ func (l *Labels) Faults(tt *ui.Tester, win ui.Size, in ui.Insets, scale float32)
 		}
 		switch {
 		case !row && ui.Untrack(t.el.Truncated().Get) && natural(t.el) > b.W+slack:
-			say("the label %q of %q is cut", ui.Untrack(t.text), at.Name)
+			say("the label %q of %q is cut", t.text.Peek(), at.Name)
 		case lines > 1.5 && !row && scale < 1.25:
 			say("the label of %q breaks into %.0f lines", at.Name, lines)
 		}

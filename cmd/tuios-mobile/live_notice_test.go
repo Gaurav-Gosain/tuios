@@ -89,8 +89,22 @@ func TestLiveNotices(t *testing.T) {
 	n := newNotifier(l.b, l.app, tr, t.TempDir(), always)
 	f := newFollower(l.b, l.app, tr, always, func() phone.LockRule { return phone.LockRule{} }, l.b.Hold)
 	n.answered = f.answered
-	tell := func() { n.sync(); f.sync() }
+	var updates sync.RWMutex
+	tell := func() {
+		updates.RLock()
+		defer updates.RUnlock()
+		if l.heard.Load() != nil {
+			n.sync()
+			f.sync()
+		}
+	}
 	l.heard.Store(&tell)
+	t.Cleanup(func() {
+		l.heard.Store(nil)
+		updates.Lock()
+		defer updates.Unlock()
+		n.work.Wait()
+	})
 	away := func(on bool) {
 		n.setFront(!on)
 		l.b.SetAway(on)

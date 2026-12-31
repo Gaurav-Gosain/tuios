@@ -40,7 +40,6 @@ type alertRig struct {
 	kept    []string
 	dir     string
 	run     string
-	hold    chan struct{}
 }
 
 func (r *alertRig) Snapshot() phone.Snapshot {
@@ -61,11 +60,7 @@ func (r *alertRig) send(s string) error {
 func (r *alertRig) Decide(_ string, it dc.AttentionItem, d dc.ApprovalReply) error {
 	r.mu.Lock()
 	r.run = d.Instance
-	hold := r.hold
 	r.mu.Unlock()
-	if hold != nil {
-		<-hold
-	}
 	if r.sending != nil {
 		r.sending()
 	}
@@ -141,8 +136,12 @@ func (r *alertRig) KeepUnsent(_ phone.Row, text, why string) error {
 }
 
 func (r *alertRig) start() {
+	if r.n != nil {
+		r.n.work.Wait()
+	}
 	r.n = newNotifier(r, r, r, r.dir, func() bool { return true })
 	r.n.retry = time.Millisecond
+	r.t.Cleanup(r.n.work.Wait)
 }
 
 func (r *alertRig) items(items ...dc.AttentionItem) {
@@ -169,13 +168,10 @@ func (r *alertRig) shown() []string {
 
 func (r *alertRig) want(what string, want ...string) {
 	r.t.Helper()
-	var got []string
-	for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(time.Millisecond) {
-		if got = r.shown(); slices.Equal(got, want) {
-			return
-		}
+	r.n.work.Wait()
+	if got := r.shown(); !slices.Equal(got, want) {
+		r.t.Fatalf("%s:\n got %q\nwant %q", what, got, want)
 	}
-	r.t.Fatalf("%s:\n got %q\nwant %q", what, got, want)
 }
 
 func (r *alertRig) link(up bool) {
@@ -217,7 +213,6 @@ func TestNoNotificationWithTheAppInFront(t *testing.T) {
 	const first, second = "1|a1: Run this command?|ls|Allow once" + reject, "2|a2 asks|Which port?|80|443|Answer"
 	r.on = map[string]bool{"1": false}
 	r.items(one)
-	time.Sleep(20 * time.Millisecond)
 	r.want("the app is in front")
 	r.n.setFront(false)
 	r.want("the person goes away", first)
@@ -242,6 +237,20 @@ func TestNoNotificationWithTheAppInFront(t *testing.T) {
 	r.want("the person is back")
 }
 
+// TestARestartKeepsThePrompt: a restart while the notifier reads a question
+// waits for the notifier to save the prompt.
+func TestARestartKeepsThePrompt(t *testing.T) {
+	r := alerts(t)
+	r.n.front = false
+	r.prompt = dc.Prompt{Found: true, PromptID: "p1", Message: "Which port?", Actions: []string{"text"}}
+	r.items(questionItem("1"))
+	r.start()
+	a := r.n.kept.Alerts["tuios:studio:1"]
+	if a == nil || a.Prompt == nil || a.Prompt.PromptID != "p1" {
+		t.Fatalf("the notifier lost the prompt on restart: %+v", a)
+	}
+}
+
 // TestTurningOnIsQuiet: iOS puts the app behind its own question about
 // notifications. After Allow the questions that are open already send nothing, and
 // the next one does.
@@ -255,7 +264,6 @@ func TestTurningOnIsQuiet(t *testing.T) {
 	r.want("notifications are off")
 	on.Store(true)
 	r.n.sync()
-	time.Sleep(20 * time.Millisecond)
 	r.want("turned on")
 	r.items(approvalItem("1", "ls"), approvalItem("2", "pwd"))
 	r.want("a new one", "2|a2: Run this command?|pwd|Allow once"+reject)
@@ -302,7 +310,7 @@ func TestATouchBringsNoOther(t *testing.T) {
 			quiet := func(when string) {
 				t.Helper()
 				r.n.sync()
-				time.Sleep(5 * time.Millisecond)
+				r.n.work.Wait()
 				if got := r.shown(); len(got) > 0 {
 					t.Fatalf("%s: %q", when, got)
 				}
@@ -351,7 +359,7 @@ func TestARiskyPushTwice(t *testing.T) {
 		t.Fatalf("%d sounds", r.loud)
 	}
 	r.n.action("tuios:studio:1", "allow", "")
-	time.Sleep(20 * time.Millisecond)
+	r.n.work.Wait()
 	if len(r.sent) != 0 {
 		t.Fatalf("a risky approval was allowed from its notification: %q", r.sent)
 	}
@@ -468,7 +476,6 @@ func TestNothingShowsBeforeTheSystemSaysIfItMay(t *testing.T) {
 	r.n.known, r.n.on, r.n.cards = known.Load, may.Load, may.Load
 	r.n.setFront(false)
 	r.items(approvalItem("1", "git push"), approvalItem("2", "ls"))
-	time.Sleep(50 * time.Millisecond)
 	r.want("before the system says it")
 	if a := r.ask(); a == nil || a.Command != "git push" || !slices.Contains(a.May, livecard.Allow) {
 		t.Fatalf("the question of the last run: %+v", a)
@@ -476,7 +483,6 @@ func TestNothingShowsBeforeTheSystemSaysIfItMay(t *testing.T) {
 	may.Store(false)
 	known.Store(true)
 	r.n.sync()
-	time.Sleep(50 * time.Millisecond)
 	r.want("the system does not allow messages")
 }
 

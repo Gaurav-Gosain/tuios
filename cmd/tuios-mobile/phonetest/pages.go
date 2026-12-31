@@ -23,7 +23,7 @@ type Page struct {
 
 type pageText struct {
 	el   ui.Element
-	text func() string
+	text *ui.Memo[string]
 }
 
 type pageMark struct {
@@ -36,7 +36,7 @@ func WatchPage() (seen *Page, stop func()) {
 	seen = &Page{}
 	was := phone.Drawn
 	phone.Drawn = func(el ui.Element, text func() string, line func() float32) {
-		seen.texts = append(seen.texts, pageText{el, text})
+		seen.texts = append(seen.texts, pageText{el, ui.NewMemo(text)})
 		if was != nil {
 			was(el, text, line)
 		}
@@ -79,7 +79,7 @@ func (p *Page) words(say func(string, ...any)) {
 		if b := shownAt(t.el); b.W <= 0 || b.H <= 0 {
 			continue
 		}
-		text := ui.Untrack(t.text)
+		text := t.text.Peek()
 		if rawPane.MatchString(text) {
 			say("%q is not a name", text)
 		}

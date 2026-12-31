@@ -26,6 +26,10 @@ jobs:
           go-version-file: cmd/tuios-mobile/go.mod
           cache-id: unit
 
+      - name: Allow user namespaces for the Chrome sandbox
+        if: matrix.part == 'rest'
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
       - name: Test the phone or the remaining mobile packages
         working-directory: cmd/tuios-mobile
         env:

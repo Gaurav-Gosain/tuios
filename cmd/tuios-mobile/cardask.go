@@ -118,7 +118,7 @@ func (n *notifier) cardAnswer(id, action string) {
 	if n.awake != nil {
 		release = n.awake()
 	}
-	go func() {
+	n.work.Go(func() {
 		defer release()
 		defer handled()
 		n.reply(key, cardReply{ask: id, kind: r.Item.Kind, words: "Sending"}, false)
@@ -149,7 +149,7 @@ func (n *notifier) cardAnswer(id, action string) {
 		n.saveLocked()
 		n.mu.Unlock()
 		n.flush()
-	}()
+	})
 }
 
 func (n *notifier) reply(key phone.AgentKey, r cardReply, over bool) {

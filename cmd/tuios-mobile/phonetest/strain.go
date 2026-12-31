@@ -151,7 +151,9 @@ func (p *Page) Sides(tt *ui.Tester, win ui.Size, in ui.Insets) []string {
 		check("a part that moves sideways", w, true)
 	}
 	for _, t := range p.texts {
-		check(ui.Untrack(t.text), shownAt(t.el), false)
+		if b := shownAt(t.el); b.W > 0 && b.H > 0 {
+			check(t.text.Peek(), b, false)
+		}
 	}
 	for _, n := range all {
 		if !n.Offscreen {

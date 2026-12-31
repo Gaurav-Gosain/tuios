@@ -48,7 +48,6 @@ func TestOnlyWhatWaitsForThePersonNotifies(t *testing.T) {
 			break
 		}
 	}
-	time.Sleep(20 * time.Millisecond)
 	r.want("nothing waits for the person")
 	r.items(append(quiet, approvalItem("a", "ls"))...)
 	r.want("an approval", "a|aa: Run this command?|ls|Allow once"+reject)
@@ -74,11 +73,9 @@ func TestEachGroupHasItsSwitch(t *testing.T) {
 	mine.Talked = true
 	broke := about("3", dc.AttentionErrored, "No credit")
 	r.items(mine, other, broke)
-	time.Sleep(20 * time.Millisecond)
 	r.want("only questions")
 	set.NotifyFinished, set.NotifyProblems = true, true
 	r.items(mine, other, broke)
-	time.Sleep(20 * time.Millisecond)
 	r.want("the switches go on")
 	r.items()
 	r.items(mine, other, broke)
@@ -88,7 +85,6 @@ func TestEachGroupHasItsSwitch(t *testing.T) {
 	}
 	set.Notifications = false
 	r.items(mine, broke, approvalItem("4", "ls"))
-	time.Sleep(20 * time.Millisecond)
 	r.want("questions are off", "1|a1 finished|The tests pass|Mute this agent", "3|a3 stopped with an error|No credit|Mute this agent")
 }
 
@@ -150,25 +146,16 @@ func TestOneQuestionFromTwoMachines(t *testing.T) {
 		r.items(near...)
 	}
 	set(nil, []dc.AttentionItem{copied})
-	if r.until(func() bool { return len(r.shown()) == 1 }); r.loud != 1 {
-		t.Fatalf("%d sounds for the copy", r.loud)
+	r.n.work.Wait()
+	if got := r.shown(); len(got) != 1 || r.loud != 1 {
+		t.Fatalf("the copy shows %q and makes %d sounds", got, r.loud)
 	}
 	set([]dc.AttentionItem{own}, []dc.AttentionItem{copied})
 	r.want("the machine itself", "1|a1: Run this command?|ls|Allow once"+reject)
 	set(nil, []dc.AttentionItem{copied})
-	time.Sleep(20 * time.Millisecond)
 	r.want("answered, and the copy is late")
 	set(nil, nil)
 	if r.loud != 1 {
 		t.Fatalf("%d sounds for one question", r.loud)
-	}
-}
-
-func (r *alertRig) until(ok func() bool) {
-	r.t.Helper()
-	for end := time.Now().Add(5 * time.Second); !ok(); time.Sleep(time.Millisecond) {
-		if time.Now().After(end) {
-			r.t.Fatalf("not within 5 s: %q", r.shown())
-		}
 	}
 }

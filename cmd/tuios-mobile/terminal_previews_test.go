@@ -17,9 +17,7 @@ type cardLink struct {
 	link    *dc.Remote
 	plain   bool
 	replies chan error
-	// Remote serves one call at a time. Queue callers on a channel so
-	// synctest can advance the link clock while the other cards wait.
-	turn chan struct{}
+	turn    chan struct{}
 }
 
 func (b *cardLink) Call(m, verb string, params map[string]any, out any) error {
