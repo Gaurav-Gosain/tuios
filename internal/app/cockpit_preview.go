@@ -103,6 +103,15 @@ func (m *OS) kanbanPreviewToggle() tea.Cmd {
 		m.ShowNotification("The card preview is off: [agents] card_preview = \"off\".", "info", m.Settings.NotificationDuration)
 		return nil
 	}
+	if d := m.Inbox.ck.card; d != nil && d.err != "" {
+		m.Inbox.ck.card = nil
+	}
+	for key, f := range pv.files.m {
+		if f.err != "" || f.prErr != "" {
+			pv.files.bytes -= f.size
+			delete(pv.files.m, key)
+		}
+	}
 	pv.open, pv.zoom, pv.scroll, pv.att, pv.key = true, false, 0, 0, ""
 	m.cockpitTouch()
 	return m.cockpitCardFetch()
