@@ -354,7 +354,7 @@ func (m *OS) HandleFilesList(msg filesListMsg) tea.Cmd {
 	if moved {
 		s.cursor, s.scroll = 0, 0
 		s.marks = nil
-		s.landed = nil
+		s.landed, s.settle = nil, 0
 	} else if pick == "" {
 		pick = keep
 	}
