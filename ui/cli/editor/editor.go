@@ -455,6 +455,10 @@ func (e *Editor) key(ev ui.Event) {
 	case starting:
 		e.startKey(ev)
 	case trying:
+		if e.menu != nil && !ev.Is("f5") {
+			e.menuKey(ev)
+			return
+		}
 		if ev.Is("f5") {
 			e.try(false)
 			return

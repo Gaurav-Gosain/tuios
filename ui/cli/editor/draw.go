@@ -757,7 +757,7 @@ func (e *Editor) drawHints() {
 	}
 	var keys []string
 	switch {
-	case e.mode == trying:
+	case e.mode == trying && e.menu == nil:
 		keys = []string{"F5", "to go back and build"}
 		if e.opt.Command != nil && e.opt.Command() != "" {
 			e.command(e.opt.Command(), x, g.hint)
