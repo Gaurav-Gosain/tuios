@@ -343,8 +343,13 @@ func settleButtons(d *edit.Doc) error {
 func counts(root *tml.Node, key string) bool {
 	found := false
 	root.Walk(func(n *tml.Node, _ string) bool {
-		if n.AttrString("on-press") != "" {
-			found = found || slices.ContainsFunc(stepsOf(n), func(s step) bool { return s.kind == "count" && s.key == key })
+		if n.AttrString("on-press") != "" && !found {
+			for _, s := range stepsOf(n) {
+				if s.kind == "count" && s.key == key {
+					found = true
+					break
+				}
+			}
 		}
 		return !found
 	})

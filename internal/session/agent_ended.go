@@ -256,7 +256,16 @@ func (t *agentEndTable) keepDeparturesLocked(b *leadBatch, now time.Time) {
 	ready := b.news[:0]
 	for _, n := range b.news {
 		wait := newsLongest - now.Sub(time.Unix(0, n.at))
-		if n.window == "" || n.gone != goneLeft || wait <= 0 || slices.ContainsFunc(b.ends, func(e agentEnd) bool { return e.window == n.window }) {
+		ended := false
+		if n.window != "" && n.gone == goneLeft && wait > 0 {
+			for i := range b.ends {
+				if b.ends[i].window == n.window {
+					ended = true
+					break
+				}
+			}
+		}
+		if n.window == "" || n.gone != goneLeft || wait <= 0 || ended {
 			ready = append(ready, n)
 			continue
 		}

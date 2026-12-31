@@ -125,8 +125,13 @@ func (g *grid) load() bool {
 func columnsOf(n *tml.Node, list []record) []column {
 	var out []column
 	add := func(key, name string, number bool) {
-		if key == "role" || key == "series" || key == sampleKey || slices.ContainsFunc(out, func(c column) bool { return c.key == key }) {
+		if key == "role" || key == "series" || key == sampleKey {
 			return
+		}
+		for _, c := range out {
+			if c.key == key {
+				return
+			}
 		}
 		out = append(out, column{key, name, number || allNumbers(list, key)})
 	}

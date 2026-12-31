@@ -250,7 +250,7 @@ func PermissionOf(id string, argv []string, env func(string) (string, bool)) (p 
 			switch {
 			case found:
 				note(row, name+" "+value)
-			case assigned && !slices.ContainsFunc(h.rows, func(r permissionRow) bool { return strings.HasPrefix(r.token, name+"="+key+"=") }):
+			case assigned && !hasPermPrefix(h.rows, name+"="+key+"="):
 			case !assigned && (name == "--config" || name == "-c"):
 			default:
 				p.Known, p.Named = false, true
@@ -330,4 +330,13 @@ func PermissionArgs(id string, limit PermissionLevel) (args []string, level Perm
 		}
 	}
 	return slices.Clone(args), level, ok
+}
+
+func hasPermPrefix(rows []permissionRow, prefix string) bool {
+	for _, r := range rows {
+		if strings.HasPrefix(r.token, prefix) {
+			return true
+		}
+	}
+	return false
 }

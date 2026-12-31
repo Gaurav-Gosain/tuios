@@ -5,7 +5,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"slices"
 	"sort"
 	"strings"
 
@@ -90,7 +89,17 @@ func (s *Shim) fullEnv(scope string) ([]envVar, error) {
 	var out []envVar
 	for _, kv := range s.Environ {
 		k, v, ok := strings.Cut(kv, "=")
-		if ok && !slices.ContainsFunc(set, func(e envVar) bool { return e.Name == k }) {
+		if !ok {
+			continue
+		}
+		has := false
+		for _, e := range set {
+			if e.Name == k {
+				has = true
+				break
+			}
+		}
+		if !has {
 			out = append(out, envVar{Name: k, Value: v})
 		}
 	}

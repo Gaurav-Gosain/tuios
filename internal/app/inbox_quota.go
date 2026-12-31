@@ -99,11 +99,15 @@ func (m *OS) quotaShown(now time.Time) []quota.Reading {
 	var out []quota.Reading
 	for _, r := range m.Inbox.agents.quota.rows {
 		r = r.Current(now)
-		if !r.At.IsZero() && (r.Top() != nil || len(r.ResetWindows) > 0) && slices.ContainsFunc(m.inboxAgentsList(), func(e sidebarAgentEntry) bool {
-			return m.itemMachine(e.Host) == m.itemMachine(r.Host) && e.Harness == r.Harness
-		}) {
-			r.Host = m.itemMachine(r.Host)
-			out = append(out, r)
+		if !r.At.IsZero() && (r.Top() != nil || len(r.ResetWindows) > 0) {
+			mr := m.itemMachine(r.Host)
+			for _, e := range m.inboxAgentsList() {
+				if m.itemMachine(e.Host) == mr && e.Harness == r.Harness {
+					r.Host = mr
+					out = append(out, r)
+					break
+				}
+			}
 		}
 	}
 	return out

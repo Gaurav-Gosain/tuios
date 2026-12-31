@@ -227,7 +227,7 @@ func (d *Daemon) bearPane(o *paneOpener, sess *Session, opts *NewWindowOptions, 
 	ask.caps = o.caps(rules, pa)
 	if born.person {
 		ask.byAgent = false
-	} else if o.person && ask.asked != nil && slices.ContainsFunc(above, func(g Grants) bool { return !g.Covers(*ask.asked) }) {
+	} else if o.person && ask.asked != nil && grantsUncovered(above, *ask.asked) {
 		opts.grantsBy, born.person = grantsByPerson, true
 	} else {
 		ask.caps = append(ask.caps, above...)
@@ -381,4 +381,13 @@ func (d *Daemon) inUnknownPane(cs *connState) bool {
 		return d.connFromPane(cs)
 	}
 	return d.births.has(window)
+}
+
+func grantsUncovered(above []Grants, want Grants) bool {
+	for _, g := range above {
+		if !g.Covers(want) {
+			return true
+		}
+	}
+	return false
 }

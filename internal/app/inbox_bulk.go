@@ -3,7 +3,6 @@ package app
 import (
 	"cmp"
 	"image/color"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -521,10 +520,17 @@ func (m *OS) bulkHints() []overlay.Hint {
 	if resumes {
 		hints = m.keyHints(config.ActionInboxResume, "resume marked")
 	}
-	if resumes && !slices.ContainsFunc(m.cockpitRows(), func(r ckRow) bool {
-		k, ok := m.ckMarkKey(r)
-		return ok && r.selectable() && m.Inbox.agents.marks[k] && (!r.hasItem || r.item.Kind != session.AttentionResume)
-	}) {
+	hasOtherMarked := false
+	if resumes {
+		for _, r := range m.cockpitRows() {
+			k, ok := m.ckMarkKey(r)
+			if ok && r.selectable() && m.Inbox.agents.marks[k] && (!r.hasItem || r.item.Kind != session.AttentionResume) {
+				hasOtherMarked = true
+				break
+			}
+		}
+	}
+	if resumes && !hasOtherMarked {
 		hints = append(hints, m.keyHints(config.ActionInboxDismiss, "dismiss",
 			config.ActionInboxMark, "mark", config.ActionInboxMarkAll, "all or none")...)
 		return append(hints, m.cockpitEscHints()...)

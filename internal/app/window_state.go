@@ -334,7 +334,15 @@ func (m *OS) takenReady(now time.Time) bool {
 	if !m.Inbox.Live {
 		return false
 	}
-	return t.agents.Agent == "" || slices.ContainsFunc(m.inboxAgentsList(), func(e sidebarAgentEntry) bool { return agentKey(e) == t.agents.Agent })
+	if t.agents.Agent == "" {
+		return true
+	}
+	for _, e := range m.inboxAgentsList() {
+		if agentKey(e) == t.agents.Agent {
+			return true
+		}
+	}
+	return false
 }
 
 func (m *OS) takenThreadRead() bool {

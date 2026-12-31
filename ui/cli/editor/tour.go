@@ -20,7 +20,17 @@ func (e *Editor) stops() []target {
 		case "cell", "add", "menu", "field", "wish", "idea":
 			continue
 		}
-		if t.do != nil && t.tile > -2 && !slices.ContainsFunc(out, func(o target) bool { return o.r == t.r }) {
+		if t.do == nil || t.tile <= -2 {
+			continue
+		}
+		dup := false
+		for _, o := range out {
+			if o.r == t.r {
+				dup = true
+				break
+			}
+		}
+		if !dup {
 			out = append(out, t)
 		}
 	}

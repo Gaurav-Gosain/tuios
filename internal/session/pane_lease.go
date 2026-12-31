@@ -1,7 +1,6 @@
 package session
 
 import (
-	"slices"
 	"time"
 )
 
@@ -87,7 +86,15 @@ func (s *Session) syncZoomed(p *PTY) {
 	s.zoomSyncMu.Lock()
 	defer s.zoomSyncMu.Unlock()
 	s.stateMu.RLock()
-	on := s.state != nil && slices.ContainsFunc(s.state.Windows, func(w WindowState) bool { return w.PTYID == p.ID && w.Zoomed })
+	on := false
+	if s.state != nil {
+		for i := range s.state.Windows {
+			if s.state.Windows[i].PTYID == p.ID && s.state.Windows[i].Zoomed {
+				on = true
+				break
+			}
+		}
+	}
 	s.stateMu.RUnlock()
 	p.setZoomed(on)
 }

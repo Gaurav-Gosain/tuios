@@ -315,8 +315,17 @@ var (
 	sampleNames   = [mostSamples]string{"First", "Second", "Third", "Fourth", "Fifth", "Sixth", "Seventh", "Eighth"}
 )
 
+func hasRealRecord(list []record) bool {
+	for _, r := range list {
+		if !r.sample() {
+			return true
+		}
+	}
+	return false
+}
+
 func samplesFor(list []record) []record {
-	if len(list) == 0 || !slices.ContainsFunc(list, func(r record) bool { return !r.sample() }) {
+	if len(list) == 0 || !hasRealRecord(list) {
 		return list
 	}
 	n := max(min(len(list), mostSamples), 3)

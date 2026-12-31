@@ -800,7 +800,13 @@ func (d *Daemon) setGrantsLocked(sess *Session, window string, g *Grants, by str
 	follows := false
 	if w, ok := findWindowState(sess.GetState(), window); ok && by == grantsByPerson {
 		now, _ := d.manager.grants.base(window)
-		follows = !slices.ContainsFunc(d.capsOver(d.windowStanding(sess, &w)), func(most Grants) bool { return !most.Covers(now) })
+		follows = true
+		for _, most := range d.capsOver(d.windowStanding(sess, &w)) {
+			if !most.Covers(now) {
+				follows = false
+				break
+			}
+		}
 	}
 	sess.saveGrants(window, g, by, follows)
 	d.settleLocked()

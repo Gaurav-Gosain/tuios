@@ -2,7 +2,6 @@ package editor
 
 import (
 	"bytes"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -199,7 +198,17 @@ func (m *makeApp) made() []unit {
 	var out []unit
 	if m.e.sc != nil {
 		for _, u := range m.e.sc.units {
-			if u.made > 0 && !slices.ContainsFunc(out, func(o unit) bool { return o.in == u.in }) {
+			if u.made <= 0 {
+				continue
+			}
+			dup := false
+			for _, o := range out {
+				if o.in == u.in {
+					dup = true
+					break
+				}
+			}
+			if !dup {
 				out = append(out, u)
 			}
 		}

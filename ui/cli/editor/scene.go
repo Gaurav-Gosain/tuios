@@ -2,7 +2,6 @@ package editor
 
 import (
 	"image"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -300,8 +299,13 @@ func (sc *scene) takes(f *flow, moving string, card bool) bool {
 		return true
 	}
 	for _, k := range f.kids {
-		if k.unit && slices.ContainsFunc(sc.units, func(u unit) bool { return u.ptr == k.ptr && u.framed }) {
-			return true
+		if !k.unit {
+			continue
+		}
+		for _, u := range sc.units {
+			if u.ptr == k.ptr && u.framed {
+				return true
+			}
 		}
 	}
 	return false

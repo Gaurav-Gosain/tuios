@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"slices"
 	"strings"
 	"text/tabwriter"
 
@@ -213,9 +212,17 @@ func printQueueRows(w io.Writer, where string, rows []queueRow, warnings []atten
 		return err
 	}
 	for _, r := range rows {
-		if r.Waits != "" && !slices.ContainsFunc(warnings, func(it attentionRow) bool {
-			return it.Queued != "" && it.Queued == r.ID && it.Window == r.Window && it.Summary == r.Waits
-		}) {
+		if r.Waits == "" {
+			continue
+		}
+		warned := false
+		for _, it := range warnings {
+			if it.Queued != "" && it.Queued == r.ID && it.Window == r.Window && it.Summary == r.Waits {
+				warned = true
+				break
+			}
+		}
+		if !warned {
 			if _, err := fmt.Fprintf(w, "%s waits: %s.\n", plainLine(r.ID), strings.TrimSuffix(plainLine(r.Waits), ".")); err != nil {
 				return err
 			}

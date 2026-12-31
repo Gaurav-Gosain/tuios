@@ -86,12 +86,18 @@ func (q *queueDedup) keepLocked(key queueDedupKey, e queueDedupEntry) {
 			maxCount = max(maxCount, n)
 		}
 	}
-	q.dropLocked(slices.IndexFunc(q.order, func(k queueDedupKey) bool {
+	dropIdx := -1
+	for i, k := range q.order {
+		match := q.counts[k.caller()] == maxCount
 		if q.counts[caller] == maxCount {
-			return k.caller() == caller
+			match = k.caller() == caller
 		}
-		return q.counts[k.caller()] == maxCount
-	}))
+		if match {
+			dropIdx = i
+			break
+		}
+	}
+	q.dropLocked(dropIdx)
 }
 
 func (q *queueDedup) dropLocked(i int) {

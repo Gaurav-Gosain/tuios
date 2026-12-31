@@ -227,7 +227,15 @@ func (s *sentPrompts) typedFor(window, legacyID string) []sentPrompt {
 }
 
 func (s *sentPrompts) snapshot() []sentPrompt {
-	return slices.DeleteFunc(s.handoff(), func(p sentPrompt) bool { return p.Expired })
+	in := s.handoff()
+	out := in[:0]
+	for _, p := range in {
+		if !p.Expired {
+			out = append(out, p)
+		}
+	}
+	clear(in[len(out):])
+	return out
 }
 
 func (s *sentPrompts) handoff() []sentPrompt {

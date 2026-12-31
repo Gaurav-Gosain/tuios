@@ -391,9 +391,18 @@ func (m *OS) lostInboxItem(before []ckRow) bool {
 	case 0:
 		return slices.ContainsFunc(ck.rows, func(r ckRow) bool { return r.key == old.key })
 	case 1:
-		if ckHasTarget(ck.rows, "i:"+left[0].ID, nil) && !slices.ContainsFunc(ck.rows, func(r ckRow) bool { return r.key == old.key }) {
-			ck.pending = left[0].ID
-			return false
+		if ckHasTarget(ck.rows, "i:"+left[0].ID, nil) {
+			hasOld := false
+			for i := range ck.rows {
+				if ck.rows[i].key == old.key {
+					hasOld = true
+					break
+				}
+			}
+			if !hasOld {
+				ck.pending = left[0].ID
+				return false
+			}
 		}
 	}
 	return !ckHasTarget(ck.rows, old.key, left)

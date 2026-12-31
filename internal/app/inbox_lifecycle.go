@@ -125,8 +125,13 @@ func (m *OS) settleInboxUnreadAsk(windowID, id string) {
 	if windowID != "" {
 		delete(life.asked, inboxUnreadKey(windowID))
 	}
-	if id == "" || slices.ContainsFunc(m.Inbox.Items, func(it session.AttentionItem) bool { return it.ID == id }) {
+	if id == "" {
 		return
+	}
+	for i := range m.Inbox.Items {
+		if m.Inbox.Items[i].ID == id {
+			return
+		}
 	}
 	m.noteInboxAsked(id)
 }

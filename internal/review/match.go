@@ -348,7 +348,15 @@ func pick(areas []hunkArea, runs []placedRun, n int) []pickedHunk {
 }
 
 func (h *Hunk) unread() bool {
-	return h.Rows > 0 && len(h.Lines) < h.Rows || slices.ContainsFunc(h.Lines, func(l Line) bool { return l.Op == "" })
+	if h.Rows > 0 && len(h.Lines) < h.Rows {
+		return true
+	}
+	for _, l := range h.Lines {
+		if l.Op == "" {
+			return true
+		}
+	}
+	return false
 }
 
 func stageDiffs(call DiffCall, sess, win, path string, unstage bool, lines int) (x, through *File, err error) {
@@ -377,8 +385,16 @@ func StageParams(call DiffCall, sess, win string, f *File, hunk int, unstage boo
 		return err
 	}
 	for _, f := range []*File{f, x, through} {
-		if f != nil && (f.Truncated || slices.ContainsFunc(f.Hunks, func(h Hunk) bool { return h.unread() })) {
+		if f == nil {
+			continue
+		}
+		if f.Truncated {
 			return errHunkNotRead
+		}
+		for i := range f.Hunks {
+			if f.Hunks[i].unread() {
+				return errHunkNotRead
+			}
 		}
 	}
 	picked := pick(areasOf(f), placeFile(x, through), hunk)

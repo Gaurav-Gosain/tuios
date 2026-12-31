@@ -1038,9 +1038,24 @@ func (s *pairServer) handle(r pairHTTP) (int, pairReply, *pairResult) {
 	if err != nil {
 		return http.StatusInternalServerError, pairReply{Error: "The computer cannot read its authorized keys file."}, nil
 	}
-	if taken || present && !slices.ContainsFunc(hostsetup.PinnedKeys(s.keysPath), func(k hostsetup.PinnedKey) bool {
-		return k.Fingerprint == fp && slices.ContainsFunc(old, func(name string) bool { return strings.EqualFold(name, k.Name) })
-	}) {
+	keyPinnedToOld := false
+	if !taken && present {
+		for _, k := range hostsetup.PinnedKeys(s.keysPath) {
+			if k.Fingerprint != fp {
+				continue
+			}
+			for _, name := range old {
+				if strings.EqualFold(name, k.Name) {
+					keyPinnedToOld = true
+					break
+				}
+			}
+			if keyPinnedToOld {
+				break
+			}
+		}
+	}
+	if taken || present && !keyPinnedToOld {
 		return http.StatusConflict, pairReply{Error: "This key is in an authorized keys file already."}, nil
 	}
 	if s.keepAllow {

@@ -923,7 +923,14 @@ func (w *whenPressed) draw() {
 		y++
 	}
 	y += gap
-	if slices.ContainsFunc(w.steps, step.adds) && y+2 < last {
+	hasAdds := false
+	for _, st := range w.steps {
+		if st.adds() {
+			hasAdds = true
+			break
+		}
+	}
+	if hasAdds && y+2 < last {
 		warns := w.warns(end - x)
 		spare := last - y - len(warns) - 2 - len(list)
 		if gap == 0 && spare > 1 {

@@ -408,7 +408,16 @@ func (in *installer) finish(e herdrplugin.LockEntry, p *herdrplugin.Plugin, fetc
 	if p, err = loadInside(root, dir); err != nil {
 		return fail(err)
 	}
-	built := e.Release() || !slices.ContainsFunc(p.Build, func(b herdrplugin.Command) bool { return p.Supported(b.Platforms, "build") == nil })
+	built := e.Release()
+	if !built {
+		built = true
+		for _, b := range p.Build {
+			if p.Supported(b.Platforms, "build") == nil {
+				built = false
+				break
+			}
+		}
+	}
 	if !in.o.noBuild && !built {
 		if err := runPluginBuild(in.sig.ctx, in.cmd, p, in.dirs); err != nil {
 			return fail(errfmt.Errorf("%w. The plugin is not installed", err))

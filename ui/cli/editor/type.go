@@ -59,8 +59,15 @@ type typing struct {
 }
 
 func wordy(n *tml.Node) bool {
-	return tml.ContentOf(n.Type) == tml.ContentInline &&
-		!slices.ContainsFunc(n.Children, func(c *tml.Node) bool { return !c.IsText() })
+	if tml.ContentOf(n.Type) != tml.ContentInline {
+		return false
+	}
+	for _, c := range n.Children {
+		if !c.IsText() {
+			return false
+		}
+	}
+	return true
 }
 
 func wordsOf(n *tml.Node) string {
@@ -647,7 +654,16 @@ func (e *Editor) typeMouse(m ui.Mouse) bool {
 	}
 	switch {
 	case m.Action == ui.Motion:
-		if onField || ok && (s.tall || slices.ContainsFunc(s.at, func(a image.Point) bool { return a.Y == p.Y })) {
+		hitY := false
+		if ok && !s.tall {
+			for _, a := range s.at {
+				if a.Y == p.Y {
+					hitY = true
+					break
+				}
+			}
+		}
+		if onField || ok && (s.tall || hitY) {
 			f.at = min(at, len(f.text))
 		}
 		return true

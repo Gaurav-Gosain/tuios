@@ -54,8 +54,13 @@ func insideOf(src []byte) ([]string, error) {
 		if !ok {
 			return false
 		}
-		if len(list) > 0 && !slices.ContainsFunc(list, func(r record) bool { return !r.sample() }) {
-			names := slices.DeleteFunc(slices.Clone(list[0].keys), func(s string) bool { return s == sampleKey })
+		if len(list) > 0 && !hasRealRecord(list) {
+			var names []string
+			for _, s := range list[0].keys {
+				if s != sampleKey {
+					names = append(names, s)
+				}
+			}
 			add(strconv.Itoa(len(list)) + " rows of made-up samples")
 			for _, r := range list {
 				for _, k := range names {

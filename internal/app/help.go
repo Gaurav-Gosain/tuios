@@ -137,7 +137,16 @@ func GetHelpCategories(registry *config.KeybindRegistry, s *config.Settings) []H
 // out of the Agents section, since each would do what an unbound key does.
 func (m *OS) HelpCategories() []HelpCategory {
 	cats := GetHelpCategories(m.KeybindRegistry, &m.Settings)
-	if m.Settings.Simple && slices.ContainsFunc(m.dockWorkspaceHits, func(h dockWorkspaceHit) bool { return h.Workspace == 0 }) {
+	hasAddTab := false
+	if m.Settings.Simple {
+		for _, h := range m.dockWorkspaceHits {
+			if h.Workspace == 0 {
+				hasAddTab = true
+				break
+			}
+		}
+	}
+	if hasAddTab {
 		for i := range cats {
 			if cats[i].Name == "Mouse" {
 				appendHelpBinding(&cats[i].Bindings, []string{"click + beside the tabs"}, "Open a new tab", "Mouse")
