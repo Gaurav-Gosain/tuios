@@ -650,13 +650,22 @@ func (e *Editor) drawMenu() {
 	if icons {
 		w += 3
 	}
-	r := cell.Rect{X: m.x, Y: m.y, W: w, H: len(m.items) + 2}
+	room := min(len(m.items), e.geo.h-4)
+	first := max(m.at-room+1, 0)
+	r := cell.Rect{X: m.x, Y: m.y, W: min(w, e.geo.w-2), H: room + 2}
 	r.X = max(min(r.X, e.geo.w-r.W-1), 0)
 	r.Y = max(min(r.Y, e.geo.h-r.H-1), 0)
 	p.fill(r)
 	p.box(r, h.ink, "", h.ink, solidLine)
-	for i, it := range m.items {
-		y := r.Y + 1 + i
+	if first > 0 {
+		p.text(r.X+r.W-4, r.Y, " ↑ ", h.dim, false)
+	}
+	if first+room < len(m.items) {
+		p.text(r.X+r.W-4, r.Y+r.H-1, " ↓ ", h.dim, false)
+	}
+	for i := first; i < first+room; i++ {
+		it := m.items[i]
+		y := r.Y + 1 + i - first
 		ink, bold := h.ink, false
 		if i == m.at {
 			ink, bold = h.green, true
@@ -671,7 +680,7 @@ func (e *Editor) drawMenu() {
 			p.text(x, y, it.mini, c, true)
 			x += 3
 		}
-		p.text(x, y, it.name, ink, bold)
+		p.text(x, y, cut(it.name, r.X+r.W-2-x), ink, bold)
 		row := cell.Rect{X: r.X, Y: y, W: r.W, H: 1}
 		e.hit(row, "menu", -1, it.do)
 	}
@@ -818,6 +827,9 @@ func (e *Editor) drawHints() {
 		keys = []string{"Let go", "to keep this size"}
 	case e.menu != nil:
 		keys = []string{"Arrows", "to look", "Enter", "to choose", "Esc", "to close"}
+		if g.w < 49 {
+			keys = []string{"Arrows", "move", "Enter", "pick", "Esc", "back"}
+		}
 	case e.side != nil:
 		keys = e.side.hints()
 		switch e.side.(type) {

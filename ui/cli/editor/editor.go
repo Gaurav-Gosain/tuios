@@ -679,7 +679,7 @@ func (e *Editor) menuKey(ev ui.Event) {
 	case ev.Is("down", "j", "tab"):
 		e.menu.at = (e.menu.at + 1) % n
 	case ev.Is("up", "k", "shift+tab"):
-		e.menu.at = (e.menu.at + n - 1) % n
+		e.menu.at = (max(0, e.menu.at) + n - 1) % n
 	case ev.Is("enter", "space"):
 		do := e.menu.items[max(e.menu.at, 0)].do
 		e.menu = nil
@@ -849,6 +849,14 @@ func (e *Editor) mouse(m ui.Mouse) {
 	}
 	if m.Action == ui.Press {
 		e.wish.on = false
+	}
+	if e.menu != nil && m.Action == ui.Wheel {
+		key := "down"
+		if m.Button == ui.WheelUp {
+			key = "up"
+		}
+		e.menuKey(ui.Event{Kind: ui.KeyEvent, Key: key})
+		return
 	}
 	if e.typing != nil && e.typeMouse(m) {
 		return
