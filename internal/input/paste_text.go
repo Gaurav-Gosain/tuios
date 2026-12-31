@@ -29,6 +29,11 @@ func textFieldPaste(o *app.OS) func(string) tea.Cmd {
 				o.AccentPickerHexKey(r)
 			}
 		})
+	case o.QuickLookFree():
+		if o.QuickLookPromptOpen() {
+			return typed(func(s string) { o.QuickLookPromptKey("", s) })
+		}
+		return nil
 	case o.TransfersOwnsKeys(), o.ShowTapeReview:
 		return nil
 	case o.SidebarFocused && !o.PanelOwnsKeyboard():

@@ -294,7 +294,7 @@ func pasteTakenByOverlay(o *app.OS, content string) (tea.Cmd, bool) {
 	if paste := textFieldPaste(o); paste != nil {
 		return paste(app.PasteLine(content)), true
 	}
-	return nil, o.HintsOpen() || o.PaneLabelsOpen() || o.OverlayOwnsKeyboard()
+	return nil, o.HintsOpen() || o.PaneLabelsOpen() || o.QuickLookFree() || o.OverlayOwnsKeyboard()
 }
 
 func shouldShowQuitDialog(o *app.OS) bool {
