@@ -44,3 +44,30 @@ func TestUnreadClientHasBoundedBroadcastBacklog(t *testing.T) {
 	cs.sendMu.Unlock()
 	d.wg.Wait()
 }
+
+func TestLargeBroadcastBacklog(t *testing.T) {
+	d := new(Daemon)
+	server, peer := net.Pipe()
+	defer peer.Close()
+	defer server.Close()
+	cs := &connState{conn: server, done: make(chan struct{})}
+	cs.sendMu.Lock()
+	msg := &Message{Type: MsgStateSync, Payload: make([]byte, 1<<20)}
+	for range 64 {
+		d.queueBroadcast(cs, msg, "test")
+	}
+	select {
+	case <-cs.done:
+		t.Error("the client disconnected before it exceeded the byte limit")
+	default:
+	}
+	d.queueBroadcast(cs, msg, "test")
+	select {
+	case <-cs.done:
+	default:
+		t.Error("a stalled client queued more than 64 MiB")
+	}
+	_ = peer.Close()
+	cs.sendMu.Unlock()
+	d.wg.Wait()
+}

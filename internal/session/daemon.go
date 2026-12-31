@@ -383,6 +383,7 @@ type connState struct {
 	bcastNext  uint64
 	bcastDone  uint64
 	bcastMoved time.Time
+	bcastBytes int
 
 	pushOrigin string
 
@@ -1619,10 +1620,11 @@ func (cs *connState) closeDone() {
 const (
 	stalledBroadcasts    = 256
 	maxPendingBroadcasts = 8192
+	maxBroadcastBytes    = 64 << 20
 	broadcastStall       = 5 * time.Second
 )
 
-func (cs *connState) takeBroadcastTicket() (uint64, bool) {
+func (cs *connState) takeBroadcastTicket(size int) (uint64, bool) {
 	cs.bcastMu.Lock()
 	defer cs.bcastMu.Unlock()
 	select {
@@ -1634,11 +1636,13 @@ func (cs *connState) takeBroadcastTicket() (uint64, bool) {
 	if pending == 0 {
 		cs.bcastMoved = time.Now()
 	}
-	if pending >= maxPendingBroadcasts || pending >= stalledBroadcasts && time.Since(cs.bcastMoved) >= broadcastStall {
+	if size > maxBroadcastBytes-cs.bcastBytes || pending >= maxPendingBroadcasts ||
+		pending >= stalledBroadcasts && time.Since(cs.bcastMoved) >= broadcastStall {
 		return 0, false
 	}
 	ticket := cs.bcastNext
 	cs.bcastNext++
+	cs.bcastBytes += size
 	return ticket, true
 }
 
@@ -1653,10 +1657,11 @@ func (cs *connState) awaitBroadcastTurn(ticket uint64) {
 	}
 }
 
-func (cs *connState) finishBroadcast() {
+func (cs *connState) finishBroadcast(size int) {
 	cs.bcastMu.Lock()
 	defer cs.bcastMu.Unlock()
 	cs.bcastDone++
+	cs.bcastBytes -= size
 	cs.bcastMoved = time.Now()
 	if cs.bcastCond != nil {
 		cs.bcastCond.Broadcast()

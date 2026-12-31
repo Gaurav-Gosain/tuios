@@ -564,12 +564,13 @@ func (d *Daemon) sendInBroadcastOrder(cs *connState, msgType MessageType, payloa
 	if err != nil {
 		return err
 	}
-	ticket, ok := cs.takeBroadcastTicket()
+	size := len(msg.Payload)
+	ticket, ok := cs.takeBroadcastTicket(size)
 	if !ok {
 		cs.drop()
 		return net.ErrClosed
 	}
-	defer cs.finishBroadcast()
+	defer cs.finishBroadcast(size)
 	cs.awaitBroadcastTurn(ticket)
 	return d.sendEncoded(cs, msg)
 }
@@ -579,14 +580,15 @@ func (d *Daemon) queueBroadcast(cs *connState, msg *Message, what string) {
 }
 
 func (d *Daemon) queueForAttach(cs *connState, msg *Message, what string, seq uint64) {
-	ticket, ok := cs.takeBroadcastTicket()
+	size := len(msg.Payload)
+	ticket, ok := cs.takeBroadcastTicket(size)
 	if !ok {
 		cs.drop()
 		return
 	}
 	client := cs
 	started := d.goTracked(func() {
-		defer client.finishBroadcast()
+		defer client.finishBroadcast(size)
 		defer func() {
 			if r := recover(); r != nil {
 				logPrintf("PANIC in %s send goroutine: %v\n%s", what, r, debug.Stack())
@@ -608,7 +610,7 @@ func (d *Daemon) queueForAttach(cs *connState, msg *Message, what string, seq ui
 	if !started {
 		go func() {
 			client.awaitBroadcastTurn(ticket)
-			client.finishBroadcast()
+			client.finishBroadcast(size)
 		}()
 	}
 }
