@@ -202,7 +202,7 @@ func index(m map[string]int, key string) (i int, added bool) {
 }
 
 func (t *table) chart(q *request) *Chart {
-	c := &Chart{Form: q.Form, Unit: q.Unit, Log: q.Log && q.Form == Line}
+	c := &Chart{Form: q.Form, Unit: q.Unit}
 	local, timed := q.Zone == "local", false
 	if !named(c.Form) {
 		timed = t.times(local)
@@ -213,6 +213,7 @@ func (t *table) chart(q *request) *Chart {
 			c.Form = Line
 		}
 	}
+	c.Log = q.Log && c.Form == Line
 	xs, names := map[string]int{}, map[string]int{}
 	first := unread
 	for _, r := range t.rows {
