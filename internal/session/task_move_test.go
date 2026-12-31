@@ -48,3 +48,24 @@ func TestAClaimNamesAPane(t *testing.T) {
 		t.Fatalf("the refused claim changed the card: %+v", tk)
 	}
 }
+
+func TestRetryUnreachedVerification(t *testing.T) {
+	tk := TaskState{ID: "t1", Stage: TaskStageVerify, StageAt: 4, Work: &TaskWork{Host: "build", Window: "w"},
+		Verify: &TaskVerify{State: VerifyFailed, StartedAt: 4, FinishedAt: 5, Note: "machine build is not reachable"}}
+	retry := cardMove{kind: moveStage, stage: TaskStageVerify, verifyRun: true}
+	if action, _, err := tk.apply(retry, 9); err != nil || action != TaskActionStaged ||
+		tk.Verify.State != VerifyRunning || tk.Verify.StartedAt != 9 || tk.StageAt != 4 {
+		t.Fatalf("retry returned %q and %v, card is %+v", action, err, tk)
+	}
+	stale := cardMove{kind: moveVerified, token: 4, stage: TaskStageReview, verify: &TaskVerify{State: VerifyPassed}}
+	for _, m := range []cardMove{retry, stale} {
+		if action, _, err := tk.apply(m, 10); err != nil || action != "" || tk.Verify.StartedAt != 9 || tk.Stage != TaskStageVerify {
+			t.Fatalf("move %+v changed the retry: %q, %v, %+v", m, action, err, tk)
+		}
+	}
+	tk.Blocked = &TaskBlock{Reason: "waiting"}
+	tk.Verify = &TaskVerify{State: VerifyFailed, StartedAt: 9, FinishedAt: 11, Held: TaskStageTodo}
+	if action, _, err := tk.apply(retry, 12); err != nil || action != "" || tk.Verify.Held != TaskStageTodo {
+		t.Fatalf("retry replaced a pending result: %q, %v, %+v", action, err, tk)
+	}
+}

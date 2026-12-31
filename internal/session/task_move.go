@@ -135,7 +135,9 @@ func (tk *TaskState) apply(m cardMove, now int64) (action, holder string, verr *
 		action = TaskActionFinished
 
 	case moveStage:
-		if to == m.stage {
+		retry := m.verifyRun && to == TaskStageVerify && tk.Verify != nil &&
+			tk.Verify.State == VerifyFailed && tk.Verify.Held == ""
+		if to == m.stage && !retry {
 			return "", holder, nil
 		}
 		if m.verifyRun {

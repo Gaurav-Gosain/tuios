@@ -269,7 +269,9 @@ def step (c : Card) (m : Move) (now : Int) : Step :=
     if c.stage = .done ∧ c.holder = "" ∧ c.blocked.isNone then .none c
     else .moved .finished .done c.holder { c.letGo with blocked := none }
   | .stage =>
-    if c.stage = m.stage then .none c
+    let retry := m.verifyRun && c.stage == .verify &&
+      (c.verify.map (fun v => v.state == "failed" && v.held.isNone)).getD false
+    if c.stage = m.stage ∧ retry = false then .none c
     else if m.verifyRun then
       let c1 := match m.work with
         | some w => { c with work := some w }
