@@ -1,0 +1,38 @@
+=== truecolor 34x3
+| A long go test internal/sessions.|
+|Right below.                      |
+|                                  |
+--- styles
+|ababbbbabbabbbbabbbbbbbbbbbbbbbbbb|
+|bbbbbabbbbbbaaaaaaaaaaaaaaaaaaaaaa|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+a: bg=panel
+b: fg=fg bg=panel
+=== 256 34x3
+| A long go test internal/sessions.|
+|Right below.                      |
+|                                  |
+--- styles
+|ababbbbabbabbbbabbbbbbbbbbbbbbbbbb|
+|bbbbbabbbbbbaaaaaaaaaaaaaaaaaaaaaa|
+|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|
+a: bg=panel
+b: fg=fg bg=panel
+=== 16 34x3
+| A long go test internal/sessions.|
+|Right below.                      |
+|                                  |
+--- styles
+|                                  |
+|aaaaa aaaaaa                      |
+|                                  |
+a: fg=fg
+=== ascii 34x3
+| A long go test internal/sessions.|
+|Right below.                      |
+|                                  |
+--- styles
+|                                  |
+|                                  |
+|                                  |
+
