@@ -209,7 +209,11 @@ func TestZNExitWhileHidden(t *testing.T) {
 	v.frame(dc.PaneFrameShown, []byte{0})
 	time.Sleep(100 * time.Millisecond)
 	_, _ = p.Write([]byte("clear; echo LAST-WORDS; exit 3\n"))
-	time.Sleep(6 * time.Second)
+	eventually(t, "the end frame of the hidden pane", 6*time.Second, func() bool {
+		v.mu.Lock()
+		defer v.mu.Unlock()
+		return v.end != ""
+	})
 	s := v.screen()
 	v.mu.Lock()
 	defer v.mu.Unlock()
@@ -271,7 +275,6 @@ func TestZNHostListingAfterARename(t *testing.T) {
 	t.Cleanup(hub.Stop)
 	waitForHostUp(t, hub, "mac")
 	waitFleetLive(t, hub, "mac")
-	time.Sleep(2 * time.Second)
 	hubC, farC := hubVerb(t), dialVerb(t, far.socket)
 	row := func() map[string]any {
 		res := result(t, hubC.call(t, `{"id":2,"verb":"list-host-sessions","params":{}}`))
@@ -284,19 +287,13 @@ func TestZNHostListingAfterARename(t *testing.T) {
 		}
 		return nil
 	}
-	if n := row()["name"]; n != "before" {
-		t.Fatalf("the list says %v", n)
+	waitRow := func(what string, within time.Duration, ready func(map[string]any) bool) {
+		t.Helper()
+		eventually(t, what, within, func() bool { return ready(row()) })
 	}
+	waitRow("the first name of the session", 2*time.Second, func(r map[string]any) bool { return r["name"] == "before" })
 	_ = result(t, farC.call(t, `{"id":3,"verb":"rename-session","params":{"session":"before","name":"after"}}`))
-	time.Sleep(5 * time.Second)
-	r := row()
-	if r["name"] != "after" && r["display_name"] != "after" {
-		t.Errorf("5 s after the rename the list of the host still says name %v, display_name %v", r["name"], r["display_name"])
-	}
-	c := attachTUI(t, far.socket, "after")
-	_ = c
-	time.Sleep(3 * time.Second)
-	if r := row(); r["attached"] != true {
-		t.Errorf("3 s after a client attached the list of the host says attached %v", r["attached"])
-	}
+	waitRow("the new name in the list of the host", 5*time.Second, func(r map[string]any) bool { return r["name"] == "after" || r["display_name"] == "after" })
+	attachTUI(t, far.socket, "after")
+	waitRow("the client in the list of the host", 3*time.Second, func(r map[string]any) bool { return r["attached"] == true })
 }
