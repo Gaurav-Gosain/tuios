@@ -38,6 +38,7 @@ type tourState struct {
 	moving bool
 	typed  bool
 	away   bool
+	hid    bool
 	wake   time.Time
 }
 
@@ -557,7 +558,13 @@ func (m *OS) tourAct(a ui.Action) (tea.Cmd, bool) {
 }
 
 func (m *OS) tourShows() bool {
-	return m.tour.on && !m.screensaver.active && m.tour.view.Fits(m.GetRenderWidth(), m.GetRenderHeight())
+	return m.tour.on && !m.screensaver.active && !m.tourAside() && m.tour.view.Fits(m.GetRenderWidth(), m.GetRenderHeight())
+}
+
+func (m *OS) tourAside() bool {
+	t := &m.tour
+	over := t.at >= 0 && t.at < len(t.steps) && t.steps[t.at].Page == "" && t.steps[t.at].Wait == "" && m.AnyModalKeyOwner()
+	return over || m.WelcomeQuestionShown() || m.dialogNow().kind != ""
 }
 
 func (m *OS) tourMoves() bool {
@@ -587,8 +594,16 @@ func (m *OS) syncTour() {
 	if !t.on || !t.view.IsOpen() || t.at < 0 {
 		return
 	}
+	if aside := m.tourAside(); aside || t.hid {
+		t.hid = aside
+		t.moving = true
+		m.helpInvalidate()
+		if aside {
+			return
+		}
+	}
 	s := &t.steps[t.at]
-	if t.view.Waits() && m.whichKeyRect.Empty() && m.whichKeyShows() {
+	if m.whichKeyRect.Empty() && m.whichKeyShows() {
 		_, m.whichKeyRect = m.placeWhichKey()
 	}
 	if t.view.Waits() && m.tourDid(s.Wait) {

@@ -30,7 +30,7 @@ func (m *OS) paneCursor() (cur *tea.Cursor, hidden bool) {
 		return nil, false
 	}
 
-	if m.AnyOverlayOpen() || m.pathPicker != nil || m.TourOpen() && !m.tour.view.Waits() {
+	if m.AnyOverlayOpen() || m.pathPicker != nil || m.TourOpen() && m.tourShows() && !m.tour.view.Waits() {
 		return nil, false
 	}
 
