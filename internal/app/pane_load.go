@@ -16,7 +16,6 @@ import (
 const earlyScreensWait = 10 * time.Second
 
 type paneLoad struct {
-	quick    bool
 	quickSeq int64
 }
 
@@ -71,7 +70,7 @@ func (m *OS) restoreFromScreens(screens map[string]*session.TerminalState) {
 			w.ResizeEmulatorToSnapshot(st.Width, st.Height)
 			m.restoreTerminalContent(w, st)
 			w.SeedAnnouncedSize(st.Width, st.Height)
-			load.quick, load.quickSeq = true, st.Seq
+			load.quickSeq = st.Seq
 		}
 		m.paneLoads[w.PTYID] = load
 	}
@@ -170,7 +169,7 @@ func (m *OS) applyPaneLoad(msg paneLoadedMsg) {
 	st := msg.state
 	if msg.err != nil || st == nil {
 		m.LogError("Failed to load pane %s: %v", shortID(msg.ptyID), msg.err)
-		if load.quick && live {
+		if live {
 			m.subscribeToPTY(w, load.quickSeq)
 		}
 		return
