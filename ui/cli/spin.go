@@ -39,7 +39,7 @@ func runSpin(args []string, sio IO) int {
 	}
 	ctx, stop := context.WithCancel(context.Background())
 	defer stop()
-	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
+	cmd := spinCommand(ctx, argv)
 	if !term.IsTerminal(sio.In) {
 		cmd.Stdin = sio.In
 	}
@@ -86,6 +86,12 @@ func runSpin(args []string, sio IO) int {
 		_, _ = sio.Out.Write(out.Bytes())
 	}
 	return code
+}
+
+func spinCommand(ctx context.Context, argv []string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
+	cmd.WaitDelay = 2 * time.Second
+	return cmd
 }
 
 func spinExit(done <-chan error, stop context.CancelFunc, stopped bool) int {
