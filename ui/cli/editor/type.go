@@ -147,6 +147,13 @@ func (e *Editor) spotsOf(ptr string, n *tml.Node, r image.Rectangle) (out []spot
 		}
 	case n.Type == "gauge" || n.Type == "progress":
 		attr("value", r)
+		if n.Type == "gauge" && len(out) > 0 {
+			s := &out[0]
+			e.find(s)
+			if len(s.at) == 0 {
+				s.at = []image.Point{image.Pt(max(r.Min.X, r.Max.X-12), r.Min.Y)}
+			}
+		}
 	case slices.Contains([]string{"toggle", "checkbox", "input", "textarea", "select", "slider"}, n.Type):
 		if n.AttrString("label") != "" {
 			attr("label", r)
