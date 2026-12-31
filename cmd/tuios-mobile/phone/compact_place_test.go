@@ -20,6 +20,7 @@ func TestCompactPlace(t *testing.T) {
 			if !ok || box.W < 260 || box.H > 46 {
 				t.Errorf("Location %q at %v", text, box)
 			}
+			r.Advance(phone.AskSettle)
 			r.tap("Allow once")
 			r.until("allow", func() bool { return r.did("decide") })
 			return

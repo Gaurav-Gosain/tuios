@@ -22,6 +22,7 @@ func TestChoiceCenters(t *testing.T) {
 	if dy := badge.Center().Y - label.Center().Y; !ok || dy > 1 || dy < -1 {
 		t.Errorf("Badge %v and label %v", badge, label)
 	}
+	r.Advance(phone.AskSettle)
 	r.tap("Fix")
 	r.until("one answer", func() bool { return r.did("answer") })
 }

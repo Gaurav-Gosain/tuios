@@ -31,6 +31,7 @@ func TestCompactAnswer(t *testing.T) {
 		if on, _ := r.TextInputActive(); on == choice {
 			t.Errorf("choice %t has keyboard %t", choice, on)
 		}
+		r.Advance(phone.AskSettle)
 		if choice {
 			r.tap("Fix")
 		} else {
