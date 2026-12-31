@@ -46,6 +46,7 @@ type Stream struct {
 	ps   *session.PaneStream
 
 	buf    []byte
+	frame  []byte
 	sixel  sixelConv
 	closed chan struct{}
 	once   sync.Once
@@ -303,7 +304,7 @@ func (s *Stream) Read(p []byte) (int, error) {
 		s.hist.written()
 	}
 	for len(s.buf) == 0 {
-		kind, payload, err := s.pane().ReadFrame()
+		kind, payload, err := s.pane().ReadFrameInto(s.frame)
 		if err != nil {
 			if s.c.host != "" && s.reopen() {
 				continue
@@ -333,6 +334,11 @@ func (s *Stream) Read(p []byte) (int, error) {
 			}
 			s.buf = append([]byte("\x1bc"), body...)
 		case session.PaneFrameOutput:
+			if cap(payload) <= maxOutputBuffer && (cap(payload) <= 64<<10 || len(payload) >= 64<<10) {
+				s.frame = payload[:0]
+			} else {
+				s.frame = nil
+			}
 			if len(payload) > 8 {
 				outputRead(len(payload) - 8)
 				s.replies.output(payload[8:])
@@ -353,8 +359,13 @@ func (s *Stream) Read(p []byte) (int, error) {
 	}
 	n := copy(p, s.buf)
 	s.buf = s.buf[n:]
+	if len(s.buf) == 0 {
+		s.buf = nil
+	}
 	return n, nil
 }
+
+const maxOutputBuffer = (512 << 10) + 8
 
 const trimEvery = 1 << 20
 

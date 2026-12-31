@@ -114,6 +114,7 @@ type PaneStream struct {
 	conn net.Conn
 	r    *bufio.Reader
 	wmu  sync.Mutex
+	head [5]byte
 }
 
 // OpenPaneStream calls stream-pane with params and, on success, turns this
@@ -137,7 +138,13 @@ func (c *VerbClient) OpenPaneStream(params map[string]any) (*PaneStream, PaneStr
 
 // ReadFrame reads the next frame from the daemon.
 func (s *PaneStream) ReadFrame() (byte, []byte, error) {
-	var head [5]byte
+	return s.ReadFrameInto(nil)
+}
+
+// ReadFrameInto reads one frame, reusing buf for the payload if it fits.
+// The caller can reuse buf once it has finished with the returned payload.
+func (s *PaneStream) ReadFrameInto(buf []byte) (byte, []byte, error) {
+	head := &s.head
 	if _, err := io.ReadFull(s.r, head[:]); err != nil {
 		return 0, nil, err
 	}
@@ -145,7 +152,10 @@ func (s *PaneStream) ReadFrame() (byte, []byte, error) {
 	if n > paneFrameMax {
 		return 0, nil, errfmt.Errorf("a %c frame of %d bytes is larger than any the daemon sends", head[0], n)
 	}
-	payload := make([]byte, n)
+	if cap(buf) < int(n) || buf == nil {
+		buf = make([]byte, n)
+	}
+	payload := buf[:n]
 	if _, err := io.ReadFull(s.r, payload); err != nil {
 		return 0, nil, err
 	}
