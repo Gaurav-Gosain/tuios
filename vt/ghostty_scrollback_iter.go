@@ -270,3 +270,9 @@ func (t *GhosttyTerminal) ScrollbackGeneration() uint64 {
 	defer t.mu.Unlock()
 	return t.scrollGeneration
 }
+
+// HistoryDropped returns the cumulative trim count for pane streams.
+// Unlike ScrollbackBase, this count never rebases on snapshot restore.
+func (t *GhosttyTerminal) HistoryDropped() int64 {
+	return t.semanticMarkers.trimmed.Load()
+}

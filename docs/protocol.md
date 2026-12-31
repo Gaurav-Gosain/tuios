@@ -4812,8 +4812,7 @@ the rows above. `count` is how many rows the reply holds, 0 when the caller
 holds the oldest row already. `oldest` is the id of the oldest row of the
 pane.
 
-A pane whose emulator gives no row ids, such as the libghostty-vt emulator,
-gets no `H` frame. `pane-history` refuses it with `no_row_ids`.
+A pane whose emulator gives no row IDs gets no `H` frame. `pane-history` refuses it with `no_row_ids`.
 
 ### attach-presence
 

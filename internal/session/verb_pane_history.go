@@ -114,9 +114,13 @@ func (p *PTY) historyRows(before int64, count int) (rows string, first, oldest i
 	base, n := hc.HistoryDropped(), t.ScrollbackLen()
 	end := int(min(max(before-base, 0), int64(n)))
 	start := max(end-count, 0)
+	wrapped := make([]bool, end-start)
+	for i := range wrapped {
+		wrapped[i], _ = t.ScrollbackSoftWrapped(start + i)
+	}
 	var b strings.Builder
 	styledHistory(t, start, end, func(i int, row []byte) bool {
-		if wrapped, _ := t.ScrollbackSoftWrapped(i); wrapped && i+1 < n {
+		if wrapped[i-start] && i+1 < n {
 			b.Write(row)
 			return true
 		}
