@@ -21,7 +21,7 @@ func parseAgentFields(value string, jsonOutput bool) (agentFields, error) {
 		agent_state_at source harness_id foreground cwd workspace focused unread seen ready blocked_by
 		waits_on needs_you confidence identity evidence_age_ms completion_seq finished_unread
 		agent_session_id meta context limit_resets group protocol queued draft_held settled subagents
-		subagent_list program_status exited host_ended started_by link_lead parent root depth role delegation limited`)
+		subagent_list program_status running exited host_ended started_by link_lead parent root depth role delegation limited`)
 	fields := agentFields{}
 	for part := range strings.SplitSeq(value, ",") {
 		name := strings.TrimSpace(part)
