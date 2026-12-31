@@ -268,6 +268,7 @@ func (d *settingsDemo) Update(ev ui.Event) ui.Action {
 				return d.changed(d.rowsOf()[i].update(ev))
 			}
 		}
+		return ui.Action{}
 	}
 	switch {
 	case ev.Is("up", "k"):
