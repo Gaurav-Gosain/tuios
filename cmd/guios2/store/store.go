@@ -88,8 +88,9 @@ type Store struct {
 
 // Session is a session's record.
 type Session struct {
-	pending []*change
-	ID      string
+	pending      []*change
+	previousPane string
+	ID           string
 	// Host is the remote machine name, or "" for the local daemon.
 	Host    string
 	Offline *ui.Signal[bool]
@@ -483,6 +484,9 @@ func newPane(id, session string) *Pane {
 }
 
 func (st *Store) applySession(r *Session, s *proto.Session) {
+	if old := r.Data.Peek().Focus; old != "" && old != s.Focus {
+		r.previousPane = old
+	}
 	r.Data.Set(*s)
 	if len(r.pending) == 0 {
 		st.display(r, s)

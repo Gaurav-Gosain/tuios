@@ -4,7 +4,7 @@ package keys
 // which-key card lists. Pass Supports(MainActions) until an app runs its
 // own set.
 var MainActions = map[string]bool{
-	"new_window": true, "close_window": true, "next_window": true, "prev_window": true, "toggle_zoom": true,
+	"new_window": true, "close_window": true, "last_pane": true, "next_window": true, "prev_window": true, "toggle_zoom": true,
 	"prefix_new_window": true, "window_prefix_new": true,
 	"prefix_close_window": true, "window_prefix_close": true,
 	"prefix_next_window": true, "window_prefix_next": true,

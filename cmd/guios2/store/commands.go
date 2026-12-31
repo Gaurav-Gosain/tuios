@@ -51,6 +51,18 @@ func (st *Store) FocusPane(session, pane string) {
 	st.change(session, "focus", proto.FocusParams{Session: session, Pane: pane}, nil)
 }
 
+// LastPane returns to the previous pane in the session, even on another workspace.
+func (st *Store) LastPane(session string) {
+	s := st.Session(session)
+	if s == nil {
+		return
+	}
+	p := st.Pane(s.previousPane)
+	if p != nil && p.Session == session && p.ID != s.Focus.Peek() {
+		st.FocusPane(session, p.ID)
+	}
+}
+
 // Zoom has the pane fill the stage, or its tile again when it does.
 func (st *Store) Zoom(session, pane string) {
 	st.change(session, "zoom", proto.FocusParams{Session: session, Pane: pane}, nil)

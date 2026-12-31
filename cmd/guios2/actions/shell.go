@@ -192,6 +192,7 @@ func (sh *Handlers) register(r *Registry) {
 		st.ClearLastClosedPane(s.ID)
 		st.SplitWith(p, sh.after("Reopen closed pane"))
 	}), "gui_reopen_closed")
+	r.Handle(sh.with(func(s *store.Session, _ string) { st.LastPane(s.ID) }), "last_pane")
 	r.Handle(sh.stepRecentPane(-1), "gui_switcher")
 	r.Handle(sh.stepRecentPane(1), "gui_switcher_back")
 	r.Handle(sh.renameFocusedPane, "prefix_rename_window", "window_prefix_rename")
