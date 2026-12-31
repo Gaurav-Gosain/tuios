@@ -1,6 +1,7 @@
 package hostinput
 
 import (
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"io"
@@ -24,6 +25,10 @@ type Reader struct {
 	data   chan chunk
 	quit   chan struct{}
 	done   chan struct{}
+
+	pasteMu    sync.Mutex
+	pastes     map[string]string
+	pasteBytes int
 
 	mu        sync.Mutex
 	src       io.Reader
@@ -75,6 +80,7 @@ func start(open func() (io.Reader, error), f *os.File, l Limits, paused bool, re
 	}
 	r := &Reader{scan: NewScanner(l), open: open, file: f, pr: pr, pw: pw,
 		data: make(chan chunk), quit: make(chan struct{}), done: make(chan struct{})}
+	r.scan.pasteToken = r.pasteToken
 	if paused {
 		r.paused = true
 		r.first = make(chan struct{})
@@ -86,6 +92,40 @@ func start(open func() (io.Reader, error), f *os.File, l Limits, paused bool, re
 	}
 	go r.pump()
 	return r, nil
+}
+
+// EnablePasteTokens lets the decoder see a short bracketed paste in place
+// of a large one. The consumer must call ResolvePaste on each paste event.
+func (r *Reader) EnablePasteTokens() {
+	r.pasteMu.Lock()
+	defer r.pasteMu.Unlock()
+	if r.pastes == nil {
+		r.pastes = make(map[string]string)
+	}
+}
+
+func (r *Reader) pasteToken(text string) string {
+	r.pasteMu.Lock()
+	defer r.pasteMu.Unlock()
+	if r.pastes == nil || r.pasteBytes+len(text) > 16<<20 {
+		return text
+	}
+	token := rand.Text()
+	r.pastes[token] = text
+	r.pasteBytes += len(text)
+	return token
+}
+
+// ResolvePaste consumes a token once. Ordinary pastes pass through unchanged.
+func (r *Reader) ResolvePaste(content string) string {
+	r.pasteMu.Lock()
+	defer r.pasteMu.Unlock()
+	if text, ok := r.pastes[content]; ok {
+		delete(r.pastes, content)
+		r.pasteBytes -= len(text)
+		return text
+	}
+	return content
 }
 
 // File is the pipe end Bubble Tea reads.

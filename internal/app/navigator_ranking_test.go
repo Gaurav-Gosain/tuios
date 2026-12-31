@@ -28,3 +28,22 @@ func TestNavigatorLiteralBeforeScattered(t *testing.T) {
 		})
 	}
 }
+
+func TestNavigatorHistoryPromotesExistingFolderMatch(t *testing.T) {
+	m := navTestOS(t)
+	const q = "dbp"
+	const folder = "/data/runs/db/probes"
+	s := navSession{Name: "work", Panes: []navPane{{ID: "first", Cwd: folder}, {ID: "second", Cwd: folder}}}
+	m.navigator.sessions = []navSession{s}
+	m.NavigatorSetQuery(q)
+	if rows := m.navigatorSearchRows(); len(rows) != 2 || rows[0].Pane != 0 {
+		t.Fatalf("initial order %v", rows)
+	}
+	hit := strings.Repeat("x", 200) + "DBP"
+	m.ApplyNavigatorDeep(NavigatorDeepMsg{Gen: m.navigator.deepGen, Query: q, Hits: map[string]string{
+		navDeepKey(m.navMachine(&s), s.Name, "second"): hit,
+	}})
+	if rows := m.navigatorSearchRows(); len(rows) != 2 || rows[0].Pane != 1 || rows[0].Snippet != hit {
+		t.Fatalf("history order %v", rows)
+	}
+}

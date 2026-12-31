@@ -33,8 +33,18 @@ type HostInput interface {
 	Source() *os.File
 }
 
+type pasteTokens interface {
+	EnablePasteTokens()
+	ResolvePaste(string) string
+}
+
 // UseHostInput makes h the reader of the client's terminal.
-func (m *OS) UseHostInput(h HostInput) { m.hostInput = h }
+func (m *OS) UseHostInput(h HostInput) {
+	m.hostInput = h
+	if p, ok := h.(pasteTokens); ok {
+		p.EnablePasteTokens()
+	}
+}
 
 type stringConsole struct {
 	file     *os.File

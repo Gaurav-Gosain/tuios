@@ -17,12 +17,8 @@ func enterVisualChar(cm *terminal.CopyMode, grid terminal.CopyGrid) {
 
 func enterVisualLine(cm *terminal.CopyMode, grid terminal.CopyGrid) {
 	cm.State = terminal.CopyModeVisualLine
-	absY := getAbsoluteY(cm, grid)
-
-	_, endX := getLineContentBounds(cm, grid, absY)
-
-	cm.VisualStart = terminal.Position{X: 0, Y: absY}
-	cm.VisualEnd = terminal.Position{X: endX, Y: absY}
+	cm.VisualStart = terminal.Position{Y: getAbsoluteY(cm, grid)}
+	updateVisualEnd(cm, grid)
 }
 
 func enterVisualBlock(cm *terminal.CopyMode, grid terminal.CopyGrid) {
@@ -38,19 +34,22 @@ func updateVisualEnd(cm *terminal.CopyMode, grid terminal.CopyGrid) {
 	case terminal.CopyModeVisualChar, terminal.CopyModeVisualBlock:
 		cm.VisualEnd = terminal.Position{X: cm.CursorX, Y: absY}
 	case terminal.CopyModeVisualLine:
-		cm.VisualEnd.Y = absY
-
-		endY := max(cm.VisualStart.Y, cm.VisualEnd.Y)
-
-		const startLineStartX = 0
-		_, endLineEndX := getLineContentBounds(cm, grid, endY)
-
-		if absY < cm.VisualStart.Y {
-			cm.VisualEnd.X = startLineStartX
-			cm.VisualStart.X = endLineEndX
-		} else {
-			cm.VisualStart.X = startLineStartX
-			cm.VisualEnd.X = endLineEndX
+		first, last := min(cm.VisualStart.Y, absY), max(cm.VisualStart.Y, absY)
+		for first > 0 && selectionRowWraps(grid, first-1) {
+			first--
+		}
+		if text := grid.Text(); text != nil {
+			bottom := grid.ScrollbackLen() + text.Height() - 1
+			for last < bottom && selectionRowWraps(grid, last) {
+				last++
+			}
+		}
+		_, endX := getLineContentBounds(cm, grid, last)
+		backward := absY < cm.VisualStart.Y
+		cm.VisualStart = terminal.Position{Y: first}
+		cm.VisualEnd = terminal.Position{X: endX, Y: last}
+		if backward {
+			cm.VisualStart, cm.VisualEnd = cm.VisualEnd, cm.VisualStart
 		}
 	}
 }
@@ -257,8 +256,8 @@ func showAbsoluteRow(cm *terminal.CopyMode, grid terminal.CopyGrid, absY int) {
 	switch {
 	case absY < top:
 		top = absY
-	case absY >= top+grid.ViewHeight():
-		top = absY - grid.ViewHeight() + 1
+	case absY >= top+grid.ContentHeight():
+		top = absY - grid.ContentHeight() + 1
 	}
 	cm.ScrollOffset = max(scrollbackLen-top, 0)
 	grid.SetScrollOffset(cm.ScrollOffset)

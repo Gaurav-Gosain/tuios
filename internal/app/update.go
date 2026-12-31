@@ -892,6 +892,12 @@ type foreignSessionsChangedMsg struct{}
 // one somebody writes. One comparison, once, is the whole cost, and it answers
 // nil without allocating for a client whose rail has no files section.
 func (m *OS) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if paste, ok := msg.(tea.PasteMsg); ok {
+		if p, ok := m.hostInput.(pasteTokens); ok {
+			paste.Content = p.ResolvePaste(paste.Content)
+			msg = paste
+		}
+	}
 	m.noteStateChange(msg)
 	m.noteProgramOutput(msg)
 	defer m.settleNest()

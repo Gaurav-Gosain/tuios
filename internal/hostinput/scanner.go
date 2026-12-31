@@ -65,13 +65,14 @@ var DefaultLimits = Limits{
 type Scanner struct {
 	Limits
 
-	held     []byte
-	heldTill time.Time
-	inPaste  bool
-	paste    []byte
-	stallAt  time.Time
-	lateTill time.Time
-	escFree  time.Time
+	pasteToken func(string) string
+	held       []byte
+	heldTill   time.Time
+	inPaste    bool
+	paste      []byte
+	stallAt    time.Time
+	lateTill   time.Time
+	escFree    time.Time
 }
 
 // NewScanner returns a Scanner that works to l.
@@ -134,7 +135,7 @@ func (s *Scanner) Feed(now time.Time, data, out []byte) []byte {
 		}
 		i := bytes.Index(buf, []byte(pasteStart))
 		if e := bytes.Index(buf, []byte(pasteEnd)); e >= 0 && (i < 0 || e < i) {
-			out = frame(out, buf[:e], false)
+			out = s.frame(out, buf[:e], false)
 			buf = buf[e+len(pasteEnd):]
 			s.lateTill = time.Time{}
 			continue
@@ -256,7 +257,7 @@ func (s *Scanner) open(now time.Time) {
 }
 
 func (s *Scanner) close(out []byte) []byte {
-	out = frame(out, s.paste, true)
+	out = s.frame(out, s.paste, true)
 	s.inPaste = false
 	s.held = nil
 	if cap(s.paste) > 64<<10 {
@@ -277,15 +278,18 @@ func (s *Scanner) part(out []byte) []byte {
 			break
 		}
 	}
-	out = frame(out, s.paste[:cut], true)
+	out = s.frame(out, s.paste[:cut], true)
 	s.paste = append(s.paste[:0], s.paste[cut:]...)
 	return out
 }
 
-func frame(out, text []byte, empty bool) []byte {
+func (s *Scanner) frame(out, text []byte, empty bool) []byte {
 	clean := vt.SanitizePaste(string(text))
 	if clean == "" && (len(text) > 0 || !empty) {
 		return out
+	}
+	if s.pasteToken != nil && len(clean) >= 4096 {
+		clean = s.pasteToken(clean)
 	}
 	out = append(out, pasteStart...)
 	out = append(out, clean...)
