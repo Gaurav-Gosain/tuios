@@ -557,7 +557,7 @@ func (a *attentionStore) openLocked(key string, next AttentionItem) {
 }
 
 func attentionSame(a, b AttentionItem) bool {
-	return a.CanKeepDraft == b.CanKeepDraft && a.offer == b.offer && a.noPush == b.noPush && a.Kind == b.Kind && a.Workspace == b.Workspace && a.Harness == b.Harness &&
+	return a.Session == b.Session && a.CanKeepDraft == b.CanKeepDraft && a.offer == b.offer && a.noPush == b.noPush && a.Kind == b.Kind && a.Workspace == b.Workspace && a.Harness == b.Harness &&
 		a.Name == b.Name && a.Summary == b.Summary && a.Count == b.Count && a.Seen == b.Seen &&
 		a.CompletionSeq == b.CompletionSeq && a.Window == b.Window &&
 		a.RequestID == b.RequestID && a.Expires == b.Expires && a.Stale == b.Stale &&
@@ -1567,6 +1567,11 @@ func (a *attentionStore) renameSession(old, newName string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	moved := false
+	for i := range a.undo {
+		if it := &a.undo[i].item; it.Host == "" && it.Session == old {
+			it.Session = newName
+		}
+	}
 	for key, summary := range a.retryDelivery {
 		if window, ok := strings.CutPrefix(key, deliveryNoticeKey(old, "")); ok {
 			delete(a.retryDelivery, key)
@@ -1588,6 +1593,9 @@ func (a *attentionStore) renameSession(old, newName string) {
 		}
 		it.Session = newName
 		a.byKey[attentionItemKey(it)] = id
+		a.rev++
+		it.Seq = a.rev
+		a.publish(attentionEvent(AttentionUpdated, *it))
 		moved = true
 	}
 	for id, it := range a.snoozed {

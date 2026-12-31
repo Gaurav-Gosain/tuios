@@ -350,3 +350,39 @@ func TestAttentionLoadGivesACollidingSavedItemAFreshID(t *testing.T) {
 		}
 	}
 }
+
+func TestSessionRenameReachesHostInbox(t *testing.T) {
+	source, events := recordingAttention()
+	hub, _ := recordingAttention()
+	source.noteMail(AgentMessage{Kind: agentMsgDirect, Session: "work", From: "w1", To: AgentInboxHuman, ThreadID: 4, Text: "build"})
+	hub.hostReplace("builder", openItems(t, source))
+	before := openItems(t, hub)[0]
+	n := len(*events)
+	source.renameSession("work", "renamed")
+	for _, ev := range (*events)[n:] {
+		hub.hostApply("builder", ev.Action, *ev.Attention)
+	}
+	rows := openItems(t, hub)
+	if len(rows) != 1 || rows[0].ID != before.ID || rows[0].Session != "renamed" {
+		t.Fatalf("The host needs the new session name. Got %v", rows)
+	}
+}
+
+func TestUndoDismissAfterSessionRename(t *testing.T) {
+	d, sp := startTestDaemon(t)
+	_, pane, _ := twoWindowSession(t, d, "work")
+	c := dialVerb(t, sp)
+	setAgentState(t, c, "work", pane, "needs_input", "question", "Which target?")
+	items := waitAttention(t, c, "a question", hasKind(AttentionQuestion, pane))
+	id := items[0]["id"].(string)
+	if _, ok := d.attention.dismiss(id); !ok {
+		t.Fatal("Could not dismiss the question")
+	}
+	mustWithin(t, sp, "rename-session", map[string]any{"session": "work", "name": "renamed"})
+	if _, err := d.markAttentionRestore(markAttentionParams{ID: id}); err != nil {
+		t.Fatal(err)
+	}
+	if it, ok := d.attentionItemAnywhere(id); !ok || it.Session != "renamed" {
+		t.Fatalf("The question needs the new session name. Got %v", it)
+	}
+}
