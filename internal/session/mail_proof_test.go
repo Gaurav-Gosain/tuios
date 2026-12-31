@@ -172,6 +172,7 @@ func TestAHalfWrittenLineOfAnUnreadBoxIsNotSent(t *testing.T) {
 	p.pty.humanKeyAt.Store(time.Now().Add(-queueTypingQuiet).UnixNano())
 	p.mail("ping")
 	eventually(t, "the lead is told", 5*time.Second, p.toldLead(mailHeldKeys))
+	eventually(t, "the agent has read the line of the person", 5*time.Second, func() bool { return p.received() != "" })
 	if got := p.received(); got != "delete the " {
 		t.Errorf("the agent took %q, want the line of the person and nothing more", got)
 	}

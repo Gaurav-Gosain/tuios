@@ -9,6 +9,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 	"github.com/charmbracelet/x/ansi/kitty"
+	"tuios.dev/vt"
 )
 
 func shownRows(m *OS, win *terminal.Window) []int {
@@ -122,6 +123,9 @@ func TestAPicturePrintedAgainAfterAReattachIsDrawnOnce(t *testing.T) {
 	} {
 		host := tc.host
 		t.Run(fmt.Sprintf("host draws placeholder cells %v, placement id %d", host, tc.place), func(t *testing.T) {
+			if !host && vt.Backend == "ghostty" {
+				t.Skip("the ghostty backend places no picture for the cells it drops")
+			}
 			m, win := newScrollKittyOS(t, 0)
 			if host {
 				m.Settings.KittyPlaceholders = "on"
