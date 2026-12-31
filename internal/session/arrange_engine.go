@@ -15,6 +15,7 @@ import (
 	"github.com/adrg/xdg"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
+	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/layout"
 )
@@ -101,6 +102,9 @@ func ZoomFollowsFocus() bool { return loadLayoutConf().set.ZoomFollowsFocus }
 // says neither a mode nor tiling, and takes [startup] as a TUI attaching to
 // it would.
 func (ti *ArrangeTree) Mode() string {
+	if IsScratchWorkspace(ti.WS) {
+		return ti.TiledMode()
+	}
 	ls := ti.LS
 	if ls.Mode == "" && !ls.Tiling {
 		c := loadLayoutConf()
@@ -538,7 +542,21 @@ func (e *engine) rects() map[string]layout.Rect {
 	return out
 }
 
+var errScratchTiled = errfmt.Errorf("a scratch terminal is always tiled")
+
 func (e *engine) run(p ArrangeParams) error {
+	if IsScratchWorkspace(e.ti.WS) {
+		switch p.Op {
+		case "float", "snap", "rect", "minimize", "restore":
+			return nil
+		case "tiling":
+			return errScratchTiled
+		case "mode":
+			if p.Mode == ArrangeModeFloating {
+				return errScratchTiled
+			}
+		}
+	}
 	switch p.Op {
 	case "mode":
 		return e.setMode(p.Mode, true)

@@ -23,11 +23,12 @@ func runArrange(e *engine, p ArrangeParams) (ArrangeResult, error) {
 }
 
 // ArrangeShown is the panes of workspace ws a layout lays out, as list-windows
-// gives them: none of a scratch group, the rail, or minimized.
+// gives them: not the rail, not minimized, and a scratch pane only on its own
+// scratch workspace.
 func ArrangeShown(rows []WindowRow, ws int) []WindowRow {
 	var out []WindowRow
 	for _, w := range rows {
-		if w.Scratch || w.Rail != "" || w.Minimized || w.Workspace != ws {
+		if w.Scratch && !IsScratchWorkspace(ws) || w.Rail != "" || w.Minimized || w.Workspace != ws {
 			continue
 		}
 		out = append(out, w)

@@ -1522,6 +1522,7 @@ type Session struct {
 	clientFocusMoved  map[string]int
 	askedFocusMoved   map[string]*askedFocusMoves
 	workspaceTrail    []int
+	strips            map[int]*ScrollStripState
 	renumberedAt      int
 	tabListed         map[int]bool
 	existed           map[int]bool
@@ -3624,6 +3625,7 @@ func (s *Session) mutateStateLocked(fn func(state *SessionState) error) (*Sessio
 
 	before := snapshotLifecycle(s.state)
 	focusBefore := focusViewOf(s.state)
+	shownBefore, stripBefore := s.state.CurrentWorkspace, s.state.ScrollStrip
 	s.focusIntent, s.focusNeutral, s.focusAskedBy, s.transientSave = false, false, "", false
 	if err := fn(s.state); err != nil {
 		s.focusIntent, s.focusNeutral, s.focusAskedBy, s.transientSave = false, false, "", false
@@ -3637,6 +3639,7 @@ func (s *Session) mutateStateLocked(fn func(state *SessionState) error) (*Sessio
 	clearQuietOfLeftAgentLocked(before, s.state)
 	s.forgetSubagentsLocked(s.state)
 	pruneDeadLeaves(s.state)
+	s.keepStripLocked(shownBefore, stripBefore)
 	if s.focusIntent || !focusBefore.sameFocus(focusViewOf(s.state)) {
 		restackLocked(s.state)
 	}
@@ -3658,6 +3661,7 @@ func (s *Session) mutateStateLocked(fn func(state *SessionState) error) (*Sessio
 	}
 	s.focusIntent, s.focusNeutral, s.focusAskedBy = false, false, ""
 	if s.noteWorkspacesLocked() {
+		s.strips = nil
 		s.noteRenumberLocked()
 	}
 	s.noteStateChangeLocked()

@@ -517,8 +517,8 @@ unpin it.
 - The view shows the last rows of the pane that hold text, from the left edge,
   at one cell for each cell. Its border shows the pane name and the agent
   state mark. It shows text only. Images do not show in it.
-- The view is on top of the tiled panes and a zoomed pane. Popups, the scratch
-  terminal, menus and panels are on top of the view.
+- The view is on top of the tiled panes, a zoomed pane and the scratch
+  terminal. Popups, menus and panels are on top of the view.
 - The view never takes the focus or a key.
 - A click on the view focuses the pane. tuios goes to the workspace of the
   pane, restores a minimized pane and shows a hidden scratch terminal.

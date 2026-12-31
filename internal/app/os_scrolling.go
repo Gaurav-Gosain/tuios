@@ -538,9 +538,8 @@ func (m *OS) adoptScrollStrip(strip *session.ScrollStripState, focusChanged, foc
 		sl.ViewportX = strip.ViewportX
 		moved = true
 	}
-	if focusChanged {
-		if fw := m.GetFocusedWindow(); fw != nil && !fw.IsFloating && !fw.Minimized &&
-			fw.Workspace == m.CurrentWorkspace {
+	if fw := m.GetFocusedWindow(); focusChanged && fw != nil && fw.Workspace == m.CurrentWorkspace {
+		if !fw.IsFloating && !fw.Minimized {
 			was := sl.FocusedCol
 			if sl.FocusColumnContaining(m.GetWindowIntID(fw.ID)) && sl.FocusedCol != was {
 				moved = true

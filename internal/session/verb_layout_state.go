@@ -46,7 +46,7 @@ type WindowRect struct {
 
 func layoutStateOf(out *layoutTreeReply, sess *Session, state *SessionState, ws int) {
 	mode := state.WorkspaceLayoutModes[ws]
-	if mode == "" {
+	if mode == "" && !IsScratchWorkspace(ws) {
 		mode = state.LayoutMode
 	}
 	w, h := sess.Size()
@@ -145,7 +145,7 @@ func (d *Daemon) verbSetLayoutState(cs *connState, params json.RawMessage) (any,
 func (s *Session) ApplyLayoutState(p *LayoutStatePayload) (bool, error) {
 	snap, err := s.mutateStateLocked(func(state *SessionState) error {
 		ws := p.Workspace
-		if ws < 1 || ws > state.workspaceBound() {
+		if !state.workspaceAccepts(ws) {
 			return errfmt.Errorf("workspace %d is out of range", ws)
 		}
 		on := make(map[string]int, len(state.Windows))
@@ -193,7 +193,7 @@ func (s *Session) ApplyLayoutState(p *LayoutStatePayload) (bool, error) {
 				state.LayoutMode = p.Mode
 			}
 		}
-		if p.Tiling != nil {
+		if p.Tiling != nil && !IsScratchWorkspace(ws) {
 			set(state.AutoTiling != *p.Tiling)
 			state.AutoTiling = *p.Tiling
 		}

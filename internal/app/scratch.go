@@ -250,6 +250,7 @@ func (m *OS) enterScratchWorkspace(from, to int) {
 }
 
 func (m *OS) leaveScratchWorkspace() {
+	m.ApplyLayoutModeName(m.WorkspaceLayoutMode[m.scratchBase])
 	m.AutoTiling = m.scratchBaseTiling
 	m.scratchBase = 0
 	m.scratchViewName = ""
@@ -673,10 +674,7 @@ func (m *OS) renderScratchFrame() *lipgloss.Layer {
 	if !ok || outer.W < 2 || outer.H < 2 {
 		return nil
 	}
-	title := m.scratchViewName
-	if spec, known := m.scratchSpecFor(m.scratchViewName); known && spec.Title != "" {
-		title = spec.Title
-	}
+	title := m.ScratchTitle()
 	inner := outer.W - 2
 	label := ""
 	if title != "" && inner >= 6 {
@@ -698,6 +696,14 @@ func (m *OS) renderScratchFrame() *lipgloss.Layer {
 func (m *OS) ScratchBox() (layout.Rect, bool) {
 	outer, _, ok := m.scratchRegion()
 	return outer, ok
+}
+
+// ScratchTitle is the name the frame of the scratch box shows.
+func (m *OS) ScratchTitle() string {
+	if spec, known := m.scratchSpecFor(m.scratchViewName); known && spec.Title != "" {
+		return spec.Title
+	}
+	return m.scratchViewName
 }
 
 func (m *OS) dockWorkspace() int {

@@ -565,6 +565,7 @@ func (s *Session) adoptState(st *SessionState, rec handoffSession) {
 	}
 	s.completionSeen = maps.Clone(rec.CompletionSeen)
 	s.returnTo = maps.Clone(rec.ReturnTo)
+	s.strips = maps.Clone(rec.Strips)
 	s.workspaceTrail = slices.Clone(rec.WorkspaceTrail)
 	s.noteStateChangeLocked()
 	s.stateMu.Unlock()

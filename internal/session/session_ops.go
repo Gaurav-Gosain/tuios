@@ -777,6 +777,9 @@ func (s *Session) removeWindowLocked(state *SessionState, idx int) WindowState {
 
 	if state.FocusedWindowID == gone.ID {
 		state.FocusedWindowID = focusAfterClose(state, workspace, gone.ID)
+		if state.FocusedWindowID == "" && IsScratchWorkspace(workspace) {
+			state.FocusedWindowID = focusAfterClose(state, state.CurrentWorkspace, gone.ID)
+		}
 	}
 	if state.WorkspaceFocus != nil && state.WorkspaceFocus[workspace] == gone.ID {
 		delete(state.WorkspaceFocus, workspace)

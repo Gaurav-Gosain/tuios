@@ -134,9 +134,6 @@ func (m *OS) FireDetached() {
 }
 
 func (m *OS) recordWorkspaceLayoutMode() {
-	if session.IsScratchWorkspace(m.CurrentWorkspace) {
-		return
-	}
 	if m.WorkspaceLayoutMode == nil {
 		m.WorkspaceLayoutMode = make(map[int]string)
 	}

@@ -71,6 +71,7 @@ type handoffSession struct {
 	Created         int64                          `json:"created,omitempty"`
 	LastActive      int64                          `json:"last_active,omitempty"`
 	ReturnTo        map[int]int                    `json:"return_to,omitempty"`
+	Strips          map[int]*ScrollStripState      `json:"strips,omitempty"`
 	WorkspaceTrail  []int                          `json:"workspace_trail,omitempty"`
 	ReportColors    handoffReportColors            `json:"report_colors,omitzero"`
 }

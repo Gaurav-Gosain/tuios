@@ -26,6 +26,9 @@ func (m *OS) ToggleFloating() {
 		return
 	}
 
+	if !fw.IsFloating && fw.Zoomed && m.AutoTiling {
+		m.settleSizes(func() { m.keepTileUnderZoom(fw) })
+	}
 	fw.IsFloating = !fw.IsFloating
 
 	if fw.IsFloating {
@@ -35,6 +38,15 @@ func (m *OS) ToggleFloating() {
 		m.addToLayout(fw)
 		m.ShowNotification("Window: tiled", "info", m.Settings.NotificationDuration)
 	}
+}
+
+func (m *OS) keepTileUnderZoom(fw *terminal.Window) {
+	m.requireRealLayout()
+	fw.Zoomed = false
+	m.tileAllWindows()
+	fw.PreZoomX, fw.PreZoomY, fw.PreZoomWidth, fw.PreZoomHeight = fw.X, fw.Y, fw.Width, fw.Height
+	fw.Zoomed = true
+	m.applyZoomRect(fw, false)
 }
 
 func (m *OS) liftFromLayout(fw *terminal.Window) {
@@ -539,7 +551,11 @@ func (m *OS) NewWindowPlacement() (x, y, width, height int) {
 	var others []layout.Rect
 	for _, w := range m.Windows {
 		if w != nil && w.Workspace == m.CurrentWorkspace && !w.Minimized {
-			others = append(others, layout.Rect{X: w.X, Y: w.Y, W: w.Width, H: w.Height})
+			r := layout.Rect{X: w.X, Y: w.Y, W: w.Width, H: w.Height}
+			if w.Zoomed && w.PreZoomWidth > 0 && w.PreZoomHeight > 0 {
+				r = layout.Rect{X: w.PreZoomX, Y: w.PreZoomY, W: w.PreZoomWidth, H: w.PreZoomHeight}
+			}
+			others = append(others, r)
 		}
 	}
 	r := layout.NewFloat(region, others)

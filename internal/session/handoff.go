@@ -802,6 +802,7 @@ func (s *Session) handoffRecord() handoffSession {
 	}
 	rec.CompletionSeen = maps.Clone(s.completionSeen)
 	rec.ReturnTo = maps.Clone(s.returnTo)
+	rec.Strips = maps.Clone(s.strips)
 	rec.WorkspaceTrail = slices.Clone(s.workspaceTrail)
 	s.stateMu.RUnlock()
 	rec.Transcripts, rec.PastTranscripts = s.transcripts.handoffState()

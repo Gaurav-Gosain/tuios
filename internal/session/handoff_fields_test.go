@@ -41,7 +41,7 @@ var handoffFields = []struct {
 		"a draft check for the old pane":                            "priorDraft stalledHint typedSeq stoppingTurn keepingDraft",
 	}},
 	{Session{}, `ID name startDir startDirs ptys reportBgHex reportFgHex reportBg reportFg reportPalHex reportPal state
-		workspaceTrail returnTo crew tabKeys width height Created lastActive lastUsed agentClaims agentHarnessPIDs
+		workspaceTrail returnTo strips crew tabKeys width height Created lastActive lastUsed agentClaims agentHarnessPIDs
 		agentSharedGuards agentTurns completionSeen protocolPanes transcripts`, map[string]string{
 		"a lock, a channel, a timer or a callback, made new": `agentPlacementMu listingLook worktreeLook fileClipMu agentDirsMu replacedPTYsMu attachMu optionApplyMu reportApplyMu persistMu ptysMu spawning zoomSyncMu
 			cwdCacheMu stopResurrection stateMu afterUnlock exitedAloneMu recountMu wakes stateWake stateWakeMu
