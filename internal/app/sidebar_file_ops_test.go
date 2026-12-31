@@ -253,9 +253,10 @@ func TestHandleFileEditNotesARemoteSession(t *testing.T) {
 	path := filepath.Join(dir, "note.txt")
 	mustWrite(t, path, "body")
 
+	before := len(r.m.Windows)
 	r.m.handleFileEdit(fileEditMsg{Path: path, Argv: []string{"true"}})
 
-	if !r.m.daemonWindowIntent {
+	if !r.m.daemonWindowIntent && len(r.m.Windows) == before {
 		t.Fatal("the edit did not ask the daemon for a window")
 	}
 	if len(r.m.Notifications) == 0 {

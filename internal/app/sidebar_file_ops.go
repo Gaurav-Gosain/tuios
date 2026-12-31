@@ -355,7 +355,7 @@ func (m *OS) handleFileEdit(msg fileEditMsg) tea.Cmd {
 		m.ShowNotification("tuios could not start the editor.", "error", m.Settings.NotificationDuration)
 		return nil
 	}
-	if remoteHost != "" && m.daemonWindowIntent {
+	if remoteHost != "" {
 		m.ShowNotification(remoteEditIntentNote(remoteHost, filepath.Base(msg.Path), msg.Argv),
 			"info", m.Settings.NotificationDuration)
 	}
