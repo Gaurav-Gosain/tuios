@@ -50,6 +50,25 @@ func TestLineWidthMatchesReference(t *testing.T) {
 	}
 }
 
+// A UTF-8 continuation byte can end one control string and the next byte
+// can start another. Exercise both forms of every introducer.
+func TestLineWidthControlStrings(t *testing.T) {
+	for _, intro := range []string{"\x9d", "\x1b]", "\x90q", "\x1bPq", "\x9f", "\x1b_", "\x9e", "\x1b^", "\x98", "\x1bX"} {
+		for c := byte(0x80); c <= 0x9f; c++ {
+			b := string([]byte{c})
+			for _, payload := range []string{
+				"\xc2" + b, "\xe6\x9c" + b, "\xf0\x90\x9c" + b,
+				"\xf0\x9c" + b + "\x9d", "\x9c" + b,
+			} {
+				s := intro + payload + "0mX\x1b\\Z"
+				if got, want := cellstr.Width(s), ansi.StringWidth(s); got != want {
+					t.Fatalf("cellstr.Width(% x) = %d, ansi.StringWidth = %d", s, got, want)
+				}
+			}
+		}
+	}
+}
+
 // FuzzLineWidthMatchesReference is the real guard. The hand-written cases above
 // only cover shapes that were thought of; this asserts equivalence on whatever
 // the fuzzer reaches, including malformed escapes and partial UTF-8, which is
@@ -66,6 +85,11 @@ func FuzzLineWidthMatchesReference(f *testing.F) {
 		"\x1b[",
 		"\x1b",
 		"\x1bP1$r\x1b\\",
+		"\x9d朝0",
+		"\x90q朝0",
+		"\x9f朝0",
+		"\x9e朝0",
+		"\x98朝0",
 		"a\x7f\x01\tb",
 		"\xff\xfe",
 	}
