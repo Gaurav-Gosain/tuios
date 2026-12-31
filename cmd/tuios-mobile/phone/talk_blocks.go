@@ -127,14 +127,14 @@ func (a *App) prose(text string) *markdown.ViewElement {
 	}
 	source, languages := plainFences(text)
 	if len(languages) > 0 || strings.Contains(text, "|") {
-		opts := *a.markdown
+		opts := &markdown.Options{Theme: a.markdown.Theme, CodeBlock: a.markdown.CodeBlock, Menu: a.markdown.Menu}
 		if len(languages) > 0 {
 			opts.CodeBlock = func(b *markdown.CodeBlockView) { a.showCode(b, languages[b.SourceLine()]) }
 		}
 		if strings.Contains(text, "|") {
 			opts.Block = tableGuide
 		}
-		return markdown.View(source, &opts)
+		return markdown.View(source, opts)
 	}
 	return markdown.View(text, a.markdown)
 }
