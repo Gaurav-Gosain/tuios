@@ -138,6 +138,7 @@ func TestAPicturePrintedAgainAfterAReattachIsDrawnOnce(t *testing.T) {
 				t.Fatalf("pictures on rows %v after the reattach, want 3", got)
 			}
 			writePane(t, win, placeholderCells(12, tc.place))
+			_ = win.Terminal.Render()
 			want := []int{12}
 			if host {
 				want = nil
