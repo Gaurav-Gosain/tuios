@@ -303,9 +303,21 @@ func TestOversizedRemoteResponseIsRefused(t *testing.T) {
 	if r := m.Reports(ctx)[0]; r.Status != StatusUp {
 		t.Fatalf("status is %q (%s), want up", r.Status, r.Reason)
 	}
+	l := m.link("build")
+	l.mu.Lock()
+	old := l.ctrl.rw.(*Stream)
+	l.mu.Unlock()
 	_, err := m.Call(ctx, "build", "list-sessions", nil)
 	if !errors.Is(err, ErrResponseTooLarge) {
 		t.Fatalf("an oversized response returned %v, want ErrResponseTooLarge", err)
+	}
+	select {
+	case <-old.closed:
+	default:
+		t.Error("The old stream is still open after the oversized reply")
+	}
+	if _, err := m.Call(ctx, "build", "hello", nil); err != nil {
+		t.Fatalf("The next call failed. Got %v", err)
 	}
 }
 

@@ -56,6 +56,7 @@ func (c *caller) call(ctx context.Context, verb string, params any, failed func(
 	raw, err := c.exchange(ctx, verb, params)
 	if _, answered := errors.AsType[*RemoteError](err); err != nil && !answered {
 		c.broken = true
+		_ = c.rw.Close()
 		if failed != nil {
 			failed(err)
 		}
@@ -98,7 +99,6 @@ func (c *caller) exchange(ctx context.Context, verb string, params any) (json.Ra
 	case a := <-done:
 		return a.raw, a.err
 	case <-ctx.Done():
-		_ = c.rw.Close()
 		return nil, ctx.Err()
 	}
 }
