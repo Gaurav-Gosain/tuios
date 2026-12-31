@@ -8085,3 +8085,27 @@ The cost: a search over 9,000 fetched lines takes 27 to 34 ms, and took 16 to
 `TestHistoryRowsGiveTheLinesOfThePage` compares both ways to read a page over
 200 random pages, some of them damaged. `TestDaemonHistoryPagesStayPacked`
 compares the lines, search and copy of a window with those of the daemon.
+
+## 2026-12 pane-view copies plain output in runs
+
+`tuios pane-view` and the blocks of Rex drop the requests in a pane's output
+before it reaches the terminal. The filter took each byte through the parser
+table. It now copies runs of printable text, valid UTF-8, line breaks, colours
+and simple cursor moves in one piece. Every other byte takes the old path.
+
+| 32 KB through the filter, four alternating runs, medians | Before | After |
+|---|---|---|
+| Text with short colours | 351 us | 51 us |
+| Plain text | 242 us | 48 us |
+| Box drawing | 328 us | 126 us |
+| A kitty image | 536 us | 82 us |
+
+| `pane-view`, client CPU for each MB, three alternating pairs | Before | After |
+|---|---|---|
+| Coloured log | 17.6, 16.4, 17.3 ms | 6.7, 5.9, 5.7 ms |
+| Plain text | 14.0, 11.0, 11.8 ms | 5.6, 5.4, 5.4 ms |
+| Box drawing | 18.2, 18.9, 19.5 ms | 6.9, 7.2, 7.7 ms |
+
+`TestPaneViewFilterRunsMatchTheSteps` compares the output and the state of both
+paths over 20,000 random streams that are cut at random places.
+`BenchmarkPaneViewFilter` measures the filter.

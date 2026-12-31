@@ -1,6 +1,7 @@
 package main
 
 import (
+	"math/rand/v2"
 	"strings"
 	"testing"
 )
@@ -91,5 +92,62 @@ func TestPaneViewFilterLetsNoRequestThrough(t *testing.T) {
 				t.Errorf("%s (pieces of %d) did not pass as written: %q became %q", c.name, chunk, c.in, got)
 			}
 		}
+	}
+}
+
+// TestPaneViewFilterRunsMatchTheSteps compares Write, which copies runs of
+// plain bytes, with the same bytes sent through step one at a time: the
+// output, the state after each piece, and whether the filter is between
+// sequences.
+func TestPaneViewFilterRunsMatchTheSteps(t *testing.T) {
+	parts := []string{
+		"plain text", "\r\n", "\t\b\x00\x05\x0e", "\x7f", "\x18", "\x1a", "\x1b", "\x1b\\", "\a", "héllo ── 日本 😀",
+		"\xc2\x85\xc2\x9b6n", "\x9b", "\xc3", "\xe2\x94", "\xf0\x9f", "\xff", "\xef\xbf\xbd", "\xed\xa0\x80",
+		"\x1b[31mred", "\x1b[38;2;1;2;3;48:2::1:2:3m", "\x1b[;Hx", "\x1b[2K", "\x1b[" + strings.Repeat("1", 124) + "m", "\x1b[" + strings.Repeat("1", 125) + "m", "\x1b[" + strings.Repeat("1", 126) + "m", "\x1b[" + strings.Repeat("1", 140) + "m", "\x1b[1c", "\x1b[14t", "\x1b[0x", "\x1b[6n", "\x1b[?", "\x1b[", "\x1b]2;title", "\x1b]52;c;QUJD", "\x1b]52;c;?", "\x1b]7501;", "\x1b]4;1;", "\x1b]8;;http://x",
+		"\x1bPq#0~~", "\x1bP$qm", "\x1b_Ga=T,f=24;AAAA", "\x1b_Ga=q;AAAA", "\x1b_tsp", "\x1bXsos", "\x1b^pm", "\x1b G", strings.Repeat("AbC1", 80),
+	}
+	rng := rand.New(rand.NewPCG(7, 8))
+	outputs := 0
+	for round := range 20000 {
+		runs, steps := queryFilter{dropStatus: round%2 == 0}, queryFilter{dropStatus: round%2 == 0}
+		var in strings.Builder
+		for range 1 + rng.IntN(12) {
+			in.WriteString(parts[rng.IntN(len(parts))])
+		}
+		for rest := []byte(in.String()); len(rest) > 0; {
+			n := 1 + rng.IntN(len(rest))
+			got := runs.Write(rest[:n])
+			var want []byte
+			for _, c := range rest[:n] {
+				want = steps.step(want, c)
+			}
+			rest = rest[n:]
+			if string(got) != string(want) || runs.state != steps.state || runs.mode != steps.mode || string(runs.seq) != string(steps.seq) ||
+				runs.strEsc != steps.strEsc || runs.u.need != steps.u.need || runs.u.n != steps.u.n || runs.atGround() != steps.atGround() {
+				t.Fatalf("round %d, input %q: wrote %q, want %q; %+v, want %+v", round, in.String(), got, want, runs, steps)
+			}
+			outputs += len(got)
+		}
+	}
+	if outputs < 100000 {
+		t.Fatalf("only %d bytes passed", outputs)
+	}
+}
+
+func BenchmarkPaneViewFilter(b *testing.B) {
+	for name, line := range map[string]string{
+		"plain":  strings.Repeat("x", 90) + "\r\n",
+		"colour": "\x1b[32mok\x1b[0m line 12 the quick brown fox jumps over the lazy dog\r\n",
+		"boxes":  strings.Repeat("─", 90) + "\r\n",
+		"image":  "\x1b_Ga=T,f=24,s=100,v=100;" + strings.Repeat("QUJD", 1000) + "\x1b\\",
+	} {
+		b.Run(name, func(b *testing.B) {
+			in := []byte(strings.Repeat(line, 1+32768/len(line)))
+			var f queryFilter
+			b.SetBytes(int64(len(in)))
+			for b.Loop() {
+				f.Write(in)
+			}
+		})
 	}
 }
