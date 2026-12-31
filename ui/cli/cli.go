@@ -66,7 +66,7 @@ func init() {
 func Main(name string, args []string, io IO) int {
 	io.prog = name
 	if len(args) == 0 || args[0] == "-h" || args[0] == "--help" || args[0] == "help" {
-		if len(args) > 1 {
+		if len(args) > 1 && args[1] != "help" && args[1] != "--help" && args[1] != "-h" {
 			return Main(name, []string{args[1], "--help"}, io)
 		}
 		usage(name, io.Out)
