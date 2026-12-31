@@ -137,7 +137,7 @@ func fillFeed(d *edit.Doc, key string, t *rows.Table, now time.Time) error {
 }
 
 func tableValue(s string) json.RawMessage {
-	if f, ok := rows.Number(s); ok {
+	if f, ok := rows.Exact(s); ok {
 		return json.RawMessage(strconv.FormatFloat(f, 'f', -1, 64))
 	}
 	return jsonText(tml.Sanitize(s))

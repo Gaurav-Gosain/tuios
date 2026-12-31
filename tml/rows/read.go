@@ -337,6 +337,22 @@ func Number(s string) (float64, bool) {
 	return v, true
 }
 
+// Exact is Number for a cell that keeps its digits. It refuses a whole number
+// that a float64 cannot hold, such as a long account number.
+func Exact(s string) (float64, bool) {
+	v, ok := Number(s)
+	if !ok || math.Abs(v) < 1<<53 || strings.ContainsAny(s, ".eE") {
+		return v, ok
+	}
+	digits := strings.TrimLeft(strings.Map(func(r rune) rune {
+		if r < '0' || r > '9' {
+			return -1
+		}
+		return r
+	}, s), "0")
+	return v, strconv.FormatFloat(math.Abs(v), 'f', -1, 64) == digits
+}
+
 func currency(r rune) bool { return r == '$' || r == '£' || r == '€' || r == '¥' || r == '₹' }
 
 func kind(s string) string {
@@ -431,7 +447,7 @@ func (t *Table) Data() []any {
 			if j >= len(row) {
 				break
 			}
-			if f, ok := Number(row[j]); ok {
+			if f, ok := Exact(row[j]); ok {
 				m[c.Key] = f
 			} else {
 				m[c.Key] = row[j]
