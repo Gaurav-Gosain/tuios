@@ -51,6 +51,7 @@ import (
 //     41 columns showed 779 pixels, not 800. This was the cut edge on the
 //     diagrams of tuios mermaid.
 func TestKittyOverflowCropKeepsThePicturesScale(t *testing.T) {
+	bin := buildOverflow(t)
 	for _, tc := range []struct{ medium, how string }{
 		{"direct", ""}, {"file", ""}, {"file-zlib", ""}, {"file-at", ""}, {"temp", ""},
 		{"direct", "later"}, {"file", "later"}, {"temp", "later"},
@@ -69,7 +70,6 @@ func TestKittyOverflowCropKeepsThePicturesScale(t *testing.T) {
 			perCol, perRow = 19.5, 39
 		}
 		t.Run(name, func(t *testing.T) {
-			bin := buildOverflow(t)
 			host := newKittyHost()
 			term, _ := start(t, startOpts{
 				cols: 120, rows: 40,
