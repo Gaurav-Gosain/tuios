@@ -783,13 +783,14 @@ func (v *View) warn() (string, func() s.Color) {
 			}
 		}
 		w := "Press Enter to keep " + letter(f) + ". This removes " + strings.Join(others, ", ") +
-			". Their changes are stashed, and their branches stay. Press Esc to cancel."
+			". Git stashes their changes and keeps their branches."
 		switch {
 		case ignored == 1:
-			w += " It also deletes 1 file that git ignores in them."
+			w += " This deletes 1 file that Git ignores."
 		case ignored > 1:
-			w += " It also deletes " + strconv.Itoa(ignored) + " files that git ignores in them."
+			w += " This deletes " + strconv.Itoa(ignored) + " files that Git ignores."
 		}
+		w += " Press Esc to cancel."
 		if fl := ignoredFailed(res.Rows, f); fl != "" {
 			w = "tuios cannot list the ignored files of " + fl + ". Press Keep to read them again."
 		}
@@ -849,8 +850,19 @@ func (v *View) foot() {
 		ui.Row().Style(s.Gap(12), s.Align(s.Center), s.Grow(1), s.MinWidth(0), s.Overflow(s.Clip)).Hidden(func() bool { return win.Get().Width < 1060 }).Children(func() {
 			hint("A / B", "pick")
 			hint("← →", "step")
-			hint("↵", "open pane")
-			hint("Esc", "back")
+			ui.Dynamic(func() {
+				switch {
+				case v.askJudge.Get():
+					hint("↵", "start judge")
+					hint("Esc", "cancel")
+				case v.armed.Get() != "":
+					hint("↵", "keep attempt")
+					hint("Esc", "cancel")
+				default:
+					hint("↵", "open pane")
+					hint("Esc", "back")
+				}
+			})
 		})
 		none := func() bool { return false }
 		button(func() string { return "Read again" }, "", "", none, func() {

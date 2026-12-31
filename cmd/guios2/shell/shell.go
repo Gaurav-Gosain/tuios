@@ -4,6 +4,7 @@ package shell
 
 import (
 	"strconv"
+	"strings"
 
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
@@ -77,9 +78,10 @@ var (
 	head        = s.Of(s.Direction(s.Horizontal), s.Height(theme.TopBar), s.Align(s.Center), s.NoShrink(true))
 	lightsRow   = s.Of(s.Direction(s.Horizontal), s.Gap(8), s.PaddingStart(8), s.Align(s.Center), s.NoShrink(true))
 	lightDot    = s.Of(s.Width(12), s.Height(12), s.Radius(6), s.NoShrink(true))
-	topBtn      = s.Of(s.Width(30), s.Height(30), s.Radius(7), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true), s.Cursor(s.CursorPointer),
+	topBtn      = s.Of(s.Direction(s.Horizontal), s.Height(28), s.Padding(0, 8), s.Gap(5), s.Radius(7), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true), s.Cursor(s.CursorPointer),
+		s.FontSize(12), s.FontWeight(s.Medium),
 		s.Hover(s.Background(s.Palette.SurfacePressed), s.TextColor(s.Palette.Text)))
-	topBtnIc = s.Of(s.Width(16), s.Height(16))
+	topBtnIc = s.Of(s.Width(15), s.Height(15), s.NoShrink(true))
 	connWrap = s.Of(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Padding(24))
 	connCard = s.Of(s.MaxWidth(440), s.Width(s.Fill), s.Padding(28, 30), s.Gap(12), s.Align(s.Center), s.Radius(14), s.BorderWidth(1))
 	connErr  = s.Of(s.Width(s.Fill), s.Padding(10, 12), s.Radius(8), s.BorderWidth(1), s.FontSize(12), s.LineHeight(1.45), s.MaxLines(4))
@@ -90,8 +92,8 @@ var (
 	sidebarToggleIcon = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/></svg>`))
 	branchIcon        = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><line x1="6" x2="6" y1="3" y2="15"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg>`))
 	splitActionIcon   = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M12 3v18"/></svg>`))
+	splitDownIcon     = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 12h18"/></svg>`))
 	gridActionIcon    = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></svg>`))
-	plusActionIcon    = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5v14"/></svg>`))
 )
 
 // View makes the window's content. Call it as the window's view.
@@ -163,7 +165,10 @@ func (sh *Shell) View() {
 		})
 		ui.Column().Style(main).Children(func() {
 			if sh.opts.ModeActive != nil && sh.opts.ModeView != nil {
-				ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill)).Hidden(sh.opts.ModeActive).Children(func() {
+				showPage := func() bool {
+					return sh.Store.Conn.Get().Phase == store.Connected && sh.opts.ModeActive()
+				}
+				ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill)).Hidden(showPage).Children(func() {
 					sh.topBar()
 					ui.Show(func() bool { return sh.Store.Conn.Get().Phase != store.Connected }, func() {
 						connView(sh.Store.Conn.Get, sh.opts.RetryConnect)
@@ -171,7 +176,7 @@ func (sh *Shell) View() {
 						stage(sh.Store, stageSize, sh.opts.Empty, sh.opts.LabelsActive)
 					})
 				})
-				ui.Show(sh.opts.ModeActive, func() {
+				ui.Show(showPage, func() {
 					ui.Column().Style(modeLayer, theme.MotionPageStyle(), s.Background(theme.Base)).Children(func() {
 						if sh.opts.ModeTopBar != nil {
 							ui.Column().Style(s.Width(s.Fill), s.NoShrink(true), s.PaddingStart(func() float32 {
@@ -213,11 +218,11 @@ func connView(conn func() store.Conn, retry func()) {
 				if phase == store.Connecting {
 					ui.Spinner()
 					ui.Text("Connecting to the tuios daemon.").Style(s.FontSize(14), s.FontWeight(s.Medium), s.TextColor(theme.Text))
-					ui.Text("Your sessions and panes appear as soon as the daemon responds.").Style(s.FontSize(12.5), s.TextColor(theme.Text3), s.TextAlign(s.Center))
+					ui.Text("Your sessions appear when guios connects.").Style(s.FontSize(12.5), s.TextColor(theme.Text3), s.TextAlign(s.Center))
 					return
 				}
 				ui.Text("Cannot reach the tuios daemon").Style(s.FontSize(16), s.FontWeight(s.Semibold), s.TextColor(theme.Text), s.TextAlign(s.Center))
-				ui.Text("Start the daemon with tuios start-server, then try again.").Style(s.FontSize(13), s.TextColor(theme.Text2), s.TextAlign(s.Center))
+				ui.Text("Choose Try again to reconnect.").Style(s.FontSize(13), s.TextColor(theme.Text2), s.TextAlign(s.Center))
 				ui.Show(func() bool { return cleanConnErr(conn().Err) != "" }, func() {
 					ui.Box().Style(connErr, s.Background(theme.Well), s.BorderColor(theme.Line)).Children(func() {
 						ui.Text(func() string { return cleanConnErr(conn().Err) }).Style(s.FontSize(12), s.TextColor(theme.Text3), s.MaxLines(3), s.Ellipsis("…"))
@@ -320,7 +325,7 @@ func (sh *Shell) topBar() {
 			})
 		}, func() {
 			ui.Text(read(func(s *store.Session) string {
-				if pr := s.Project.Get(); pr != "" && pr != "sessions" {
+				if pr := s.Project.Get(); pr != "" && pr != "sessions" && !strings.EqualFold(pr, s.Name.Get()) {
 					return pr
 				}
 				return ""
@@ -359,29 +364,40 @@ func (sh *Shell) topBar() {
 		}
 		if sh.opts.StageActions {
 			ui.Box().Style(s.Grow(1))
+			win := ui.Current().Size()
+			compactActions := func() bool { return win.Get().Width > 0 && win.Get().Width < 760 }
 			ui.Show(func() bool { return cur.Get() != nil }, func() {
 				ui.Row().Style(s.Direction(s.Horizontal), s.Gap(4), s.Align(s.Center), s.NoShrink(true)).Children(func() {
-					ui.Box().Style(topBtn, s.TextColor(theme.Text3)).Focusable().Role(ui.RoleButton).Label("Split pane right").
+					ui.ButtonBase().Style(topBtn, s.TextColor(theme.Text2)).Label("Split pane right").Tooltip("Split pane right").
 						OnClick(func() {
 							if s := cur.Peek(); s != nil {
 								st.Split(s.ID, s.Focus.Peek(), "right")
 							}
 						}).
-						Children(func() { ui.Icon(splitActionIcon).Style(topBtnIc) })
-					ui.Box().Style(topBtn, s.TextColor(theme.Text3)).Focusable().Role(ui.RoleButton).Label("Make panes equal").
+						Children(func() {
+							ui.Icon(splitActionIcon).Style(topBtnIc)
+							ui.Text("Split right").Style(s.SingleLine(true)).Hidden(compactActions)
+						})
+					ui.ButtonBase().Style(topBtn, s.TextColor(theme.Text2)).Label("Split pane down").Tooltip("Split pane down").
+						OnClick(func() {
+							if s := cur.Peek(); s != nil {
+								st.Split(s.ID, s.Focus.Peek(), "down")
+							}
+						}).
+						Children(func() {
+							ui.Icon(splitDownIcon).Style(topBtnIc)
+							ui.Text("Split down").Style(s.SingleLine(true)).Hidden(compactActions)
+						})
+					ui.ButtonBase().Style(topBtn, s.TextColor(theme.Text2)).Label("Make panes equal").Tooltip("Make panes equal").
 						OnClick(func() {
 							if s := cur.Peek(); s != nil {
 								st.Arrange(proto.ArrangeParams{Session: s.ID, Op: "equalize"})
 							}
 						}).
-						Children(func() { ui.Icon(gridActionIcon).Style(topBtnIc) })
-					ui.Box().Style(topBtn, s.TextColor(theme.Text3)).Focusable().Role(ui.RoleButton).Label("New pane").
-						OnClick(func() {
-							if s := cur.Peek(); s != nil {
-								st.Split(s.ID, s.Focus.Peek(), "right")
-							}
-						}).
-						Children(func() { ui.Icon(plusActionIcon).Style(topBtnIc) })
+						Children(func() {
+							ui.Icon(gridActionIcon).Style(topBtnIc)
+							ui.Text("Equalize").Style(s.SingleLine(true)).Hidden(func() bool { return win.Get().Width > 0 && win.Get().Width < 960 })
+						})
 				})
 			})
 		}

@@ -166,8 +166,8 @@ func TestStage7PartBSmallMoments(t *testing.T) {
 		if !ttAg.HasText("No agents are running.") {
 			t.Fatal("empty agents list missing one-line message")
 		}
-		if err := ttAg.Click("Start an agent"); err != nil {
-			t.Fatalf("empty agents list missing Start an agent action: %v", err)
+		if err := ttAg.Click("New agent"); err != nil {
+			t.Fatalf("empty agents list missing New agent action: %v", err)
 		}
 		if !newAgentClicked {
 			t.Fatal("empty agents action did not invoke OnNew")
@@ -343,6 +343,7 @@ func TestStage7PartDFourSizesBothLooks125Percent(t *testing.T) {
 					Machine:           "This Mac",
 					Search:            pal.Show,
 					InboxCount:        ag.NeedsCount,
+					AgentCount:        ui.NewMemo(func() int { return len(ag.Rows.Get()) }),
 					Agents:            func() { mode.Set("agents") },
 					AgentsOpen:        ui.NewMemo(func() bool { return mode.Get() == "agents" }),
 					Hosts:             hm,
@@ -372,9 +373,9 @@ func TestStage7PartDFourSizesBothLooks125Percent(t *testing.T) {
 				assertInsideViewport(t, tt, "Server", sz.w, sz.h)
 				assertInsideViewport(t, tt, "Agents", sz.w, sz.h)
 				if sz.w == 3440 {
-					rNewPane := assertInsideViewport(t, tt, "New pane", sz.w, sz.h)
-					if rNewPane.X+rNewPane.W < 3200 {
-						t.Fatalf("ultrawide 3440x1440 top bar did not span window: right edge=%.1f of %.1f", rNewPane.X+rNewPane.W, sz.w)
+					rEq := assertInsideViewport(t, tt, "Make panes equal", sz.w, sz.h)
+					if rEq.X+rEq.W < 3200 {
+						t.Fatalf("ultrawide 3440x1440 top bar did not span window: right edge=%.1f of %.1f", rEq.X+rEq.W, sz.w)
 					}
 				}
 				savePNG(t, outDir, fmt.Sprintf("stage-%s-%s.png", sz.name, look), tt)
@@ -382,7 +383,7 @@ func TestStage7PartDFourSizesBothLooks125Percent(t *testing.T) {
 				mode.Set("agents")
 				tt.Frame()
 				assertInsideViewport(t, tt, "tile-cache", sz.w, sz.h)
-				rSend := assertInsideViewport(t, tt, "Send answer", sz.w, sz.h)
+				rSend := assertInsideViewport(t, tt, "Send reply", sz.w, sz.h)
 				assertInsideViewport(t, tt, "New agent", sz.w, sz.h)
 				if sz.w == 3440 && rSend.X+rSend.W < 3100 {
 					t.Fatalf("ultrawide 3440x1440 agents detail did not use available room: right edge=%.1f of %.1f", rSend.X+rSend.W, sz.w)

@@ -213,12 +213,7 @@ func (sc *Screen) saveEditedFile(force bool) {
 			return
 		}
 		if err != nil {
-			sc.StatusErr.Set(true)
-			msg := "Could not save " + pd.name + ": " + err.Error()
-			sc.Status.Set(msg)
-			if sc.opts.Notify != nil {
-				sc.opts.Notify(msg)
-			}
+			sc.reportFileResult("Could not save "+pd.name+": "+err.Error(), true)
 			return
 		}
 		sc.conflictDisk.Set("")
@@ -232,12 +227,7 @@ func (sc *Screen) saveEditedFile(force bool) {
 		sc.editOrig.Set(content)
 		sc.Editing.Set(false)
 		sc.preview.Set(next)
-		sc.StatusErr.Set(false)
-		msg := "Saved " + pd.name + "."
-		sc.Status.Set(msg)
-		if sc.opts.Notify != nil {
-			sc.opts.Notify(msg)
-		}
+		sc.reportFileResult("Saved "+pd.name+".", false)
 	}
 	if c == nil {
 		newHash, diskText, err := fn(pd.host, pd.path, baseHash, content, force)

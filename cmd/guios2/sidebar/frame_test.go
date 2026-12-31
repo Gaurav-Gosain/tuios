@@ -4,6 +4,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
@@ -70,7 +71,9 @@ func TestFrames(t *testing.T) {
 	if dir == "" {
 		t.Skip("GUIOS2_FRAMES is not set")
 	}
-	registerFrameFont(t)
+	if runtime.GOOS != "darwin" {
+		registerFrameFont(t)
+	}
 	for _, dark := range []bool{true, false} {
 		st := store.New(&fakeDaemon{})
 		st.Conn.Set(store.Conn{Phase: store.Connected})
@@ -97,7 +100,9 @@ func TestFrames(t *testing.T) {
 		}})
 		sh := shell.New(st, shell.Options{Sidebar: sb.View, Workspaces: func(st *store.Store) { workspaces.Control(st, workspaces.Options{}) }})
 		tt := ui.NewTesterWith(func() {
-			ui.Current().Root().Style(s.Font(frameFont))
+			if runtime.GOOS != "darwin" {
+				ui.Current().Root().Style(s.Font(frameFont))
+			}
 			sh.View()
 			hm.Attach(ui.Current(), frameHosts{})
 			tm.Attach(ui.Current(), frameTransfers{})

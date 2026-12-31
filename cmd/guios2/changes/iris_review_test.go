@@ -209,3 +209,19 @@ func TestIrisReviewEmptyLoadingErrorLongDiffAndKeyboard(t *testing.T) {
 		t.Fatalf("saved keyboard note missing: %q", tt.Texts())
 	}
 }
+
+func TestReviewHeaderKeepsFilename(t *testing.T) {
+	rs := NewReviewScreen(ReviewOptions{})
+	file := sampleReviewDiff().Files[0]
+	tt := ui.NewTester(func() { theme.Apply(); rs.detailHeader(file) }, 1100, 720)
+	defer tt.Close()
+	tt.Frame()
+	if !tt.HasText("cache.go") || tt.HasText(file.Path) {
+		t.Fatalf("narrow header: %q", tt.Texts())
+	}
+	tt.Resize(1512, 982)
+	tt.Frame()
+	if !tt.HasText(file.Path) {
+		t.Fatalf("wide header: %q", tt.Texts())
+	}
+}

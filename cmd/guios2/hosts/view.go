@@ -41,7 +41,7 @@ var (
 	name     = s.Of(s.FontSize(13.5), s.FontWeight(s.Medium), s.SingleLine(true), s.Ellipsis("…"), s.Shrink(1), s.MinWidth(0), s.Grow(1))
 	side     = s.Of(s.FontSize(12), s.SingleLine(true), s.NoShrink(true), s.FontFeatures("tnum"))
 	detail   = s.Of(s.Width(s.Fill), s.Padding(0, 8, 0, 25), s.Gap(6))
-	note     = s.Of(s.FontSize(11.5), s.LineHeight(1.35), s.Width(s.Fill), s.MaxLines(2), s.Ellipsis("…"))
+	note     = s.Of(s.FontSize(11.5), s.LineHeight(1.35), s.Width(s.Fill), s.MaxLines(3), s.Ellipsis("…"))
 	fixes    = s.Of(s.Direction(s.Horizontal), s.Gap(6), s.Wrap(true))
 	fixBtn   = s.Of(s.Height(24), s.Padding(0, 10), s.Radius(6), s.Align(s.Center), s.FontSize(12), s.FontWeight(s.Medium), s.SingleLine(true), s.Cursor(s.CursorPointer))
 	plusIcon = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M5 12h14M12 5v14"/></svg>`))

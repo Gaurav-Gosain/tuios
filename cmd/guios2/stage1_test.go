@@ -703,21 +703,21 @@ sleep 60`
 	ag.Open.Set(true)
 	ag.Select(localKey)
 	ag.SelectedOption.Set(1)
-	tt.Advance(250 * time.Millisecond)
-	if !tt.HasText("When should a tile expire?") || !tt.HasText("Send answer") {
+	tt.Advance(agents.AskSettle)
+	if !tt.HasText("When should a tile expire?") || !tt.HasText("1 hour") {
 		t.Fatalf("agents view missing question card: %q", tt.Texts())
 	}
 	saveStagePNG(t, outDir, "agents.png", tt)
 
 	ag.Select(remoteKey)
 	ag.SelectedOption.Set(1)
-	tt.Advance(250 * time.Millisecond)
+	tt.Advance(agents.AskSettle)
 	if !tt.HasText("juniper-lab") || !tt.HasText("Rebuild the vector index?") {
 		t.Fatalf("remote federation agent missing: %q", tt.Texts())
 	}
 	saveStagePNG(t, outDir, "agents-remote.png", tt)
 
-	if err := tt.Click("Send answer"); err != nil {
+	if err := tt.Click("Rebuild now"); err != nil {
 		t.Fatalf("answer remote question: %v", err)
 	}
 	select {
@@ -731,8 +731,8 @@ sleep 60`
 
 	ag.Select(localKey)
 	ag.SelectedOption.Set(1)
-	tt.Advance(250 * time.Millisecond)
-	if err := tt.Click("Send answer"); err != nil {
+	tt.Advance(agents.AskSettle)
+	if err := tt.Click("1 hour"); err != nil {
 		t.Fatalf("answer local question: %v", err)
 	}
 	select {

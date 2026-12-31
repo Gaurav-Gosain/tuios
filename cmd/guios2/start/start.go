@@ -119,11 +119,11 @@ func (st *Start) Screen() {
 	ui.Column().Style(screenWrap).Children(func() {
 		ui.Column().Style(screen, s.Background(theme.Pane), s.BorderColor(theme.Line)).Children(func() {
 			win := ui.Current().Size()
-			short := func() bool { return win.Get().Height < 400 }
-			narrow := func() bool { return win.Get().Width < 610 }
+			short := func() bool { return win.Get().Height < 440 }
+			narrow := func() bool { return win.Get().Width < 700 }
 			ui.Image(iconTilly).Style(mascot).Hidden(short)
 			ui.Text("Start a session").Style(title)
-			ui.Text("Open a terminal here or connect to another machine.").Style(sub, s.TextAlign(s.Center)).Hidden(narrow)
+			ui.Text("Choose New session to open a terminal on this computer.").Style(sub, s.TextAlign(s.Center)).Hidden(narrow)
 			ui.Row().Style(buttons, s.Dynamic(func() s.Attr {
 				if narrow() {
 					return s.Of(s.Direction(s.Vertical), s.Align(s.Center), s.MarginTop(12))
@@ -135,7 +135,7 @@ func (st *Start) Screen() {
 			})
 			ui.Row().Style(hints).Hidden(func() bool { return narrow() || short() }).Children(func() {
 				st.hint("palette.open", "Search")
-				st.hint("agents.toggle", "Agents")
+				st.hint("project.open", "Open project")
 				st.hint("settings.open", "Settings")
 			})
 		})

@@ -17,6 +17,7 @@ import (
 	"github.com/Gaurav-Gosain/mygo/v2/ui/editor"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/theme"
+	"github.com/Gaurav-Gosain/tuios/internal/diffview"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/git"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
 )
@@ -101,6 +102,7 @@ type View struct {
 
 // New returns a View that reads through o.FS.
 func New(o Options) *View {
+	o.Mono = theme.CodeFont(o.Mono)
 	if o.Turn == nil {
 		o.Turn = func() *proto.Pane { return nil }
 	}
@@ -663,6 +665,7 @@ func (v *View) diffRow(f proto.GitFile) {
 func (v *View) theme() *editor.Theme {
 	c := ui.Current()
 	t := editor.DefaultTheme(c.Theme())
+	t.Tokens[editor.TokenType].Color = theme.SyntaxColor(diffview.Type)
 	light, dark := theme.Palettes(theme.Hue.Peek())
 	p := light
 	if c.Theme().Dark {

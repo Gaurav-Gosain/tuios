@@ -3,6 +3,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"os/exec"
@@ -20,6 +21,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/prefs"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/slot"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/theme"
+	"github.com/Gaurav-Gosain/tuios/internal/appui"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/client"
@@ -272,7 +274,7 @@ func TestAppWiringReviewLocalRemoteAndSendNoteToAgent(t *testing.T) {
 
 	stageWaitUntil(t, tt, 10*time.Second, "local and remote daemons connected", func() bool {
 		a.ag.RefreshNow()
-		return tt.HasText("Rillmap") && a.st.Selected.Peek() != "" && a.ag.Remote("juniper-lab") != nil
+		return tt.HasText("Rillmap") && a.st.Selected.Peek() != "" && a.ag.Remote("juniper-lab") != nil && tt.HasText("Review")
 	})
 
 	if err := tt.Click("Review"); err != nil {
@@ -604,7 +606,7 @@ func TestAppWiringStageHunkTwoHunksRealDaemon(t *testing.T) {
 	cl.Go("subscribe", nil, nil)
 
 	stageWaitUntil(t, tt, 8*time.Second, "Rillmap connected", func() bool {
-		return tt.HasText("Rillmap") && a.st.Selected.Peek() != ""
+		return tt.HasText("Rillmap") && a.st.Selected.Peek() != "" && tt.HasText("Review")
 	})
 	if err := tt.Click("Review"); err != nil {
 		t.Fatalf("click Review: %v", err)
@@ -819,11 +821,13 @@ func TestAppWiringStaleQuestionAndApprovalRefused(t *testing.T) {
 		for _, r := range a.ag.Rows.Peek() {
 			if r.Window == wApp && r.Item != nil && r.Item.RequestID != "" {
 				a.ag.Select(r.Key)
-				return ttAg.HasText("rm -rf /tmp/danger") && ttAg.HasText("Send answer")
+				return ttAg.HasText("rm -rf /tmp/danger") && ttAg.HasText("Allow once")
 			}
 		}
 		return false
 	})
+	ttAg.Advance(agents.AskSettle)
+	ttAg.Frame()
 
 	var app2ReqID string
 	for _, r := range a.ag.Rows.Peek() {
@@ -851,8 +855,8 @@ func TestAppWiringStaleQuestionAndApprovalRefused(t *testing.T) {
 		return strings.Contains(string(raw), "third command")
 	})
 
-	if err := ttAg.Click("Send answer"); err != nil {
-		t.Fatalf("click stale Send answer in Agents view: %v", err)
+	if err := ttAg.Click("Allow once"); err != nil {
+		t.Fatalf("click stale Allow once in Agents view: %v", err)
 	}
 	stageWaitUntil(t, ttAg, 6*time.Second, "Agents question card refuses stale click", func() bool {
 		return strings.Contains(a.ag.StatusText.Peek(), agents.ErrQuestionChanged.Error())
@@ -861,5 +865,65 @@ func TestAppWiringStaleQuestionAndApprovalRefused(t *testing.T) {
 	case dec := <-app3:
 		t.Fatalf("stale Agents card click answered new approval with %q", dec)
 	default:
+	}
+}
+
+func TestReviewUsesSelectedAgent(t *testing.T) {
+	a := newApp(appOptions{Prefs: testPrefs(), Config: config.DefaultConfig(), LocalName: "Local", Quit: func() {}})
+	defer slot.Register(slot.Terminal, nil)
+	defer slot.Register(slot.Browser, nil)
+	defer slot.Register(slot.TML, nil)
+	defer a.Detach()
+	a.st.Apply(motionState(1, false))
+	other := motionState(1, false)
+	ss := &other.Sessions[0]
+	ss.ID = "remote"
+	ss.Panes = nil
+	ss.Pane = proto.Pane{}
+	ss.Layout = nil
+	a.st.ApplyHost("lab", other)
+	a.ag.Rows.Set([]agents.Row{
+		{Key: "first", Session: "Rillmap", Window: "p1", Name: "first"},
+		{Key: "chosen", Host: "lab", Session: "Rillmap", Window: "build", Name: "chosen"},
+	})
+	a.ag.Select("chosen")
+	loaded := make(chan changes.LoadRequest, 1)
+	a.reviewScreen = changes.NewReviewScreen(changes.ReviewOptions{
+		Post:     func(func()) {},
+		LoadDiff: func(_ context.Context, req changes.LoadRequest) (*review.Diff, error) { loaded <- req; return nil, nil },
+	})
+	a.ag.OnReview()
+	select {
+	case req := <-loaded:
+		if a.st.Selected.Peek() != "remote" || req.Host != "lab" || req.Session != "Rillmap" || req.Window != "build" || a.Review().AgentTarget.Peek() != "chosen" {
+			t.Fatalf("review request %+v, recipient %q", req, a.Review().AgentTarget.Peek())
+		}
+	case <-time.After(time.Second):
+		t.Fatal("the review did not load")
+	}
+}
+
+func TestInboxRevealsWaitingAgent(t *testing.T) {
+	a := newApp(appOptions{Prefs: testPrefs(), Config: config.DefaultConfig(), LocalName: "Local", Quit: func() {}})
+	defer slot.Register(slot.Terminal, nil)
+	defer slot.Register(slot.Browser, nil)
+	defer slot.Register(slot.TML, nil)
+	defer a.Detach()
+	a.ag.Rows.Set([]agents.Row{
+		{Key: "worker", Group: appui.GroupWorking},
+		{Key: "waiting", Group: appui.GroupNeeds},
+	})
+	a.ag.Select("worker")
+	a.ag.Query.Set("worker")
+	a.ag.Filter.Set("working")
+	a.ag.ActiveTab.Set("artifacts")
+	a.openInbox()
+	if a.mode.Peek() != "agents" || a.ag.Selected.Peek() != "waiting" || a.ag.Query.Peek() != "" || a.ag.Filter.Peek() != "needs" || a.ag.ActiveTab.Peek() != "conversation" {
+		t.Fatal("Inbox hid the waiting agent")
+	}
+	a.ag.SelectedOption.Set(1)
+	a.openInbox()
+	if a.ag.SelectedOption.Peek() != 1 {
+		t.Fatal("opening Inbox reset the pending answer")
 	}
 }

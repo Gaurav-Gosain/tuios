@@ -729,13 +729,11 @@ func generateStage7Films(t *testing.T, dir string) {
 	t.Run("film-06-answer-sent", func(t *testing.T) {
 		r := newLiveFilmRig(t)
 		r.mode.Set("agents")
-		r.tt.Advance(240 * time.Millisecond)
+		r.tt.Advance(agents.AskSettle)
 		fw := startFilm(t, dir, "06-answer-sent")
 		r.step(fw, 12)
 		r.hoverTarget(fw, "15 minutes", ui.Point{X: 760, Y: 960}, 14, 10)
 		r.hoverAndClick(fw, "1 hour", ui.Point{X: 880, Y: 960}, 12, 12, 6)
-		r.step(fw, 10)
-		r.hoverAndClick(fw, "Send answer", ui.Point{X: 1780, Y: 960}, 16, 12, 6)
 		rows := append([]agents.Row(nil), r.ag.Rows.Peek()...)
 		rows[0].Group = appui.GroupWorking
 		rows[0].State = dc.AgentWorking

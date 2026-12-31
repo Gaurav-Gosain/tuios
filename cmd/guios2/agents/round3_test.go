@@ -66,3 +66,21 @@ func TestBoardTopBarShowsBoardBreadcrumb(t *testing.T) {
 		t.Fatalf("top bar breadcrumb still shows Agents on board view: %q", tt.Texts())
 	}
 }
+
+func TestKeyboardSelectsAnswerWithButtonBase(t *testing.T) {
+	c := New("Local", nil)
+	defer c.Close()
+	c.Rows.Set([]Row{{Key: "one", Name: "builder", Group: appui.GroupNeeds, State: dc.AgentNeedsInput, Item: &dc.AttentionItem{ID: "q1", Kind: "multi_choice", Summary: "Select all that apply.", Options: []string{"15 minutes", "1 hour"}}}})
+	c.Selected.Set("one")
+	tt := ui.NewTester(func() { theme.Apply(); c.View() }, 1100, 720)
+	defer tt.Close()
+	tt.Frame()
+	if err := tt.Focus("1 hour"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeySpace)
+	tt.Frame()
+	if !tt.HasText("Send answer") || c.StatusText.Peek() != "" {
+		t.Fatal("Space on a multi-choice option must keep Send answer separate")
+	}
+}

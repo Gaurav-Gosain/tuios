@@ -104,9 +104,14 @@ func diff(a, b ui.Stats) ui.Stats {
 
 func TestShowsSessionsAndTheShownSessionsPanes(t *testing.T) {
 	tt, st, _, _ := setup(t, 5)
-	for _, x := range []string{"Search", "Agents", "Files", "Sessions", "session 0", "session 4", "auth refresh", "go test", "tail logs", "devbox"} {
+	for _, x := range []string{"Search", "Files", "Sessions", "session 0", "session 4", "auth refresh", "go test", "tail logs", "devbox"} {
 		if !tt.HasText(x) {
 			t.Errorf("no %q in %q", x, tt.Texts())
+		}
+	}
+	for _, empty := range []string{"Inbox", "Agents", "Review"} {
+		if tt.HasText(empty) {
+			t.Errorf("%q should stay hidden when empty: %q", empty, tt.Texts())
 		}
 	}
 	if tt.HasText("shell s1") {

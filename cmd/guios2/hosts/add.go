@@ -12,7 +12,7 @@ var (
 	panel   = s.Of(s.Width(420), s.Padding(20), s.Gap(12), s.Radius(12))
 	title   = s.Of(s.FontSize(15), s.FontWeight(s.Semibold))
 	help    = s.Of(s.FontSize(12.5), s.LineHeight(1.4), s.Width(s.Fill))
-	field   = s.Of(s.Height(32), s.Padding(0, 10), s.Radius(8), s.FontSize(13), s.Width(s.Fill))
+	field   = s.Of(s.Height(32), s.Padding(0, 10), s.Radius(8), s.FontSize(13), s.Width(s.Fill), s.BorderWidth(1), s.BorderColor(theme.Line), s.Focused(s.BorderColor(s.Palette.Accent)))
 	errText = s.Of(s.FontSize(12), s.LineHeight(1.35), s.Width(s.Fill))
 	buttons = s.Of(s.Direction(s.Horizontal), s.Gap(8), s.Justify(s.End), s.Align(s.Center), s.Width(s.Fill))
 	button  = s.Of(s.Height(30), s.Padding(0, 14), s.Radius(8), s.Align(s.Center), s.FontSize(13), s.FontWeight(s.Medium), s.SingleLine(true), s.Cursor(s.CursorPointer))
@@ -24,7 +24,7 @@ var (
 // when it is not.
 func AddDialog(m *Model, open *ui.Signal[bool]) {
 	ui.Dialog(open, func(p ui.Element) {
-		p.Style(panel, s.Background(theme.Raised))
+		p.Style(panel, s.Background(theme.Raised), theme.SoftShadow())
 		addr := ui.NewSignal("")
 		nameSig := ui.NewSignal("")
 		failed := ui.NewSignal("")

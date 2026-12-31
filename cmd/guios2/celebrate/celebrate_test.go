@@ -54,16 +54,23 @@ func TestCelebrationFrame(t *testing.T) {
 	}
 	p, tt := setup(t)
 	tt.SetScale(2)
-	tt.SetDark(true)
-	p.Start(true)
-	tt.Frame()
-	tt.Advance(600 * time.Millisecond)
-	f, err := os.Create(filepath.Join(dir, "celebrate-dark.png"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer f.Close()
-	if err := png.Encode(f, tt.Image()); err != nil {
-		t.Fatal(err)
+	for _, look := range []string{"dark", "light"} {
+		tt.SetDark(look == "dark")
+
+		if look == "dark" {
+			p.Start(true)
+		}
+		tt.Frame()
+		if look == "dark" {
+			tt.Advance(600 * time.Millisecond)
+		}
+		f, err := os.Create(filepath.Join(dir, "celebrate-"+look+".png"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		if err := png.Encode(f, tt.Image()); err != nil {
+			t.Fatal(err)
+		}
 	}
 }

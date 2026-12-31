@@ -37,9 +37,11 @@ type Options struct {
 	Inbox      func()
 	InboxOpen  ui.Reader[bool]
 	InboxCount ui.Reader[int]
-	// Agents opens the agents view; AgentsOpen marks the Agents row active.
+	// Agents opens the agents view; AgentsOpen marks the Agents row active and
+	// AgentCount reports how many agents exist across local and linked hosts.
 	Agents     func()
 	AgentsOpen ui.Reader[bool]
+	AgentCount ui.Reader[int]
 	// Files opens the files panel, and FilesOpen tells whether it shows.
 	Files     func()
 	FilesOpen ui.Reader[bool]
@@ -200,12 +202,15 @@ func (sb *Sidebar) inboxRow() {
 		}
 		return needCount(sb.st)
 	})
-	ui.Row().Style(nav, hover, s.Cursor(s.CursorPointer), s.Background(func() s.Color {
+	shown := func() bool {
+		return needs.Get() > 0 || (open != nil && open.Get())
+	}
+	ui.Row().Style(nav, theme.MotionRevealStyle(), hover, s.Cursor(s.CursorPointer), s.Background(func() s.Color {
 		if open != nil && open.Get() {
 			return theme.NavActive()
 		}
 		return s.Transparent
-	})).Focusable().Role(ui.RoleButton).Label("Inbox").
+	})).Hidden(func() bool { return !shown() }).Focusable().Role(ui.RoleButton).Label("Inbox").
 		OnClick(func() {
 			if sb.o.Inbox != nil {
 				sb.o.Inbox()
@@ -234,12 +239,21 @@ func (sb *Sidebar) inboxRow() {
 
 func (sb *Sidebar) agentsRow() {
 	open := sb.o.AgentsOpen
-	ui.Row().Style(nav, hover, s.Cursor(s.CursorPointer), s.Background(func() s.Color {
+	hasAgents := ui.NewMemo(func() bool {
+		if sb.o.AgentCount != nil && sb.o.AgentCount.Get() > 0 {
+			return true
+		}
+		return agentCount(sb.st) > 0
+	})
+	shown := func() bool {
+		return hasAgents.Get() || (open != nil && open.Get())
+	}
+	ui.Row().Style(nav, theme.MotionRevealStyle(), hover, s.Cursor(s.CursorPointer), s.Background(func() s.Color {
 		if open != nil && open.Get() {
 			return theme.NavActive()
 		}
 		return s.Transparent
-	})).Focusable().Role(ui.RoleButton).Label(locales.CockpitTitle()).
+	})).Hidden(func() bool { return !shown() }).Focusable().Role(ui.RoleButton).Label(locales.CockpitTitle()).
 		OnClick(func() { call(sb.o.Agents) }).
 		Children(func() {
 			ui.Icon(agentsIcon).Style(navIcon, s.TextColor(func() s.Color {
@@ -260,12 +274,23 @@ func (sb *Sidebar) agentsRow() {
 func (sb *Sidebar) reviewRow() {
 	open := sb.o.ReviewOpen
 	count := sb.o.ReviewCount
-	ui.Row().Style(nav, hover, s.Cursor(s.CursorPointer), s.Background(func() s.Color {
+	changes := ui.NewMemo(func() int {
+		if count != nil {
+			if n := count.Get(); n > 0 {
+				return n
+			}
+		}
+		return gitChangeCount(sb.st)
+	})
+	shown := func() bool {
+		return changes.Get() > 0 || (open != nil && open.Get())
+	}
+	ui.Row().Style(nav, theme.MotionRevealStyle(), hover, s.Cursor(s.CursorPointer), s.Background(func() s.Color {
 		if open != nil && open.Get() {
 			return theme.NavActive()
 		}
 		return s.Transparent
-	})).Focusable().Role(ui.RoleButton).Label("Review").
+	})).Hidden(func() bool { return !shown() }).Focusable().Role(ui.RoleButton).Label("Review").
 		OnClick(func() { call(sb.o.Review) }).
 		Children(func() {
 			ui.Icon(reviewIcon).Style(navIcon, s.TextColor(func() s.Color {
@@ -280,11 +305,9 @@ func (sb *Sidebar) reviewRow() {
 				}
 				return theme.Text()
 			}))
-			if count != nil {
-				ui.Show(func() bool { return count.Get() > 0 }, func() {
-					theme.CountBadge(func() string { return strconv.Itoa(count.Get()) }, theme.Fill2, theme.Text2)
-				})
-			}
+			ui.Show(func() bool { return changes.Get() > 0 }, func() {
+				theme.CountBadge(func() string { return strconv.Itoa(changes.Get()) }, theme.Fill2, theme.Text2)
+			})
 		})
 }
 
@@ -350,6 +373,51 @@ func needCount(st *store.Store) int {
 		}
 		for _, pid := range sess.Panes.Get() {
 			if p := st.Pane(pid); p != nil && p.Status.Get() == proto.Waiting {
+				n++
+			}
+		}
+	}
+	return n
+}
+
+func agentCount(st *store.Store) int {
+	n := 0
+	for _, id := range st.Sessions.Get() {
+		sess := st.Session(id)
+		if sess == nil {
+			continue
+		}
+		for _, pid := range sess.Panes.Get() {
+			if p := st.Pane(pid); p != nil && p.Agent.Get() != "" {
+				n++
+			}
+		}
+	}
+	return n
+}
+
+func gitChangeCount(st *store.Store) int {
+	n := 0
+	for _, id := range st.Sessions.Get() {
+		sess := st.Session(id)
+		if sess == nil {
+			continue
+		}
+		sd := sess.Data.Get()
+		if sd.Git != nil && sd.Git.Files > 0 {
+			n += sd.Git.Files
+		} else if sd.Turn != nil {
+			n++
+		}
+		for _, pid := range sess.Panes.Get() {
+			p := st.Pane(pid)
+			if p == nil {
+				continue
+			}
+			pd := p.Data.Get()
+			if pd.Git != nil && pd.Git.Files > 0 && (sd.Git == nil || pd.Git.Root != sd.Git.Root) {
+				n += pd.Git.Files
+			} else if pd.Turn != nil && sd.Turn == nil {
 				n++
 			}
 		}

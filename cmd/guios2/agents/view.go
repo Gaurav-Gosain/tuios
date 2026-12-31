@@ -455,12 +455,14 @@ func (c *Controller) listColumn() {
 			c.agentRowView(k, state, sel)
 		}).EstimatedRowHeight(76).MoveAnimation(theme.MotionListMove()).Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill)).Label("Agents list").Children(func() {
 			ui.Column().Style(s.Padding(24, 16), s.Align(s.Center), s.Gap(10)).Children(func() {
-				ui.Text("No agents are running.").Style(s.FontSize(13), s.FontWeight(s.Medium), s.TextColor(theme.Text2))
-				if c.OnNew != nil {
-					ui.ButtonBase().Style(newBtn, theme.PrimaryHover(), s.Background(theme.Accent), s.BorderColor(s.Transparent), s.TextColor(theme.AccentInk)).
-						Label("Start an agent").OnClick(c.OnNew).
-						Children(func() { ui.Text("New agent") })
-				}
+				ui.Show(func() bool { return len(c.Rows.Get()) > 0 }, func() {
+					ui.Text("No agents match.").Style(s.FontSize(13), s.FontWeight(s.Medium), s.TextColor(theme.Text2))
+					ui.ButtonBase().Style(newBtn, theme.ButtonHover(), s.Background(theme.Fill), s.BorderColor(theme.Line2), s.TextColor(theme.Text)).
+						Label("Clear filters").OnClick(func() { c.Query.Set(""); c.Filter.Set("all") }).
+						Children(func() { ui.Text("Clear filters") })
+				}, func() {
+					ui.Text("No agents are running.").Style(s.FontSize(13), s.FontWeight(s.Medium), s.TextColor(theme.Text2))
+				})
 			})
 		})
 		ui.Row().Style(listFoot, s.BorderColor(theme.Line), s.Dynamic(func() s.Attr {
@@ -546,13 +548,23 @@ func (c *Controller) agentRowView(key string, state *ui.Memo[listState], sel *ui
 				})
 			})
 			ui.Row().Style(agentMeta).Children(func() {
-				ui.Text(func() string { return row.Get().Session }).Style(s.FontSize(11.5), s.TextColor(theme.Text3), s.SingleLine(true), s.Shrink(1), s.MinWidth(0), s.Ellipsis("…"))
-				ui.Show(func() bool { return row.Get().Host != "" }, func() {
-					ui.Text("·").Style(s.FontSize(11.5), s.TextColor(theme.Text4), s.NoShrink(true))
-					ui.Icon(icServer).Style(s.Width(11), s.Height(11), s.TextColor(theme.Text3), s.NoShrink(true))
-					ui.Text(func() string { return row.Get().Machine }).Style(s.FontSize(11.5), s.TextColor(theme.Text3), s.SingleLine(true), s.Shrink(1), s.MinWidth(0), s.Ellipsis("…"))
+				win := ui.Current().Size()
+				meta := ui.NewMemo(func() [2]bool {
+					r := row.Get()
+					lbl, _ := RowState(r)
+					avail := theme.ListPaneWidthFor(win.Get().Width) - 86
+					showSess, showMach := fitAgentMeta(r.Session, r.Machine, lbl, r.Host != "", avail)
+					return [2]bool{showSess, showMach}
 				})
-				ui.Text("·").Style(s.FontSize(11.5), s.TextColor(theme.Text4), s.NoShrink(true))
+				ui.Show(func() bool { return meta.Get()[0] }, func() {
+					ui.Text(func() string { return row.Get().Session }).Style(s.FontSize(11.5), s.TextColor(theme.Text3), s.SingleLine(true), s.NoShrink(true))
+					ui.Text("·").Style(s.FontSize(11.5), s.TextColor(theme.Text4), s.NoShrink(true))
+				})
+				ui.Show(func() bool { return meta.Get()[1] }, func() {
+					ui.Icon(icServer).Style(s.Width(11), s.Height(11), s.TextColor(theme.Text3), s.NoShrink(true))
+					ui.Text(func() string { return row.Get().Machine }).Style(s.FontSize(11.5), s.TextColor(theme.Text3), s.SingleLine(true), s.NoShrink(true))
+					ui.Text("·").Style(s.FontSize(11.5), s.TextColor(theme.Text4), s.NoShrink(true))
+				})
 				ui.DynamicOn(chipState.Get, func(string) {
 					statusChip(row.Peek())
 				})
@@ -609,7 +621,12 @@ func (c *Controller) detailColumn() {
 				if !ok {
 					ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Padding(14), s.Gap(8)).Children(func() {
 						ui.Icon(icSparkle).Style(s.Width(28), s.Height(28), s.TextColor(theme.Text4))
-						ui.Text("Select an agent to view its conversation.").Style(s.TextAlign(s.Center), s.FontSize(13.5), s.TextColor(theme.Text3))
+						ui.Text(func() string {
+							if len(c.Rows.Get()) == 0 {
+								return "Conversations appear here when an agent starts."
+							}
+							return "Select an agent to view its conversation."
+						}).Style(s.TextAlign(s.Center), s.FontSize(13.5), s.TextColor(theme.Text3))
 					})
 					return
 				}
@@ -640,12 +657,63 @@ func (c *Controller) detailColumn() {
 	})
 }
 
-func (c *Controller) detailHeader(r Row) {
-	subParts := []string{r.Session}
-	if r.Workspace > 0 {
-		subParts = append(subParts, "Workspace "+strconv.Itoa(r.Workspace))
+func fitAgentMeta(session, machine, status string, hasHost bool, avail float32) (showSession, showMachine bool) {
+	textW := func(v string) float32 { return float32(len([]rune(v))) * 6.4 }
+	used := textW(status) + 22
+	if hasHost && machine != "" {
+		mw := textW(machine) + 26
+		if used+mw <= avail {
+			showMachine = true
+			used += mw
+		}
 	}
-	subParts = append(subParts, r.Machine)
+	if session != "" {
+		sw := textW(session) + 12
+		if used+sw <= avail {
+			showSession = true
+		}
+	}
+	return showSession, showMachine
+}
+
+func fitDetailSub(r Row, avail float32) string {
+	textW := func(v string) float32 { return float32(len([]rune(v))) * 7.2 }
+	ws := ""
+	if r.Workspace > 0 {
+		ws = "Workspace " + strconv.Itoa(r.Workspace)
+	}
+	full := []string{}
+	if r.Session != "" {
+		full = append(full, r.Session)
+	}
+	if ws != "" {
+		full = append(full, ws)
+	}
+	if r.Machine != "" {
+		full = append(full, r.Machine)
+	}
+	joined := strings.Join(full, " · ")
+	if avail <= 0 || textW(joined) <= avail {
+		return joined
+	}
+	noWS := []string{}
+	if r.Session != "" {
+		noWS = append(noWS, r.Session)
+	}
+	if r.Machine != "" {
+		noWS = append(noWS, r.Machine)
+	}
+	joinedNoWS := strings.Join(noWS, " · ")
+	if textW(joinedNoWS) <= avail {
+		return joinedNoWS
+	}
+	if r.Machine != "" {
+		return r.Machine
+	}
+	return r.Session
+}
+
+func (c *Controller) detailHeader(r Row) {
 	win := ui.Current().Size()
 	compactBtn := s.Dynamic(func() s.Attr {
 		if win.Get().Width > 0 && win.Get().Width < 1040 {
@@ -664,7 +732,14 @@ func (c *Controller) detailHeader(r Row) {
 		})
 		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
 			ui.Text(r.Name).Style(detailTitle, s.TextColor(theme.Text))
-			ui.Text(strings.Join(subParts, " · ")).Style(detailSub, s.TextColor(theme.Text3))
+			ui.Text(func() string {
+				w := win.Get().Width
+				avail := float32(0)
+				if w > 0 {
+					avail = w - theme.SidebarWidthFor(w) - theme.ListPaneWidthFor(w) - 310
+				}
+				return fitDetailSub(r, avail)
+			}).Style(detailSub, s.TextColor(theme.Text3))
 		})
 		if c.OnOpenPane != nil && r.Session != "" {
 			ui.Row().Style(newBtn, compactBtn, theme.ButtonHover(), s.Background(theme.Fill), s.BorderColor(theme.Line2), s.TextColor(theme.Text)).
@@ -853,8 +928,18 @@ func (c *Controller) conversationArea(r Row) {
 				}
 				return s.Attr{}
 			}), theme.MotionAnswerStyle()).Children(func() {
-				ui.Dynamic(func() {
+				qKey := func() string {
 					cur, ok := c.SelectedRow()
+					if !ok || cur.Group != appui.GroupNeeds {
+						return ""
+					}
+					return cur.Key + "\x00" + QuestionID(cur) + "\x00" + strings.Join(QuestionOptions(cur), "\x00")
+				}
+				ui.DynamicOn(qKey, func(k string) {
+					if k == "" {
+						return
+					}
+					cur, ok := c.selectedRowPeek()
 					if !ok || cur.Group != appui.GroupNeeds {
 						return
 					}
@@ -878,7 +963,7 @@ func (c *Controller) conversationArea(r Row) {
 				})
 			})
 		}
-	}).EstimatedRowHeight(76).FollowEnd().Style(threadWrap).Label("Conversation")
+	}).EstimatedRowHeight(76).FollowEnd().Style(threadWrap, s.Padding(12, 0, 8, 0)).Label("Conversation")
 }
 
 func proseSpans(text, monoFont string) []ui.Span {
@@ -996,6 +1081,8 @@ func stepView(step appui.Step, divider bool, monoFont string) {
 	})
 }
 
+var digitKeys = []ui.Key{ui.Key1, ui.Key2, ui.Key3, ui.Key4, ui.Key5, ui.Key6, ui.Key7, ui.Key8, ui.Key9}
+
 func (c *Controller) questionCard(r Row, opts []string) {
 	shownID := QuestionID(r)
 	shownOpts := append([]string(nil), opts...)
@@ -1008,6 +1095,13 @@ func (c *Controller) questionCard(r Row, opts []string) {
 	} else if r.Prompt != nil && strings.TrimSpace(r.Prompt.Message) != "" {
 		question = strings.TrimSpace(r.Prompt.Message)
 	}
+	armed := ui.NewSignal(false)
+	stopArm := ui.Current().After(AskSettle, func() { armed.Set(true) })
+	ui.OnCleanup(stopArm)
+
+	multi := QuestionMultiChoice(r)
+	freeText := QuestionAcceptsFreeText(r, shownOpts)
+
 	ui.Column().Style(askCard, s.Background(theme.AskCard), s.BorderColor(theme.Line2)).Children(func() {
 		ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Width(s.Fill)).Children(func() {
 			ui.Row().Style(askBadge).Children(func() {
@@ -1020,7 +1114,43 @@ func (c *Controller) questionCard(r Row, opts []string) {
 			}
 		})
 		ui.Text(question).Style(askTitle, s.TextColor(theme.Text))
-		if len(opts) == 0 {
+		if freeText {
+			draft := ui.NewSignal("")
+			sendFree := func() {
+				if !armed.Peek() {
+					return
+				}
+				txt := strings.TrimSpace(draft.Peek())
+				if txt == "" {
+					return
+				}
+				c.AnswerRowWithID(r.Key, shownID, txt, -1, nil)
+			}
+			in := ui.TextInputBase(draft).Placeholder("Write your answer…").OnSubmit(sendFree)
+			in.Style(s.Width(s.Fill), s.Height(36), s.Padding(0, 12), s.Radius(8), s.BorderWidth(1),
+				s.Background(theme.Well), s.BorderColor(theme.Line2), s.Focused(s.BorderColor(s.Palette.Accent)),
+				s.FontSize(13.5), s.TextColor(theme.Text), s.PlaceholderColor(theme.Text3)).Label("Answer text").FocusRing(false)
+			ui.Row().Style(askFoot).Children(func() {
+				ui.Text(func() string {
+					if !armed.Get() {
+						return "Ready in a moment."
+					}
+					return "Write your answer, then send it."
+				}).Style(s.FontSize(12.5), s.TextColor(theme.Text3))
+				ui.Box().Style(s.Grow(1))
+				ui.ButtonBase().Style(sendAnsBtn, theme.PrimaryHover(), s.Background(theme.Accent), s.TextColor(theme.AccentInk), s.Opacity(func() float32 {
+					if !armed.Get() {
+						return 0.65
+					}
+					return 1
+				})).Label("Send answer").OnClick(sendFree).Children(func() {
+					ui.Text("Send answer")
+					ui.Text("↵").Style(s.Opacity(0.75))
+				})
+			})
+			return
+		}
+		if len(shownOpts) == 0 {
 			ui.Row().Style(askFoot).Children(func() {
 				ui.ButtonBase().Style(sendAnsBtn, theme.PrimaryHover(), s.Background(theme.Accent), s.TextColor(theme.AccentInk)).
 					Label("Answer in the pane").
@@ -1041,12 +1171,57 @@ func (c *Controller) questionCard(r Row, opts []string) {
 			})
 			return
 		}
-		ui.Row().Style(askOptRow).Children(func() {
-			for i, opt := range opts {
-				idx := i
-				chosen := ui.NewMemo(func() bool { return c.SelectedOption.Get() == idx })
+
+		picked := ui.NewSignalFunc(map[int]bool{}, func(a, b map[int]bool) bool { return false })
+		toggleMulti := func(idx int) {
+			cur := picked.Peek()
+			next := make(map[int]bool, len(cur)+1)
+			for k, v := range cur {
+				if v {
+					next[k] = true
+				}
+			}
+			next[idx] = !next[idx]
+			picked.Set(next)
+		}
+		chooseOne := func(idx int, opt string) {
+			if !armed.Peek() {
+				return
+			}
+			c.SelectedOption.Set(idx)
+			c.AnswerRowWithID(r.Key, shownID, opt, idx, nil)
+		}
+
+		for i, opt := range shownOpts {
+			if i >= len(digitKeys) {
+				break
+			}
+			idx, choice := i, opt
+			ui.Shortcut(0, digitKeys[i], func() {
+				if multi {
+					toggleMulti(idx)
+					return
+				}
+				chooseOne(idx, choice)
+			})
+		}
+
+		ui.Row().Style(askOptRow, s.Opacity(func() float32 {
+			if !multi && !armed.Get() {
+				return 0.68
+			}
+			return 1
+		})).Children(func() {
+			for i, opt := range shownOpts {
+				idx, choice := i, opt
+				chosen := ui.NewMemo(func() bool {
+					if multi {
+						return picked.Get()[idx]
+					}
+					return c.SelectedOption.Get() == idx
+				})
 				label := OptionLabel(opt)
-				ui.Row().Style(askOptCard,
+				ui.ButtonBase().Style(askOptCard,
 					s.Background(func() s.Color {
 						if chosen.Get() {
 							return theme.SessionCard()
@@ -1060,7 +1235,13 @@ func (c *Controller) questionCard(r Row, opts []string) {
 						return theme.Line2()
 					}),
 					s.Hover(s.Background(s.Palette.SurfaceHover)),
-				).Focusable().Role(ui.RoleButton).Label(label).OnClick(func() { c.SelectedOption.Set(idx) }).Children(func() {
+				).Label(label).OnClick(func() {
+					if multi {
+						toggleMulti(idx)
+						return
+					}
+					chooseOne(idx, choice)
+				}).Children(func() {
 					ui.Box().Style(optKeyCap,
 						s.Background(func() s.Color {
 							if chosen.Get() {
@@ -1087,35 +1268,68 @@ func (c *Controller) questionCard(r Row, opts []string) {
 				})
 			}
 		})
-		ui.Row().Style(askFoot).Children(func() {
-			ui.Text("Select an option. Then send your answer.").Style(s.FontSize(12.5), s.TextColor(theme.Text3))
-			ui.Box().Style(s.Grow(1))
-			ui.ButtonBase().Style(sendAnsBtn, theme.PrimaryHover(), s.Background(theme.Accent), s.TextColor(theme.AccentInk)).
-				Label("Send answer").
-				OnClick(func() {
-					idx := c.SelectedOption.Peek()
-					choice := ""
-					if idx >= 0 && idx < len(shownOpts) {
-						choice = shownOpts[idx]
+		if multi {
+			ui.Row().Style(askFoot).Children(func() {
+				ui.Text(func() string {
+					if !armed.Get() {
+						return "Ready in a moment."
 					}
-					c.AnswerRowWithID(r.Key, shownID, choice, idx, nil)
-				}).
-				Children(func() {
+					return "Select one or more options, then send."
+				}).Style(s.FontSize(12.5), s.TextColor(theme.Text3))
+				ui.Box().Style(s.Grow(1))
+				ui.ButtonBase().Style(sendAnsBtn, theme.PrimaryHover(), s.Background(theme.Accent), s.TextColor(theme.AccentInk), s.Opacity(func() float32 {
+					if !armed.Get() {
+						return 0.65
+					}
+					return 1
+				})).Label("Send answer").OnClick(func() {
+					if !armed.Peek() {
+						return
+					}
+					sel := picked.Peek()
+					var chosen []string
+					for i, opt := range shownOpts {
+						if sel[i] {
+							chosen = append(chosen, opt)
+						}
+					}
+					if len(chosen) == 0 {
+						return
+					}
+					c.AnswerRowWithID(r.Key, shownID, strings.Join(chosen, ", "), -1, nil)
+				}).Children(func() {
 					ui.Text("Send answer")
 					ui.Text("↵").Style(s.Opacity(0.75))
 				})
+			})
+			return
+		}
+		ui.Row().Style(askFoot).Children(func() {
+			ui.Text(func() string {
+				if !armed.Get() {
+					return "Ready in a moment."
+				}
+				return "Choose an answer or press its number key."
+			}).Style(s.FontSize(12.5), s.TextColor(theme.Text3))
 		})
 	})
 }
 
 func (c *Controller) composer(r Row) {
 	placeholder := "Reply to " + harnessLabel(r.Harness)
+	win := ui.Current().Size()
 	ui.Show(func() bool { return c.AttachOpen.Get() || len(c.Attachments.Get()) > 0 }, func() {
-		ui.Column().Style(s.Margin(0, 28, 8, 28), s.Padding(10, 12), s.Gap(8), s.Radius(10),
-			s.Background(theme.Well), s.BorderWidth(1), s.BorderColor(theme.Line)).Children(func() {
-			ui.Row().Style(s.Direction(s.Horizontal), s.Gap(8), s.Align(s.Center), s.Width(s.Fill)).Children(func() {
+		ui.Column().Style(s.Margin(6, 28, 8, 28), s.Padding(10, 12), s.Gap(8), s.Radius(10),
+			s.Dynamic(func() s.Attr {
+				if win.Get().Width > 0 && win.Get().Width < 1180 {
+					return s.Of(s.Margin(6, 16, 6, 16), s.Padding(8, 10), s.Gap(6))
+				}
+				return s.Attr{}
+			}),
+			s.Background(theme.Well), s.BorderWidth(1), s.BorderColor(theme.Line), s.NoShrink(true)).Children(func() {
+			ui.Row().Style(s.Direction(s.Horizontal), s.Wrap(true), s.Gap(6), s.Align(s.Center), s.Width(s.Fill)).Children(func() {
 				in := ui.TextInputBase(c.AttachDraft).Placeholder("File path to attach or @mention…").OnSubmit(func() { c.AddAttachment(c.AttachDraft.Peek()) })
-				in.Style(s.Grow(1), s.MinWidth(0), s.Height(28), s.Padding(0, 8), s.Radius(6), s.BorderWidth(1),
+				in.Style(s.Grow(1), s.MinWidth(160), s.Height(28), s.Padding(0, 8), s.Radius(6), s.BorderWidth(1),
 					s.Background(theme.Pane), s.BorderColor(theme.Line), s.Focused(s.BorderColor(s.Palette.Accent)), s.FontSize(12.5), s.TextColor(theme.Text), s.PlaceholderColor(theme.Text3)).
 					Label("Attachment path").FocusRing(false)
 				ui.ButtonBase().Style(newBtn, s.Height(28), s.Background(theme.Fill), s.BorderColor(theme.Line), s.TextColor(theme.Text)).

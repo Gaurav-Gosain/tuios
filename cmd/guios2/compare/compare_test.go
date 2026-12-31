@@ -140,7 +140,7 @@ func TestKeepAsksThenKeeps(t *testing.T) {
 	wait(t, tt, "the attempts", func() bool { return tt.HasExactText("fan/retry-a") })
 	tt.Key(ui.Ctrl|ui.Alt, ui.KeyK)
 	wait(t, tt, "the warning", func() bool {
-		return tt.HasText("Press Enter to keep A. This removes B, C.") && tt.HasText("deletes 2 files that git ignores") && !v.loading.Peek()
+		return tt.HasText("Press Enter to keep A. This removes B, C.") && tt.HasText("deletes 2 files that Git ignores") && tt.HasExactText("keep attempt") && !tt.HasExactText("open pane") && !v.loading.Peek()
 	})
 	if f.called("keep-fan") != 0 {
 		t.Fatal("the first Keep kept")

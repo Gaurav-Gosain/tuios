@@ -28,7 +28,7 @@ func setup(t *testing.T) *rig {
 	t.Helper()
 	r := &rig{reg: actions.NewRegistry()}
 	cfg := config.DefaultConfig()
-	for _, id := range []string{"session.new", "host.add", "palette.open", "agents.toggle", "settings.open", "pane.split.right", "learn.tutor"} {
+	for _, id := range []string{"session.new", "host.add", "palette.open", "project.open", "settings.open", "pane.split.right", "learn.tutor"} {
 		r.reg.Handle(func() { r.ran = append(r.ran, id) }, id)
 	}
 	r.st = New(Deps{Reg: r.reg, Config: func() *config.UserConfig { return cfg }})
@@ -55,13 +55,13 @@ func TestTheButtonsRunTheirActions(t *testing.T) {
 	if !r.tt.HasText("Start a session") {
 		t.Fatal("the start screen does not show")
 	}
-	for _, label := range []string{"New session", "Connect to a machine", "Search", "Agents", "Settings"} {
+	for _, label := range []string{"New session", "Connect to a machine", "Search", "Open project", "Settings"} {
 		if err := r.tt.Click(label); err != nil {
 			t.Fatal(err)
 		}
 		r.tt.Frame()
 	}
-	want := []string{"session.new", "host.add", "palette.open", "agents.toggle", "settings.open"}
+	want := []string{"session.new", "host.add", "palette.open", "project.open", "settings.open"}
 	if len(r.ran) != len(want) {
 		t.Fatalf("ran %v, want %v", r.ran, want)
 	}
@@ -158,5 +158,21 @@ func TestStartFrame(t *testing.T) {
 			}
 			f.Close()
 		}
+	}
+}
+
+func TestStartAndTourWithoutAgents(t *testing.T) {
+	r := setup(t)
+	r.tt.Frame()
+	if r.tt.HasText("Agents") {
+		t.Fatal("the start screen promotes agents")
+	}
+	r.st.StartTour()
+	for _, id := range []string{"palette.open", "pane.split.right", "pane.next", "pane.zoom", "find.open"} {
+		r.st.saw(id)
+	}
+	r.tt.Frame()
+	if !r.tt.HasText(locales.TourDoneTitle()) {
+		t.Fatal("the terminal tour did not finish after Find")
 	}
 }

@@ -2,7 +2,6 @@ package main
 
 import (
 	"runtime"
-	"slices"
 	"strings"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
@@ -240,31 +239,7 @@ func acceleratorOf(key string) string {
 }
 
 func configKeyOf(accel string) string {
-	parts := strings.Split(accel, "+")
-	if strings.HasSuffix(accel, "++") {
-		parts = append(parts[:len(parts)-2], "+")
-	}
-	for i, p := range parts {
-		switch strings.ToLower(p) {
-		case "cmdorctrl", "commandorcontrol":
-			parts[i] = config.ModToken
-		case "command", "super", "meta", "win":
-			parts[i] = "cmd"
-		case "control":
-			parts[i] = "ctrl"
-		case "option":
-			parts[i] = "alt"
-		case "pageup":
-			parts[i] = "pgup"
-		case "pagedown":
-			parts[i] = "pgdown"
-		case "escape":
-			parts[i] = "esc"
-		default:
-			parts[i] = strings.ToLower(p)
-		}
-	}
-	return strings.Join(parts, "+")
+	return settings.ConfigKeyOf(accel)
 }
 
 func glyphs(accel string) string {
@@ -364,37 +339,9 @@ func (a *App) migrateShortcuts() {
 	if len(a.set.Shortcuts) == 0 {
 		return
 	}
-	cfg, err := config.LoadUserConfig()
-	if err != nil || cfg == nil {
-		a.toast(locales.ToastSaveSettingsFailed(errText(err)))
-		return
-	}
-	gui := cfg.Keybindings.GUI
-	for id, accel := range a.set.Shortcuts {
-		if keys, ok := strings.CutPrefix(id, settings.UnbindShortcut); ok {
-			key := configKeyOf(keys)
-			for action, have := range gui {
-				gui[action] = slices.DeleteFunc(slices.Clone(have), func(k string) bool { return config.SameKey(config.ResolveMod(k), config.ResolveMod(key)) })
-			}
-			continue
-		}
-		action, ok := config.GUIMenuIDs()[id]
-		if !ok {
-			continue
-		}
-		if accel == "" {
-			gui[action] = []string{}
-		} else {
-			gui[action] = []string{configKeyOf(accel)}
-		}
-	}
-	if _, err := config.SaveUserConfig(cfg); err != nil {
+	if err := settings.MigrateShortcuts(&a.set); err != nil {
 		a.toast(locales.ToastSaveSettingsFailed(err.Error()))
 		return
-	}
-	a.set.Shortcuts = nil
-	if err := settings.Save(a.set); err != nil {
-		a.toast(locales.ToastSaveSettingsFailed(err.Error()))
 	}
 	a.reloadKeys()
 }

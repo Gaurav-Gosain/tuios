@@ -49,18 +49,7 @@ func general(w *Window) []group {
 			func(c *config.UserConfig) bool {
 				return c == nil || c.Daemon.PersistScrollback == nil || *c.Daemon.PersistScrollback
 			},
-			func(c *config.UserConfig, on bool) { c.Daemon.PersistScrollback = &on })},
-		row{label: locales.SetResumeAgents(), detail: locales.SetResumeAgentsDetail(), control: confChoose(w, locales.SetResumeAgents(),
-			func(c *config.UserConfig) string {
-				if c != nil && (c.Daemon.ResumeAgents == "auto" || c.Daemon.ResumeAgents == "off") {
-					return c.Daemon.ResumeAgents
-				}
-				return "ask"
-			},
-			func(c *config.UserConfig, v string) { c.Daemon.ResumeAgents = v },
-			func() []opt[string] {
-				return opts([]string{"ask", "auto", "off"}, locales.SetResumeAsk(), locales.SetResumeAuto(), locales.SetResumeOff())
-			})})
+			func(c *config.UserConfig, on bool) { c.Daemon.PersistScrollback = &on })})
 	startup := []row{{label: locales.SetOpenAtLogin(), control: w.loginSwitch}}
 	if w.d.KeepAwakeSupported != nil && w.d.KeepAwakeSupported() {
 		startup = append(startup, row{
@@ -121,8 +110,8 @@ func appearance(w *Window) []group {
 		{title: locales.SetBackground(), words: "colours colors dark light", head: w.themeCards},
 		{title: "Accent", words: "colour color focus selection button", head: w.accentDots},
 		{title: locales.ThemeEditTitle(), words: "colours colors palette", rows: []row{
-			{label: locales.SetDarkWindows(), control: button(locales.ThemeEdit(), func() { w.EditTheme(true) })},
-			{label: locales.SetLightWindows(), control: button(locales.ThemeEdit(), func() { w.EditTheme(false) })},
+			{label: locales.SetDarkWindows(), control: buttonWhen(locales.ThemeEdit(), func() bool { return w.canEditTheme(true) }, func() { w.EditTheme(true) })},
+			{label: locales.SetLightWindows(), control: buttonWhen(locales.ThemeEdit(), func() bool { return w.canEditTheme(false) }, func() { w.EditTheme(false) })},
 		}},
 		{rows: []row{
 			{label: locales.SetAppearance(), words: "mode", control: segments(w, locales.SetAppearance(), func(s *settings.Settings) *string { return &s.Appearance },
@@ -314,7 +303,7 @@ func notifications(w *Window) []group {
 }
 
 func git(w *Window) []group {
-	return []group{{title: locales.SetGit(), detail: locales.SetGitDetail(), rows: []row{
+	return []group{{detail: locales.SetGitDetail(), rows: []row{
 		{label: locales.SetGitStatus(), detail: locales.SetGitStatusDetail(), control: toggle(w, locales.SetGitStatus(), func(s *settings.Settings) *bool { return &s.GitStatus })},
 		{label: locales.SetDiffLayout(), detail: locales.SetDiffLayoutDetail(), control: choose(w, locales.SetDiffLayout(), func(s *settings.Settings) *string { return &s.DiffLayout }, func() []opt[string] {
 			return opts([]string{"auto", "unified", "split"}, locales.SetDiffAuto(), locales.ChangesUnified(), locales.ChangesSplit())

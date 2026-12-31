@@ -95,7 +95,7 @@ func (p *Party) throw(now time.Time, w, h float64, still bool) {
 }
 
 func inks() [6]s.Color {
-	return [6]s.Color{theme.Accent(), theme.Need(), theme.Ok(), theme.Work(), theme.Err(), theme.Text()}
+	return [6]s.Color{theme.Accent(), theme.Accent().Mix(theme.Ok(), 0.5), theme.Ok(), theme.Work(), theme.Err(), theme.Text()}
 }
 
 var layer = s.Of(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bottom(0))

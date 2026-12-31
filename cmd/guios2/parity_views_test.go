@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -14,6 +15,7 @@ import (
 	"github.com/Gaurav-Gosain/mygo/v2/transfer"
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/agents"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/term"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/settings"
@@ -288,8 +290,12 @@ func TestParityTerminal(t *testing.T) {
 		t.Fatal(err)
 	}
 	p.check(parityRow{"paste_buffer", "Named text in latest buffer", "", "Receive sample-buffer", func() bool { return strings.Contains(input(), "sample-buffer") }})
+	copyMods := "view ctrl+shift+"
+	if runtime.GOOS == "darwin" {
+		copyMods = "view cmd+"
+	}
 	p.tt.SetClipboard("sample-paste")
-	p.check(parityRow{"gui_paste", "Tester holds sample-paste", "view ctrl+shift+v", "Receive sample-paste", func() bool { return strings.Contains(input(), "sample-paste") }})
+	p.check(parityRow{"gui_paste", "Tester holds sample-paste", copyMods + "v", "Receive sample-paste", func() bool { return strings.Contains(input(), "sample-paste") }})
 	for _, node := range p.tt.AccessAll() {
 		if node.Name != "Terminal" {
 			continue
@@ -303,7 +309,7 @@ func TestParityTerminal(t *testing.T) {
 	sel := pane.Terminal().Selection().Text
 	t.Logf("selected %q", sel)
 	p.tt.SetClipboard("old")
-	p.check(parityRow{"gui_copy", "Selected terminal line", "view ctrl+shift+c", "Copy the selected Sample text to tester", func() bool { return strings.Contains(sel, "Sample") && p.tt.Clipboard() == sel }})
+	p.check(parityRow{"gui_copy", "Selected terminal line", copyMods + "c", "Copy the selected Sample text to tester", func() bool { return strings.Contains(sel, "Sample") && p.tt.Clipboard() == sel }})
 	pane.Terminal().ClearSelection()
 	t.Setenv("TMPDIR", t.TempDir())
 	p.tt.SetClipboardData(transfer.New(transfer.NewItem(transfer.Bytes(transfer.PNG, makeLakePNG()))))
@@ -368,11 +374,10 @@ func TestParityAgents(t *testing.T) {
 		t.Fatal(err)
 	}
 	p.wait("answer options", func() bool { return p.tt.HasText("1 hour") })
-	if err := p.tt.Click("1 hour"); err != nil {
-		t.Fatal(err)
-	}
+	p.tt.Advance(agents.AskSettle)
+	p.tt.Frame()
 	p.shot("agent-question")
-	if err := p.tt.Click("Send answer"); err != nil {
+	if err := p.tt.Click("1 hour"); err != nil {
 		t.Fatal(err)
 	}
 	select {

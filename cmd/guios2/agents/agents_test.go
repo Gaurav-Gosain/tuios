@@ -18,6 +18,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/theme"
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
+	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 	"github.com/Gaurav-Gosain/tuios/internal/federation"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/testutil"
@@ -259,18 +260,29 @@ func TestAgentsListsAndAnswersLocalAndRemoteFederationQuestions(t *testing.T) {
 	ag.Select(localKey)
 	tt.Frame()
 
-	for _, want := range []string{"When should a tile expire?", "15 minutes", "1 hour", "1 day", "Send answer"} {
+	for _, want := range []string{"When should a tile expire?", "15 minutes", "1 hour", "1 day"} {
 		if !tt.HasText(want) {
 			t.Fatalf("missing %q in local agent view: %q", want, tt.Texts())
 		}
 	}
+	if tt.HasText("Send answer") {
+		t.Fatalf("single-choice question should not show Send answer button")
+	}
 
 	if err := tt.Click("1 hour"); err != nil {
-		t.Fatalf("select option: %v", err)
+		t.Fatalf("early click option: %v", err)
 	}
 	tt.Frame()
-	if err := tt.Click("Send answer"); err != nil {
-		t.Fatalf("click Send answer: %v", err)
+	select {
+	case got := <-localAns:
+		t.Fatalf("early click before AskSettle answered prematurely with %q", got)
+	default:
+	}
+
+	tt.Advance(AskSettle)
+	tt.Frame()
+	if err := tt.Click("1 hour"); err != nil {
+		t.Fatalf("one-step click option: %v", err)
 	}
 
 	select {
@@ -291,13 +303,10 @@ func TestAgentsListsAndAnswersLocalAndRemoteFederationQuestions(t *testing.T) {
 		}
 	}
 
-	if err := tt.Click("Rebuild now"); err != nil {
-		t.Fatalf("select remote option: %v", err)
-	}
+	tt.Advance(AskSettle)
 	tt.Frame()
-	if err := tt.Click("Send answer"); err != nil {
-		t.Fatalf("click Send answer on remote: %v", err)
-	}
+	tt.Key(0, ui.Key2)
+	tt.Frame()
 
 	select {
 	case got := <-remoteAns:
@@ -306,5 +315,49 @@ func TestAgentsListsAndAnswersLocalAndRemoteFederationQuestions(t *testing.T) {
 		}
 	case <-time.After(8 * time.Second):
 		t.Fatal("timed out waiting for remote federation ask-human reply")
+	}
+}
+
+func TestQuestionCardMultiChoiceAndFreeTextKeepSendButton(t *testing.T) {
+	ag := New("This Mac", nil)
+	ag.Open.Set(true)
+	rows := []Row{
+		{
+			Key: "/s/multi", Session: "s", Window: "multi", Name: "multi-agent", Machine: "This Mac",
+			Group: appui.GroupNeeds, State: dc.AgentNeedsInput,
+			Item: &dc.AttentionItem{
+				ID: "m1", RequestID: "req-m1", Kind: "multi", Summary: "Pick targets",
+				Options: []string{"linux", "darwin", "windows"},
+			},
+		},
+		{
+			Key: "/s/free", Session: "s", Window: "free", Name: "free-agent", Machine: "This Mac",
+			Group: appui.GroupNeeds, State: dc.AgentNeedsInput,
+			Item: &dc.AttentionItem{
+				ID: "f1", RequestID: "req-f1", Kind: dc.AttentionAsk, Summary: "Enter tag name",
+			},
+		},
+	}
+	ag.Rows.Set(rows)
+	ag.Select("/s/multi")
+
+	tt := ui.NewTesterWith(func() {
+		theme.Apply()
+		ag.View()
+	}, 1200, 800, ui.TesterOptions{Dark: true})
+	t.Cleanup(tt.Close)
+	tt.Frame()
+
+	if !tt.HasText("Send answer") {
+		t.Fatalf("multi-choice question missing Send answer button: %q", tt.Texts())
+	}
+
+	ag.Select("/s/free")
+	tt.Frame()
+	if !tt.HasText("Send answer") || !tt.HasText("Enter tag name") {
+		t.Fatalf("free-text question missing Send answer button: %q", tt.Texts())
+	}
+	if _, ok := tt.AccessNamed("Answer text"); !ok {
+		t.Fatalf("free-text question missing Answer text input")
 	}
 }

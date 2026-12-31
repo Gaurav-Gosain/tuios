@@ -58,23 +58,25 @@ func paritySetup(t *testing.T) *parityRig {
 }
 
 func parityLink(t *testing.T, connect func(*stagePipe) bool) *parityRig {
-	if runtime.GOOS != "linux" {
-		t.Skip("Run the headless audit on Linux.")
-	}
 	t.Helper()
 	dir := os.Getenv("GUIOS_CHECK_DIR")
 	if dir == "" {
 		t.Skip("Set GUIOS_CHECK_DIR to save the parity report.")
 	}
 	td := os.TempDir()
-	if (td != "/var/tmp/g2" && td != "/tmp/g2") || os.Getenv("GOTMPDIR") != td {
+	if runtime.GOOS == "linux" && ((td != "/var/tmp/g2" && td != "/tmp/g2") || os.Getenv("GOTMPDIR") != td) {
 		t.Fatal("Run out/check.sh to use the short socket path.")
 	}
 	if os.Getenv("DISPLAY") != "" || os.Getenv("WAYLAND_DISPLAY") != "" || os.Getenv("DBUS_SESSION_BUS_ADDRESS") != "" {
 		t.Fatal("Run the audit without a display or desktop bus.")
 	}
 	registerStageFonts(t)
-	hub, far, home := startStageWithLink(t, t.TempDir(), connect)
+	rt, err := os.MkdirTemp(td, "g2.")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(rt) })
+	hub, far, home := startStageWithLink(t, rt, connect)
 	if !strings.HasPrefix(hub, os.TempDir()+"/") {
 		t.Fatalf("unexpected daemon socket %s", hub)
 	}
@@ -102,6 +104,9 @@ func (p *parityRig) mount(dark bool) {
 	}
 	a.ch.prefs = setwin.New(setwin.Deps{Settings: a.pr.Settings, Present: func(w *setwin.Window) { p.page = w.Page.Peek() }})
 	tt := ui.NewTesterWith(func() { theme.Apply(); a.View() }, 1152, 744, ui.TesterOptions{Dark: dark})
+	if runtime.GOOS == "darwin" {
+		tt.SetTitleBar(ui.TitleBar{Left: 78, Height: theme.TopBar})
+	}
 	p.tt = tt
 	t.Cleanup(func() {
 		a.Detach()
@@ -203,7 +208,7 @@ func (p *parityRig) trigger(id, via string) string {
 		}
 		q := p.ch.asker.Shown.Peek()
 		if id == "file_create" || id == "file_rename" || (q != nil && q.RunText != nil && p.tt.HasText(q.Title)) {
-			p.tt.Key(ui.Ctrl, ui.KeyA)
+			p.tt.Key(ui.Cmd, ui.KeyA)
 			p.tt.Type(val)
 			p.tt.Key(0, ui.KeyEnter)
 			if q != nil {
@@ -261,7 +266,7 @@ func (p *parityRig) trigger(id, via string) string {
 		p.desk.ClickMenuItem("palette.open")
 		p.tt.Frame()
 		_ = p.tt.Focus("Find a session, a pane or a command…")
-		p.tt.Key(ui.Ctrl, ui.KeyA)
+		p.tt.Key(ui.Cmd, ui.KeyA)
 		p.tt.Type(title)
 		p.tt.Frame()
 		for range 10 {

@@ -198,4 +198,10 @@ func button(label string, run func()) func() {
 	return func() { dialog.SecondaryButton(label, "", run) }
 }
 
+func buttonWhen(label string, enabled func() bool, run func()) func() {
+	return func() {
+		dialog.SecondaryButton(label, "", run).Disabled(func() bool { return !enabled() })
+	}
+}
+
 func num(f float32) string { return strconv.FormatFloat(float64(f), 'f', -1, 32) }

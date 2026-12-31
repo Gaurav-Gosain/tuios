@@ -98,6 +98,17 @@ func TestInlineEditorSyntaxTabsUndoUnsavedDiscardAndConflict(t *testing.T) {
 		t.Fatal("expected CanUndo true after edit")
 	}
 
+	if err := tt.Focus("Files and folders"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyHome)
+	tt.Frame()
+	tt.Key(0, ui.KeySpace)
+	tt.Frame()
+	if !sc.IsDirty() || sc.EditText.Peek() != edited || !sc.CanUndo() {
+		t.Fatal("reopening the selected file lost the draft or undo history")
+	}
+
 	if err := tt.Click("Undo edit"); err != nil {
 		t.Fatalf("click Undo edit: %v", err)
 	}

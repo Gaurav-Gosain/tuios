@@ -14,7 +14,7 @@ func TestCompactConversationHint(t *testing.T) {
 	tt := ui.NewTester(func() { theme.Apply(); c.View() }, 444, 342)
 	defer tt.Close()
 	tt.Frame()
-	r, ok := tt.Find("Select an agent to view its conversation.")
+	r, ok := tt.Find("Conversations appear here when an agent starts.")
 	if !ok || r.X+r.W > 444-theme.PaneOuter-10 {
 		t.Fatalf("conversation hint %v", r)
 	}

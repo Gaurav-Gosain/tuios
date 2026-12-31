@@ -61,7 +61,7 @@ func testBadge(r attempt) (string, func() s.Color, string) {
 }
 
 func (v *View) attemptHeaderStrip(res *result, diffs map[string]*review.Diff) {
-	ui.Row().Style(s.Direction(s.Horizontal), s.Gap(12), s.Width(s.Fill), s.NoShrink(true)).Children(func() {
+	ui.Row().Style(s.Direction(s.Horizontal), s.Gap(12), s.Align(s.Stretch), s.Width(s.Fill), s.NoShrink(true), s.Overflow(s.ScrollX)).Children(func() {
 		for idx, row := range res.Rows {
 			r := row
 			i := idx
@@ -115,7 +115,7 @@ func (v *View) attemptHeaderStrip(res *result, diffs map[string]*review.Diff) {
 func (v *View) attemptHeaderCard(res *result, r attempt, i int) {
 	on := func() bool { return v.focus.Get() == i }
 	picked := res.Verdict != nil && res.Verdict.Pick == r.Session
-	col := ui.Column().Style(s.Grow(1), s.Basis(0), s.MinWidth(240), s.Gap(6), s.Padding(12, 14), s.Radius(10),
+	col := ui.Column().Style(s.Grow(1), s.Basis(0), s.MinWidth(324), s.Gap(6), s.Padding(12, 14), s.Radius(10),
 		s.Background(theme.Pane), s.Cursor(s.CursorPointer),
 		s.BorderWidth(func() float32 {
 			if on() {
@@ -154,7 +154,7 @@ func (v *View) attemptHeaderCard(res *result, r attempt, i int) {
 					return theme.Accent()
 				}))
 			})
-			ui.Text(r.Branch).Style(s.FontSize(13.5), s.FontWeight(s.Semibold), s.TextColor(theme.Text), s.SingleLine(true), s.Ellipsis("…"), s.Grow(1), s.MinWidth(0))
+			ui.Text(r.Branch).Tooltip(r.Branch).Style(s.FontSize(13.5), s.FontWeight(s.Semibold), s.TextColor(theme.Text), s.SingleLine(true), s.Ellipsis("…"), s.Grow(1), s.MinWidth(0))
 			if picked {
 				chip("Judge's pick", theme.Accent)
 			}
@@ -162,19 +162,20 @@ func (v *View) attemptHeaderCard(res *result, r attempt, i int) {
 			chip(word, stCol)
 		})
 		ui.Row().Style(s.Gap(8), s.Align(s.Center), s.Width(s.Fill)).Children(func() {
-			ui.Text(cmp.Or(r.Agent, r.Harness, "Agent")).Style(s.FontSize(12), s.TextColor(theme.Text3), s.SingleLine(true))
+			agent := cmp.Or(r.Agent, r.Harness, "Agent")
+			ui.Text(agent).Tooltip(agent).Style(s.FontSize(12), s.TextColor(theme.Text3), s.SingleLine(true), s.MinWidth(0), s.Ellipsis("…"))
 			if r.Files != nil {
 				files := strconv.Itoa(*r.Files) + " files"
 				if *r.Files == 1 {
 					files = "1 file"
 				}
-				ui.Text(files).Style(s.FontSize(12), s.TextColor(theme.Text3), s.SingleLine(true))
+				ui.Text(files).Style(s.NoShrink(true), s.FontSize(12), s.TextColor(theme.Text3), s.SingleLine(true))
 			}
 			if r.Added != nil && *r.Added > 0 {
-				ui.Text(plus(*r.Added)).Style(s.FontSize(12), s.FontWeight(s.Medium), s.TextColor(theme.Ok), s.SingleLine(true))
+				ui.Text(plus(*r.Added)).Style(s.NoShrink(true), s.FontSize(12), s.FontWeight(s.Medium), s.TextColor(theme.Ok), s.SingleLine(true))
 			}
 			if r.Removed != nil && *r.Removed > 0 {
-				ui.Text(minus(*r.Removed)).Style(s.FontSize(12), s.FontWeight(s.Medium), s.TextColor(theme.Err), s.SingleLine(true))
+				ui.Text(minus(*r.Removed)).Style(s.NoShrink(true), s.FontSize(12), s.FontWeight(s.Medium), s.TextColor(theme.Err), s.SingleLine(true))
 			}
 			ui.Box().Style(s.Grow(1))
 			tLabel, tCol, tTip := testBadge(r)
@@ -214,10 +215,7 @@ func (v *View) syncedDiffs(res *result, diffs map[string]*review.Diff) {
 		})
 		return
 	}
-	mono := v.o.MonoFont
-	if mono == "" {
-		mono = "JetBrainsMono Nerd Font Mono"
-	}
+	mono := theme.CodeFont(v.o.MonoFont)
 	ui.ScrollView().Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0)).Children(func() {
 		ui.Column().Style(s.Gap(12), s.Width(s.Fill)).Children(func() {
 			for _, fp := range shown {

@@ -19,6 +19,10 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
 )
 
+// AskSettle is the brief delay before a newly shown question accepts a one-step
+// answer click or number key, matching the phone app's accident guard.
+const AskSettle = 700 * time.Millisecond
+
 // Row is one agent in the Agents list across local and linked machines.
 type Row struct {
 	Key        string
@@ -732,10 +736,37 @@ func QuestionID(r Row) string {
 	return ""
 }
 
+// QuestionMultiChoice reports whether a pending question accepts multiple
+// selected options before submission.
+func QuestionMultiChoice(r Row) bool {
+	if r.Item != nil && strings.Contains(strings.ToLower(r.Item.Kind), "multi") {
+		return true
+	}
+	if r.Prompt != nil && strings.Contains(strings.ToLower(r.Prompt.Kind), "multi") {
+		return true
+	}
+	return false
+}
+
+// QuestionAcceptsFreeText reports whether a pending question accepts a free
+// text answer instead of fixed choice buttons.
+func QuestionAcceptsFreeText(r Row, opts []string) bool {
+	if len(opts) > 0 {
+		return false
+	}
+	if r.Item != nil && r.Item.Kind == dc.AttentionAsk && r.Item.RequestID != "" {
+		return true
+	}
+	return r.Prompt != nil && r.Prompt.Answerable && len(r.Prompt.Options) == 0 && len(r.Prompt.Actions) == 0
+}
+
 func validateAnswer(row Row, choice string, idx int) (string, int, error) {
 	opts := QuestionOptions(row)
 	isApproval := row.Item != nil && (row.Item.Kind == dc.AttentionApproval || row.Item.Kind == dc.AttentionPlan)
 	if len(opts) > 0 {
+		if QuestionMultiChoice(row) && strings.TrimSpace(choice) != "" {
+			return strings.TrimSpace(choice), idx, nil
+		}
 		if choice != "" {
 			found := slices.Index(opts, choice)
 			if found < 0 {
@@ -996,13 +1027,14 @@ func (c *Controller) answerRow(row Row, expectedID, choice string, idx int, done
 				}
 			} else {
 				c.StatusErr.Set(false)
+				inConversation := c.Open.Peek() && c.Selected.Peek() == row.Key && c.ViewMode.Peek() == "list" && c.ActiveTab.Peek() == "conversation"
 				msg := "Sent answer to " + row.Name + "."
 				c.rebuild()
 				if c.Filter.Peek() == "needs" && c.AdvanceNextNeeds(row.Key) {
 					msg = "Answered " + row.Name + ". Next waiting agent shown."
 				}
 				c.StatusText.Set(msg)
-				if c.Notify != nil {
+				if c.Notify != nil && !inConversation {
 					c.Notify(msg)
 				}
 			}

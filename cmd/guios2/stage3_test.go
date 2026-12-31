@@ -245,7 +245,7 @@ func TestStage3HunkStageAndUnstageRealDaemon(t *testing.T) {
 
 	a, tt, _ := startAppForStage3(t, hubSock, true)
 	stageWaitUntil(t, tt, 8*time.Second, "Rillmap connected", func() bool {
-		return tt.HasText("Rillmap") && a.st.Selected.Peek() != ""
+		return tt.HasText("Rillmap") && a.st.Selected.Peek() != "" && tt.HasText("Review")
 	})
 	if err := tt.Click("Review"); err != nil {
 		t.Fatalf("click Review: %v", err)
@@ -333,7 +333,7 @@ func TestStage3CheckpointsRealDaemon(t *testing.T) {
 
 	a, tt, _ := startAppForStage3(t, hubSock, true)
 	stageWaitUntil(t, tt, 8*time.Second, "Rillmap connected", func() bool {
-		return tt.HasText("Rillmap") && a.st.Selected.Peek() != ""
+		return tt.HasText("Rillmap") && a.st.Selected.Peek() != "" && tt.HasText("Review")
 	})
 	if err := tt.Click("Review"); err != nil {
 		t.Fatalf("click Review: %v", err)
@@ -440,7 +440,7 @@ exit 0
 
 	a, tt, _ := startAppForStage3(t, hubSock, true)
 	stageWaitUntil(t, tt, 8*time.Second, "Rillmap connected", func() bool {
-		return tt.HasText("Rillmap") && a.st.Selected.Peek() != ""
+		return tt.HasText("Rillmap") && a.st.Selected.Peek() != "" && tt.HasText("Review")
 	})
 	if err := tt.Click("Review"); err != nil {
 		t.Fatalf("click Review: %v", err)
@@ -718,7 +718,7 @@ func TestStage3CompareRealDaemon(t *testing.T) {
 		}
 	}
 	stageWaitUntil(t, tt, 6*time.Second, "selected fan session "+s1.Session, func() bool {
-		return a.selectedSessionName() == s1.Session
+		return a.selectedSessionName() == s1.Session && tt.HasText("Review")
 	})
 
 	if err := tt.Click("Review"); err != nil {

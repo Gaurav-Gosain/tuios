@@ -27,9 +27,11 @@ func TestWorkspaceActionsFit(t *testing.T) {
 	for _, w := range []float32{480, 640, 820, 1440} {
 		tt.Resize(w, 400)
 		tt.Frame()
-		r, ok := tt.Find("New pane")
-		if !ok || r.X+r.W > w || r.W < 24 {
-			t.Errorf("width %v new pane %v", w, r)
+		for _, label := range []string{"Split pane right", "Split pane down"} {
+			r, ok := tt.Find(label)
+			if !ok || r.X+r.W > w || r.W < 24 {
+				t.Errorf("width %v %s %v", w, label, r)
+			}
 		}
 	}
 }

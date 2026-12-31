@@ -136,9 +136,7 @@ func NewScreen(opts ScreenOptions) *Screen {
 	if opts.LocalName == "" {
 		opts.LocalName = "This machine"
 	}
-	if opts.MonoFont == "" {
-		opts.MonoFont = "JetBrainsMono Nerd Font Mono"
-	}
+	opts.MonoFont = theme.CodeFont(opts.MonoFont)
 	sc := &Screen{
 		Open:             ui.NewSignal(false),
 		Machines:         ui.NewSignalFunc[[]MachineSource](nil, sameMachines),
@@ -213,6 +211,10 @@ func (sc *Screen) activeMachine() (MachineSource, bool) {
 			return m, true
 		}
 	}
+	if want != "" {
+		sc.fsProxy.set(nil)
+		return MachineSource{}, false
+	}
 	sc.fsProxy.set(ms[0].FS)
 	return ms[0], true
 }
@@ -232,6 +234,7 @@ func (sc *Screen) SelectMachine(host string) {
 func (sc *Screen) selectMachineNow(host string) {
 	sc.loadSeq++
 	sc.clearEditorState()
+	sc.tree.note.Set("")
 	sc.Active.Set(host)
 	sc.Selected.Set("")
 	sc.MDSource.Set(false)
@@ -262,8 +265,10 @@ func (sc *Screen) OpenFile(filePath string) {
 	if filePath == "" {
 		return
 	}
-	if sc.IsDirty() && filePath != sc.Selected.Peek() {
-		sc.discardPending.Set(discardAction{kind: "open", arg: filePath})
+	if sc.IsDirty() {
+		if filePath != sc.Selected.Peek() {
+			sc.discardPending.Set(discardAction{kind: "open", arg: filePath})
+		}
 		return
 	}
 	sc.openFileNow(filePath)
@@ -275,6 +280,7 @@ func (sc *Screen) openFileNow(filePath string) {
 		return
 	}
 	sc.clearEditorState()
+	sc.tree.note.Set("")
 	sc.Selected.Set(filePath)
 	sc.MDSource.Set(false)
 	sc.Status.Set("")
@@ -339,17 +345,30 @@ func (sc *Screen) handleDrop(d FileDrag, targetHost string) {
 	if d.Path == "" || d.Host == targetHost {
 		return
 	}
-	if sc.opts.OnCopy != nil {
-		sc.opts.OnCopy(d.Host, d.Path, targetHost)
+	if sc.opts.OnCopy == nil {
+		return
 	}
+	sc.opts.OnCopy(d.Host, d.Path, targetHost)
 	dest := sc.opts.LocalName
 	if targetHost != "" {
 		dest = targetHost
 	}
 	sc.StatusErr.Set(false)
-	sc.Status.Set("Copying " + d.Name + " to " + dest + ".")
-	if sc.opts.Notify != nil {
-		sc.opts.Notify("Copying " + d.Name + " to " + dest + ".")
+	sc.tree.note.Set("")
+	sc.Status.Set("")
+	msg := "Started copying " + d.Name + " to " + dest + "."
+	if sc.opts.Notify != nil && (!sc.Open.Peek() || sc.preview.Peek().path == "") {
+		sc.opts.Notify(msg)
+	} else {
+		sc.Status.Set(msg)
+	}
+}
+
+func (sc *Screen) reportFileResult(msg string, failed bool) {
+	sc.StatusErr.Set(failed)
+	sc.Status.Set(msg)
+	if !sc.Open.Peek() && sc.opts.Notify != nil {
+		sc.opts.Notify(msg)
 	}
 }
 
@@ -362,20 +381,10 @@ func (sc *Screen) openSelectedInPane() {
 	c := sc.ctx
 	finish := func(err error) {
 		if err != nil {
-			sc.StatusErr.Set(true)
-			msg := "Could not open " + pd.name + ": " + err.Error()
-			sc.Status.Set(msg)
-			if sc.opts.Notify != nil {
-				sc.opts.Notify(msg)
-			}
+			sc.reportFileResult("Could not open "+pd.name+": "+err.Error(), true)
 			return
 		}
-		sc.StatusErr.Set(false)
-		msg := "Opened " + pd.name + " in a pane."
-		sc.Status.Set(msg)
-		if sc.opts.Notify != nil {
-			sc.opts.Notify(msg)
-		}
+		sc.reportFileResult("Opened "+pd.name+" in a pane.", false)
 	}
 	if c == nil {
 		finish(fn(pd.host, pd.path))
@@ -408,8 +417,8 @@ var (
 	scMachRow    = s.Of(s.Direction(s.Horizontal), s.Padding(0, 14, 10, 14), s.Gap(6), s.Wrap(true), s.NoShrink(true))
 	scMachPill   = s.Of(s.Direction(s.Horizontal), s.Height(28), s.Padding(0, 10), s.Gap(6), s.Align(s.Center), s.Radius(8), s.BorderWidth(1), s.FontSize(12.5), s.FontWeight(s.Medium), s.Cursor(s.CursorPointer))
 	scDragHint   = s.Of(s.Padding(8, 14), s.BorderWidth(1, 0, 0, 0), s.FontSize(12), s.NoShrink(true))
-	scPrevHead   = s.Of(s.Direction(s.Horizontal), s.Height(52), s.Padding(0, 20), s.Gap(10), s.Align(s.Center), s.BorderWidth(0, 0, 1, 0), s.NoShrink(true))
-	scPrevName   = s.Of(s.FontSize(14.5), s.FontWeight(s.Semibold), s.SingleLine(true))
+	scPrevHead   = s.Of(s.Width(s.Fill), s.Padding(10, 16), s.Gap(8), s.BorderWidth(0, 0, 1, 0), s.NoShrink(true))
+	scPrevName   = s.Of(s.MinWidth(0), s.Grow(1), s.Ellipsis("…"), s.FontSize(14.5), s.FontWeight(s.Semibold), s.SingleLine(true))
 	scPrevMeta   = s.Of(s.FontSize(12.5), s.SingleLine(true), s.FontFeatures("tnum"))
 	scActBtn     = s.Of(s.Direction(s.Horizontal), s.Height(30), s.Padding(0, 11), s.Gap(6), s.Align(s.Center), s.Radius(8), s.BorderWidth(1), s.FontSize(12.5), s.FontWeight(s.Medium), s.Cursor(s.CursorPointer), s.NoShrink(true))
 	scCodeRow    = s.Of(s.Direction(s.Horizontal), s.Height(22), s.Padding(0, 20), s.Gap(14), s.Align(s.Center), s.Width(s.Fill))
@@ -507,7 +516,12 @@ func (sc *Screen) leftColumn() {
 				})
 			})
 		})
-		sc.tree.View()
+		ui.Show(func() bool {
+			_, ok := sc.activeMachine()
+			return !ok && sc.Active.Get() != ""
+		}, func() {
+			message("Machine disconnected", "Reconnect the machine or select another machine.")
+		}, func() { sc.tree.View() })
 		ui.Show(func() bool { return len(sc.Machines.Get()) > 1 }, func() {
 			ui.Row().Style(scDragHint, s.BorderColor(theme.Line), s.TextColor(theme.Text3)).Children(func() {
 				ui.Text("Drag a file onto a machine to copy it.").Style(s.FontSize(12), s.TextColor(theme.Text3))
@@ -601,7 +615,7 @@ func (sc *Screen) rightColumn() {
 					Pose:      true,
 					Colors:    true,
 				}), s.Enter(s.Opacity(0), s.Scale(0.94))).Children(func() {
-					ui.Text(sc.Status.Get).Style(s.FontSize(12.5), s.TextColor(func() s.Color {
+					ui.Text(sc.Status.Get).Tooltip(sc.Status.Get).Style(s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0), s.FontSize(12.5), s.TextColor(func() s.Color {
 						if sc.StatusErr.Get() {
 							return theme.Err()
 						}
@@ -614,9 +628,16 @@ func (sc *Screen) rightColumn() {
 }
 
 func (sc *Screen) previewHeader(pd previewData) {
-	ui.Row().Style(scPrevHead, s.Background(theme.PaneHdr), s.BorderColor(theme.Line)).Children(func() {
+	ui.Column().Style(scPrevHead, s.Background(theme.PaneHdr), s.BorderColor(theme.Line)).Children(func() {
+		sc.previewTitle(pd)
+		sc.previewActions(pd)
+	})
+}
+
+func (sc *Screen) previewTitle(pd previewData) {
+	ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
 		ui.Icon(icFile).Style(s.Width(16), s.Height(16), s.TextColor(theme.Text3), s.NoShrink(true))
-		ui.Text(pd.name).Style(scPrevName, s.TextColor(theme.Text))
+		ui.Text(pd.name).Style(scPrevName, s.TextColor(theme.Text)).Tooltip(pd.path)
 		ui.Show(sc.Dirty, func() {
 			ui.Row().Style(s.Direction(s.Horizontal), s.Gap(5), s.Padding(2, 8), s.Radius(99), s.Align(s.Center),
 				s.Background(theme.AccentSoft), s.BorderWidth(1), s.BorderColor(theme.AccentLine), s.NoShrink(true),
@@ -633,11 +654,22 @@ func (sc *Screen) previewHeader(pd previewData) {
 				return formatBytes(pd.size)
 			}
 			return ""
-		}).Style(scPrevMeta, s.TextColor(theme.Text3))
+		}).Style(scPrevMeta, s.TextColor(theme.Text3), s.NoShrink(true))
 		if pd.host != "" {
-			ui.Text(pd.host).Style(scPrevMeta, s.TextColor(theme.AccentText))
+			ui.Text(func() string {
+				for _, m := range sc.Machines.Get() {
+					if m.Host == pd.host {
+						return pd.host
+					}
+				}
+				return "Offline · " + pd.host
+			}).Style(scPrevMeta, s.MaxWidth(s.Percent(32)), s.Ellipsis("…"), s.TextColor(theme.AccentText)).Tooltip(pd.host)
 		}
-		ui.Box().Style(s.Grow(1))
+	})
+}
+
+func (sc *Screen) previewActions(pd previewData) {
+	ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center), s.Overflow(s.ScrollX)).Children(func() {
 		if pd.kind == preview.Markdown && !sc.Editing.Get() {
 			label := "Source"
 			if sc.MDSource.Peek() {

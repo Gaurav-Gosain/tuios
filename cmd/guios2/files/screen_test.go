@@ -7,6 +7,8 @@ import (
 	"image"
 	"image/color"
 	"image/png"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -165,6 +167,17 @@ func TestFilesScreenMultiMachinePreviewOpenAndDragCopy(t *testing.T) {
 	waitScreen(t, tt, func() bool { return tt.HasText("index.meta") })
 	sc.OpenFile("/juniper/index.meta")
 	waitScreen(t, tt, func() bool { return tt.HasText("revision=4") })
+	machines := sc.Machines.Peek()
+	sc.Machines.Set(machines[:1])
+	tt.Frame()
+	if tt.HasText("README.md") || !tt.HasText("Machine disconnected") {
+		t.Fatal("Files silently switched to the local machine")
+	}
+	if _, ok := sc.activeMachine(); ok {
+		t.Fatal("the disconnected machine still accepts file requests")
+	}
+	sc.Machines.Set(machines)
+	waitScreen(t, tt, func() bool { return tt.HasText("index.meta") && tt.HasText("revision=4") })
 }
 
 func TestFilesScreenEmptyLoadingErrorAndKeyboard(t *testing.T) {
@@ -221,5 +234,43 @@ func TestFilesScreenOpenInPaneErrorDoesNotClaimSuccess(t *testing.T) {
 	waitScreen(t, tt, func() bool { return tt.HasText("daemon unavailable") })
 	if tt.HasText("Opened cache.go in a pane.") {
 		t.Fatal("reported success despite daemon error")
+	}
+}
+
+func TestPreviewHeaderFrame(t *testing.T) {
+	sc := NewScreen(ScreenOptions{OnOpenInPane: func(string, string) error { return nil }})
+	name := "Quarterly forecasts and reconciliation for all regions, December 2026.txt"
+	pd := previewData{host: "design-studio-northwest-02", path: "/reports/" + name, name: name, size: 2048}
+	sc.Machines.Set([]MachineSource{{Label: "This Mac"}, {Host: pd.host}})
+	tt := ui.NewTester(func() {
+		theme.Apply()
+		ui.Current().Root().Style(s.Background(theme.Base), s.TextColor(theme.Text))
+		sc.previewHeader(pd)
+	}, 416, 108)
+	t.Cleanup(tt.Close)
+	tt.SetScale(2)
+	for _, look := range []string{"light", "dark"} {
+		tt.SetDark(look == "dark")
+		tt.Frame()
+		title, found := tt.Find(name)
+		open, ok := tt.Find("Open in pane")
+		if !found || !ok || title.W < 100 || title.Y+title.H > open.Y || open.X+open.W > 416 {
+			t.Fatalf("File name %v and action %v do not fit.", title, open)
+		}
+		if dir := os.Getenv("GUIOS2_FRAMES"); dir != "" {
+			f, err := os.Create(filepath.Join(dir, "preview-header-"+look+".png"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer f.Close()
+			if err := png.Encode(f, tt.Image()); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	sc.Machines.Set([]MachineSource{{Label: "This Mac"}})
+	tt.Frame()
+	if !tt.HasText("Offline · " + pd.host) {
+		t.Fatal("The preview does not show that the machine is offline.")
 	}
 }

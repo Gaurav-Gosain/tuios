@@ -391,8 +391,10 @@ func (a *app) renderToolSheet(which string) {
 			}).Children(func() {
 			ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8)).Children(func() {
 				ui.Text(title).Style(s.FontSize(16), s.FontWeight(s.Semibold), s.TextColor(theme.Text), s.Grow(1))
-				ui.ButtonBase().Style(toolBtn, theme.ButtonHover(), s.Height(28), s.Background(theme.Fill), s.TextColor(theme.Text2)).
-					Label("Close").OnClick(closeSheet).Children(func() { ui.Text("Close") })
+				if which != "note" {
+					ui.ButtonBase().Style(toolBtn, theme.ButtonHover(), s.Height(28), s.Background(theme.Fill), s.TextColor(theme.Text2)).
+						Label("Close").OnClick(closeSheet).Children(func() { ui.Text("Close") })
+				}
 			})
 			switch which {
 			case "transfers":
@@ -429,7 +431,28 @@ func (a *app) renderToolSheet(which string) {
 				ui.Row().Style(s.Direction(s.Horizontal), s.Wrap(true), s.Gap(6)).Children(func() {
 					for _, acc := range settings.Accents {
 						col := acc
-						ui.ButtonBase().Style(toolBtn, theme.ButtonHover(), s.Height(26), s.Background(theme.Well), s.BorderWidth(1), s.BorderColor(theme.Line), s.TextColor(theme.Text)).
+						active := func() bool { return a.pr.Settings.Get().Accent == col }
+						ui.ButtonBase().Style(toolBtn, s.Height(26),
+							s.Background(func() s.Color {
+								if active() {
+									return theme.AccentSoft()
+								}
+								return theme.Well()
+							}),
+							s.BorderWidth(1),
+							s.BorderColor(func() s.Color {
+								if active() {
+									return theme.Accent()
+								}
+								return theme.Line()
+							}),
+							s.TextColor(func() s.Color {
+								if active() {
+									return theme.AccentText()
+								}
+								return theme.Text()
+							})).
+							AccessSelected(active).
 							Label("Accent " + col).OnClick(func() {
 							st := a.pr.Settings.Peek().Clone()
 							st.Accent = col
@@ -443,13 +466,48 @@ func (a *app) renderToolSheet(which string) {
 				ui.Row().Style(s.Direction(s.Horizontal), s.Gap(8)).Children(func() {
 					for _, ap := range []string{"system", "dark", "light"} {
 						mode := ap
-						ui.ButtonBase().Style(toolBtn, theme.ButtonHover(), s.Background(theme.Fill), s.TextColor(theme.Text)).
+						active := func() bool {
+							cur := a.pr.Settings.Get().Appearance
+							if cur == "" {
+								cur = "system"
+							}
+							return cur == mode
+						}
+						label := strings.ToUpper(mode[:1]) + mode[1:]
+						ui.ButtonBase().Style(toolBtn,
+							s.Background(func() s.Color {
+								if active() {
+									return theme.AccentSoft()
+								}
+								return theme.Fill()
+							}),
+							s.BorderWidth(1),
+							s.BorderColor(func() s.Color {
+								if active() {
+									return theme.Accent()
+								}
+								return theme.Line()
+							}),
+							s.TextColor(func() s.Color {
+								if active() {
+									return theme.AccentText()
+								}
+								return theme.Text()
+							})).
+							AccessSelected(active).
 							Label("Use " + mode).OnClick(func() {
 							st := a.pr.Settings.Peek().Clone()
 							st.Appearance = mode
 							a.pr.Settings.Set(st)
 							_ = settings.Save(st)
-						}).Children(func() { ui.Text(strings.ToUpper(mode[:1]) + mode[1:]) })
+						}).Children(func() {
+							ui.Text(func() string {
+								if active() {
+									return label + " ✓"
+								}
+								return label
+							})
+						})
 					}
 				})
 			case "presets":
@@ -555,18 +613,20 @@ func (a *app) renderToolSheet(which string) {
 					})
 				}
 			case "note":
+				saveNote := func() {
+					a.tools.notes[a.st.Selected.Peek()] = a.tools.noteDraft.Peek()
+					a.notify("Saved session note.")
+					closeSheet()
+				}
 				ui.Text("Keep a short reminder attached to this session.").Style(s.FontSize(12.5), s.TextColor(theme.Text3))
-				ui.TextInputBase(a.tools.noteDraft).Placeholder("Write a session note…").OnSubmit(func() {
-					a.tools.notes[a.st.Selected.Peek()] = a.tools.noteDraft.Peek()
-					a.notify("Saved session note.")
-					closeSheet()
-				}).Label("Session note").Style(s.Height(36), s.Padding(0, 10), s.Radius(8), s.Background(theme.Well), s.BorderWidth(1), s.BorderColor(theme.Line), s.FontSize(13), s.TextColor(theme.Text))
-				ui.ButtonBase().Style(toolBtn, theme.PrimaryHover(), s.Background(theme.Accent), s.TextColor(theme.AccentInk)).
-					Label("Save note").OnClick(func() {
-					a.tools.notes[a.st.Selected.Peek()] = a.tools.noteDraft.Peek()
-					a.notify("Saved session note.")
-					closeSheet()
-				}).Children(func() { ui.Text("Save") })
+				ui.TextInputBase(a.tools.noteDraft).Placeholder("Write a session note…").OnSubmit(saveNote).
+					Label("Session note").Style(s.Height(36), s.Padding(0, 10), s.Radius(8), s.Background(theme.Well), s.BorderWidth(1), s.BorderColor(theme.Line), s.FontSize(13), s.TextColor(theme.Text))
+				ui.Row().Style(s.Direction(s.Horizontal), s.Justify(s.End), s.Align(s.Center), s.Gap(8), s.PaddingTop(10), s.BorderWidth(1, 0, 0, 0), s.BorderColor(theme.Line)).Children(func() {
+					ui.ButtonBase().Style(toolBtn, theme.ButtonHover(), s.Background(theme.Fill2), s.TextColor(theme.Text)).
+						Label("Cancel").OnClick(closeSheet).Children(func() { ui.Text("Not now") })
+					ui.ButtonBase().Style(toolBtn, theme.PrimaryHover(), s.Background(theme.Accent), s.TextColor(theme.AccentInk)).
+						Label("Save note").OnClick(saveNote).Children(func() { ui.Text("Save") })
+				})
 			}
 		})
 	})

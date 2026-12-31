@@ -76,7 +76,7 @@ func buildA11yApp(t *testing.T, opts ui.TesterOptions) (*app, *ui.Tester) {
 	})
 	a.st.Conn.Set(store.Conn{Phase: store.Connected})
 
-	p1 := proto.Pane{ID: "p1", Title: "router.go", Process: "nvim", Dir: "/src/rillmap", Status: proto.Idle}
+	p1 := proto.Pane{ID: "p1", Title: "router.go", Process: "nvim", Dir: "/src/rillmap", Status: proto.Idle, Git: &proto.GitInfo{Branch: "feat/a11y", Files: 1}}
 	p2 := proto.Pane{ID: "p2", Title: "tile-cache", Process: "claude", Agent: "claude", Dir: "/src/rillmap", Status: proto.Working}
 	lay := &proto.Layout{Row: true, Ratio: 0.5, A: &proto.Layout{Pane: "p1"}, B: &proto.Layout{Pane: "p2"}}
 	a.st.Apply(&proto.State{
@@ -381,11 +381,12 @@ func TestRound6A11yScale150(t *testing.T) {
 		}
 	}
 
-	checkVisible("stage", "Inbox", "Agents", "Files", "Review", "New pane")
+	checkVisible("stage", "Inbox", "Agents", "Files", "Review", "Split pane down")
 	saveScenePNG(t, outDir, "a11y-150-stage.png", tt)
 
 	a.openMode("agents")
-	checkVisible("agents", "New agent", "Open pane", "Review agent changes", "Artifacts", "Send answer")
+	tt.Advance(agents.AskSettle)
+	checkVisible("agents", "New agent", "Open pane", "Review agent changes", "Artifacts", "Allow once")
 	saveScenePNG(t, outDir, "a11y-150-agents.png", tt)
 
 	a.openMode("review")

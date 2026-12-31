@@ -91,15 +91,18 @@ func TestThePanelShowsTheMachine(t *testing.T) {
 	if dir := os.Getenv("GUIOS2_FRAMES"); dir != "" {
 		u.Shown.Set(true)
 		tt.SetScale(2)
-		tt.SetDark(true)
-		tt.Frame()
-		f, err := os.Create(filepath.Join(dir, "usage-dark.png"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer f.Close()
-		if err := png.Encode(f, tt.Image()); err != nil {
-			t.Fatal(err)
+		for _, look := range []string{"dark", "light"} {
+			tt.SetDark(look == "dark")
+
+			tt.Frame()
+			f, err := os.Create(filepath.Join(dir, "usage-"+look+".png"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer f.Close()
+			if err := png.Encode(f, tt.Image()); err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
 }

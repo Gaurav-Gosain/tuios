@@ -75,10 +75,11 @@ func (sh *Handlers) openProjectFolder() {
 	sh.d.Ask(dialog.Ask{
 		Icon:        dialog.IconPlus,
 		Title:       locales.ActionOpenProject(),
-		Detail:      "Enter a folder path to start a new session there.",
+		Detail:      "Choose a folder to open a session there.",
 		Action:      "Open",
 		Value:       curDir,
 		Placeholder: curDir,
+		PickFolder:  true,
 		RunText: func(dir string) {
 			dir = strings.TrimSpace(dir)
 			if dir == "" {

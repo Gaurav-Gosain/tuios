@@ -157,7 +157,7 @@ func UITheme(p Palette, dark bool) *ui.Theme {
 	t.Border, t.BorderStrong = p.Line2, p.Line2
 	t.Text, t.TextMuted = p.Text, p.Text3
 	t.Accent, t.AccentHover, t.AccentPressed, t.AccentText = p.Accent, p.Accent, p.Accent, p.AccentInk
-	t.Danger, t.Warning, t.Success = p.Err, p.Need, p.Ok
+	t.Danger, t.Warning, t.Success = p.Err, p.AccentText, p.Ok
 	t.Selection, t.Focus = p.AccentSoft, p.Accent
 	t.FocusRingWidth = 1.5
 	if dark {

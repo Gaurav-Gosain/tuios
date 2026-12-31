@@ -22,7 +22,6 @@ var tourSteps = []tourStep{
 	{[]string{"pane.next", "pane.previous", "pane.left", "pane.right", "pane.up", "pane.down"}, locales.TourMoveTitle, locales.TourMoveBody},
 	{[]string{"pane.zoom"}, locales.TourZoomTitle, locales.TourZoomBody},
 	{[]string{"find.open"}, locales.TourFindTitle, locales.TourFindBody},
-	{[]string{"agents.toggle"}, locales.TourAgentsTitle, locales.TourAgentsBody},
 }
 
 // StartTour opens the tour at its first step.

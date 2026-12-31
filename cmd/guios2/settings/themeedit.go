@@ -69,6 +69,23 @@ func draftColours(d *tt.Draft) ([Colours]string, error) {
 	return out, nil
 }
 
+func (w *Window) resolvedThemeID(dark bool) string {
+	v := w.d.Settings.Get()
+	id := v.LightTheme
+	if dark {
+		id = v.DarkTheme
+	}
+	if id == Tuios {
+		id = w.tuiosTheme(dark)
+	}
+	return id
+}
+
+func (w *Window) canEditTheme(dark bool) bool {
+	id := w.resolvedThemeID(dark)
+	return id != "" && id != tt.OmarchyID
+}
+
 // EditTheme opens the theme editor on the theme of the dark or the light
 // appearance.
 func (w *Window) EditTheme(dark bool) {
@@ -85,8 +102,9 @@ func (w *Window) EditTheme(dark bool) {
 	e.notice.Set("")
 	e.replace.Set(false)
 	if id == "" || id == tt.OmarchyID {
-		e.notice.Set(locales.ThemeEditNone())
-		e.open.Set(true)
+		if w.d.Notify != nil {
+			w.d.Notify(locales.ThemeEditNone())
+		}
 		return
 	}
 	var d *tt.Draft

@@ -63,10 +63,10 @@ func TestParityDay(t *testing.T) {
 		p.wait("keyboard split", func() bool { return len(p.data().Panes) == 2 })
 		p.wait("live split", func() bool { return p.panes.Pane(p.data().Focus).State.Peek() == term.Live })
 		p.shot("keyboard-split")
-		p.tt.Key(ui.Ctrl|ui.Alt, ui.KeyS)
+		p.tt.Key(ui.Cmd|ui.Alt, ui.KeyS)
 		p.wait("keyboard stack", func() bool { return len(p.data().Stacked) == 1 })
 		p.shot("keyboard-stack")
-		p.tt.Key(ui.Ctrl|ui.Alt|ui.Shift, ui.KeyS)
+		p.tt.Key(ui.Cmd|ui.Alt|ui.Shift, ui.KeyS)
 		p.wait("keyboard unstack", func() bool { return len(p.data().Panes) == 2 })
 		left := p.tree().A.Pane
 		swap := ui.KeyLeft
@@ -117,7 +117,7 @@ func TestParityDay(t *testing.T) {
 			t.Error("session, panes or focus changed")
 		}
 		p.shot("return-light")
-		p.tt.Key(ui.Ctrl|ui.Shift, ui.KeyP)
+		p.tt.Key(ui.Cmd|ui.Shift, ui.KeyP)
 		p.tt.Type("split")
 		p.shot("keyboard-palette")
 		p.access("palette-names")

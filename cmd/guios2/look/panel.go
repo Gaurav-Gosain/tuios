@@ -56,8 +56,8 @@ const (
 var (
 	card       = s.Of(s.Position(s.Absolute), s.Top(theme.TopBar), s.Bottom(theme.PaneGap), s.Right(theme.PaneGap), s.Radius(theme.PaneRadius), s.Overflow(s.Clip), s.BorderWidth(1), s.ZIndex(20))
 	cardHeader = s.Of(s.Direction(s.Horizontal), s.Height(theme.PaneHeader), s.Padding(0, 8, 0, 12), s.Gap(8), s.Align(s.Center), s.NoShrink(true))
-	titleText  = s.Of(s.FontSize(13), s.FontWeight(s.Medium), s.SingleLine(true), s.NoShrink(true))
-	dirText    = s.Of(s.FontSize(12), s.SingleLine(true), s.Shrink(1), s.MinWidth(0))
+	titleText  = s.Of(s.FontSize(13), s.FontWeight(s.Medium), s.SingleLine(true), s.Shrink(1), s.MinWidth(0), s.Ellipsis("…"))
+	dirText    = s.Of(s.FontSize(12), s.SingleLine(true), s.Shrink(2), s.MinWidth(0), s.Ellipsis("…"))
 	iconButton = s.Of(s.Height(24), s.Padding(0, 8), s.Radius(6), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true), s.Cursor(s.CursorPointer))
 	hintRow    = s.Of(s.Direction(s.Horizontal), s.Height(32), s.NoShrink(true), s.Padding(0, 16), s.Gap(16), s.Align(s.Center))
 	keyCap     = s.Of(s.FontSize(11), s.FontWeight(s.Medium), s.Padding(1, 5), s.Radius(4), s.SingleLine(true))
@@ -93,7 +93,7 @@ func (p *Panel) View() {
 
 func (p *Panel) header(l *Look) {
 	ui.Row().Style(cardHeader).Children(func() {
-		ui.Text(l.Name).Style(titleText, s.TextColor(theme.Text))
+		ui.Text(l.Name).Style(titleText, s.TextColor(theme.Text)).Tooltip(l.Path)
 		ui.Text(filepath.Dir(l.Path)).Style(dirText, s.TextColor(theme.Text3)).Tooltip(l.Path)
 		ui.Box().Style(s.Grow(1))
 		button(func() string {
@@ -136,7 +136,7 @@ func hints() {
 			})
 		}
 		hint("Esc", "closes")
-		hint("v", "the next view")
+		hint("v", "shows the next view")
 		hint("f", "fills the window")
 	})
 }

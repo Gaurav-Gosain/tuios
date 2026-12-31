@@ -553,13 +553,13 @@ func (c *Controller) boardCard(key string, group appui.Group, index *ui.Memo[boa
 				ui.Row().Style(s.Direction(s.Horizontal), s.Gap(6), s.Align(s.Center)).Children(func() {
 					ui.Text(func() string { return row.Get().Name }).Style(s.FontSize(13), s.FontWeight(s.Semibold), s.TextColor(theme.Text), s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"))
 					ui.Show(func() bool { return row.Get().Machine != "" }, func() {
-						ui.Row().Style(s.Padding(1, 6), s.Radius(4), s.NoShrink(true), s.Background(func() s.Color {
+						ui.Row().Style(s.Padding(1, 6), s.Radius(4), s.MaxWidth(s.Percent(45)), s.NoShrink(true), s.Background(func() s.Color {
 							if row.Get().Host != "" {
 								return theme.AccentSoft()
 							}
 							return theme.Fill()
 						})).Children(func() {
-							ui.Text(func() string { return row.Get().Machine }).Style(s.FontSize(10.5), s.FontWeight(s.Medium), s.SingleLine(true), s.TextColor(func() s.Color {
+							ui.Text(func() string { return row.Get().Machine }).Style(s.Ellipsis("…"), s.FontSize(10.5), s.FontWeight(s.Medium), s.SingleLine(true), s.TextColor(func() s.Color {
 								if row.Get().Host != "" {
 									return theme.AccentText()
 								}
@@ -570,7 +570,7 @@ func (c *Controller) boardCard(key string, group appui.Group, index *ui.Memo[boa
 				})
 				ui.Text(func() string { return row.Get().Session }).Style(s.FontSize(11.5), s.TextColor(theme.Text3), s.SingleLine(true), s.Ellipsis("…"))
 				ui.Show(func() bool { return row.Get().Preview != "" }, func() {
-					ui.Text(func() string { return row.Get().Preview }).Style(s.FontSize(12), s.LineHeight(1.38), s.TextColor(theme.Text2), s.MaxLines(2), s.Ellipsis("…"))
+					ui.Text(func() string { return row.Get().Preview }).Style(s.FontSize(12), s.LineHeight(1.38), s.TextColor(theme.Text2), s.MaxLines(3), s.Ellipsis("…"))
 				})
 			})
 		})
@@ -753,9 +753,18 @@ func (c *Controller) archiveView() {
 		ui.Row().Style(detailHead, s.BorderWidth(0, 0, 1, 0), s.BorderColor(theme.Line)).Children(func() {
 			ui.Icon(icArchive).Style(s.Width(17), s.Height(17), s.TextColor(theme.Text2))
 			ui.Text("Snoozed and done").Style(detailTitle, s.TextColor(theme.Text), s.Grow(1))
-			ui.ButtonBase().Style(newBtn, s.Background(theme.Fill), s.BorderColor(theme.Line2), s.TextColor(theme.Text)).
-				Label("Mark all done read").OnClick(c.MarkAllDoneRead).
-				Children(func() { ui.Text("Mark all read") })
+			ui.Show(func() bool {
+				for _, r := range c.Rows.Get() {
+					if r.Group == appui.GroupDone {
+						return true
+					}
+				}
+				return false
+			}, func() {
+				ui.ButtonBase().Style(newBtn, s.Background(theme.Fill), s.BorderColor(theme.Line2), s.TextColor(theme.Text)).
+					Label("Mark all done read").OnClick(c.MarkAllDoneRead).
+					Children(func() { ui.Text("Mark all read") })
+			})
 			ui.ButtonBase().Style(newBtn, s.Background(theme.Fill), s.BorderColor(theme.Line2), s.TextColor(theme.Text)).
 				Label("Back to list").OnClick(func() { c.ViewMode.Set("list") }).
 				Children(func() { ui.Text("List view") })

@@ -81,7 +81,7 @@ func TestRound6MorningTenScenes(t *testing.T) {
 	})
 	a.st.Conn.Set(store.Conn{Phase: store.Connected})
 
-	p1 := proto.Pane{ID: "p1", Title: "router.go", Process: "nvim", Dir: "/src/rillmap", Status: proto.Idle}
+	p1 := proto.Pane{ID: "p1", Title: "router.go", Process: "nvim", Dir: "/src/rillmap", Status: proto.Idle, Git: &proto.GitInfo{Branch: "feat/tile-ttl", Files: 3}}
 	p2 := proto.Pane{ID: "p2", Title: "go test ./...", Process: "go", Dir: "/src/rillmap", Status: proto.Idle}
 	p3 := proto.Pane{ID: "p3", Title: "tile-cache", Process: "claude", Agent: "claude", Dir: "/src/rillmap", Status: proto.Working}
 	p4 := proto.Pane{ID: "p4", Title: "dev-server", Process: "vite", Dir: "/src/rillmap", Status: proto.Idle}
@@ -228,6 +228,8 @@ func TestRound6MorningTenScenes(t *testing.T) {
 	if !tt.HasText("Showing: Needs you") || !tt.HasText("Open pane") {
 		t.Fatalf("scene 2 missing filter indicator or Open pane button: %q", tt.Texts())
 	}
+	tt.Advance(agents.AskSettle)
+	tt.Frame()
 	saveScenePNG(t, outDir, "scene-02-inbox-triage.png", tt)
 
 	if err := tt.Click("Show all agents"); err != nil {

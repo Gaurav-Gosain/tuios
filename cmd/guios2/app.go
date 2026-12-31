@@ -46,6 +46,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 	"github.com/Gaurav-Gosain/tuios/internal/fileops"
+	"github.com/Gaurav-Gosain/tuios/internal/gitstate"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/client"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
@@ -116,6 +117,14 @@ type app struct {
 	keepAwakeMode    string
 	keepAwakeLoaded  bool
 	quick            quickTerm
+	dirtyTick        *ui.Signal[int]
+	dirtyByRoot      map[string]dirtyEntry
+	dirtyInFlight    map[string]bool
+}
+
+type dirtyEntry struct {
+	count int
+	at    time.Time
 }
 
 func newApp(opts appOptions) *app {
@@ -161,6 +170,9 @@ func newApp(opts appOptions) *app {
 		workingSince:     map[string]time.Time{},
 		finishedSeen:     map[string]bool{},
 		newPreviewPage:   opts.NewPreviewPage,
+		dirtyTick:        ui.NewSignal(0),
+		dirtyByRoot:      map[string]dirtyEntry{},
+		dirtyInFlight:    map[string]bool{},
 	}
 
 	post := func(fn func()) {
@@ -187,22 +199,8 @@ func newApp(opts appOptions) *app {
 			a.ch.spawn.Show()
 		}
 	}
-	a.ag.OnReview = func() {
-		if row, ok := a.ag.SelectedRow(); ok {
-			a.openReviewForAgent(row)
-			return
-		}
-		a.openMode("review")
-	}
-	a.ag.OnCheckpoints = func() {
-		if row, ok := a.ag.SelectedRow(); ok {
-			a.openReviewForAgent(row)
-			a.Review().OpenCheckpoints()
-			return
-		}
-		a.openMode("review")
-		a.Review().OpenCheckpoints()
-	}
+	a.ag.OnReview = func() { a.openAgentReview(false) }
+	a.ag.OnCheckpoints = func() { a.openAgentReview(true) }
 	a.ag.OnChange = a.syncTrayFromAgents
 	a.ag.OnBack = func() { a.openMode("") }
 	a.ag.OnOpenPane = func(r agents.Row) {
@@ -259,8 +257,7 @@ func newApp(opts appOptions) *app {
 			if a.mode.Peek() == "agents" && a.ag.Filter.Peek() == "needs" {
 				a.openMode("")
 			} else {
-				a.ag.OpenInbox()
-				a.openMode("agents")
+				a.openInbox()
 			}
 		},
 		InboxOpen:  inboxOpen,
@@ -274,6 +271,7 @@ func newApp(opts appOptions) *app {
 			}
 		},
 		AgentsOpen: agentsOpen,
+		AgentCount: ui.NewMemo(func() int { return len(a.ag.Rows.Get()) }),
 		Files: func() {
 			if a.mode.Peek() == "files" {
 				a.openMode("")
@@ -291,10 +289,15 @@ func newApp(opts appOptions) *app {
 		},
 		ReviewOpen: reviewOpen,
 		ReviewCount: ui.NewMemo(func() int {
-			if a.reviewScreen == nil {
-				return 0
+			n := 0
+			if a.reviewScreen != nil {
+				n = a.reviewScreen.ChangedCount()
 			}
-			return a.reviewScreen.ChangedCount()
+			_ = a.dirtyTick.Get()
+			if d := a.dirtyCountForStore(); d > n {
+				n = d
+			}
+			return n
 		}),
 		Preview: func() {
 			if a.mode.Peek() == "preview" {
@@ -470,7 +473,7 @@ func newApp(opts appOptions) *app {
 			a.openMode("agents")
 		}
 	}, "agents.toggle")
-	a.ch.reg.Handle(func() { a.openMode("agents") }, "prefix_inbox")
+	a.ch.reg.Handle(a.openInbox, "prefix_inbox")
 	a.ch.reg.Handle(func() {
 		if s := a.st.Session(a.st.Selected.Peek()); s != nil {
 			if row, ok := a.ag.RowForPane("", s.Focus.Peek()); ok {
@@ -533,9 +536,12 @@ func newApp(opts appOptions) *app {
 		}
 	}, "files.toggle")
 	a.ch.reg.Handle(func() {
-		if a.mode.Peek() == "review" {
+		switch a.mode.Peek() {
+		case "review":
 			a.openMode("")
-		} else {
+		case "agents":
+			a.openAgentReview(false)
+		default:
 			a.openMode("review")
 		}
 	}, "changes.toggle", "agent_review", "prefix_review")
@@ -606,6 +612,22 @@ func (a *app) View() {
 			a.syncRemoteHostStores()
 		})
 	})
+	ui.Effect(func() {
+		var roots []string
+		seen := map[string]bool{}
+		for _, id := range a.st.Sessions.Get() {
+			ss := a.st.Session(id)
+			if ss == nil {
+				continue
+			}
+			sd := ss.Data.Get()
+			if sd.Git != nil && sd.Git.Root != "" && !seen[sd.Git.Root] {
+				seen[sd.Git.Root] = true
+				roots = append(roots, sd.Git.Root)
+			}
+		}
+		a.probeDirtyRoots(roots, false)
+	})
 	a.sh.View()
 	a.popupOverlay()
 	if a.forwardsPanel != nil {
@@ -663,6 +685,8 @@ func (a *app) Detach() {
 		delete(a.remoteClients, h)
 	}
 	clear(a.remoteDialing)
+	clear(a.dirtyByRoot)
+	clear(a.dirtyInFlight)
 	a.mu.Unlock()
 	if local != nil {
 		_ = local.Close()
@@ -672,6 +696,9 @@ func (a *app) Detach() {
 	}
 	if a.forwardsPanel != nil {
 		a.forwardsPanel.StopAll()
+	}
+	if a.filesScreen != nil {
+		a.filesScreen.Machines.Set(nil)
 	}
 	a.st.SetCommander(nil)
 	a.st.Apply(&proto.State{})
@@ -847,45 +874,70 @@ func (a *app) paletteExtras() []*palette.Item {
 	return out
 }
 
-func (a *app) openReviewForAgent(row agents.Row) {
-	if row.Session != "" && a.st.Session(row.Session) != nil {
-		a.st.Select(row.Session)
+func (a *app) openInbox() {
+	a.openMode("agents")
+	a.ag.OpenViewMode("list")
+	a.ag.ActiveTab.Set("conversation")
+	a.ag.Query.Set("")
+	a.ag.Filter.Set("needs")
+	if row, ok := a.ag.SelectedRow(); ok && row.Group == appui.GroupNeeds {
+		return
 	}
-	a.compareView = nil
-	a.mode.Set("review")
-	a.ag.Open.Set(false)
-	if a.filesScreen != nil {
-		a.filesScreen.Open.Set(false)
-	}
-	if a.previewScreen != nil {
-		a.previewScreen.Open.Set(false)
-	}
-	rs := a.Review()
-	rs.Open.Set(true)
-	rs.AgentTarget.Set(row.Key)
-	rs.AgentName.Set(row.Name)
-	rs.AgentStatus.Set(agentStatusLabel(row))
-	dir := ""
-	branch := ""
-	if ss := a.st.Session(row.Session); ss != nil {
-		sd := ss.Data.Peek()
-		dir = sd.WorkDir()
-		if sd.Git != nil {
-			branch = sd.Git.Branch
+	for _, row := range a.ag.Rows.Peek() {
+		if row.Group == appui.GroupNeeds {
+			a.ag.Select(row.Key)
+			return
 		}
 	}
-	rs.Branch.Set(branch)
-	rs.LoadTarget(changes.LoadRequest{
-		Host:    row.Host,
-		Session: row.Session,
-		Window:  row.Window,
-		Dir:     dir,
-		Base:    rs.BaseName.Peek(),
-		Context: rs.ContextLines.Peek(),
-	})
+}
+
+func (a *app) openAgentReview(checkpoints bool) {
+	row, ok := a.ag.SelectedRow()
+	if !ok || row.Session == "" || row.Window == "" {
+		a.notify("The agent is unavailable. Select another agent.")
+		return
+	}
+	a.mu.Lock()
+	cl := a.localClient
+	if row.Host != "" {
+		cl = a.remoteClients[row.Host]
+	}
+	a.mu.Unlock()
+	for _, id := range a.st.Sessions.Peek() {
+		ss := a.st.Session(id)
+		if ss == nil || ss.Host != row.Host {
+			continue
+		}
+		data := ss.Data.Peek()
+		if data.Name != row.Session && ss.ID != row.Session && (cl == nil || cl.SessionName(id) != row.Session) {
+			continue
+		}
+		a.st.Select(id)
+		a.showMode("review", &row)
+		if checkpoints {
+			a.Review().OpenCheckpoints()
+		} else {
+			a.Review().CloseCheckpoints()
+		}
+		return
+	}
+	if row.Host != "" {
+		a.showMode("review", &row)
+		if checkpoints {
+			a.Review().OpenCheckpoints()
+		} else {
+			a.Review().CloseCheckpoints()
+		}
+		return
+	}
+	a.notify("The session is unavailable. Check the machine connection.")
 }
 
 func (a *app) openMode(which string) {
+	a.showMode(which, nil)
+}
+
+func (a *app) showMode(which string, agent *agents.Row) {
 	if which == "" {
 		a.closeToolOverlays()
 	}
@@ -911,7 +963,7 @@ func (a *app) openMode(which string) {
 	}
 	if which == "review" {
 		a.Review().Open.Set(true)
-		a.loadReviewForSelectedSession()
+		a.loadReviewForSelectedSession(agent)
 	}
 	if which == "preview" {
 		a.Preview().Open.Set(true)
@@ -1125,10 +1177,10 @@ func (a *app) selectedSessionName() string {
 	return ""
 }
 
-func (a *app) loadReviewForSelectedSession() {
+func (a *app) loadReviewForSelectedSession(agent *agents.Row) {
 	rs := a.Review()
 	ss := a.st.Session(a.st.Selected.Peek())
-	if ss == nil {
+	if ss == nil && agent == nil {
 		rs.Branch.Set("")
 		rs.AgentTarget.Set("")
 		rs.AgentName.Set("")
@@ -1136,22 +1188,32 @@ func (a *app) loadReviewForSelectedSession() {
 		rs.Diff.Set(nil)
 		return
 	}
-	sd := ss.Data.Peek()
-	sessName := a.selectedSessionName()
-	winID := ss.Focus.Peek()
-	host := ""
-	if p := a.st.Pane(winID); p != nil {
+	var sessName, winID, host, branch, dir string
+	if ss != nil && (agent == nil || ss.Host == agent.Host) {
+		sd := ss.Data.Peek()
+		sessName = a.selectedSessionName()
+		winID = ss.Focus.Peek()
+		host = ss.Host
+		dir = sd.WorkDir()
+		if sd.Git != nil {
+			branch = sd.Git.Branch
+		}
+	}
+	if agent != nil {
+		host, sessName, winID = agent.Host, agent.Session, agent.Window
+	} else if p := a.st.Pane(winID); p != nil && p.Data.Peek().Host != "" {
 		host = p.Data.Peek().Host
 	}
-	branch := ""
-	if sd.Git != nil {
-		branch = sd.Git.Branch
-	}
 	rs.Branch.Set(branch)
-	if row, ok := a.ag.FindAgentForSession(host, sessName); ok {
-		rs.AgentTarget.Set(row.Key)
-		rs.AgentName.Set(row.Name)
-		rs.AgentStatus.Set(agentStatusLabel(row))
+	if agent == nil {
+		if row, ok := a.ag.FindAgentForSession(host, sessName); ok {
+			agent = &row
+		}
+	}
+	if agent != nil {
+		rs.AgentTarget.Set(agent.Key)
+		rs.AgentName.Set(agent.Name)
+		rs.AgentStatus.Set(agentStatusLabel(*agent))
 	} else {
 		rs.AgentTarget.Set("")
 		rs.AgentName.Set("")
@@ -1161,7 +1223,7 @@ func (a *app) loadReviewForSelectedSession() {
 		Host:    host,
 		Session: sessName,
 		Window:  winID,
-		Dir:     sd.WorkDir(),
+		Dir:     dir,
 		Base:    rs.BaseName.Peek(),
 		Context: rs.ContextLines.Peek(),
 	})
@@ -1214,7 +1276,7 @@ func (a *app) loadReviewDiff(ctx context.Context, req changes.LoadRequest) (*rev
 		if err := r.Call("review-diff", params, &out); err != nil {
 			return nil, err
 		}
-		return &review.Diff{
+		diff := &review.Diff{
 			Base:        out.Base,
 			BaseSHA:     out.BaseSHA,
 			Uncommitted: out.Uncommitted,
@@ -1222,7 +1284,11 @@ func (a *app) loadReviewDiff(ctx context.Context, req changes.LoadRequest) (*rev
 			Files:       out.Files,
 			Totals:      out.Totals,
 			Truncated:   out.Truncated,
-		}, nil
+		}
+		if req.Host == "" {
+			a.syncDirtyFromDiff(req.Dir, req.Session, len(diff.Files))
+		}
+		return diff, nil
 	}
 	if req.Dir == "" {
 		return nil, errNoDaemon
@@ -1231,12 +1297,124 @@ func (a *app) loadReviewDiff(ctx context.Context, req changes.LoadRequest) (*rev
 	if err != nil {
 		return nil, err
 	}
-	return review.Build(ctx, review.Options{
+	diff, err := review.Build(ctx, review.Options{
 		Dir:     req.Dir,
 		Base:    resolved,
 		Context: ctxLines,
 		Limits:  review.DefaultLimits,
 	})
+	if err == nil && req.Host == "" {
+		a.syncDirtyFromDiff(req.Dir, req.Session, len(diff.Files))
+	}
+	return diff, err
+}
+
+func (a *app) syncDirtyFromDiff(dir, sessName string, count int) {
+	root := ""
+	if dir != "" {
+		if _, _, r, ok := gitstate.Locate(dir); ok {
+			root = r
+		}
+	}
+	if root == "" && sessName != "" {
+		for _, id := range a.st.Sessions.Peek() {
+			ss := a.st.Session(id)
+			if ss == nil {
+				continue
+			}
+			sd := ss.Data.Peek()
+			if (ss.Name.Peek() == sessName || ss.ID == sessName) && sd.Git != nil && sd.Git.Root != "" {
+				root = sd.Git.Root
+				break
+			}
+		}
+	}
+	if root == "" {
+		return
+	}
+	a.mu.Lock()
+	a.dirtyByRoot[root] = dirtyEntry{count: count, at: time.Now()}
+	a.mu.Unlock()
+	a.postUI(func() { a.dirtyTick.Set(a.dirtyTick.Peek() + 1) })
+}
+
+func (a *app) dirtyCountForStore() int {
+	var roots []string
+	seen := map[string]bool{}
+	for _, id := range a.st.Sessions.Get() {
+		ss := a.st.Session(id)
+		if ss == nil {
+			continue
+		}
+		sd := ss.Data.Get()
+		if sd.Git == nil || sd.Git.Root == "" || seen[sd.Git.Root] {
+			continue
+		}
+		seen[sd.Git.Root] = true
+		roots = append(roots, sd.Git.Root)
+	}
+	if len(roots) == 0 {
+		return 0
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	total := 0
+	for _, root := range roots {
+		if e, ok := a.dirtyByRoot[root]; ok {
+			total += e.count
+		}
+	}
+	return total
+}
+
+func (a *app) probeDirtyRoots(roots []string, force bool) {
+	if len(roots) == 0 {
+		return
+	}
+	now := time.Now()
+	var todo []string
+	a.mu.Lock()
+	if a.detached {
+		a.mu.Unlock()
+		return
+	}
+	for _, root := range roots {
+		if root == "" || a.dirtyInFlight[root] {
+			continue
+		}
+		if e, ok := a.dirtyByRoot[root]; ok && !force && now.Sub(e.at) < 3*time.Second {
+			continue
+		}
+		a.dirtyInFlight[root] = true
+		todo = append(todo, root)
+	}
+	a.mu.Unlock()
+	if len(todo) == 0 {
+		return
+	}
+	go func() {
+		changed := false
+		for _, root := range todo {
+			d, ok := gitstate.ReadDirty(root)
+			count := 0
+			if ok {
+				count = d.Staged + d.Modified + d.Untracked
+			}
+			a.mu.Lock()
+			delete(a.dirtyInFlight, root)
+			if !a.detached {
+				prev, had := a.dirtyByRoot[root]
+				a.dirtyByRoot[root] = dirtyEntry{count: count, at: time.Now()}
+				if !had || prev.count != count {
+					changed = true
+				}
+			}
+			a.mu.Unlock()
+		}
+		if changed {
+			a.postUI(func() { a.dirtyTick.Set(a.dirtyTick.Peek() + 1) })
+		}
+	}()
 }
 
 func (a *app) sendReviewNotes(agentTarget, msg string, _ []review.Note) error {

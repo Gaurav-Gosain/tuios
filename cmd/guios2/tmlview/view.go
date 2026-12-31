@@ -634,8 +634,10 @@ func (r *draw) role(name string, def func() s.Color) func() s.Color {
 		return func() s.Color { return theme.Ok().Mix(theme.Accent(), 0.5) }
 	case "success", "series2":
 		return theme.Ok
-	case "warning", "attention", "busy", "series3":
-		return theme.Need
+	case "warning", "attention", "busy":
+		return theme.AccentText
+	case "series3":
+		return func() s.Color { return theme.Work().Mix(theme.Text(), 0.45) }
 	case "error", "series4":
 		return theme.Err
 	case "edge":

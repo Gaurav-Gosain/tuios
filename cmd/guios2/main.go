@@ -5,6 +5,7 @@ package main
 
 import (
 	"fmt"
+	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -26,12 +27,18 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/guios/cli"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/client"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
+	"github.com/Gaurav-Gosain/tuios/internal/guios/settings"
 	"github.com/Gaurav-Gosain/tuios/internal/serverscope"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 )
 
 func main() {
 	proto.IsDev = mygo.IsDev
+	if runtime.GOOS == "darwin" {
+		if exe, err := os.Executable(); err == nil && bundledTuios(exe) != "" {
+			prepareBundle(exe)
+		}
+	}
 	if err := serverscope.ApplyEnv(); err != nil {
 		fmt.Fprintf(os.Stderr, "guios2: %v.\n", err)
 		os.Exit(1)
@@ -55,6 +62,14 @@ func main() {
 		return
 	}
 	pr := prefs.Load()
+	set := pr.Settings.Peek()
+	if len(set.Shortcuts) > 0 {
+		if err := settings.MigrateShortcuts(&set); err != nil {
+			log.Printf("guios: Could not import shortcuts. Check the configuration files. %v", err)
+		} else {
+			pr.Settings.Set(set)
+		}
+	}
 	mygo.Theme.SetSource(mygo.ThemeSource(pr.Settings.Peek().Appearance))
 	a := newApp(appOptions{Prefs: pr})
 	retryCh := make(chan struct{}, 1)
@@ -186,6 +201,20 @@ func connect(c *ui.Context, a *app, retry <-chan struct{}) {
 			}
 		}
 	}()
+}
+
+func prepareBundle(exe string) {
+	proto.IsDev = func() bool { return false }
+	for key, value := range map[string]string{
+		"PATH":            "/usr/bin:/bin:/usr/sbin:/sbin",
+		"SHELL":           "/bin/zsh",
+		"LANG":            "en_US.UTF-8",
+		"MYGO_GHOSTTY_VT": filepath.Join(filepath.Dir(exe), "..", "Resources", "libghostty-vt.dylib"),
+	} {
+		if os.Getenv(key) == "" {
+			os.Setenv(key, value)
+		}
+	}
 }
 
 func findTuios() string {

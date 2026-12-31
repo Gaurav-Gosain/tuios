@@ -10,6 +10,14 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/diffview"
 )
 
+// CodeFont keeps byte columns aligned when the preferred family is missing.
+func CodeFont(family string) string {
+	if family == "" {
+		family = "JetBrainsMono Nerd Font Mono"
+	}
+	return family + ", Menlo, monospace"
+}
+
 // TabWidth is the column width used to render tabs in code previews and diffs.
 const TabWidth = 4
 
@@ -68,7 +76,7 @@ func SyntaxColor(c diffview.Class) s.Color {
 	case diffview.String:
 		return s.LightDark(s.Hex("#1d6f3d"), s.Hex("#8fe0a8"))
 	case diffview.Number:
-		return s.LightDark(s.Hex("#9c4f10"), s.Hex("#f3b878"))
+		return s.LightDark(s.Hex("#96385f"), s.Hex("#ffabc6"))
 	case diffview.Comment:
 		return s.LightDark(s.Hex("#645f75"), s.Hex("#9b95b0"))
 	case diffview.Operator:
@@ -76,11 +84,11 @@ func SyntaxColor(c diffview.Class) s.Color {
 	case diffview.Punct:
 		return s.LightDark(s.Hex("#555068"), s.Hex("#b5b0c7"))
 	case diffview.Preproc:
-		return s.LightDark(s.Hex("#8a4620"), s.Hex("#ebb382"))
+		return s.LightDark(s.Hex("#754897"), s.Hex("#dab4ff"))
 	case diffview.Tag:
 		return s.LightDark(s.Hex("#a82c4f"), s.Hex("#f28fa8"))
 	case diffview.Attr:
-		return s.LightDark(s.Hex("#875314"), s.Hex("#e5c27b"))
+		return s.LightDark(s.Hex("#275c92"), s.Hex("#96caff"))
 	case diffview.Heading:
 		return s.LightDark(s.Hex("#1e5cc2"), s.Hex("#8cb8ff"))
 	case diffview.Meta:

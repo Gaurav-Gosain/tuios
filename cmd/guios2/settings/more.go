@@ -83,16 +83,29 @@ func agents(w *Window) []group {
 	if missing {
 		detail = locales.SetApprovalsNeedsIntegration()
 	}
-	out := []group{{title: locales.SetApprovals(), rows: []row{{label: locales.SetApprovalsRow(), detail: detail, words: "permission prompts",
-		control: confToggle(w, locales.SetApprovalsRow(),
-			func(c *config.UserConfig) bool { return c != nil && len(c.Agents.Approvals.Enabled) > 0 },
-			func(c *config.UserConfig, on bool) {
-				if !on {
-					c.Agents.Approvals.Enabled = nil
-				} else if !slices.Contains(c.Agents.Approvals.Enabled, "claude-code") {
-					c.Agents.Approvals.Enabled = append(c.Agents.Approvals.Enabled, "claude-code")
+	out := []group{{title: locales.SetApprovals(), rows: []row{
+		{label: locales.SetApprovalsRow(), detail: detail, words: "permission prompts",
+			control: confToggle(w, locales.SetApprovalsRow(),
+				func(c *config.UserConfig) bool { return c != nil && len(c.Agents.Approvals.Enabled) > 0 },
+				func(c *config.UserConfig, on bool) {
+					if !on {
+						c.Agents.Approvals.Enabled = nil
+					} else if !slices.Contains(c.Agents.Approvals.Enabled, "claude-code") {
+						c.Agents.Approvals.Enabled = append(c.Agents.Approvals.Enabled, "claude-code")
+					}
+				})},
+		{label: locales.SetResumeAgents(), detail: locales.SetResumeAgentsDetail(), control: confChoose(w, locales.SetResumeAgents(),
+			func(c *config.UserConfig) string {
+				if c != nil && (c.Daemon.ResumeAgents == "auto" || c.Daemon.ResumeAgents == "off") {
+					return c.Daemon.ResumeAgents
 				}
-			})}}}}
+				return "ask"
+			},
+			func(c *config.UserConfig, v string) { c.Daemon.ResumeAgents = v },
+			func() []opt[string] {
+				return opts([]string{"ask", "auto", "off"}, locales.SetResumeAsk(), locales.SetResumeAuto(), locales.SetResumeOff())
+			})},
+	}}}
 	if len(rows) > 0 {
 		out = append(out, group{title: locales.SetSkills(), detail: locales.SetSkillsDetail(), rows: rows})
 	}
@@ -282,7 +295,7 @@ func shellPage(w *Window) []group {
 		login = shell.Login()
 	}
 	return []group{
-		{title: locales.SetShellGroup(), detail: locales.SetShellGroupDetail(), rows: []row{
+		{detail: locales.SetShellGroupDetail(), rows: []row{
 			{label: locales.SetShell(), detail: locales.SetShellDetail(proto.ShortDir(login)), words: "login zsh bash fish", control: func() { w.shellField(login) }},
 			{label: locales.SetScrollback(), detail: locales.SetScrollbackDetail(), words: "history", control: choose(w, locales.SetScrollback(), func(s *settings.Settings) *int { return &s.Scrollback }, w.scrollbacks)},
 		}},

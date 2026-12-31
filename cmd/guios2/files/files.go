@@ -334,7 +334,7 @@ func message(title, detail string) {
 
 func (t *Tree) header() {
 	ui.Row().Style(s.Height(30), s.NoShrink(true), s.Padding(0, 8, 4, 16), s.Gap(2), s.Align(s.Center), s.Width(s.Fill)).Children(func() {
-		ui.Text(func() string { return t.short(t.o.Root()) }).Style(s.FontSize(12), s.TextColor(theme.Text4), s.SingleLine(true), s.Grow(1), s.MinWidth(0)).
+		ui.Text(func() string { return t.folderTitle() }).Style(s.FontSize(12), s.TextColor(theme.Text4), s.SingleLine(true), s.Grow(1), s.MinWidth(0)).
 			Tooltip(t.o.Root)
 		b := ui.Row().Style(s.Height(24), s.Width(28), s.Radius(6), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
 			s.Cursor(s.CursorPointer), s.Hover(s.Background(s.Palette.Surface)))
@@ -348,6 +348,18 @@ func (t *Tree) header() {
 			m.Item("Close every folder").OnClick(t.closeAll)
 		}))
 	})
+}
+
+func (t *Tree) folderTitle() string {
+	label := t.short(t.o.Root())
+	if len([]rune(label)) <= 28 {
+		return label
+	}
+	folder := path.Base(label)
+	if folder == label {
+		return label
+	}
+	return "…/" + folder
 }
 
 func (t *Tree) short(p string) string {
@@ -874,7 +886,7 @@ func (t *Tree) askBar() {
 			})
 			d := ui.Row().Style(s.Height(26), s.Padding(0, 10), s.Radius(6), s.Align(s.Center), s.Cursor(s.CursorPointer), s.Background(s.Palette.Danger))
 			d.Label(q.action).Tooltip(q.action + " (Enter)").Focusable().Role(ui.RoleButton).OnClick(func() { t.ask.Set(nil); q.run() }).Children(func() {
-				ui.Text(q.action).Style(s.FontSize(12), s.FontWeight(s.Medium), s.TextColor(s.RGB(255, 255, 255)))
+				ui.Text(q.action).Style(s.FontSize(12), s.FontWeight(s.Medium), s.TextColor(theme.Base))
 			})
 		})
 	})
@@ -887,7 +899,7 @@ func (t *Tree) copyPath(it item) {
 
 func (t *Tree) openSystem(it item) {
 	if t.o.Remote() {
-		t.note.Set("The file is on another machine. guios can open only files on this machine.")
+		t.note.Set("You can open only files on this machine with the system app. Copy the file here first.")
 		return
 	}
 	if err := mygo.Shell.OpenPath(it.path); err != nil {

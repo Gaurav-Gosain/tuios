@@ -70,6 +70,7 @@ type Look struct {
 }
 
 func openIn(c *ui.Context, path string, o Options) *Look {
+	o.Mono = theme.CodeFont(o.Mono)
 	ctx, cancel := context.WithCancel(context.Background())
 	l := &Look{
 		Path: path, Name: filepath.Base(path), o: o, ctx: ctx, cancel: cancel, since: time.Now(),

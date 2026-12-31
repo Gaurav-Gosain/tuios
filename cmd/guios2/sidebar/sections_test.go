@@ -63,7 +63,7 @@ func newStore(n int) (*store.Store, *fakeDaemon) {
 func TestSectionsFollowTheSetting(t *testing.T) {
 	st, _ := newStore(3)
 	order := ui.NewSignal("sessions,agents")
-	tt, _ := sidebarTester(t, st, Options{Sections: order})
+	tt, _ := sidebarTester(t, st, Options{Sections: order, AgentCount: ui.NewSignal(1)})
 	if tt.HasText("Files") {
 		t.Errorf("files shows though the setting leaves it out")
 	}

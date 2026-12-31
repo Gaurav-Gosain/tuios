@@ -661,7 +661,7 @@ func (sc *Screen) leftColumn() {
 				if len(srvs) == 0 {
 					ui.Column().Style(s.Padding(20), s.Gap(6)).Children(func() {
 						ui.Text("No dev server found").Style(s.FontSize(13.5), s.FontWeight(s.Semibold), s.TextColor(theme.Text))
-						ui.Text("Start a web server in a pane and click Refresh.").Style(s.FontSize(12.5), s.TextColor(theme.Text3))
+						ui.Text("Start a web server in a pane. Click Refresh.").Style(s.FontSize(12.5), s.TextColor(theme.Text3))
 					})
 					return
 				}
@@ -698,6 +698,8 @@ func (sc *Screen) leftColumn() {
 }
 
 func (sc *Screen) rightColumn() {
+	noServer := func() bool { return sc.Selected.Get() == 0 }
+	inactive := s.Disabled(s.Opacity(0.45), s.Cursor(s.CursorDefault))
 	win := ui.Current().Size()
 	compact := func() bool { return win.Get().Width < 960 }
 	ui.Column().Style(pvRightPane, s.Background(theme.Pane), s.BorderColor(theme.Line)).Children(func() {
@@ -716,11 +718,11 @@ func (sc *Screen) rightColumn() {
 			})
 			in.Style(s.Width(160), s.MinWidth(0), s.Shrink(1), s.Height(30), s.Padding(0, 10), s.Radius(7), s.BorderWidth(1),
 				s.Background(theme.Well), s.BorderColor(theme.Line), s.Focused(s.BorderColor(s.Palette.Accent)), s.Font(sc.opts.MonoFont), s.FontSize(12),
-				s.TextColor(theme.Text), s.PlaceholderColor(theme.Text3)).Label("Page path").FocusRing(false)
-			ui.ButtonBase().Style(pvBtn, s.Background(theme.Fill), s.BorderColor(theme.Line), s.TextColor(theme.Text)).
-				Label("Load path").OnClick(func() { sc.OpenServer(sc.Selected.Peek(), sc.Path.Peek()) }).
+				s.TextColor(theme.Text), s.PlaceholderColor(theme.Text3), inactive).Label("Page path").FocusRing(false).Disabled(noServer)
+			ui.ButtonBase().Style(pvBtn, s.Background(theme.Fill), s.BorderColor(theme.Line), s.TextColor(theme.Text), inactive).
+				Disabled(noServer).Label("Load path").OnClick(func() { sc.OpenServer(sc.Selected.Peek(), sc.Path.Peek()) }).
 				Children(func() { ui.Text("Go") })
-			ui.Show(sc.WebViewReady.Get, func() {
+			ui.Show(func() bool { return !noServer() && sc.WebViewReady.Get() }, func() {
 				ui.ButtonBase().Style(pvBtn,
 					s.Background(func() s.Color {
 						if sc.Picking.Get() {
@@ -755,10 +757,14 @@ func (sc *Screen) rightColumn() {
 		ui.Row().Style(s.Direction(s.Horizontal), s.Grow(1), s.Width(s.Fill), s.MinHeight(0)).Children(func() {
 			ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Height(s.Fill), s.MinHeight(0)).Children(func() {
 				ui.Dynamic(func() {
-					if sc.Selected.Get() == 0 {
+					if noServer() {
 						ui.Column().Style(s.Grow(1), s.Justify(s.Center), s.Padding(16), s.Align(s.Center), s.Gap(6)).Children(func() {
-							ui.Text("Select a dev server").Style(s.TextAlign(s.Center), s.FontSize(14), s.FontWeight(s.Semibold), s.TextColor(theme.Text))
-							ui.Text("Pick an element on the live page to send a note to the agent.").Style(s.TextAlign(s.Center), s.FontSize(12.5), s.TextColor(theme.Text3))
+							ui.Text(func() string {
+								if len(sc.Servers.Get()) == 0 {
+									return "No page to preview"
+								}
+								return "Select a dev server"
+							}).Style(s.TextAlign(s.Center), s.FontSize(14), s.FontWeight(s.Semibold), s.TextColor(theme.Text))
 						})
 						return
 					}
@@ -782,6 +788,9 @@ func (sc *Screen) rightColumn() {
 			})
 			ui.Box().Style(s.Grow(1))
 			ui.Text(func() string {
+				if noServer() {
+					return ""
+				}
 				if sc.Picking.Get() {
 					return "Hover outlines an element. Click opens a note. Esc leaves."
 				}
