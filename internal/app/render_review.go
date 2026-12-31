@@ -689,7 +689,7 @@ func (m *OS) reviewHeader(pal *chromekit.Palette, width int) []reviewSeg {
 func (m *OS) reviewListLines(width, paneH int, pal *chromekit.Palette) []string {
 	r := &m.review
 	out := make([]string, paneH)
-	if r.file != r.listShown {
+	if r.file != r.listShown || r.pageRows > paneH {
 		r.listShown = r.file
 		if r.file < r.listScroll {
 			r.listScroll = r.file
