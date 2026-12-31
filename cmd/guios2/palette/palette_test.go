@@ -348,3 +348,18 @@ func TestFrame(t *testing.T) {
 		f.Close()
 	}
 }
+
+func TestExactPaneBeatSessionDetail(t *testing.T) {
+	r := setup(t)
+	far := &proto.State{Sessions: []proto.Session{{ID: "lab", Name: "Atlas", Pane: proto.Pane{Process: "Deploy"}, Panes: []proto.Pane{{ID: "one", Title: "Deploy", Named: true}, {ID: "two", Title: "Shell"}}}}}
+	r.st.ApplyHost("juniper", far)
+	r.pal.ShowWith("Deploy")
+	r.tt.Frame()
+	if r.pal.Chosen.Peek() != "p:one" || !r.tt.HasText("juniper / Atlas") {
+		t.Fatal(r.pal.Chosen.Peek(), r.tt.Texts())
+	}
+	r.tt.Key(0, ui.KeyEnter)
+	if r.st.Selected.Peek() != "lab" || r.st.Session("lab").Focus.Peek() != "one" {
+		t.Fatal("wrong pane")
+	}
+}

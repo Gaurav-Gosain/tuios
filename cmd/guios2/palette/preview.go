@@ -93,7 +93,7 @@ func BuildPreview(st *store.Store, it *Item, width, height float32) PreviewState
 					HasDiagram: len(cells) > 0,
 					Cells:      cells,
 					Title:      it.Title,
-					Detail:     "Focus this pane in " + sess.Name.Peek() + ".",
+					Detail:     "Focus this pane in " + sess.Caption() + ".",
 				}
 			}
 		}

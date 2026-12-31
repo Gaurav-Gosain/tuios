@@ -226,18 +226,18 @@ func (p *Palette) Items() []*Item {
 	st := p.st
 	for i, id := range st.Sessions.Peek() {
 		ss := st.Session(id)
-		if ss == nil {
+		if ss == nil || ss.Offline.Peek() {
 			continue
 		}
 		d := ss.Data.Peek()
 		var parts []string
-		if pr := ss.Project.Peek(); pr != "" && !strings.EqualFold(pr, "sessions") {
+		if pr := strings.TrimPrefix(ss.Project.Peek(), ss.Host+"/"); pr != "" && !strings.EqualFold(pr, "sessions") {
 			parts = append(parts, pr)
 		}
 		if d.Process != "" {
 			parts = append(parts, d.Process)
 		}
-		it := &Item{Key: "s:" + id, Kind: KindSession, Title: ss.Name.Peek(), Detail: strings.Join(parts, " · "), Status: ss.Status.Peek(),
+		it := &Item{Key: "s:" + id, Kind: KindSession, Title: ss.Caption(), Detail: strings.Join(parts, " · "), Status: ss.Status.Peek(),
 			run: func() { st.Select(id) }}
 		if i < 9 {
 			it.Window = actions.ChordFor("mod+"+string(rune('1'+i)), p.OS)
@@ -246,10 +246,10 @@ func (p *Palette) Items() []*Item {
 	}
 	for _, id := range st.Sessions.Peek() {
 		ss := st.Session(id)
-		if ss == nil || len(ss.Panes.Peek()) < 2 {
+		if ss == nil || ss.Offline.Peek() || len(ss.Panes.Peek()) < 2 {
 			continue
 		}
-		name := ss.Name.Peek()
+		name := ss.Caption()
 		for _, pid := range ss.Panes.Peek() {
 			pn := st.Pane(pid)
 			if pn == nil {
@@ -545,7 +545,17 @@ func (p *Palette) body() {
 	}
 	rows := ui.NewMemoFunc(func() []row { return sp.rank(items, p.Query.Get()) }, nil)
 	ui.Watch(func() string { return p.Query.Get() }, func(string, string) {
-		p.Chosen.Set(firstOn(rows.Peek()))
+		choice := firstOn(rows.Peek())
+		if sp.preview {
+			q := strings.TrimSpace(p.Query.Peek())
+			for _, r := range rows.Peek() {
+				if it := r.it; it != nil && !it.Off && (it.Kind == KindSession || it.Kind == KindPane) && strings.EqualFold(it.Title, q) {
+					choice = it.Key
+					break
+				}
+			}
+		}
+		p.Chosen.Set(choice)
 		p.Closing.Set("")
 	})
 	chosen := ui.NewSelector[string](p.Chosen)
@@ -739,7 +749,7 @@ func (p *Palette) breadcrumb() string {
 	if sess == nil {
 		return ""
 	}
-	parts := []string{sess.Name.Get()}
+	parts := []string{sess.Caption()}
 	wsNum := sess.Workspace.Get()
 	for _, w := range sess.Workspaces.Get() {
 		if w.N == wsNum && w.Name != "" {
