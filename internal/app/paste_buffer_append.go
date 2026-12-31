@@ -2,6 +2,7 @@ package app
 
 import (
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -43,26 +44,37 @@ func (m *OS) AppendToNewestBuffer(text string, line bool) tea.Cmd {
 	call := m.bufferCall()
 	return func() tea.Msg {
 		var res struct {
-			Name    string `json:"name"`
-			Data    string `json:"data"`
-			DataB64 string `json:"data_b64"`
+			Name    string  `json:"name"`
+			Data    *string `json:"data"`
+			DataB64 *string `json:"data_b64"`
 		}
+		var prev string
 		if raw, err := call("show-buffer", map[string]any{"encoding": "base64"}); err == nil {
-			_ = jsonx.Unmarshal(raw, &res)
+			if err := jsonx.Unmarshal(raw, &res); err != nil {
+				return PasteBufferAppendedMsg{Err: err}
+			}
+			if res.Name == "" || res.Data == nil && res.DataB64 == nil {
+				return PasteBufferAppendedMsg{Err: errors.New("the buffer reply is incomplete")}
+			}
+			if res.Data != nil {
+				prev = *res.Data
+			}
+			if res.DataB64 != nil && *res.DataB64 != "" {
+				b, err := base64.StdEncoding.DecodeString(*res.DataB64)
+				if err != nil {
+					return PasteBufferAppendedMsg{Err: err}
+				}
+				prev = string(b)
+			}
 		} else if !isNoBufferErr(err) {
 			return PasteBufferAppendedMsg{Err: err}
-		}
-		if res.DataB64 != "" {
-			if b, err := base64.StdEncoding.DecodeString(res.DataB64); err == nil {
-				res.Data = string(b)
-			}
 		}
 		params := map[string]any{"data": text}
 		whole := text
 		if res.Name != "" {
-			add := appendSep(res.Data, line) + text
+			add := appendSep(prev, line) + text
 			params = map[string]any{"name": res.Name, "data": add, "append": true}
-			whole = res.Data + add
+			whole = prev + add
 		}
 		raw, err := call("set-buffer", params)
 		if err != nil {
