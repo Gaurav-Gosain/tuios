@@ -35,6 +35,12 @@ func runChart(args []string, sio IO) int {
 	}
 	h := max(*height, 1)
 	horizontal := *kind == "bar" && len(labels) > 0
+	switch *kind {
+	case "line", "bar", "area", "spark":
+	default:
+		fmt.Fprintln(sio.Err, "The chart type is invalid. Use line, area, bar or spark.")
+		return Usage
+	}
 	switch {
 	case *kind == "spark":
 		h = 1
