@@ -83,6 +83,7 @@ const (
 	pageOverhead    = 4 << 10
 	scanMax         = 32 << 20
 	scanFirst       = 1 << 20
+	scanLast        = 64 << 10
 	lineMax         = 16 << 20
 	// LCSCellsPerCall bounds the longest common subsequence work of one call:
 	// the cells of every table the call's diffs fill, together. A cell is a
@@ -540,6 +541,9 @@ func (r *reader) back(to cursorPos, id string, atEnd bool) (Page, error) {
 		}
 	}
 	window := int64(scanFirst)
+	if atEnd && r.opts.Limit == 1 && (r.opts.Format == FormatClaude || r.opts.Format == FormatCodex) {
+		window = scanLast
+	}
 	have, held := []byte(nil), stop
 	for {
 		start := max(stop-window, 0)
@@ -568,7 +572,7 @@ func (r *reader) back(to cursorPos, id string, atEnd bool) (Page, error) {
 		}
 		r.trimmed = false
 		entries := r.decode(lines, base, decodeBounds{before: before, keepLast: r.opts.Limit + 1})
-		if len(entries) >= r.opts.Limit || start == 0 || window >= scanMax || r.opts.Enough != nil && r.opts.Enough(entries) {
+		if len(entries) >= r.opts.Limit && (window >= scanFirst || len(entries) > r.opts.Limit) || start == 0 || window >= scanMax || r.opts.Enough != nil && r.opts.Enough(entries) {
 			if r.opts.imageID != "" {
 				return Page{Entries: entries}, nil
 			}
