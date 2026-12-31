@@ -27,6 +27,7 @@ import (
 )
 
 type copyRow struct {
+	progressAt       time.Time
 	ID               string                 `json:"id"`
 	Name             string                 `json:"name"`
 	Src              session.Endpoint       `json:"src"`
@@ -62,6 +63,18 @@ type copyRow struct {
 	Created          int64                  `json:"created"`
 	Pane             string                 `json:"pane"`
 	Relay            *session.TransferRelay `json:"relay"`
+}
+
+const copyQuietAfter = 3 * time.Second
+
+func (r *copyRow) progressNote() string {
+	if r.State != "running" || r.host() == "" || r.progressAt.IsZero() {
+		return ""
+	}
+	if d := time.Since(r.progressAt); d >= copyQuietAfter {
+		return fmt.Sprintf("No progress for %d seconds. The copy is still running.", int(d.Seconds()))
+	}
+	return ""
 }
 
 func (r *copyRow) ended() bool {
@@ -241,6 +254,7 @@ func (f *follower) subscribe() {
 
 func (f *follower) add(r *copyRow) {
 	f.mu.Lock()
+	r.progressAt = time.Now()
 	f.ids = append(f.ids, r.ID)
 	f.rows[r.ID] = r
 	f.mu.Unlock()
@@ -353,8 +367,14 @@ func (f *follower) update(r *copyRow) {
 		f.mu.Unlock()
 		return
 	}
-	f.rows[r.ID] = r
 	f.heard = time.Now()
+	if old.State == r.State && old.Done == r.Done && old.Wire == r.Wire &&
+		old.FilesDone == r.FilesDone && old.Current == r.Current && old.CurrentDone == r.CurrentDone {
+		r.progressAt = old.progressAt
+	} else {
+		r.progressAt = f.heard
+	}
+	f.rows[r.ID] = r
 	was := f.lastState[r.ID]
 	f.lastState[r.ID] = r.State
 	if r.Rate > 0 {
@@ -402,7 +422,12 @@ func (f *follower) jsonRow(r *copyRow, was string) {
 		}
 		f.mu.Unlock()
 		if due {
-			f.emit(withRelay(r, map[string]any{"event": "progress", "id": r.ID, "state": r.State, "done": r.Done, "size": r.Size, "rate": r.Rate, "eta_ms": r.ETAms, "files": r.Files, "files_done": r.FilesDone, "current": r.Current, "wire_bytes": r.Wire}))
+			ev := map[string]any{"event": "progress", "id": r.ID, "state": r.State, "done": r.Done, "size": r.Size, "rate": r.Rate, "eta_ms": r.ETAms, "files": r.Files, "files_done": r.FilesDone, "current": r.Current, "wire_bytes": r.Wire}
+			if note := r.progressNote(); note != "" {
+				ev["message"] = note
+				ev["rate"], ev["eta_ms"] = 0, 0
+			}
+			f.emit(withRelay(r, ev))
 		}
 	}
 }
@@ -443,12 +468,15 @@ func (f *follower) plainRow(r *copyRow, was string) {
 	}
 	if r.State == "running" {
 		f.mu.Lock()
-		due := time.Since(f.lastPlain[r.ID]) >= 10*time.Second
+		note := r.progressNote()
+		due := time.Since(f.lastPlain[r.ID]) >= 10*time.Second || (note != "" && !f.lastPlain[r.ID].After(r.progressAt))
 		if due {
 			f.lastPlain[r.ID] = time.Now()
 		}
 		f.mu.Unlock()
-		if due && r.Size > 0 {
+		if due && note != "" {
+			_, _ = fmt.Fprintf(f.stderr, "%s: %s\n", r.shownName(), note)
+		} else if due && r.Size > 0 {
 			_, _ = fmt.Fprintf(f.stderr, "%s: %s of %s (%d%%)%s\n", r.shownName(), units.Bytes(r.Done), units.Bytes(r.Size), percent(r.Done, r.Size), f.rateText(r))
 		}
 	}
@@ -760,6 +788,9 @@ func (f *follower) block(r *copyRow) []string {
 	case "conflict":
 		return append(lines, "  "+f.paint(pal.Warning, capitalize(stateWords(r))+"."))
 	}
+	if note := r.progressNote(); note != "" {
+		lines = append(lines, "  "+f.paint(pal.Warning, note))
+	}
 	if r.Kind == "dir" {
 		now := ""
 		if r.Current != "" {
@@ -785,6 +816,9 @@ func (f *follower) relayLines(r *copyRow) []string {
 }
 
 func (f *follower) rateLine(r *copyRow) string {
+	if r.progressNote() != "" {
+		return ""
+	}
 	if r.State == "verifying" {
 		return "  " + f.dim("checks")
 	}

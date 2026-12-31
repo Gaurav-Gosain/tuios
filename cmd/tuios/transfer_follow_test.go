@@ -114,3 +114,47 @@ func TestTransferStatusDoesNotClaimSkippedFilesWereCopied(t *testing.T) {
 		})
 	}
 }
+
+func TestSlowHostCopyReportsNoProgress(t *testing.T) {
+	var out bytes.Buffer
+	f := newFollower(nil, outJSON, true)
+	f.stdout = &out
+	row := copyRow{ID: "c1", Name: "big", State: "running", Dst: session.Endpoint{Host: "far"}, Size: 1024, Done: 42, Rate: 100, ETAms: 9820}
+	first := row
+	f.add(&first)
+	first.progressAt = time.Now().Add(-4 * time.Second)
+	out.Reset()
+	f.update(&row)
+	var ev struct {
+		Event, Message string
+		Rate           int
+		ETAms          int `json:"eta_ms"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &ev); err != nil || ev.Event != "progress" || !strings.Contains(ev.Message, "No progress") || ev.Rate != 0 || ev.ETAms != 0 {
+		t.Fatalf("a quiet copy reported %s", out.String())
+	}
+	f.pal = theme.UIPtr()
+	if got := strings.Join(f.block(&row), "\n"); !strings.Contains(got, "No progress") || strings.Contains(got, "/s") {
+		t.Errorf("a quiet copy showed %q", got)
+	}
+	out.Reset()
+	f.stderr = &out
+	f.lastPlain[row.ID] = first.progressAt
+	f.plainRow(&row, "running")
+	f.plainRow(&row, "running")
+	if strings.Count(out.String(), "No progress") != 1 {
+		t.Errorf("plain output %q", out.String())
+	}
+	next := row
+	next.Done++
+	f.update(&next)
+	if got := next.progressNote(); got != "" {
+		t.Errorf("after progress got %q", got)
+	}
+	for _, state := range []string{"waiting", "verifying", "paused", "done"} {
+		row.State = state
+		if note := row.progressNote(); note != "" {
+			t.Errorf("%s copy showed %q", state, note)
+		}
+	}
+}
