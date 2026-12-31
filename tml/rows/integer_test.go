@@ -14,3 +14,16 @@ func TestRowsKeepIntegerDigits(t *testing.T) {
 		}
 	}
 }
+
+func TestExactKeepsLargeCellDigits(t *testing.T) {
+	for _, s := range []string{"9007199254740993.0", "-9.007199254740993e15", "$9,007,199,254,740,993.00", "1000000000000000100"} {
+		if v, ok := Exact(s); ok {
+			t.Errorf("The cell %q became %.0f.", s, v)
+		}
+	}
+	for _, s := range []string{"9007199254740992.0", "-9.007199254740992e15", "$9,007,199,254,740,992.00", "1e18"} {
+		if _, ok := Exact(s); !ok {
+			t.Errorf("The cell %q must stay numeric.", s)
+		}
+	}
+}
