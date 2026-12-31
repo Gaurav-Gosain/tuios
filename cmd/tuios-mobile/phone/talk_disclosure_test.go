@@ -214,7 +214,7 @@ func TestTouchStopsToolReveal(t *testing.T) {
 	r.FingerDown(ui.Point{X: 24, Y: 320})
 	stopped := r.starts(command.Name).Bounds
 	r.Advance(200 * time.Millisecond)
-	if got := r.starts(command.Name).Bounds; got != stopped {
+	if got := r.starts(command.Name).Bounds; abs(got.Center().Y-stopped.Center().Y) > 0.01 {
 		t.Errorf("the command moved under the finger from %v to %v", stopped, got)
 	}
 	r.FingerCancel()

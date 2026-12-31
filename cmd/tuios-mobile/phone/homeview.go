@@ -190,17 +190,20 @@ func (a *App) questionWords() string {
 	if a.scale() >= hugeText && a.compactAgents() && a.width() < 420 {
 		return plural(n, "asks", "ask")
 	}
-	switch n {
-	case 0:
+	if n == 0 {
 		if a.reach.Get() == reachWaits {
 			return "Checking for questions"
 		}
 		return "No questions"
-	case 1:
-		return "1 needs you"
-	default:
-		return strconv.Itoa(n) + " need you"
 	}
+	return questionCount(n)
+}
+
+func questionCount(n int) string {
+	if n == 1 {
+		return "1 needs you"
+	}
+	return strconv.Itoa(n) + " need you"
 }
 
 func (a *App) homeNeedsYou() {

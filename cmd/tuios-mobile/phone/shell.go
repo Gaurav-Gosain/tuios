@@ -307,6 +307,7 @@ func (a *App) warmFonts() {
 	}
 	type warmItem struct {
 		draw  s.Attr
+		words []string
 		extra []s.Attr
 		icons []warmIcon
 	}
@@ -331,24 +332,19 @@ func (a *App) warmFonts() {
 		const base = "cv11, ss01"
 		const tab = "cv11, ss01, tnum"
 		return []warmItem{
+			{draw: s.Of(uiFace(font.Title, 0, base), s.LetterSpacing(-0.6)), words: []string{questionCount(1), questionCount(2), "34567890 asks"}},
 			{draw: uiFace(font.Sheet, 0, base)},
 			{draw: uiFace(font.Header, 0, base), extra: []s.Attr{uiFace(font.Header, 0, tab)}},
-			{draw: uiFace(font.Name, 0, base)},
 			{draw: uiFace(font.Name, 400, "")},
 			{draw: uiFace(font.Body, 0, base)},
 			{draw: uiFace(font.Body, 500, base)},
 			{draw: monoWarm(font.Command)},
-			{draw: uiFace(font.Button, 0, base)},
 			{draw: uiFace(font.Line, 0, base), extra: []s.Attr{uiFace(font.Line, 0, tab)}},
 			{draw: uiFace(font.Line, 500, base)},
-			{draw: uiFace(font.Line, 600, base)},
+			{draw: uiFace(font.Line, 600, base), extra: []s.Attr{uiFace(font.Line, 600, tab)}},
 			{draw: uiFace(font.Section, 0, base), extra: []s.Attr{uiFace(font.Section, 0, tab)}},
 			{draw: uiFace(font.Small, 0, base), extra: []s.Attr{uiFace(font.Small, 0, tab)}},
 			{draw: uiFace(workFont, 0, base)},
-			{draw: uiFace(fontStep, 400, base), extra: []s.Attr{uiFace(fontStep, 400, tab)}},
-			{draw: uiFace(fontStep, 500, base)},
-			{draw: uiFace(fontStep, 600, base), extra: []s.Attr{uiFace(fontStep, 600, tab)}},
-			{draw: uiFace(fontResult, 0, base), extra: []s.Attr{uiFace(fontResult, 0, tab)}},
 			{draw: monoWarm(fontCode)},
 			{icons: []warmIcon{
 				{"columns-2", 20}, {"rows-2", 20}, {"plus", 20}, {"chevrons-right", 20}, {"maximize-2", 20}, {"x", 20},
@@ -363,6 +359,7 @@ func (a *App) warmFonts() {
 		}
 	}
 	ui.Show(func() bool { return step.Get() >= 0 }, func() {
+		revision := a.ver.Peek()
 		var box ui.Element
 		box = ui.Box().PassThrough(true).AccessHidden(true).Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Size(s.Px(1))).Draw(func(pt *ui.Painter, _ ui.Rect) {
 			if all == nil {
@@ -371,6 +368,11 @@ func (a *App) warmFonts() {
 			i := step.Peek()
 			if i >= len(all)*len(samples) {
 				c.Post(func() { step.Set(-1) })
+				return
+			}
+			if now := a.ver.Peek(); now != revision {
+				revision = now
+				c.Post(func() { box.Repaint() })
 				return
 			}
 			it, part := all[i%len(all)], i/len(all)
@@ -387,7 +389,11 @@ func (a *App) warmFonts() {
 					}
 					return
 				}
-				l := pt.ShapeText(samples[part], it.draw, 0)
+				sample := samples[part]
+				if part < len(it.words) {
+					sample = it.words[part]
+				}
+				l := pt.ShapeText(sample, it.draw, 0)
 				pt.Text(l, 50, 0, ink)
 				if part != 1 {
 					return

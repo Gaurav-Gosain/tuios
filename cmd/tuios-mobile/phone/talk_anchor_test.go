@@ -125,3 +125,31 @@ func TestReturnToAgentKeepsPlace(t *testing.T) {
 		}
 	}
 }
+
+func TestLatestCountKeepsItsCenter(t *testing.T) {
+	for _, size := range [][2]float32{{393, 852}, {1024, 768}} {
+		r := openTalk(t, 90, size[0], size[1])
+		r.x = size[0] / 2
+		r.scroll(-967)
+		line, y := r.near()
+		center := func() ui.Point {
+			button, ok := r.AccessNamed("Jump to the latest message")
+			if !ok {
+				t.Fatal("missing Latest")
+			}
+			return button.Bounds.Center()
+		}
+		at := center()
+		for i, n := range []int{9, 1} {
+			r.b.grow(n)
+			r.b.mark(uint64(9 + i))
+			label := strconv.Itoa(9+i) + " new"
+			r.until(label, func() bool { return r.HasText(label) })
+			r.settle()
+			r.wantAt(label, line, y)
+			if got := center(); abs(got.X-at.X) > 0.5 || abs(got.Y-at.Y) > 0.5 {
+				t.Fatalf("%s moved Latest from %v to %v", label, at, got)
+			}
+		}
+	}
+}
