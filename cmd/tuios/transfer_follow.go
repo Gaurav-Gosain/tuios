@@ -118,7 +118,7 @@ const (
 
 func exitForCode(code string) int {
 	switch code {
-	case session.ErrVerbForbidden:
+	case session.ErrVerbForbidden, session.ErrVerbHeld, session.ErrVerbStaleHold:
 		return exitCopyRefused
 	case session.ErrVerbHostUnreachable, session.ErrVerbHostRefused:
 		return exitCopyNoHost

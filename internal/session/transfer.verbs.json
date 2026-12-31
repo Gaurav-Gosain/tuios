@@ -385,6 +385,10 @@
       {
         "name": "keep_from",
         "description": "keep-both names a copy from another machine \"name (from HOST).ext\". false numbers it, \"name 2.ext\"."
+      },
+      {
+        "name": "hold",
+        "description": "The id of the hold this copy runs under, from hold-thing. When the hold has ended, or another caller holds the path, the copy is refused."
       }
     ],
     "returns": [

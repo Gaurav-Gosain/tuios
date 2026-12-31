@@ -8,7 +8,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode/utf8"
 
 	"github.com/Gaurav-Gosain/tuios/internal/lazyre"
 )
@@ -69,6 +68,8 @@ type holdTable struct {
 	mu    sync.Mutex
 	holds map[string]*holdEntry
 	gen   uint64
+
+	things thingTable
 }
 
 // HoldRow is one hold as list-holds, check-hold and hold-changed give it.
@@ -90,12 +91,17 @@ type HoldRow struct {
 	TakenAt int64  `json:"taken_at"`
 	// ExpiresAt is when the ttl ends, Unix nanoseconds, 0 for no ttl.
 	ExpiresAt int64 `json:"expires_at,omitempty"`
+	// Number is set for a hold on a thing. It rises with every such hold.
+	Number uint64 `json:"number,omitempty"`
+	// WaitsFor says who holds the thing and why, for a caller that waits for it.
+	WaitsFor string `json:"waits_for,omitempty"`
 }
 
 func holdVerbs() map[string]verbEntry {
 	return buildVerbMap([]verbDef{
 		{name: "take-hold", scope: scopeMail, link: needMail, rules: ruleSaves, handler: (*Daemon).verbTakeHold},
 		{name: "release-hold", scope: scopeMail, link: needMail, rules: ruleSaves, handler: (*Daemon).verbReleaseHold},
+		{name: "hold-thing", scope: scopeMail, link: needMail, rules: ruleSaves, handler: (*Daemon).verbHoldThing},
 		{name: "check-hold", scope: scopeOpen, link: needList, handler: (*Daemon).verbCheckHold},
 		{name: "list-holds", scope: scopeOpen, link: needList, handler: (*Daemon).verbListHolds},
 	})
@@ -193,7 +199,7 @@ func (d *Daemon) holdRow(e *holdEntry) HoldRow {
 
 func (d *Daemon) heldError(e *holdEntry, now time.Time, detail string) *verbError {
 	row := d.holdRow(e)
-	msg := e.name + " is held by " + row.Label + ". It was taken " + holdSpan(now.Sub(e.takenAt)) + " ago. Reason: " + e.reason + "."
+	msg := holdSentence(e.name, row.Label, e.reason, now.Sub(e.takenAt))
 	if !e.expires.IsZero() {
 		msg += " Its ttl ends in " + holdSpan(e.expires.Sub(now)) + "."
 	}
@@ -221,12 +227,9 @@ func (d *Daemon) verbTakeHold(cs *connState, params json.RawMessage) (any, *verb
 	if verr != nil {
 		return nil, verr
 	}
-	reason := strings.Join(strings.Fields(p.Reason), " ")
-	if reason == "" {
-		return nil, invalidParam("reason", "reason is required: it tells the panes that wait what the hold is for")
-	}
-	if utf8.RuneCountInString(reason) > holdMaxReason {
-		return nil, invalidParam("reason", "reason is at most "+strconv.Itoa(holdMaxReason)+" characters")
+	reason, verr := holdReason(p.Reason)
+	if verr != nil {
+		return nil, verr
 	}
 	if p.TTL < 0 || time.Duration(p.TTL)*time.Millisecond > holdMaxTTL {
 		return nil, invalidParam("ttl", "ttl is milliseconds from 1 to "+strconv.FormatInt(holdMaxTTL.Milliseconds(), 10)+" (7 days)")
@@ -413,7 +416,7 @@ func (d *Daemon) holdRows() []HoldRow {
 	for _, e := range snaps {
 		rows = append(rows, d.holdRow(e))
 	}
-	return rows
+	return append(rows, d.thingRows()...)
 }
 
 func (d *Daemon) noteHoldPaneClosed(window string) {
@@ -425,8 +428,9 @@ func (d *Daemon) noteHoldPaneClosed(window string) {
 			held = append(held, *e)
 		}
 	}
+	idle := len(held)+len(h.things.list) == 0
 	h.mu.Unlock()
-	if len(held) == 0 {
+	if idle {
 		return
 	}
 	go func() {
@@ -439,6 +443,7 @@ func (d *Daemon) noteHoldPaneClosed(window string) {
 		for _, e := range held {
 			d.endHold(e.name, e.gen, holdReasonPaneClosed)
 		}
+		d.endPaneThings(window)
 	}()
 }
 
@@ -472,14 +477,28 @@ type handoffHold struct {
 	PID     int    `json:"pid,omitempty"`
 	TakenAt int64  `json:"taken_at"`
 	Expires int64  `json:"expires,omitempty"`
+
+	ID     string   `json:"id,omitempty"`
+	Things []string `json:"things,omitempty"`
+	Label  string   `json:"label,omitempty"`
+	TTL    int64    `json:"ttl,omitempty"`
+	Seq    uint64   `json:"seq,omitempty"`
+	Number uint64   `json:"number,omitempty"`
+}
+
+func (r *handoffHold) owner() holdOwner {
+	return holdOwner{window: r.Window, link: r.Link, far: r.Far, plugin: r.Plugin, outside: r.Outside, pid: r.PID}
 }
 
 func (h *holdTable) handoffState() []handoffHold {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	out := make([]handoffHold, 0, len(h.holds))
+	out := make([]handoffHold, 0, len(h.holds)+len(h.things.list))
 	for _, e := range h.holds {
 		out = append(out, e.handoffRecord())
+	}
+	for _, e := range h.things.list {
+		out = append(out, *e)
 	}
 	return out
 }
@@ -501,12 +520,16 @@ func (d *Daemon) restoreHolds(in []handoffHold) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	for _, r := range in {
+		if r.ID != "" {
+			h.restoreThing(r)
+			continue
+		}
 		if _, verr := holdName(r.Name); verr != nil || len(h.holds) >= holdMaxCount {
 			continue
 		}
 		e := &holdEntry{
 			name: r.Name, reason: r.Reason, takenAt: time.Unix(0, r.TakenAt),
-			owner: holdOwner{window: r.Window, link: r.Link, far: r.Far, plugin: r.Plugin, outside: r.Outside, pid: r.PID},
+			owner: r.owner(),
 		}
 		h.gen++
 		e.gen = h.gen

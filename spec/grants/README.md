@@ -86,7 +86,7 @@ the tested ones.
 | `answers_only_own_child` | A pane answers a question without the respond grant only in a pane that it started. It never answers an approval this way |
 | `pane_stays_in_scope` | Outside the mail rule and the question rule, a pane without admin reaches through a verb that names a session only its own session, a session of its fan group (with read for a read, with fan for the rest), or the attempts it judges |
 | `write_outside_needs_fan` | Outside the mail rule and the question rule, a pane without admin types into, or leaves mail in, another session only with fan, and only in its fan group. This is also the reach of respond |
-| `holdMail_verb`, `holdMail_needs_mail` | The mail rule holds only `send-agent-message`, `list-agents`, `take-hold` and `release-hold`, and only for a pane that holds mail. It types into nothing |
+| `holdMail_verb`, `holdMail_needs_mail` | The mail rule holds only `send-agent-message`, `list-agents`, `take-hold`, `release-hold` and `hold-thing`, and only for a pane that holds mail. It types into nothing |
 | `mail_sent_as_itself` | Mail the mail rule passes is sent as the caller's own pane |
 | `tasks_and_reports_stay_home` | A task write and a report of a pane without admin stay in its own session |
 | `reports_only_for_own_pane` | A pane reports only about its own pane unless it holds respond, with admin too |

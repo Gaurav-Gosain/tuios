@@ -929,6 +929,7 @@ landing train owns.
 
 **Usage:**
 ```bash
+tuios hold run THING... --reason TEXT [--on HOST] [--here] [--wait DURATION] [--ttl DURATION] -- COMMAND
 tuios hold take NAME --reason TEXT [--ttl DURATION] [--json]
 tuios hold release NAME [--force] [--json]
 tuios hold check NAME [--json]
@@ -938,6 +939,9 @@ tuios hold ls [--json]
 **Flags:**
 - `--reason <text>`: For `take`: what the hold is for, at most 200 characters. Required
 - `--ttl <duration>`: For `take`: end the hold on its own after this long, such as `4h`. Required outside a pane. At most `168h`
+- `--on <host>`: For `run`: the linked machine that has the thing. COMMAND runs there
+- `--here`: For `run`: with `--on`, run COMMAND on this machine
+- `--wait <duration>`: For `run`: wait this long for another holder. The default is `10m`. `0` does not wait
 - `--force`: For `release`: release the hold when another holder has it. Needs the admin grant
 - `--json`: Output as JSON
 
@@ -945,6 +949,26 @@ A hold ends when its holder releases it, when its `--ttl` ends, or when the
 holder pane closes. Every caller outside a pane counts as one holder, so a hold
 taken in one shell is released in another. A live upgrade, a restart and a crash
 of the daemon keep the holds.
+
+`tuios hold run` holds one real thing while COMMAND changes it. THING is
+`checkout:PATH`, `file:PATH` or `phone:SERIAL`. A hold on a checkout covers
+all files in it. When another agent has the thing, the command waits in line.
+The hold ends with COMMAND, and the exit status is that of COMMAND. When
+COMMAND did not run, the exit status is `75`.
+
+For `run`, `--ttl` is from `10s` to `5m`, and the default is `2m`. tuios renews
+the hold while COMMAND runs. When the machines cannot reach each other for that
+long, the hold ends. COMMAND continues, and tuios tells you on stderr.
+
+`tuios cp` does not write into a held checkout, unless it runs under the hold.
+Editors and git do not look at holds. `tuios hold ls` shows the holds of the
+machine it runs on.
+
+```bash
+tuios hold run checkout:. --reason 'rebase on main' -- git rebase main
+tuios hold run --on build checkout:~/dev/app --reason tests -- make test
+tuios hold run --on build --here checkout:~/dev/app --reason 'new icon' -- tuios cp icon.png build:~/dev/app/
+```
 
 `tuios hold check NAME` exits `0` when no one holds NAME. When it is held, it
 fails with the code `held` and says who holds it, why and for how long. A take

@@ -82,6 +82,7 @@ type transferOptions struct {
 	Pane, PaneSession string
 	PaneRoot          string
 	Link              *transferLink
+	Hold              string
 }
 
 type transferJob struct {
@@ -210,7 +211,7 @@ func (m *transferManager) failRevoked() {
 }
 
 func (m *transferManager) end(j *transferJob, host string) fileEnd {
-	e := fileEnd{d: m.d, host: host, wire: &j.wire, ack: j.ack}
+	e := fileEnd{d: m.d, host: host, wire: &j.wire, ack: j.ack, hold: j.opts.Hold}
 	if host == "" {
 		e.gate = j.gate()
 		e.acc = access{cs: e.gate, pane: j.opts.PaneRoot}
@@ -1874,6 +1875,7 @@ func (d *Daemon) verbTransferStart(cs *connState, params json.RawMessage) (any, 
 		Compress   *bool    `json:"compress"`
 		RateLimit  int64    `json:"rate_limit"`
 		KeepSuffix *bool    `json:"keep_from"`
+		Hold       string   `json:"hold"`
 	}
 	if verr := decodeParams(params, &p); verr != nil {
 		return nil, verr
@@ -1912,7 +1914,7 @@ func (d *Daemon) verbTransferStart(cs *connState, params json.RawMessage) (any, 
 		return nil, invalidParam("dst", "the copy would land on the file it copies")
 	}
 	o := transferOptions{
-		Move: p.Move, Conflict: p.Conflict, Each: p.Each, Place: p.Place, Mkdir: p.Mkdir, RateLimit: p.RateLimit,
+		Move: p.Move, Conflict: p.Conflict, Each: p.Each, Place: p.Place, Mkdir: p.Mkdir, RateLimit: p.RateLimit, Hold: p.Hold,
 		NoPerms: p.Perms != nil && !*p.Perms, NoTimes: p.Times != nil && !*p.Times, NoCompress: p.Compress != nil && !*p.Compress,
 	}
 	if p.Src.Host != p.Dst.Host && (p.KeepSuffix == nil || *p.KeepSuffix) {

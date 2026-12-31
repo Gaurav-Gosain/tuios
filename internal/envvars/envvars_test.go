@@ -78,7 +78,7 @@ func TestEveryVariableInTheCodeIsInTheTable(t *testing.T) {
 	}
 }
 
-var pairedNames = []string{PaneID, WindowID, WindowName, Session, SessionRemote, Socket, PaneToken, PaneGrants, PaneHosted, PaneTTY, Restored, Host}
+var pairedNames = []string{PaneID, WindowID, WindowName, Session, SessionRemote, Socket, PaneToken, PaneGrants, PaneHosted, PaneTTY, Restored, Host, Hold}
 
 // TestTableIsWellFormed holds the table to its own rules: sorted names with no
 // repeat, a kind, a meaning and no leftover marker.

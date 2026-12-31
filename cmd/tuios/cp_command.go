@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
+	"github.com/Gaurav-Gosain/tuios/internal/envvars"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/federation"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
@@ -373,6 +374,9 @@ func runCp(cmd *cobra.Command, args []string, o cpOptions) error {
 		}
 		if rate > 0 {
 			params["rate_limit"] = rate
+		}
+		if host, pass, ok := strings.Cut(os.Getenv(envvars.Hold), "/"); ok && host == dst.ep.Host {
+			params["hold"] = pass
 		}
 		raw, err := ctl.Call("transfer-start", params)
 		if err != nil {

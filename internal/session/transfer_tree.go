@@ -34,6 +34,7 @@ type treeHeader struct {
 	Z        bool   `json:"z,omitempty"`
 	Conflict string `json:"conflict,omitempty"`
 	Label    string `json:"label,omitempty"`
+	Hold     string `json:"hold,omitempty"`
 	End      bool   `json:"end,omitempty"`
 	Code     string `json:"code,omitempty"`
 	Error    string `json:"error,omitempty"`
@@ -359,6 +360,7 @@ type treePending struct {
 	werr      error
 	release   func()
 	done      func()
+	held      func() *verbError
 }
 
 func (pf *treePending) finish(ctx context.Context, partID string) (treeAck, string) {
@@ -377,7 +379,7 @@ func (pf *treePending) finish(ctx context.Context, partID string) (treeAck, stri
 	if conflict == "" {
 		conflict = "fail"
 	}
-	final, _, skipped, verr := commitPart(ctx, pf.fsys, pf.fsys.confine(pf.p), partID, pf.want, conflict, pf.hdr.Perm, pf.hdr.MTime, commitOpts{known: pf.sum, label: pf.hdr.Label, noDirSync: true})
+	final, _, skipped, verr := commitPart(ctx, pf.fsys, pf.fsys.confine(pf.p), partID, pf.want, conflict, pf.hdr.Perm, pf.hdr.MTime, commitOpts{known: pf.sum, label: pf.hdr.Label, noDirSync: true, held: pf.held})
 	if verr != nil {
 		return treeAck{Rel: pf.rel, Code: verr.Code, Error: verr.Message, SHA256: pf.sum}, ""
 	}
@@ -515,7 +517,8 @@ func takeTreeFile(d *Daemon, acc access, rd *realDirs, p, partID string, hdr tre
 	}
 	keep = true
 	return treeAck{}, &treePending{
-		rel: hdr.Rel, p: p, hdr: hdr, fsys: fsys, f: f, confined: confined,
+		held: d.heldCheck(p, hdr.Hold),
+		rel:  hdr.Rel, p: p, hdr: hdr, fsys: fsys, f: f, confined: confined,
 		sum: hex.EncodeToString(h.Sum(nil)), want: t.SHA256, werr: sink.err,
 		release: release, done: done,
 	}, nil
@@ -922,7 +925,7 @@ func (m *transferManager) relayTreeFile(ctx context.Context, j *transferJob, in 
 	}
 	out := treeHeader{
 		Rel: hdr.Rel, Kind: "file", Size: hdr.Size, Perm: perm(task.e), MTime: mtime(task.e), Z: zOut,
-		Conflict: task.action,
+		Conflict: task.action, Hold: j.opts.Hold,
 	}
 	if task.action == "keep-both" {
 		out.Label = j.opts.Label

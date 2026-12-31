@@ -51,6 +51,10 @@
       {
         "name": "part_id",
         "description": "The copy's part id, up to 32 hex digits: the part is .NAME.tuios-part-ID, so two copies to one path write two parts. Omit for .NAME.tuios-part."
+      },
+      {
+        "name": "hold",
+        "description": "The id of the hold this copy runs under, from hold-thing. When the hold has ended, or another caller holds the path, the copy is refused."
       }
     ],
     "returns": [
@@ -407,6 +411,10 @@
       {
         "name": "compress",
         "description": "read: \"auto\" lets this machine compress the bytes with flate when a sample of the file compresses well, and the reply says compressed. write: true when the caller sends the bytes as one flate stream."
+      },
+      {
+        "name": "hold",
+        "description": "write: as in file-commit."
       }
     ],
     "returns": [

@@ -115,7 +115,7 @@ var gsVerbs = []string{"hello", "pane-grants", "set-pane-grants", "resolve-pane"
 	"send-keys", "steer-agent", "stop-turn", "run", "respond", "paste-buffer", "start-agent", "set-fan-verdict", "fan",
 	"list-buffers", "set-buffer", "add-task", "claim-task", "remove-task", "close-window",
 	"kill-session", "set-option", "new-window", "transfer-start", "transfer-list",
-	"take-hold", "release-hold"}
+	"take-hold", "release-hold", "hold-thing"}
 
 type gsUniverse struct {
 	d     *Daemon

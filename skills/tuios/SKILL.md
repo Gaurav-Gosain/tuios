@@ -32,6 +32,10 @@ command. It opens the window manager.
 5. Close only the panes that you opened. Do not run `tuios kill-server`,
    `tuios restart-server` or `tuios kill-session` unless the person tells you
    to.
+6. Before a rebase, an install on a phone, or a script that writes to a checkout
+   other agents use, take it: `tuios hold run checkout:PATH --reason TEXT -- COMMAND`.
+   A phone is `phone:SERIAL`. Add `--on HOST` when it is on another machine.
+   The command waits in line. `held` means: ask the holder, never go around it.
 
 ## Tasks
 

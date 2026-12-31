@@ -57,7 +57,7 @@ A worker that starts during the window sees the hold too. When you release
 it, every waiting worker goes on, and you mail no one. A hold also ends when
 its ttl ends or when your pane closes. `tuios list-agents` prints the holds
 under its table. A check of a held hold fails with `held` and names the
-holder and the reason.
+holder and the reason. For one checkout, file or phone, use `tuios hold run`.
 
 ## Tell many workers at once
 

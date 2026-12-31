@@ -93,6 +93,7 @@ It also has more about the verbs that need it.
 - [`get-task-dispatch`](#get-task-dispatch)
 - [`get-window`](#get-window)
 - [`hello`](#hello)
+- [`hold-thing`](#hold-thing)
 - [`host-speed-test`](#host-speed-test)
 - [`judge-fan`](#judge-fan)
 - [`keep-draft`](#keep-draft)
@@ -1767,6 +1768,7 @@ Finish a copy written with open-file-stream: check the part's sha256 against the
 | `perm` | int |  |  | The original's permission bits, which the finished file gets. Omit to keep it owner only. |
 | `mtime` | int |  |  | The original's modification time, Unix ms, which the finished file gets. Omit to keep the time of the copy. |
 | `part_id` | string |  |  | The copy's part id, up to 32 hex digits: the part is .NAME.tuios-part-ID, so two copies to one path write two parts. Omit for .NAME.tuios-part. |
+| `hold` | string |  |  | The id of the hold this copy runs under, from hold-thing. When the hold has ended, or another caller holds the path, the copy is refused. |
 
 | Result field | Type | Description |
 |---|---|---|
@@ -2448,6 +2450,30 @@ Handshake: report the protocol version this daemon speaks and the version range 
 {"id":1,"verb":"hello","params":{"client":"tuios","version":"1.2.3","protocol":1}}
 ```
 
+### `hold-thing`
+
+Hold things on this machine, such as a checkout, while a command changes them. The caller gets all of them or none. A hold on a checkout covers every file in it. Holds that overlap wait in the order they came. A new request answers at once. The same request again waits up to 20 seconds for a change. It never adds a place in the line, so send it again after a lost answer. When the hold has a number, renew it with id and number at least four times in each ttl. A hold ends when its ttl passes without a call, when its pane closes, or with release.
+
+| Param | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `id` | string | yes |  | A new random id for this request, 8 to 64 characters. It is the pass for the hold, so do not show it. |
+| `things` | []string |  |  | 1 to 8 of checkout:PATH, file:PATH and phone:SERIAL. A path is absolute or starts with ~. A checkout is found from any path in it. |
+| `reason` | string |  |  | What the hold is for, at most 200 characters. |
+| `ttl` | int |  | `120000` | Milliseconds the hold lives without a call. A value outside 10000 to 300000 becomes the nearest limit. |
+| `wait` | bool |  | `false` | Wait in line for another holder. Without it the call fails with held. |
+| `number` | int |  |  | Renew or release the hold that has this number. The call fails with stale_hold when it ended. |
+| `release` | bool |  | `false` | End the hold, or leave the line. |
+
+| Result field | Type | Description |
+|---|---|---|
+| `hold` | object | The row as list-holds gives it, with the real paths in name. With a number, the caller has the hold. With waits_for, the caller waits. Count the ttl from before the call was sent. |
+| `saved` | bool | Only sent as false: the daemon could not write the change to its file, so a crash can lose it. |
+| `warning` | string | Says so in words, with saved false. |
+
+```json
+{"id":1,"verb":"hold-thing","params":{"id":"r7f3a91c2","things":["checkout:~/dev/app"],"reason":"rebase","wait":true}}
+```
+
 ### `host-speed-test`
 
 Measure the link to a host the way a copy uses it: the round trip of a small call, then bytes up and down on bulk streams. The bytes are random, so compression does not help them.
@@ -2905,7 +2931,7 @@ No params.
 
 | Result field | Type | Description |
 |---|---|---|
-| `holds` | []object | One row per hold, as take-hold gives it. |
+| `holds` | []object | One row per hold, as take-hold gives it. A hold on things has its number too. A caller that waits has waits_for: who holds the thing, and why. |
 | `total` | int | How many holds there are. |
 
 ```json
@@ -3613,6 +3639,7 @@ The connection stays open after the reply.
 | `sum` | bool |  |  | read: after the last byte, one line {sha256} with the hash of the bytes sent, or {error} when the file changed while it was read. |
 | `progress` | bool |  |  | write: while the bytes land, one line {written} at most every 250 ms with the bytes written so far, before the last line. |
 | `compress` | any |  |  | read: "auto" lets this machine compress the bytes with flate when a sample of the file compresses well, and the reply says compressed. write: true when the caller sends the bytes as one flate stream. |
+| `hold` | string |  |  | write: as in file-commit. |
 
 | Result field | Type | Description |
 |---|---|---|
@@ -7282,6 +7309,7 @@ Copy a file or a folder between this machine and a host, or between two hosts. T
 | `compress` | bool |  | `true` | Compress the bytes on a link when they compress well. |
 | `rate_limit` | int |  | `0` | At most this many bytes a second. 0 for no limit. |
 | `keep_from` | bool |  | `true` | keep-both names a copy from another machine "name (from HOST).ext". false numbers it, "name 2.ext". |
+| `hold` | string |  |  | The id of the hold this copy runs under, from hold-thing. When the hold has ended, or another caller holds the path, the copy is refused. |
 
 | Result field | Type | Description |
 |---|---|---|

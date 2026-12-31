@@ -281,7 +281,11 @@
   },
   {
     "code": "held",
-    "description": "Another holder has the hold: take-hold or check-hold named a held hold, or release-hold named another holder's hold without force. Nothing changed. The message names the holder, the reason and the age. Wait with wait-for hold-released, or ask the holder."
+    "description": "Another holder has the hold: take-hold or check-hold named a held hold, or release-hold named another holder's hold without force. hold-thing or a copy named a thing that another caller holds. Nothing changed. The message names the holder, the reason and the age. Wait with wait-for hold-released, or ask the holder."
+  },
+  {
+    "code": "stale_hold",
+    "description": "hold-thing or a copy named a hold that ended, or gave another number. Nothing changed. Take the hold again with hold-thing and a new id."
   },
   {
     "code": "task_done",

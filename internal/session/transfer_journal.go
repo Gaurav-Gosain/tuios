@@ -56,6 +56,7 @@ type transferRecord struct {
 	PaneSession string                   `json:"pane_session,omitempty"`
 	PaneRoot    string                   `json:"pane_root,omitempty"`
 	Link        *transferLink            `json:"link,omitempty"`
+	Hold        string                   `json:"hold,omitempty"`
 	Created     int64                    `json:"created"`
 	State       string                   `json:"state"`
 	Target      string                   `json:"target,omitempty"`
@@ -77,7 +78,7 @@ func (j *transferJob) recordLocked(socket string) transferRecord {
 		Version: 1, ID: j.id, Socket: socket, Src: j.src, Dst: j.dst, Move: o.Move,
 		Conflict: o.Conflict, Each: o.Each, Place: o.Place, Mkdir: o.Mkdir, Label: o.Label, Private: o.Private,
 		NoPerms: o.NoPerms, NoTimes: o.NoTimes, NoCompress: o.NoCompress, RateLimit: o.RateLimit,
-		Pane: o.Pane, PaneSession: o.PaneSession, PaneRoot: o.PaneRoot, Link: o.Link, Created: j.created.UnixMilli(),
+		Pane: o.Pane, PaneSession: o.PaneSession, PaneRoot: o.PaneRoot, Link: o.Link, Hold: o.Hold, Created: j.created.UnixMilli(),
 		State: j.state, Target: j.target, Final: j.final, Same: j.same, Skips: j.conflictsSkipped,
 		Error: j.errText, Code: j.errCode,
 	}
@@ -267,7 +268,7 @@ func (m *transferManager) load() {
 		j := newJob(rec.ID, rec.Src, rec.Dst, transferOptions{
 			Move: rec.Move, Conflict: rec.Conflict, Each: rec.Each, Place: rec.Place, Mkdir: rec.Mkdir, Label: rec.Label,
 			Private: rec.Private, NoPerms: rec.NoPerms, NoTimes: rec.NoTimes, NoCompress: rec.NoCompress,
-			RateLimit: max(rec.RateLimit, 0), Pane: rec.Pane, PaneSession: rec.PaneSession, PaneRoot: rec.PaneRoot, Link: rec.Link,
+			RateLimit: max(rec.RateLimit, 0), Pane: rec.Pane, PaneSession: rec.PaneSession, PaneRoot: rec.PaneRoot, Link: rec.Link, Hold: rec.Hold,
 		})
 		j.created = time.UnixMilli(rec.Created)
 		j.target, j.final = rec.Target, rec.Final

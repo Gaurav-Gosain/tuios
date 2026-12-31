@@ -40,6 +40,9 @@ func (d *Daemon) loadMessages(inherited *handoffDaemon) {
 		clear(s.mailing)
 	}
 	d.queueDedup.restore(s.clients)
+	if damaged && inherited == nil {
+		d.holds.holdAllThings()
+	}
 	handOver := encodeLogRow(nil, &logRow{Op: rowHandOver})
 	names, unstamped := d.savedSessions()
 	older := inherited == nil && (d.olderRan || len(unstamped) > 0)
@@ -80,6 +83,7 @@ func (d *Daemon) loadMessages(inherited *handoffDaemon) {
 		d.stash.adoptFiles()
 	}
 	d.log.open(path, good, d.messageRows)
+	d.sweepThings()
 	if older && d.log.writtenBy(time.Now().Add(saveReplyWait)) {
 		for _, sess := range d.manager.AllSessions() {
 			sess.mustSave.Add(1)
@@ -176,6 +180,7 @@ func (d *Daemon) dropInherited() {
 		}
 		delete(d.holds.holds, name)
 	}
+	d.holds.things.list = nil
 	d.holds.mu.Unlock()
 	q := &d.queue
 	q.mu.Lock()

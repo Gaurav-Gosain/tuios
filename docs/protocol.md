@@ -2122,9 +2122,9 @@ With `[agents] enabled = false`, every agent verb fails with `agents_disabled`, 
 
 ### Holds
 
-Named holds that every session of the daemon sees, such as a quiet window for timing runs. See [Holds](#take-hold-release-hold-check-hold-and-list-holds).
+Named holds that every session of the daemon sees, such as a quiet window for timing runs. See [Holds](#take-hold-release-hold-check-hold-and-list-holds). Holds on one checkout, file or phone. See [Holds on things](#hold-thing).
 
-[`take-hold`](protocol-verbs.md#take-hold), [`release-hold`](protocol-verbs.md#release-hold), [`check-hold`](protocol-verbs.md#check-hold), [`list-holds`](protocol-verbs.md#list-holds).
+[`take-hold`](protocol-verbs.md#take-hold), [`release-hold`](protocol-verbs.md#release-hold), [`check-hold`](protocol-verbs.md#check-hold), [`list-holds`](protocol-verbs.md#list-holds), [`hold-thing`](protocol-verbs.md#hold-thing).
 
 ### Other verbs
 
@@ -2234,7 +2234,8 @@ printf '{"verb":"subscribe","params":{"types":["bell","window-exit"]}}\n' | nc -
 | `no_task` | The named task card does not exist in the session, or `claim-task next` found no open, unheld, unblocked card. |
 | `task_held` | `claim-task` named a card that another pane holds. |
 | `task_done` | `block-task` named a card that is already done. Move the card to another stage first. |
-| `held` | Another holder owns the hold named by `take-hold`, `check-hold`, or `release-hold` without `force`. |
+| `held` | Another holder owns the hold named by `take-hold`, `check-hold`, or `release-hold` without `force`. Or a thing that `hold-thing`, `file-commit` or `open-file-stream` names is held. |
+| `stale_hold` | The hold on a thing ended, or the number is not its number. Nothing changed. |
 | `branch_exists` | `new-worktree` with `new_branch` named a branch, worktree folder, or session that already exists. |
 | `worktree_detached` | `remove-worktree` refused because the worktree sits on a detached HEAD with commits not on any branch. |
 | `worktree_nested` | `remove-worktree` refused because an ignored or untracked path holds a nested git repository. |
@@ -2584,7 +2585,7 @@ What a restricted connection may call:
 | across sessions | `list-sessions`, `list-clients`, `list-attention`, `list-slow-commands`, `list-conversations`, `list-worktrees`, `list-hosts`, `list-host-sessions`, `list-host-agents`, `list-rex`, `list-themes`, `list-glyphs`, `list-hooks`, `get-keep-awake`, `list-recordings`, `list-pipe-panes`, `list-routes`, `search-panes` | `forbidden` | allowed |
 | read one session | `session-info`, `list-windows`, `get-window`, `list-workspaces`, `layout-tree`, `capture-pane`, `get-agent-state`, `list-agents`, `crew-map`, `wait-for`, `subscribe`, `peek-prompt`, `read-agent`, `read-agent-messages`, `explain-agent-screen`, `list-options`, `get-option`, `stash-list`, `stash-get`, `ssh-agent-path`, `display-env`, `agent-activity`, `agent-message-receipts`, `checkpoint-diff`, `command-history`, `time-marks`, `compare-fan`, `get-approval`, `get-note`, `get-task`, `get-task-attachment`, `get-task-dispatch`, `list-checkpoints`, `list-ports`, `list-queued`, `list-tasks`, `review-diff`, `ship-status`, `stream-pane`, `report-viewer`, `tml-list`, `list-programs`, `pane-history`, `pane-usage` | session in reach | allowed |
 | own pane's record | `set-agent-state`, `set-agent-meta`, `set-agent-session`, `report-agent-activity`, `agent-hook-event`, `agent-statusline-event`, `report-program-status`, `agent-mail-notice`, `ask-human`, `askpass`, `prompt`, `mark-recording` | own pane only | allowed |
-| mail and stash | `send-agent-message`, `stash-put`, `take-hold`, `release-hold` | session in reach, sent as the own pane | allowed |
+| mail and stash | `send-agent-message`, `stash-put`, `take-hold`, `release-hold`, `hold-thing` | session in reach, sent as the own pane | allowed |
 | type into a pane | `send-text`, `send-keys`, `steer-agent`, `stop-turn`, `ask-agent`, `respond`, `run`, `cancel-queued`, `clear-history`, `queue-prompt`, `restore-checkpoint`, `review-note`, `send-review`, `set-note`, `ship-commit`, `ship-merge`, `ship-pr`, `ship-push`, `tml-close`, `tml-open`, `tml-patch`, `tml-replace` | session in reach | `forbidden` |
 | start sessions | `fan`, `start-agent`, `agent-preset`, `agent-readiness`, `delegate`, `judge-fan`, `place-agent`, `run-task-verify`, `set-fan-verdict`, `verify-fan` | needs a pane; `start-agent` opens its pane in a session in reach | `forbidden` |
 | read the paste buffers | `list-buffers`, `show-buffer` | `forbidden` | allowed |
@@ -3321,6 +3322,50 @@ A pane needs the grant that `send-agent-message` needs to take or release a
 hold. `check-hold` and `list-holds` read no session, so every pane may call
 them. Over a link, `take-hold` and `release-hold` need `mail`, and
 `check-hold` and `list-holds` need `list`.
+
+### hold-thing
+
+This verb holds one real thing on this machine while a command changes it.
+`tuios hold run` calls it. A thing is `checkout:PATH`, `file:PATH` or
+`phone:SERIAL`. The daemon resolves links in a path, and a path in a checkout
+names the checkout. Two things overlap when one path is inside the other.
+
+A hold on a thing ends when its `ttl` passes and the holder did not call. It
+also ends when the holder releases it, or when the holder pane closes. Time
+that the machine sleeps counts.
+
+To take a hold, send `id` (8 to 64 characters that the caller chooses at
+random), `things` (1 to 8) and `reason`. The `ttl` is 10 seconds to 5
+minutes, in milliseconds, and 2 minutes by default. The caller gets all of the
+things or none. When a thing is held, the call fails with `held`. With `wait`
+true, the caller waits in line.
+
+```json
+{"verb": "hold-thing", "params": {"id": "J7KQ2M4X", "things": ["checkout:~/dev/app"], "reason": "rebase on main", "wait": true}}
+```
+
+```json
+{"result": {"type": "thing_hold", "hold": {"name": "checkout:/home/me/dev/app", "reason": "rebase on main", "label": "worker in session api", "number": 1767139200000}}}
+```
+
+With `number` in the answer, the caller has the hold. With `waits_for`, the
+caller is in line. Send the same request again to keep the place. That call
+answers after 20 seconds at most, or when the line changes. When an answer is
+lost, send the same request again. The daemon never gives a second hold for one
+`id`. Each hold has a higher `number` than the holds before it.
+
+To renew the hold, send `id` and `number`. To release it, add `release`.
+`id` and `release` without `number` also leave the line. A hold that ended
+answers `stale_hold`.
+
+`file-commit`, `open-file-stream` and `transfer-start` take the `id` as
+`hold`. While a thing is held, a file goes into it only with that `id`. The
+daemon does not stop an editor or git from writing to a held thing.
+
+`list-holds` gives the holds on things too, with `number` or `waits_for`. The
+`hold-changed` event has the action `waiting` when a caller joins the line.
+The verb needs the same grants as `take-hold`. After a restart, each hold gets
+its full ttl again.
 
 ### set-keep-awake
 

@@ -69,6 +69,7 @@ const (
 	Restored      = "TUIOS_RESTORED"
 	Host          = "TUIOS_HOST"
 	UISocket      = "TUIOS_UI_SOCKET"
+	Hold          = "TUIOS_HOLD"
 )
 
 // All lists every variable, sorted by name.
@@ -105,6 +106,7 @@ var All = []Var{
 	{"TUIOS_HANDOFF_KEPT", Internal, "Maps the descriptors a keeper holds for a live upgrade.", "internal/session/handoff_keeper.go"},
 	{"TUIOS_HANDOFF_OLD_COPY", Internal, "The folders of the binary copies earlier daemon images ran from, for the next image to remove.", "internal/session/handoff_copy.go"},
 	{"TUIOS_HARNESS_DIR", Setting, "A folder of harness manifests to read, in place of the user folder under the XDG config home.", "internal/harness/registry.go"},
+	{"TUIOS_HOLD", Internal, "The pass of the hold a command runs under. tuios cp gives it to the machine it copies to.", "cmd/tuios/hold_run.go sets it; cmd/tuios/cp_command.go reads it"},
 	{"TUIOS_HOST", Pane, "The name of the machine a pane runs on, as the daemon knows it. The CLI signs a request with it.", "internal/session sets it; cmd/tuios/target.go reads it"},
 	{"TUIOS_HOST_RECONNECT_BUDGET", Timing, "How long the client keeps trying to reach a lost host before it gives up, as a duration. The default is three minutes.", "internal/app/host_reconnect.go"},
 	{"TUIOS_KITTY_ANIMATION", Setting, "Set 1 or 0 to force Kitty animation support on or off. In standalone mode, tuios also sets this variable in panes.", "internal/app/capabilities.go; internal/terminal/window_env.go sets it"},

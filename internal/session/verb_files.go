@@ -765,6 +765,7 @@ func (d *Daemon) verbOpenFileStream(cs *connState, params json.RawMessage) (any,
 		Compress json.RawMessage `json:"compress"`
 		Sum      bool            `json:"sum"`
 		Progress bool            `json:"progress"`
+		Hold     string          `json:"hold"`
 	}
 	if verr := decodeParams(params, &p); verr != nil {
 		return nil, verr
@@ -863,6 +864,9 @@ func (d *Daemon) verbOpenFileStream(cs *connState, params json.RawMessage) (any,
 			return nil, verr
 		}
 		defer fsys.Close()
+		if verr := d.heldAgainst(path, p.Hold); verr != nil {
+			return nil, verr
+		}
 		dir := filepath.Dir(path)
 		if verr := fsys.checkCopyFolder(dir); verr != nil {
 			return nil, verr
@@ -1025,6 +1029,7 @@ type commitOpts struct {
 	known     string
 	label     string
 	noDirSync bool
+	held      func() *verbError
 }
 
 func commitPart(ctx context.Context, fsys fileFS, path, partID, want, conflict string, perm uint32, mtime int64, o commitOpts) (final, sum string, skipped bool, verr *verbError) {
@@ -1076,6 +1081,12 @@ func commitPart(ctx context.Context, fsys fileFS, path, partID, want, conflict s
 	if mtime > 0 {
 		t := time.UnixMilli(mtime)
 		_ = fsys.Chtimes(part, t, t)
+	}
+	if o.held != nil {
+		if verr := o.held(); verr != nil {
+			_ = fsys.Remove(part)
+			return "", got, false, verr
+		}
 	}
 	if err := fsys.Rename(part, final); err != nil {
 		return "", got, false, fileError("finish", final, err)
@@ -1141,6 +1152,7 @@ func (d *Daemon) verbFileCommit(cs *connState, params json.RawMessage) (any, *ve
 		MTime    int64  `json:"mtime"`
 		PartID   string `json:"part_id"`
 		Label    string `json:"label"`
+		Hold     string `json:"hold"`
 	}
 	if verr := decodeParams(params, &p); verr != nil {
 		return nil, verr
@@ -1167,7 +1179,7 @@ func (d *Daemon) verbFileCommit(cs *connState, params json.RawMessage) (any, *ve
 	defer fsys.Close()
 	target := fsys.confine(path)
 	known := d.transfers.sums.take(fsys, partPath(target, p.PartID))
-	final, sum, skipped, verr := commitPart(d.ctx, fsys, target, p.PartID, p.SHA256, p.Conflict, p.Perm, p.MTime, commitOpts{known: known, label: p.Label})
+	final, sum, skipped, verr := commitPart(d.ctx, fsys, target, p.PartID, p.SHA256, p.Conflict, p.Perm, p.MTime, commitOpts{known: known, label: p.Label, held: d.heldCheck(path, p.Hold)})
 	if _, err := os.Lstat(partPath(target, p.PartID)); err != nil {
 		d.linkFiles.partDone(cs, partPath(target, p.PartID))
 	}

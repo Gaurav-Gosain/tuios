@@ -67,6 +67,7 @@ A retry without a change fails the same way, except for `busy`, `too_many_connec
 | `task_held` | Another pane holds the card you claimed. Nothing changed. Take another with `tuios task claim --next`, or wait for `task-changed` released. |
 | `cannot_render` | The daemon is tuios-server, which has no drawing code. A verb that draws, such as `capture-pane` on a TML pane, fails. Run the daemon with tuios. `list-verbs` marks such a verb with `render.available` false. |
 | `held` | Another holder has the hold. Nothing changed. The message names the holder, the reason and the age. Wait with `tuios wait-for hold-released NAME`, or ask the holder. Do not release it with `--force` unless the person asks. |
+| `stale_hold` | Your hold ended before the call. Nothing changed. Another agent can have changed the thing. Look at it, then take the hold again. |
 | `task_done` | You blocked a card that is done. Nothing changed. Move it to another stage first with `tuios task stage ID STAGE`. |
 | `no_task` | No card has that id, or `claim --next` found none open: every card is held, blocked or done. `tuios task ls` lists them. Stop, or wait for `task-changed` added. |
 | `attachment_too_large` | The file is over `[tasks] attachment_max_mib`, or the session's card files would be over `attachment_session_mib`. Nothing was attached. Attach a smaller file, or ask the person to raise the limit. |

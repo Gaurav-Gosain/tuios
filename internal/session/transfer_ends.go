@@ -27,6 +27,7 @@ type fileEnd struct {
 	ack  func(int64)
 	gate *connState
 	acc  access
+	hold string
 }
 
 func callError(verr *verbError) error {
@@ -323,6 +324,9 @@ func (e fileEnd) openWrite(ctx context.Context, path, id string, off, length int
 		if verr := fsys.checkCopyFolder(dir); verr != nil {
 			return nil, nil, callError(verr)
 		}
+		if verr := e.d.heldAgainst(path, e.hold); verr != nil {
+			return nil, nil, callError(verr)
+		}
 		part := fsys.confine(partPath(path, id))
 		release, verr := e.d.claimLinkWrite(e.gate, fsys.confine(path), part, off, length)
 		if verr != nil {
@@ -357,6 +361,9 @@ func (e fileEnd) openWrite(ctx context.Context, path, id string, off, length int
 	}
 	c.count(e.wire)
 	params := map[string]any{"path": path, "mode": "write", "offset": off, "length": length, "part_id": id, "progress": true}
+	if e.hold != "" {
+		params["hold"] = e.hold
+	}
 	if compress {
 		params["compress"] = true
 	}
@@ -470,7 +477,7 @@ func (e fileEnd) commit(ctx context.Context, path, id, sum, conflict string, per
 		if known == "" {
 			known = e.d.transfers.sums.take(fsys, fsys.confine(partPath(path, id)))
 		}
-		final, _, skipped, verr := commitPart(ctx, fsys, fsys.confine(path), id, sum, conflict, perm, mtime, commitOpts{known: known, label: label})
+		final, _, skipped, verr := commitPart(ctx, fsys, fsys.confine(path), id, sum, conflict, perm, mtime, commitOpts{known: known, label: label, held: e.d.heldCheck(path, e.hold)})
 		if e.gate != nil {
 			e.d.linkFiles.partDone(e.gate, fsys.confine(partPath(path, id)))
 		}
@@ -492,6 +499,9 @@ func (e fileEnd) commit(ctx context.Context, path, id, sum, conflict string, per
 	}
 	if label != "" && conflict == "keep-both" {
 		params["label"] = label
+	}
+	if e.hold != "" {
+		params["hold"] = e.hold
 	}
 	err := e.callTimeout(ctx, "file-commit", params, &r, transferHashTimeout)
 	return r.Path, r.Skipped, err

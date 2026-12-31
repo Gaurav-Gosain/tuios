@@ -90,7 +90,7 @@
     "returns": [
       {
         "name": "holds",
-        "description": "One row per hold, as take-hold gives it."
+        "description": "One row per hold, as take-hold gives it. A hold on things has its number too. A caller that waits has waits_for: who holds the thing, and why."
       },
       {
         "name": "total",
@@ -99,6 +99,56 @@
     ],
     "examples": [
       "{\"id\":1,\"verb\":\"list-holds\"}"
+    ]
+  },
+  "hold-thing": {
+    "description": "Hold things on this machine, such as a checkout, while a command changes them. The caller gets all of them or none. A hold on a checkout covers every file in it. Holds that overlap wait in the order they came. A new request answers at once. The same request again waits up to 20 seconds for a change. It never adds a place in the line, so send it again after a lost answer. When the hold has a number, renew it with id and number at least four times in each ttl. A hold ends when its ttl passes without a call, when its pane closes, or with release.",
+    "params": [
+      {
+        "name": "id",
+        "description": "A new random id for this request, 8 to 64 characters. It is the pass for the hold, so do not show it."
+      },
+      {
+        "name": "things",
+        "description": "1 to 8 of checkout:PATH, file:PATH and phone:SERIAL. A path is absolute or starts with ~. A checkout is found from any path in it."
+      },
+      {
+        "name": "reason",
+        "description": "What the hold is for, at most 200 characters."
+      },
+      {
+        "name": "ttl",
+        "description": "Milliseconds the hold lives without a call. A value outside 10000 to 300000 becomes the nearest limit."
+      },
+      {
+        "name": "wait",
+        "description": "Wait in line for another holder. Without it the call fails with held."
+      },
+      {
+        "name": "number",
+        "description": "Renew or release the hold that has this number. The call fails with stale_hold when it ended."
+      },
+      {
+        "name": "release",
+        "description": "End the hold, or leave the line."
+      }
+    ],
+    "returns": [
+      {
+        "name": "hold",
+        "description": "The row as list-holds gives it, with the real paths in name. With a number, the caller has the hold. With waits_for, the caller waits. Count the ttl from before the call was sent."
+      },
+      {
+        "name": "saved",
+        "description": "Only sent as false: the daemon could not write the change to its file, so a crash can lose it."
+      },
+      {
+        "name": "warning",
+        "description": "Says so in words, with saved false."
+      }
+    ],
+    "examples": [
+      "{\"id\":1,\"verb\":\"hold-thing\",\"params\":{\"id\":\"r7f3a91c2\",\"things\":[\"checkout:~/dev/app\"],\"reason\":\"rebase\",\"wait\":true}}"
     ]
   }
 }
