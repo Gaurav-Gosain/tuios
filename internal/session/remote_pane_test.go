@@ -703,3 +703,55 @@ func TestListSessionsDuringRemotePaneDial(t *testing.T) {
 		t.Fatal("list-sessions waited for the remote pane")
 	}
 }
+
+type silentPanePeer struct {
+	noLinks
+	conn net.Conn
+}
+
+func (f silentPanePeer) OpenConnection(context.Context, string) (io.ReadWriteCloser, error) {
+	return f.conn, nil
+}
+
+func TestCancelWhileWaitingForPaneReply(t *testing.T) {
+	for _, resume := range []bool{false, true} {
+		local, peer := net.Pipe()
+		defer local.Close()
+		defer peer.Close()
+		f := silentPanePeer{conn: local}
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		done := make(chan error, 1)
+		go func() {
+			if resume {
+				p := &remotePane{fed: f, host: "build", id: "12345678"}
+				_, s, _, final := p.reattachOnce(ctx)
+				if s != nil || final {
+					done <- errors.New("Expected a retry after the timeout")
+					return
+				}
+				done <- nil
+				return
+			}
+			_, err := openRemotePane(ctx, f, "build", hostedPaneSpec{Width: 80, Height: 24})
+			if !errors.Is(err, context.Canceled) {
+				done <- errors.New("Expected a canceled open request")
+				return
+			}
+			done <- nil
+		}()
+		_ = peer.SetReadDeadline(time.Now().Add(3 * time.Second))
+		if _, err := bufio.NewReader(peer).ReadString('\n'); err != nil {
+			t.Fatal(err)
+		}
+		cancel()
+		select {
+		case err := <-done:
+			if err != nil {
+				t.Fatal(err)
+			}
+		case <-time.After(3 * time.Second):
+			t.Fatalf("The pane still waits for the open reply. Resume is %t", resume)
+		}
+	}
+}
