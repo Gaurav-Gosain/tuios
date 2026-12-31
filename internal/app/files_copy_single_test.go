@@ -53,3 +53,18 @@ func TestPartialFolderCounts(t *testing.T) {
 		})
 	}
 }
+
+func TestFailedFolderNotice(t *testing.T) {
+	m := newNarrowOS(t, 80, 24)
+	r := session.TransferRow{ID: "1", Name: "docs", Kind: "dir", State: "failed", Error: "disk full", Files: 4, FilesDone: 2, Same: 1, ConflictsSkipped: 1, FailedFiles: 1, Skipped: 2}
+	r.Dst.Host = "build"
+	m.applyTransferRow(r, false)
+	if len(m.Notifications) != 1 || m.Notifications[0].Type != "error" {
+		t.Fatalf("want one error, got %q", noticeTexts(m))
+	}
+	text := m.Notifications[0].Message
+	want := "The copy of docs to build stopped: disk full. Copied 1 file. TUIOS skipped 2 items. Skipped 2 files that are already there. 1 item failed. Check the destination."
+	if !strings.HasPrefix(text, want) || !strings.Contains(text, "try again.") || strings.Contains(text, "Checked.") {
+		t.Errorf("incomplete failure notice %q", text)
+	}
+}

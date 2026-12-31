@@ -553,21 +553,8 @@ func (m *OS) transferEndNotice(row session.TransferRow) {
 		} else if row.Verified && (skipped == 0 || copied > 0) {
 			text += " Checked."
 		}
-		if row.Skipped > 0 {
-			text += " TUIOS skipped " + countOf(row.Skipped, "item") + "."
-		}
-		if skipped > 0 && (copied > 0 || partial) {
-			text += skippedSomeText(skipped)
-		}
-		if row.FailedFiles > 0 {
-			text += " " + countOf(row.FailedFiles, "file") + " did not copy."
-		}
-		if row.Denied > 0 {
-			were := " were"
-			if row.Denied == 1 {
-				were = " was"
-			}
-			text += " " + countOf(row.Denied, "item") + were + " not copied. A linked machine may not read keys or credentials."
+		if partial || copied > 0 {
+			text += transferOmissions(row, skipped)
 		}
 		if kind == "warning" {
 			text += " Check the destination."
@@ -575,11 +562,43 @@ func (m *OS) transferEndNotice(row session.TransferRow) {
 		m.ShowNotification(text, kind, d)
 	case "failed":
 		text := transferFailedText(row)
+		if row.Kind == "dir" && !row.Move {
+			copied, skipped := transferCounts(row)
+			if copied > 0 {
+				text += " Copied " + countOf(copied, "file") + "."
+			}
+			text += transferOmissions(row, skipped) + " Check the destination."
+		}
 		if how := m.transfersRetryHow(); how != "" {
 			text += " " + how
 		}
 		m.ShowNotification(text, "error", d*2)
 	}
+}
+
+func transferOmissions(row session.TransferRow, skipped int) string {
+	text := ""
+	if row.Skipped > 0 {
+		text += " TUIOS skipped " + countOf(row.Skipped, "item") + "."
+	}
+	if skipped > 0 {
+		text += skippedSomeText(skipped)
+	}
+	if row.FailedFiles > 0 {
+		if row.State == "failed" {
+			text += " " + countOf(row.FailedFiles, "item") + " failed."
+		} else {
+			text += " " + countOf(row.FailedFiles, "file") + " did not copy."
+		}
+	}
+	if row.Denied > 0 {
+		were := " were"
+		if row.Denied == 1 {
+			were = " was"
+		}
+		text += " " + countOf(row.Denied, "item") + were + " not copied. A linked machine may not read keys or credentials."
+	}
+	return text
 }
 
 func transferCounts(row session.TransferRow) (copied, skipped int) {
