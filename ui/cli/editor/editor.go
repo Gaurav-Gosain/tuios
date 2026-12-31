@@ -406,9 +406,23 @@ func (e *Editor) key(ev ui.Event) {
 	}
 	e.leaving = false
 	if ev.Is("ctrl+s") {
-		if len(e.fixes) > 0 {
+		w, _ := e.side.(*whenPressed)
+		switch {
+		case e.wish.look:
+			e.note = decideNow
+		case e.pasting():
+			e.note = "Review the rows first. Press Enter to keep them."
+		case e.typing != nil:
+			e.endTyping(true)
+		case e.grid != nil && e.grid.f != nil:
+			e.grid.end(true)
+		case w != nil && w.f != nil:
+			w.keep()
+		case len(e.fixes) > 0:
 			e.mend(0)
-		} else {
+		case !e.Saved():
+			e.save()
+		case e.opt.Save != nil && e.doc != nil:
 			e.note = "Each change is saved for you."
 		}
 		return

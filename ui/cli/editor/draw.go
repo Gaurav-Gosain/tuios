@@ -169,8 +169,14 @@ func (e *Editor) drawTop() {
 		mid, most = max(mid, right-22), 12
 	}
 	state, ink := "saved", h.dim
-	if !e.saved {
+	w, _ := e.side.(*whenPressed)
+	switch {
+	case !e.saved:
 		state, ink = "not saved", h.coral
+	case e.pasting() || e.wish.look:
+		state = "preview"
+	case e.typing != nil || e.grid != nil && e.grid.f != nil || w != nil && w.f != nil:
+		state = "editing"
 	}
 	steps := []struct {
 		name string
