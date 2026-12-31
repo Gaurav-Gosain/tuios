@@ -2,6 +2,7 @@ package fang
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
 	"io"
 	"iter"
@@ -125,19 +126,11 @@ func DefaultErrorHandler(w io.Writer, styles Styles, err error) {
 }
 
 func isUsageError(err error) bool {
-	s := err.Error()
-	for _, prefix := range []string{
-		"flag needs an argument:",
-		"unknown flag:",
-		"unknown shorthand flag:",
-		"unknown command",
-		"invalid argument",
-	} {
-		if strings.HasPrefix(s, prefix) {
-			return true
-		}
-	}
-	return false
+	var missing *pflag.ValueRequiredError
+	var unknown *pflag.NotExistError
+	var invalid *pflag.InvalidValueError
+	return errors.As(err, &missing) || errors.As(err, &unknown) || errors.As(err, &invalid) ||
+		strings.HasPrefix(err.Error(), "unknown command")
 }
 
 func writeLongShort(w *colorprofile.Writer, styles *Styles, longShort string) {
