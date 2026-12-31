@@ -322,6 +322,7 @@ type Window struct {
 	renderCostNanos atomic.Int64
 
 	queuedBytes atomic.Int64
+	outputRoom  atomic.Pointer[chan struct{}]
 	lagReport   atomic.Pointer[func()]
 	lagSent     atomic.Bool
 	drawnReport atomic.Pointer[func(seq int64)]

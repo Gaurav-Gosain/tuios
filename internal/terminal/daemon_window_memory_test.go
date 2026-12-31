@@ -8,6 +8,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/Gaurav-Gosain/tuios/internal/ring"
 )
 
 func liveHeap() int64 {
@@ -30,10 +32,18 @@ func memoryWindow(t *testing.T, id string, width, height, scrollback int) *Windo
 
 func stallWriter(t *testing.T, w *Window) (release func()) {
 	t.Helper()
-	w.LockIO()
-	var once sync.Once
-	release = func() { once.Do(w.UnlockIO) }
+	held, resume := make(chan struct{}), make(chan struct{})
+	release = sync.OnceFunc(func() { close(resume) })
 	t.Cleanup(release)
+	w.AfterOutput(func() {
+		close(held)
+		<-resume
+	})
+	select {
+	case <-held:
+	case <-time.After(5 * time.Second):
+		t.Fatal("The output writer did not reach the marker.")
+	}
 	return release
 }
 
@@ -91,7 +101,7 @@ func paneLines(w *Window) []string {
 	return lines
 }
 
-const queueBoundLines = 4097
+const queueBoundLines = ring.QueueSlots
 
 // TestIdleDaemonPanesReserveNoOutputQueue holds what a daemon pane that never
 // prints costs the client. The pane's output queue used to be a channel of
@@ -116,24 +126,32 @@ func TestIdleDaemonPanesReserveNoOutputQueue(t *testing.T) {
 	}
 }
 
-// TestAStalledPaneKeepsItsOutputInOrderUpToTheBound holds the drop point of a
-// pane's output queue. With the writer stalled on the first chunk, the queue
-// takes 4096 more and refuses the rest, so the pane shows exactly the first
-// 4097 lines, in the order they were sent.
 func TestAStalledPaneKeepsItsOutputInOrderUpToTheBound(t *testing.T) {
 	const sent = 6000
 	w := memoryWindow(t, "bound-order", 120, 36, sent)
-
 	release := stallWriter(t, w)
-	sendLines(w, 1, 1)
-	time.Sleep(200 * time.Millisecond)
-	sendLines(w, 2, sent)
+	sendLines(w, 1, queueBoundLines)
+	done := make(chan struct{})
+	go func() {
+		sendLines(w, queueBoundLines+1, sent)
+		close(done)
+	}()
+	select {
+	case <-done:
+		t.Fatal("The sender returned while the queue was full.")
+	case <-time.After(50 * time.Millisecond):
+	}
 	release()
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("The sender did not resume after the queue drained.")
+	}
 	drainWithin(t, w, 10*time.Second)
 
 	got := paneLines(w)
-	if len(got) != queueBoundLines {
-		t.Fatalf("the pane holds %d lines, want the %d the bound keeps", len(got), queueBoundLines)
+	if len(got) != sent {
+		t.Fatalf("the pane holds %d lines, want all %d", len(got), sent)
 	}
 	for i, line := range got {
 		if want := strconv.Itoa(i + 1); line != want {
@@ -147,13 +165,11 @@ func TestAStalledPaneKeepsItsOutputInOrderUpToTheBound(t *testing.T) {
 // drain waits until there is room, then until everything queued in front of it
 // has been applied, so no accepted line is lost from the history.
 func TestDrainPendingOutputWaitsForRoomInAFullQueue(t *testing.T) {
-	const sent = 6000
+	const sent = queueBoundLines
 	w := memoryWindow(t, "bound-drain", 120, 36, sent)
 
 	release := stallWriter(t, w)
-	sendLines(w, 1, 1)
-	time.Sleep(200 * time.Millisecond)
-	sendLines(w, 2, sent)
+	sendLines(w, 1, sent)
 
 	done := make(chan struct{})
 	go func() {
@@ -189,7 +205,7 @@ func TestDrainPendingOutputWaitsForRoomInAFullQueue(t *testing.T) {
 // the array go, so a pane that flooded once does not keep the peak.
 func TestFloodedDaemonPanesGiveBackTheirQueue(t *testing.T) {
 	const panes = 20
-	const flood = 5000
+	const flood = queueBoundLines
 	const budget = 150_000
 
 	before := liveHeap()
@@ -198,11 +214,7 @@ func TestFloodedDaemonPanesGiveBackTheirQueue(t *testing.T) {
 	for i := range windows {
 		windows[i] = memoryWindow(t, "flood-"+strconv.Itoa(i), 12, 6, 1)
 		releases[i] = stallWriter(t, windows[i])
-		sendLines(windows[i], 1, 1)
-	}
-	time.Sleep(200 * time.Millisecond)
-	for _, w := range windows {
-		sendLines(w, 2, flood+1)
+		sendLines(windows[i], 1, flood)
 	}
 	for i, w := range windows {
 		releases[i]()
@@ -229,9 +241,7 @@ func TestDrainPendingOutputWaitsForTheWriter(t *testing.T) {
 	w := memoryWindow(t, "drain-room", 120, 36, sent)
 
 	release := stallWriter(t, w)
-	sendLines(w, 1, 1)
-	time.Sleep(200 * time.Millisecond)
-	sendLines(w, 2, sent)
+	sendLines(w, 1, sent)
 
 	done := make(chan struct{})
 	go func() {
@@ -266,11 +276,7 @@ func floodPanes(t *testing.T, windows []*Window, flood int) (released time.Time)
 	releases := make([]func(), len(windows))
 	for i, w := range windows {
 		releases[i] = stallWriter(t, w)
-		sendLines(w, 1, 1)
-	}
-	time.Sleep(200 * time.Millisecond)
-	for _, w := range windows {
-		sendLines(w, 2, flood+1)
+		sendLines(w, 1, flood)
 	}
 	released = time.Now()
 	for _, release := range releases {
@@ -290,7 +296,7 @@ func floodPanes(t *testing.T, windows []*Window, flood int) (released time.Time)
 // give-back, not only once in a pane's life.
 func TestFloodedDaemonPanesKeepTheirQueueForASecondAfterEveryFlood(t *testing.T) {
 	const panes = 10
-	const flood = 5000
+	const flood = queueBoundLines
 	const budget = 150_000
 	const kept = 100_000
 	const earlyBy = 600 * time.Millisecond
