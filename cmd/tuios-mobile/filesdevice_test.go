@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/files"
@@ -12,6 +13,10 @@ import (
 // TestSharedFilesComeTogether: files that another app shares arrive one by one
 // and show as one selection, also when they came before the app was ready, and a path into the app's own files is refused.
 func TestSharedFilesComeTogether(t *testing.T) {
+	synctest.Test(t, checkSharedFiles)
+}
+
+func checkSharedFiles(t *testing.T) {
 	private, shared := t.TempDir(), t.TempDir()
 	s, err := files.New(files.Options{Dir: filepath.Join(private, "files")})
 	if err != nil {
