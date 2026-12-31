@@ -398,6 +398,17 @@ func newApp(opts appOptions) *app {
 		}
 		return ""
 	}
+	a.panes.BufferSplit = a.st.BufferSplit
+	a.panes.FlushSplit = a.st.FlushSplit
+	a.st.Deliver = func(id string, b []byte) bool {
+		if a.panes.Pane(id).State.Peek() != term.Live {
+			return false
+		}
+		if len(b) > 0 {
+			a.panes.Send(id, b)
+		}
+		return true
+	}
 	a.panes.Gone = func(id string) bool { return a.st.Pane(id) == nil }
 	a.router.Handle(func(act keys.Action) {
 		sess := a.st.Session(a.st.Selected.Peek())

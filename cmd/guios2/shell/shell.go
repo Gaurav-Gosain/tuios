@@ -369,7 +369,7 @@ func (sh *Shell) topBar() {
 			compactActions := func() bool { return win.Get().Width > 0 && win.Get().Width < 760 }
 			ui.Show(func() bool { return cur.Get() != nil }, func() {
 				ui.Row().Style(s.Direction(s.Horizontal), s.Gap(4), s.Align(s.Center), s.NoShrink(true)).Children(func() {
-					ui.ButtonBase().Style(topBtn, s.TextColor(theme.Text2)).Label("Split pane right").Tooltip("Split pane right").
+					ui.ButtonBase().Style(topBtn, s.TextColor(theme.Text2)).KeepFocus().Label("Split pane right").Tooltip("Split pane right").
 						OnClick(func() {
 							if s := cur.Peek(); s != nil {
 								st.Split(s.ID, s.Focus.Peek(), "right")
@@ -379,7 +379,7 @@ func (sh *Shell) topBar() {
 							ui.Icon(splitActionIcon).Style(topBtnIc)
 							ui.Text("Split right").Style(s.SingleLine(true)).Hidden(compactActions)
 						})
-					ui.ButtonBase().Style(topBtn, s.TextColor(theme.Text2)).Label("Split pane down").Tooltip("Split pane down").
+					ui.ButtonBase().Style(topBtn, s.TextColor(theme.Text2)).KeepFocus().Label("Split pane down").Tooltip("Split pane down").
 						OnClick(func() {
 							if s := cur.Peek(); s != nil {
 								st.Split(s.ID, s.Focus.Peek(), "down")

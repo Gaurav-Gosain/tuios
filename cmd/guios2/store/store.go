@@ -62,6 +62,8 @@ type Store struct {
 	ResolvePaneStatus func(paneID string) (proto.Status, bool)
 
 	Post        func(func())
+	Deliver     func(string, []byte) bool
+	opening     *splitInput
 	cmd         Commander
 	hostCmd     map[string]Commander
 	hostStates  map[string]*proto.State
@@ -291,6 +293,7 @@ func (st *Store) RemoveHost(host string) {
 	delete(st.hostCmd, host)
 	for _, s := range st.sessions {
 		if s.Host == host {
+			st.cancelInput(s.ID)
 			s.Offline.Set(true)
 			s.PendingSplit.Set(nil)
 		}
@@ -459,6 +462,9 @@ func (st *Store) applySession(r *Session, s *proto.Session) {
 				break
 			}
 		}
+	}
+	if r.Workspace.Peek() != s.Workspace {
+		st.cancelInput(s.ID)
 	}
 	if !panesSame || r.Workspace.Peek() != s.Workspace {
 		r.PendingSplit.Set(nil)

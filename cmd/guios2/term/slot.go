@@ -28,7 +28,9 @@ type Panes struct {
 	// shows.
 	Hooks Hooks
 
-	Host func(id string) string
+	Host        func(id string) string
+	BufferSplit func(string, []byte) bool
+	FlushSplit  func(string)
 
 	// Gone reports whether the pane id has left the daemon. A slot that
 	// ends for a gone pane frees the pane. Nil keeps every pane.

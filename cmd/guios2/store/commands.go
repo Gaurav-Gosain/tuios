@@ -12,6 +12,9 @@ func (st *Store) Select(id string) {
 	if st.sessions[id] == nil || st.sessions[id].Offline.Peek() {
 		return
 	}
+	if st.Selected.Peek() != id {
+		st.opening = nil
+	}
 	st.WaitingHost.Set("")
 	st.WaitingSession.Set("")
 	st.restoring = false
@@ -39,6 +42,7 @@ func (st *Store) FocusPane(session, pane string) {
 		if s.Offline.Peek() {
 			return
 		}
+		st.cancelInput(session)
 		s.Focus.Set(pane)
 		st.savePlace()
 	}
@@ -121,6 +125,30 @@ func (st *Store) SplitWith(p proto.CreateParams, done func(error)) {
 	}
 	s.PendingSplit.Set(&preview)
 	post := st.Post
+	if cl, ok := st.cmdForSession(s.ID).(interface {
+		SplitPane(proto.CreateParams) (string, error)
+	}); ok && p.URL == "" && post != nil {
+		pending := &splitInput{session: s.ID, preview: &preview}
+		st.opening = pending
+		go func() {
+			id, err := cl.SplitPane(p)
+			post(func() {
+				if st.opening != pending {
+					return
+				}
+				if err != nil || id == "" {
+					st.CancelSplit(s, &preview)
+					return
+				}
+				pending.target = id
+				st.FlushSplit(id)
+			})
+			if done != nil {
+				done(err)
+			}
+		}()
+		return
+	}
 	st.sendTo(p.Split, "split", p, func(err error) {
 		if err != nil {
 			clearPreview := func() {

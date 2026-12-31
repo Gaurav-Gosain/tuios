@@ -15,6 +15,7 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/copymode"
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/keys"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/client"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/settings"
@@ -39,7 +40,7 @@ const (
 // show it: a layout change that mounts its view again keeps the terminal
 // and the stream.
 type Pane struct {
-	ID string
+	ID   string
 	host string
 
 	State *ui.Signal[State]
@@ -282,6 +283,9 @@ func (p *Pane) attach(c *ui.Context) {
 		p.link = l
 		p.term.Set(t)
 		p.State.Set(Live)
+		if p.group != nil && p.group.FlushSplit != nil {
+			p.group.FlushSplit(p.ID)
+		}
 	})
 }
 
@@ -297,6 +301,9 @@ func (p *Pane) onKey(mods ui.Modifiers, key ui.Key) bool {
 		return false
 	}
 	if p.group != nil {
+		if p.group.BufferSplit != nil && !keys.TypesText(mods, key) && p.group.BufferSplit(p.ID, keys.Input(mods, key)) {
+			return true
+		}
 		p.group.mirrorKey(p.ID, mods, key)
 	}
 	return false
@@ -307,6 +314,9 @@ func (p *Pane) onText(text string) bool {
 		return true
 	}
 	if p.group != nil {
+		if p.group.BufferSplit != nil && p.group.BufferSplit(p.ID, []byte(text)) {
+			return true
+		}
 		p.group.mirrorText(p.ID, text)
 	}
 	return false

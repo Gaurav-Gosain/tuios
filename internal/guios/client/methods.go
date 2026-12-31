@@ -531,9 +531,33 @@ func (c *Client) create(p proto.CreateParams) (proto.Session, error) {
 }
 
 func (c *Client) split(p proto.CreateParams) (proto.Session, error) {
+	return c.splitWithID(p, nil)
+}
+
+// SplitPane returns the ID from the creation reply, even if another client
+// changes the focus before the next state snapshot.
+func (c *Client) SplitPane(p proto.CreateParams) (string, error) {
+	var id string
+	_, err := c.splitWithID(p, &id)
+	return id, err
+}
+
+func (c *Client) splitWithID(p proto.CreateParams, id *string) (proto.Session, error) {
 	sid, name, ok := c.st.lookup(p.Split)
 	if !ok {
 		return proto.Session{}, errors.New("no such session or pane")
+	}
+	finish := func(raw []byte) (proto.Session, error) {
+		if id != nil {
+			var result struct {
+				Window string `json:"window_id"`
+			}
+			if err := jsonx.Unmarshal(raw, &result); err != nil {
+				return proto.Session{}, err
+			}
+			*id = result.Window
+		}
+		return c.sessionNamed(name, sid)
 	}
 	beside := p.Split
 	if beside == sid {
@@ -573,8 +597,8 @@ func (c *Client) split(p proto.CreateParams) (proto.Session, error) {
 	c.st.mu.Unlock()
 	if ti.TUI && beside != "" && len(p.Command) == 0 && p.Ratio == 0 && p.Host == "" && p.URL == "" {
 		if dirn != "" && ti.UseTree {
-			if _, err := c.verb("split-window", map[string]any{"session": name, "window": beside, "side": dirn}); err == nil {
-				return c.sessionNamed(name, sid)
+			if raw, err := c.verb("split-window", map[string]any{"session": name, "window": beside, "side": dirn}); err == nil {
+				return finish(raw)
 			}
 		}
 		_, _ = c.verb("focus-window", map[string]any{"session": name, "window": beside})
@@ -587,17 +611,17 @@ func (c *Client) split(p proto.CreateParams) (proto.Session, error) {
 	if p.Cols > 0 && p.Rows > 0 && p.Host == "" {
 		params["cols"], params["rows"] = p.Cols, p.Rows
 	}
-	_, err := c.verb("new-window", params)
+	raw, err := c.verb("new-window", params)
 	var ve *session.VerbCallError
 	if errors.As(err, &ve) && ve.Code == session.ErrVerbInvalidParams && params["cols"] != nil {
 		delete(params, "cols")
 		delete(params, "rows")
-		_, err = c.verb("new-window", params)
+		raw, err = c.verb("new-window", params)
 	}
 	if err != nil {
 		return proto.Session{}, err
 	}
-	return c.sessionNamed(name, sid)
+	return finish(raw)
 }
 
 func (c *Client) zoom(sid, pane string) error {

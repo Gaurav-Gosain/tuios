@@ -194,7 +194,7 @@ func Header(p Pane) {
 
 func fullHeader(p Pane) {
 	hovered := ui.NewSignal(false)
-	multi := ui.NewMemo(func() bool { return len(p.Session.Panes.Get()) > 1 })
+	multi := ui.NewMemo(func() bool { return len(p.Session.Panes.Get()) > 1 || p.Session.PendingSplit.Get() != nil })
 	tiny := func() bool { return multi.Get() && p.Rect != nil && p.Rect.Get().W < 108 }
 	c := ui.Current()
 	row := ui.Row().Style(header, s.Dynamic(func() s.Attr {
@@ -353,6 +353,15 @@ func paneButtons(p Pane, multi ui.Reader[bool], hovered ui.Reader[bool], tiny fu
 		p.Store.ClosePane(id)
 	}
 	ui.Row().Style(controls).Children(func() {
+		if id == "" {
+			for _, icon := range []*ui.SVG{splitRightIcon, zoomIcon, closeIcon} {
+				if icon == closeIcon {
+					ui.Box().Style(closeSep, s.Background(theme.Line))
+				}
+				ui.Box().Style(button).Children(func() { ui.Icon(icon).Style(buttonIcon) })
+			}
+			return
+		}
 		ui.Show(showSplit, func() {
 			paneButton(splitRightIcon, locales.ActionSplitRight(), func() { p.Store.Split(sess, id, "right") })
 		})
@@ -389,7 +398,7 @@ func paneButtons(p Pane, multi ui.Reader[bool], hovered ui.Reader[bool], tiny fu
 }
 
 func paneButton(icon *ui.SVG, label string, fn func()) {
-	ui.ButtonBase().Style(button).Label(label).Tooltip(label).OnClick(fn).Children(func() {
+	ui.ButtonBase().Style(button).KeepFocus().Label(label).Tooltip(label).OnClick(fn).Children(func() {
 		ui.Icon(icon).Style(buttonIcon)
 	})
 }

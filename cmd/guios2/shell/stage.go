@@ -98,15 +98,13 @@ func sessionStage(st *store.Store, sess *store.Session, size func() ui.Size, ani
 		if lineHeight != nil {
 			line = lineHeight()
 		}
-		return layout.Fit(in, splitPreview(in, sess.PendingSplit.Get()), line)
+		return fitPreview(in, sess.PendingSplit.Get(), line)
 	}, layout.Result.Equal)
 	c := ui.Current()
 	ui.Watch(sess.PendingSplit.Get, func(p, _ *proto.CreateParams) {
 		if p != nil {
 			c.After(10*time.Second, func() {
-				if sess.PendingSplit.Peek() == p {
-					sess.PendingSplit.Set(nil)
-				}
+				st.CancelSplit(sess, p)
 			})
 		}
 	})
@@ -127,16 +125,37 @@ func sessionStage(st *store.Store, sess *store.Session, size func() ui.Size, ani
 			initialPanes[id] = true
 		}
 	}
+	previewing := false
+	ui.Watch(sess.PendingSplit.Get, func(p, _ *proto.CreateParams) {
+		if p != nil {
+			previewing = true
+		}
+	})
 	ui.Box().Style(stageStyle, motion).Children(func() {
 		ui.For(sess.Panes, func(id string) string { return id }, func(id string) {
-			paneSlot(st, sess, id, res, labels, !initialPanes[id])
+			paneSlot(st, sess, id, res, labels, !initialPanes[id] && !previewing)
+			previewing = false
 			delete(initialPanes, id)
 		})
 		ui.Show(func() bool { return res.Get().Preview.W > 0 }, func() {
-			ui.Column().Style(paneBox, s.Background(theme.Pane), s.BorderColor(theme.Line), s.TextColor(theme.Text3),
+			ui.Column().Style(paneBox, s.Background(theme.Pane), s.BorderWidth(1.5), s.BorderColor(theme.FocusLine), s.TextColor(theme.Text3),
 				s.Left(func() float32 { return res.Get().Preview.X }), s.Top(func() float32 { return res.Get().Preview.Y }),
 				s.Width(func() float32 { return res.Get().Preview.W }), s.Height(func() float32 { return res.Get().Preview.H }),
-				s.Padding(18, 22), s.FontSize(13), s.ZIndex(999)).Children(func() { ui.Text("Opening the pane.") })
+				s.FontSize(12), s.ZIndex(999)).Children(func() {
+				title := "shell"
+				if pending := sess.PendingSplit.Peek(); pending != nil {
+					if target := st.Pane(pending.Split); target != nil {
+						src := target.Data.Peek()
+						d := proto.Pane{Dir: src.WorkDir()}
+						if pending.Dir != "" {
+							d.Dir = pending.Dir
+						}
+						title = d.PaneName()
+					}
+				}
+				slot.Header(slot.Pane{Pane: &store.Pane{Title: ui.NewSignal(title)}, Session: sess, Store: st, Focused: ui.NewSignal(true), Rect: ui.NewMemo(func() layout.Rect { return res.Get().Preview })})
+				ui.Text("Opening the pane.").Style(s.Margin(14))
+			})
 		})
 		ui.Show(func() bool { return res.Get().PageSize > 0 }, func() {
 			ui.Row().Style(s.Position(s.Absolute), s.Bottom(0), s.Left(0), s.Right(0), s.Height(layout.PageBar), s.Justify(s.Center), s.Align(s.Center), s.Gap(12), s.FontSize(13), s.TextColor(theme.Text2)).Children(func() {
@@ -173,45 +192,30 @@ func sessionStage(st *store.Store, sess *store.Session, size func() ui.Size, ani
 	})
 }
 
-func splitPreview(in layout.Input, p *proto.CreateParams) layout.Result {
-	if p == nil {
-		return layout.Compute(in)
+func splitPreview(in layout.Input, p *proto.CreateParams) layout.Result { return fitPreview(in, p, 19) }
+
+func fitPreview(in layout.Input, p *proto.CreateParams, line float32) layout.Result {
+	if p == nil || !slices.Contains(in.Panes, p.Split) {
+		return layout.Fit(in, layout.Compute(in), line)
 	}
-	r := layout.Rect{W: in.W, H: in.H}
-	switch p.Direction {
-	case "root_right":
-		in.W = max(0, (in.W-in.Gap)/2)
-		r.W = in.W
-		r.X = in.W + in.Gap
-	case "root_down":
-		in.H = max(0, (in.H-in.Gap)/2)
-		r.H = in.H
-		r.Y = in.H + in.Gap
-	default:
-		res := layout.Compute(in)
-		old, ok := res.Rects[p.Split]
-		if !ok {
-			return res
-		}
-		next := old
-		if p.Direction == "up" || p.Direction == "down" {
-			old.H = max(0, (old.H-in.Gap)/2)
-			next.H = old.H
-			next.Y += old.H + in.Gap
-		} else {
-			old.W = max(0, (old.W-in.Gap)/2)
-			next.W = old.W
-			next.X += old.W + in.Gap
-		}
-		if p.Direction == "left" || p.Direction == "up" {
-			old, next = next, old
-		}
-		res.Rects[p.Split], res.Preview = old, next
-		return res
+	const next = "__opening__"
+	if in.Tree == nil {
+		in.Tree = &proto.Layout{Pane: p.Split}
 	}
-	res := layout.Compute(in)
-	res.Preview = r
-	return res
+	if p.Direction == "root_right" || p.Direction == "root_down" {
+		in.Tree = &proto.Layout{Row: p.Direction == "root_right", Ratio: 0.5, A: in.Tree, B: &proto.Layout{Pane: next}}
+	} else {
+		in.Tree = in.Tree.Split(p.Split, next, p.Direction, 0)
+	}
+	in.Arrange = nil
+	in.Zoomed = ""
+	in.Focus = next
+	in.Panes = append(slices.Clone(in.Panes), next)
+	r := layout.Fit(in, layout.Compute(in), line)
+	r.Preview = r.Rects[next]
+	delete(r.Rects, next)
+	r.Splits = nil
+	return r
 }
 
 func paneSlot(st *store.Store, sess *store.Session, id string, res *ui.Memo[layout.Result], labels func() bool, animateEnter bool) {
@@ -234,7 +238,7 @@ func paneSlot(st *store.Store, sess *store.Session, id string, res *ui.Memo[layo
 		return slices.Contains(sess.Panes.Get(), id)
 	})
 	z := ui.NewMemo(func() int { return slices.Index(res.Get().Order, id) + 1 })
-	focused := ui.NewMemo(func() bool { return sess.Focus.Get() == id })
+	focused := ui.NewMemo(func() bool { return sess.Focus.Get() == id && sess.PendingSplit.Get() == nil })
 	paneMotion := theme.MotionPaneSteadyStyle(func() bool { return st.IsDragging(sess.ID) || sess.PendingSplit.Get() != nil })
 	if animateEnter {
 		paneMotion = theme.MotionPaneStyle(func() bool { return st.IsDragging(sess.ID) || sess.PendingSplit.Get() != nil })
