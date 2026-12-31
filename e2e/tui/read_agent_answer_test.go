@@ -171,10 +171,15 @@ func (s *answerStage) write(name, body string) {
 
 func (s *answerStage) waitState(want ...string) {
 	s.t.Helper()
+	defer func() {
+		if s.t.Failed() {
+			screen, _ := tuiosCLI(s.t, s.base, "capture-pane", "-s", s.sess, "-w", s.win)
+			s.t.Log(screen)
+		}
+	}()
 	waitUntil(s.t, "the agent is "+strings.Join(want, " or "), 30*time.Second, func() (bool, string) {
 		out, _ := tuiosCLI(s.t, s.base, "get-agent-state", "-s", s.sess, "-w", s.win)
-		screen, _ := tuiosCLI(s.t, s.base, "capture-pane", "-s", s.sess, "-w", s.win)
-		return slices.ContainsFunc(want, func(state string) bool { return strings.HasPrefix(out, state) }), out + screen
+		return slices.ContainsFunc(want, func(state string) bool { return strings.HasPrefix(out, state) }), out
 	})
 }
 
