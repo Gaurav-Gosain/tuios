@@ -156,8 +156,9 @@ names for `--session` and configured hosts for `--host`.
 
 ```bash
 # Bash needs the bash-completion package.
-mkdir -p "${XDG_DATA_HOME:-$HOME/.local/share}/bash-completion/completions"
-tuios completion bash > "${XDG_DATA_HOME:-$HOME/.local/share}/bash-completion/completions/tuios"
+dir="${XDG_DATA_HOME:-$HOME/.local/share}/bash-completion/completions"
+mkdir -p "$dir"
+tuios completion bash > "$dir/tuios"
 ```
 
 ```zsh
