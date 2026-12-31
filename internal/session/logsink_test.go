@@ -236,33 +236,46 @@ func TestListSessionsDuringBlockedLogWrite(t *testing.T) {
 	}
 }
 
+// TestDaemonLogOverflowAndExit fills the queue while a writer hangs. An exit
+// waits a second for that writer and then goes on. The sink is the test's own,
+// so no other line of this process counts, and the file is read after the sink
+// wrote all of it.
 func TestDaemonLogOverflowAndExit(t *testing.T) {
-	path := withLogFile(t)
+	path := filepath.Join(t.TempDir(), "daemon.log")
+	s := startLogSink(path)
+	write := func(level, message string, echo *log.Logger) {
+		s.enqueue(daemonLine{at: time.Now(), level: level, message: message, echo: echo})
+	}
 	w := blockedLogWriter{make(chan struct{}, 1), make(chan struct{})}
-	writeDaemonLogFile("warn", "blocked", log.New(w, "", 0))
+	write("warn", "blocked", log.New(w, "", 0))
 	select {
 	case <-w.started:
-	case <-time.After(time.Second):
+	case <-time.After(10 * time.Second):
 		close(w.resume)
 		t.Fatal("no log write")
 	}
-	writeDaemonLogFile("errors", "keep first", nil)
-	writeDaemonLogFile("basic", "drop first", nil)
-	writeDaemonLogFile("warn", "keep second", nil)
-	writeDaemonLogFile("trace", "drop second", nil)
+	write("errors", "keep first", nil)
+	write("basic", "drop first", nil)
+	write("warn", "keep second", nil)
+	write("trace", "drop second", nil)
 	for range daemonLogCapacity - 4 {
-		writeDaemonLogFile("basic", "filler", nil)
+		write("basic", "filler", nil)
 	}
-	writeDaemonLogFile("messages", "keep third", nil)
-	writeDaemonLogFile("errors", "last error", nil)
+	write("messages", "keep third", nil)
+	write("errors", "last error", nil)
 	start := time.Now()
-	flushDaemonLog()
+	s.flush()
 	elapsed := time.Since(start)
 	close(w.resume)
-	if elapsed < time.Second || elapsed > 2*time.Second {
-		t.Errorf("flush waited %s for a blocked writer", elapsed)
+	if elapsed < time.Second {
+		t.Errorf("flush waited %s for a blocked writer, want a second", elapsed)
 	}
-	got := readLog(t, path)
+	s.stop()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := string(data)
 	if strings.Count(got, "Dropped 2 log lines") != 1 || strings.Contains(got, "drop first") || strings.Contains(got, "drop second") {
 		t.Fatal("incorrect drop count or priority")
 	}

@@ -143,10 +143,12 @@ func (s *daemonLogSink) run() {
 }
 
 func flushDaemonLog() {
-	s := daemonLog.Load()
-	if s == nil {
-		return
+	if s := daemonLog.Load(); s != nil {
+		s.flush()
 	}
+}
+
+func (s *daemonLogSink) flush() {
 	s.mu.Lock()
 	if s.drained == nil {
 		s.drained = make(chan struct{})
@@ -233,9 +235,13 @@ func openDaemonLogFile(path string) {
 		path = DefaultDaemonLogPath()
 	}
 
+	daemonLog.Store(startLogSink(path))
+}
+
+func startLogSink(path string) *daemonLogSink {
 	s := &daemonLogSink{path: path, wake: make(chan struct{}, 1), done: make(chan struct{})}
-	daemonLog.Store(s)
 	go s.run()
+	return s
 }
 
 func (s *daemonLogSink) open() {
