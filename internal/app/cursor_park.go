@@ -136,6 +136,10 @@ func (m *OS) viewCursor() (cur *tea.Cursor, visible bool) {
 	if m.Renaming() && m.overlayOnTop(dialogKindRename) && (m.cursorPark != nil || m.Settings.ScreenReader) {
 		return tea.NewCursor(m.renameCaret.X, m.renameCaret.Y), m.Settings.ScreenReader
 	}
+	if m.Settings.ScreenReader && m.tourReads() {
+		x, y := m.tour.view.Caret()
+		return tea.NewCursor(x, y), true
+	}
 	cur, hidden := m.paneCursor()
 	if cur != nil && !hidden {
 		return cur, true

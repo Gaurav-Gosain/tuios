@@ -655,6 +655,11 @@ func (m *OS) tourAside() bool {
 	return over || m.WelcomeQuestionShown() || m.dialogNow().kind != ""
 }
 
+func (m *OS) tourReads() bool {
+	return m.TourOpen() && m.tourShows() && !m.PrefixActive && !m.tourTyping() &&
+		(m.tour.steps[m.tour.at].Page != "" || !m.AnyModalKeyOwner())
+}
+
 func (m *OS) tourMoves() bool {
 	return m.tourShows() && (m.tour.moving || !m.tour.wake.IsZero())
 }

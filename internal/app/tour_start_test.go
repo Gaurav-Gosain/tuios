@@ -153,6 +153,24 @@ func TestTourLeavesTheShortcutsAlone(t *testing.T) {
 	}
 }
 
+// TestTourTellsTheScreenReader gives the card to a screen reader as the part
+// with the focus.
+func TestTourTellsTheScreenReader(t *testing.T) {
+	m := tourOS(t)
+	m.Settings.ScreenReader = true
+	m.StartTour("start")
+	m.tourTo(t, "Split it")
+	m.drawTour(newFrameCanvas(kcell.NewTable(), nil, 120, 34), time.Now().Add(time.Hour))
+	tr := m.a11yTree()
+	if !strings.HasPrefix(tr.Focus, "tour:") {
+		t.Fatalf("the focus is on %q", tr.Focus)
+	}
+	cur, ok := m.viewCursor()
+	if x, y := m.tour.view.Caret(); !ok || cur == nil || cur.X != x || cur.Y != y {
+		t.Errorf("the cursor is at %+v, want the title at %d, %d", cur, x, y)
+	}
+}
+
 // TestTourKeepsOffTheMenu makes the card a strip at 80 by 24, where the menu
 // fills the screen. The card lay in the middle of the menu.
 func TestTourKeepsOffTheMenu(t *testing.T) {

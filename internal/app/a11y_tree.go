@@ -72,7 +72,8 @@ func (m *OS) a11yChrome() a11y.Tree {
 	focused := m.GetFocusedWindow()
 	top, panel := m.topOverlayHit()
 	menu, menuOpen := m.a11yMenu()
-	if panel || menuOpen {
+	guide := m.tourReads()
+	if panel || menuOpen || guide {
 		focused = nil
 	}
 	var panes []*terminal.Window
@@ -152,6 +153,20 @@ func (m *OS) a11yChrome() a11y.Tree {
 			}
 		}
 		frame.Kids = append(frame.Kids, menu)
+	}
+	if guide {
+		v := &m.tour.view
+		s, r := &v.Steps[v.At], v.Rect()
+		text := s.Text
+		if s.Note != "" {
+			text += " " + s.Note
+		}
+		card := a11y.Node{ID: "tour:" + strconv.Itoa(v.At), Role: a11y.RoleDialog, Name: s.Title,
+			Desc:   strings.ReplaceAll(text, "`", "") + " Press Enter for the next step or Escape to skip.",
+			Pos:    "Step " + strconv.Itoa(v.At+1) + " of " + strconv.Itoa(len(v.Steps)),
+			States: shown.With(a11y.Modal, a11y.Active, a11y.Focusable, a11y.Focused), Rect: a11y.Rect{X: r.X, Y: r.Y, W: r.W, H: r.H}}
+		t.Focus = card.ID
+		frame.Kids = append(frame.Kids, card)
 	}
 	if t.Focus == "" {
 		frame.Desc = "No pane is open"
