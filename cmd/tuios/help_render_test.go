@@ -71,3 +71,16 @@ func TestHelpKeepsLongExamplesIntact(t *testing.T) {
 		t.Errorf("cannot copy the complete example from --help:\n%s", out.String())
 	}
 }
+
+func TestTMLForwardedFlagHelp(t *testing.T) {
+	for verb, want := range map[string]string{"run": "--events", "edit": "--theme"} {
+		root := newRootCommand()
+		var out bytes.Buffer
+		root.SetOut(&out)
+		root.SetErr(&out)
+		root.SetArgs([]string{"tml", verb, "--help"})
+		if err := renderHelp(root); err != nil || !strings.Contains(out.String(), want) {
+			t.Errorf("%s: %v %s", verb, err, out.String())
+		}
+	}
+}

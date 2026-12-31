@@ -6,7 +6,7 @@ import (
 )
 
 func newTMLEditCommand() *cobra.Command {
-	return &cobra.Command{
+	c := &cobra.Command{
 		Use:                "edit [FILE]",
 		Short:              "Build an app by dragging parts onto a page",
 		DisableFlagParsing: true,
@@ -23,4 +23,7 @@ func newTMLEditCommand() *cobra.Command {
 			return nil
 		},
 	}
+	c.Flags().String("theme", "", "Use night, day or own for the editor colors")
+	c.Flags().String("helper", "", "Choose a helper or use none to hide the request line")
+	return c
 }
