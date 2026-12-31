@@ -11,7 +11,7 @@ import (
 
 func TestQueueHistoryRecovery(t *testing.T) {
 	for _, path := range []string{"handoff", "log", "snapshot", "close"} {
-		t.Run(path, func(t *testing.T) {
+		runHistoryCase(t, path, func(t *testing.T) {
 			h := newCodexQueueTest(t)
 			h.connect()
 			var log string

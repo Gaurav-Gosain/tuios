@@ -8,6 +8,7 @@ import (
 	"slices"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/agentproto"
@@ -90,6 +91,13 @@ func historyStart(h *codexQueueTest, body string) historyCall {
 	id := res.(map[string]any)["id"].(string)
 	req, ticket := h.start(id, body)
 	return historyCall{id, window, ticket, body, req}
+}
+
+func historyAnswer(h *codexQueueTest, c historyCall) {
+	h.t.Helper()
+	synctest.Sleep(h.d.queue.restFor())
+	h.accept(c.req, c.id)
+	historyFinish(h, c)
 }
 
 func historyFinish(h *codexQueueTest, c historyCall) {
@@ -214,6 +222,11 @@ func historyHandoff(h *codexQueueTest) {
 	h.d.resumeQueues()
 }
 
+func runHistoryCase(t *testing.T, name string, test func(*testing.T)) {
+	t.Helper()
+	t.Run(name, func(t *testing.T) { synctest.Test(t, test) })
+}
+
 func TestQueueHistoryWindow(t *testing.T) {
 	for _, tc := range []struct {
 		name          string
@@ -225,7 +238,7 @@ func TestQueueHistoryWindow(t *testing.T) {
 		{"handoff", 1, true, true},
 		{"many", 8, true, false},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
+		runHistoryCase(t, tc.name, func(t *testing.T) {
 			h := newCodexQueueTest(t)
 			h.connect()
 			panes := []*codexQueueTest{h}
@@ -239,8 +252,7 @@ func TestQueueHistoryWindow(t *testing.T) {
 				c := historyStart(p, fmt.Sprintf("head-%02d", i))
 				calls = append(calls, c)
 				if !tc.late {
-					p.accept(c.req, c.id)
-					historyFinish(p, c)
+					historyAnswer(p, c)
 					eventually(t, "head retired", time.Second, func() bool { return p.d.queue.count(c.window) == 0 })
 				}
 			}
@@ -258,8 +270,7 @@ func TestQueueHistoryWindow(t *testing.T) {
 			for i := 1; i <= 256; i++ {
 				c := historyStart(later, fmt.Sprintf("later-%03d", i))
 				calls = append(calls, c)
-				later.accept(c.req, c.id)
-				historyFinish(later, c)
+				historyAnswer(later, c)
 				if len(calls) == 256 || len(calls) == 257 || i == 256 {
 					eventually(t, "later head retired", time.Second, func() bool { return later.d.queue.count(c.window) == 0 })
 					check(fmt.Sprintf("later-%03d", i))
@@ -300,8 +311,7 @@ func TestQueueHistoryWindow(t *testing.T) {
 				c := historyStart(h, fmt.Sprintf("recovery-%02d", i))
 				calls = append(calls, c)
 				refill = append(refill, c)
-				h.accept(c.req, c.id)
-				historyFinish(h, c)
+				historyAnswer(h, c)
 			}
 			eventually(t, "refill retired", time.Second, func() bool { return h.d.queue.count("pane") == 0 })
 			check("refilled")
