@@ -127,6 +127,7 @@ func (a *attentionStore) hostApply(host, action string, raw AttentionItem) {
 	case AttentionOpened, AttentionUpdated:
 		a.upsertHostLocked(it, false)
 	case AttentionClosed:
+		delete(a.hostMutedItems, it.ID)
 		if _, asleep := a.hostSnoozed[it.ID]; asleep {
 			reason := raw.Closed
 			if !slices.Contains(hostCloseReasons, reason) {
@@ -135,7 +136,6 @@ func (a *attentionStore) hostApply(host, action string, raw AttentionItem) {
 			a.dropHostSnoozedLocked(it.ID, reason)
 			return
 		}
-		delete(a.hostMutedItems, it.ID)
 		cur, ok := a.hostItems[it.ID]
 		if !ok {
 			delete(a.hostHidden, it.ID)

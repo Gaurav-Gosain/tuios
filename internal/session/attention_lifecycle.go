@@ -160,6 +160,13 @@ func (a *attentionStore) wakeLocked(id string) (AttentionItem, bool) {
 	if it, ok := a.hostSnoozed[id]; ok {
 		delete(a.hostSnoozed, id)
 		it.SnoozedUntil = 0
+		if a.muted[it.Host] && hostMutedKind(it.Kind) {
+			if newer, ok := a.hostMutedItems[id]; !ok || newer.remoteSeq <= it.remoteSeq {
+				a.hostMutedItems[id] = *it
+			}
+			a.armWakeLocked()
+			return *it, true
+		}
 		a.rev++
 		it.Seq = a.rev
 		a.hostItems[id] = it
