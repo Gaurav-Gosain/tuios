@@ -9,7 +9,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strings"
-	"sync/atomic"
+	"sync"
 	"syscall"
 	"time"
 
@@ -27,6 +27,15 @@ const (
 	holdRetry        = 2 * time.Second
 )
 
+type moment struct{ mono, wall time.Time }
+
+func thisMoment() moment {
+	now := time.Now()
+	return moment{now, now.Round(0)}
+}
+
+func (m moment) ago() time.Duration { return max(time.Since(m.mono), time.Since(m.wall)) }
+
 type heldThings struct {
 	host   string
 	ttl    time.Duration
@@ -34,7 +43,7 @@ type heldThings struct {
 	ask    session.HoldThing
 	target *verbTarget
 	hold   session.HoldRow
-	sent   time.Time
+	sent   moment
 }
 
 func newHoldRunCommand() *cobra.Command {
@@ -105,7 +114,7 @@ func (h *heldThings) call(budget time.Duration) error {
 	if err := h.dial(); err != nil {
 		return err
 	}
-	sent := time.Now().Round(0)
+	sent := thisMoment()
 	raw, err := h.target.client.CallWithTimeout("hold-thing", h.ask, budget)
 	if err != nil {
 		if errCode(err) == "" {
@@ -130,29 +139,41 @@ func (h *heldThings) release() error {
 
 func (h *heldThings) take() error {
 	if err := h.dial(); err != nil {
-		return err
+		if e, ok := errors.AsType[*diagnosticError](err); ok {
+			e.Status = holdNotRunStatus
+			return err
+		}
+		return holdNotRun(err.Error() + ".")
 	}
 	told := ""
-	for start := time.Now().Round(0); ; {
+	for start := thisMoment(); ; {
 		err := h.call(holdAskBudget)
-		waited := time.Since(start)
-		line := h.hold.Name + " is held by " + h.hold.WaitsFor + "."
+		waited := start.ago()
+		line := ""
+		if h.hold.WaitsFor != "" {
+			line = h.hold.Name + " is held by " + h.hold.WaitsFor + "."
+		}
 		refused, _ := errors.AsType[*session.VerbCallError](err)
 		switch {
 		case refused != nil && refused.Code == session.ErrVerbUnknownVerb:
 			return holdNotRun("tuios on " + h.on() + " is too old to hold a thing. Upgrade tuios on " + h.on() + ".")
 		case refused != nil:
 			return holdNotRun(refused.Message)
-		case err != nil && waited > h.wait+h.ttl:
-			return err
+		case waited > h.wait+h.ttl && (err != nil || h.hold.Number != 0):
+			if err == nil {
+				_ = h.release()
+			}
+			return holdNotRun("The answers from " + h.on() + " are lost or too slow. Try again when the link is better.")
 		case err != nil:
 			line = "The answer from " + h.on() + " was lost. tuios asks again."
 			<-time.After(holdRetry)
-		case h.hold.Number != 0:
+		case h.hold.Number != 0 && h.sent.ago() < h.ttl/2:
 			return nil
 		case waited > h.wait:
 			_ = h.release()
-			return holdNotRun("The wait of " + holdSpan(h.wait) + " ended. " + line)
+			return holdNotRun(strings.TrimSpace("The wait of " + holdSpan(h.wait) + " ended. " + line))
+		case h.hold.WaitsFor == "":
+			continue
 		default:
 			line = "Waiting. " + line
 		}
@@ -163,7 +184,28 @@ func (h *heldThings) take() error {
 	}
 }
 
-func (h *heldThings) lost() {
+func firstThing(name string, things int) string {
+	for _, next := range []string{", checkout:", ", file:", ", phone:"} {
+		if i := strings.Index(name, next); i >= 0 && things > 1 {
+			name = name[:i]
+		}
+	}
+	return name
+}
+
+func (h *heldThings) runThere(args []string) []string {
+	line := runLine(args)
+	args = []string{selfExe(), "run", "--host", h.host, "--timeout", "3600000"}
+	if dir, ok := strings.CutPrefix(firstThing(h.hold.Name, len(h.ask.Things)), "checkout:"); ok {
+		args = append(args, "--cwd", dir)
+	}
+	return append(args, "--", line)
+}
+
+func (h *heldThings) ended(err error) {
+	if err == nil || errCode(err) != session.ErrVerbStaleHold && h.sent.ago() < h.ttl {
+		return
+	}
 	h.hold.Number = 0
 	holdSay("The hold on " + h.hold.Name + " ended before its command. This machine was asleep, or " + h.on() + " had no answer from it for too long. Another agent can change the same thing now. Check the result of the command.")
 }
@@ -171,16 +213,20 @@ func (h *heldThings) lost() {
 func (h *heldThings) run(args []string, here bool) error {
 	stop := make(chan os.Signal, 2)
 	signal.Notify(stop, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
-	var child atomic.Pointer[os.Process]
+	var starting sync.Mutex
+	var child *os.Process
 	leave := heldThings{host: h.host, ask: h.ask}
 	go func() {
 		for sig := range stop {
-			if p := child.Load(); p == nil {
+			starting.Lock()
+			if child == nil {
 				_ = leave.release()
 				os.Exit(130)
-			} else if sig != os.Interrupt {
-				_ = p.Signal(sig)
 			}
+			if sig != os.Interrupt {
+				_ = child.Signal(sig)
+			}
+			starting.Unlock()
 		}
 	}()
 	if err := h.take(); err != nil {
@@ -188,43 +234,33 @@ func (h *heldThings) run(args []string, here bool) error {
 	}
 	env := envvars.Hold + "=" + h.host + "/" + h.ask.ID
 	if !here {
-		line := runLine(args)
-		dir, _, _ := strings.Cut(h.hold.Name, ", ")
-		dir, checkout := strings.CutPrefix(dir, "checkout:")
-		if strings.HasPrefix(dir, "/") {
-			line = "export " + envvars.Hold + "=/" + h.ask.ID + "; " + line
-		}
-		args = []string{selfExe(), "run", "--host", h.host, "--timeout", "3600000"}
-		if checkout {
-			args = append(args, "--cwd", dir)
-		}
-		args = append(args, "--", line)
+		args = h.runThere(args)
 	}
 	c := exec.Command(args[0], args[1:]...) //nolint:gosec // the command is the caller's own
 	c.Stdin, c.Stdout, c.Stderr, c.Env = os.Stdin, os.Stdout, os.Stderr, append(os.Environ(), env)
+	starting.Lock()
 	err := c.Start()
+	child = c.Process
+	starting.Unlock()
 	ended := make(chan error, 1)
 	if err != nil {
 		ended <- err
 	} else {
-		child.Store(c.Process)
 		go func() { ended <- c.Wait() }()
 	}
 	tick := time.NewTicker(min(h.ttl/8, holdCallBudget))
 	for {
 		select {
 		case <-tick.C:
-			silent := time.Since(h.sent)
+			silent := h.sent.ago()
 			if h.hold.Number == 0 || silent < h.ttl/4 {
 				continue
 			}
 			h.ask.Number = h.hold.Number
-			if silent >= h.ttl || errCode(h.call(min(holdCallBudget, h.ttl-silent))) == session.ErrVerbStaleHold {
-				h.lost()
-			}
+			h.ended(h.call(min(holdCallBudget, max(h.ttl-silent, holdRetry))))
 		case err := <-ended:
-			if h.hold.Number != 0 && errCode(h.release()) == session.ErrVerbStaleHold {
-				h.lost()
+			if h.hold.Number != 0 {
+				h.ended(h.release())
 			}
 			if exit, ok := errors.AsType[*exec.ExitError](err); ok {
 				code := exit.ExitCode()
