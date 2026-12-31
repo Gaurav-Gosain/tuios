@@ -630,6 +630,9 @@ func (r *reviewState) rebuildFiles() {
 				break
 			}
 		}
+		if !found && r.reviewFiltered() {
+			found = slices.ContainsFunc(r.diff.Files, func(f review.File) bool { return f.Path == n.Path })
+		}
 		if !found {
 			r.files = append(r.files, reviewFileEntry{path: n.Path})
 		}
