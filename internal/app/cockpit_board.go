@@ -33,7 +33,7 @@ type ckTaskDetail struct {
 }
 
 type ckTaskMsg struct {
-	key         string
+	target      *ckTaskDetail
 	prompt      string
 	history     []session.TaskEvent
 	attachments []session.TaskAttachment
@@ -126,6 +126,9 @@ func (m *OS) ckFarCard(c session.TaskRow) bool {
 
 func (m *OS) applyTaskEvent(action string, row session.TaskRow) {
 	ck := &m.Inbox.ck
+	if action == session.TaskActionAttached && ck.card != nil && ck.card.key == ckTaskKey(row) {
+		ck.card = nil
+	}
 	i := -1
 	for idx, c := range ck.cards {
 		if c.Host == "" && c.Session == row.Session && c.ID == row.ID {
@@ -539,11 +542,12 @@ func (m *OS) cockpitCardFetch() tea.Cmd {
 		ck.card = &ckTaskDetail{key: key, err: "This card is on " + printableTitle(c.Host) + ". tuios task get " + c.ID + " -s " + printableTitle(c.Host) + ":" + printableTitle(c.Session) + " shows it."}
 		return nil
 	}
-	ck.card = &ckTaskDetail{key: key, loading: true}
+	detail := &ckTaskDetail{key: key, loading: true}
+	ck.card = detail
 	call, sess, id := m.inboxActCaller(), c.Session, c.ID
 	return func() tea.Msg {
 		raw, err := call("get-task", map[string]any{"session": sess, "id": id}, threadReadTimeout)
-		msg := ckTaskMsg{key: key, err: err}
+		msg := ckTaskMsg{target: detail, err: err}
 		if err == nil {
 			var res struct {
 				Prompt      string                   `json:"prompt"`
@@ -565,7 +569,7 @@ func (m *OS) cockpitNoteCard(c session.TaskRow) {
 
 func (m *OS) applyCard(msg ckTaskMsg) {
 	d := m.Inbox.ck.card
-	if d == nil || d.key != msg.key {
+	if d == nil || d != msg.target {
 		return
 	}
 	d.loading = false
