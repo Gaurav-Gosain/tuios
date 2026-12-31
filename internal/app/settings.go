@@ -1357,6 +1357,9 @@ func (m *OS) SettingsEditCommit() tea.Cmd {
 	}
 	value := strings.TrimSpace(m.settingsEdit.String())
 	items := m.settingsCurrentItems()
+	if !m.SettingsEditing {
+		return nil
+	}
 	if len(items) > 0 {
 		item := &items[m.settingsList.Cursor]
 		m.settingsRecord(item, func() {
