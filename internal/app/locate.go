@@ -100,6 +100,10 @@ func (m *OS) LocateRows() (all, shown int) {
 
 // OpenLocateAsk opens the picker on its command field: the palette entry.
 func (m *OS) OpenLocateAsk() {
+	if w := m.GetFocusedWindow(); m.AttachedHost != "" || w != nil && !m.paneIsLocal(w) {
+		m.ShowNotification("This command runs locally. Select a local pane first.", "warning", m.Settings.NotificationDuration)
+		return
+	}
 	m.resetLocate()
 	l := &m.locate
 	l.open, l.asking = true, true
@@ -342,6 +346,10 @@ func (m *OS) locateCurrent() (locateRow, bool) {
 // the cursor in the editor.
 func (m *OS) LocateAccept() tea.Cmd {
 	l := &m.locate
+	if l.source == "" && m.AttachedHost != "" {
+		m.ShowNotification("These locations are local. Switch to a local session first.", "warning", m.Settings.NotificationDuration)
+		return nil
+	}
 	if l.asking {
 		line := strings.TrimSpace(l.list.Query.String())
 		if line == "" {
