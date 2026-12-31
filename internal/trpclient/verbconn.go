@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"encoding/json"
 	"errors"
+	"io"
 	"net"
 	"time"
 
@@ -86,7 +87,10 @@ func (c *Client) streamEvents(conn net.Conn, enc *json.Encoder, req lineRequest)
 		_ = enc.Encode(answer(req.ID, nil, err))
 		return
 	}
-	defer func() { _ = ev.Close() }()
+	go func() {
+		_, _ = io.Copy(io.Discard, conn)
+		_ = ev.Close()
+	}()
 	if err := enc.Encode(answer(req.ID, ev.Result, nil)); err != nil {
 		return
 	}
