@@ -158,9 +158,12 @@ func (e *Editor) drawTop() {
 	p, g, h := &e.p, e.geo, e.p.h
 	x := g.pad + 2
 	right := g.w - g.pad
+	compact := e.opt.Make != nil && g.w < 57
 	if e.opt.Make != nil {
 		label := "  Make my app  "
-		if g.w < 100 {
+		if compact {
+			label = " Make "
+		} else if g.w < 100 {
 			label = " Make my app "
 		}
 		right -= len(label) + 2
@@ -168,7 +171,11 @@ func (e *Editor) drawTop() {
 		e.hit(cell.Rect{X: right, Y: g.top, W: len(label) + 2, H: 1}, "make", -1, e.make)
 	}
 	mid, most := max(g.w/2-9, x+16), 24
-	if g.w < 100 {
+	modes := [...]string{" Build ", " Try it "}
+	if compact {
+		modes = [...]string{"Build", "Try"}
+		x, mid = g.pad+1, right-14
+	} else if g.w < 100 {
 		mid, most = max(mid, right-22), 12
 	}
 	state, ink := "saved", h.dim
@@ -205,7 +212,7 @@ func (e *Editor) drawTop() {
 		x += len(s.name) + 3
 	}
 	x = mid
-	for i, name := range []string{" Build ", " Try it "} {
+	for i, name := range modes {
 		on := (i == 1) == (e.mode == trying)
 		w := len(name) + 2
 		if on {
