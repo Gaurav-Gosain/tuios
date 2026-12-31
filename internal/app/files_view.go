@@ -848,11 +848,11 @@ func (m *OS) FilesToggleLook() tea.Cmd {
 }
 
 func (m *OS) filesLookTarget() (quickLookTarget, bool) {
-	en, _, ok := m.filesCursorEntry()
+	en, info, ok := m.filesCursorEntry()
 	if !ok {
 		return quickLookTarget{}, false
 	}
-	t := quickLookTarget{path: m.filesJoin(en.Name), name: en.Name, dir: en.Dir}
+	t := quickLookTarget{path: m.filesJoin(en.Name), name: en.Name, dir: en.Dir || info.LinkKind == "dir"}
 	host := m.filesCur().host
 	switch {
 	case host != "" && m.AttachedHost != "" && host != m.AttachedHost:
