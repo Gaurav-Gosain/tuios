@@ -136,6 +136,8 @@ func (a *app) pasteClipboardToFocused() {
 	if p := a.panes.Pane(ss.Focus.Peek()); p != nil && p.Terminal() != nil {
 		if text := a.uiCtx.Clipboard().Text(); text != "" {
 			p.Terminal().Paste(text)
+		} else {
+			p.PasteImage()
 		}
 	}
 }
