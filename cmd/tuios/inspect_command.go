@@ -185,7 +185,15 @@ func newInspectActCommand(fl *inspectFlags) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "act ID ACTION [VALUE...]",
 		Short: "Press, focus or fill a part",
-		Args:  cobra.MinimumNArgs(2),
+		Args: func(cmd *cobra.Command, args []string) error {
+			if err := cobra.MinimumNArgs(2)(cmd, args); err != nil {
+				return err
+			}
+			if len(args) == 2 && (args[1] == inspect.ActFill || args[1] == inspect.ActType) {
+				return errfmt.Errorf("%s needs a value: give the text after the action", args[1])
+			}
+			return nil
+		},
 		RunE: func(c *cobra.Command, args []string) error {
 			src, err := inspectSource(*fl)
 			if err != nil {
