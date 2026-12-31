@@ -198,7 +198,7 @@ func (m *OS) renderCommandPalette() (string, overlay.Geometry, []overlayRowHit) 
 			title = "Search files (partial)"
 		}
 	}
-	if strings.HasPrefix(m.paletteList.Query.String(), ":") && m.prompt.req == nil {
+	if _, command := commandLineQuery(m.paletteList.Query.String()); command && !m.fileSearch && m.prompt.req == nil {
 		title = "Run a tuios command"
 		visible = max(min(visible, len(list)), 1)
 	}
