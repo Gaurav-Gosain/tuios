@@ -1159,8 +1159,9 @@ func cockpitTurnFolds(t *testing.T, base, path string) {
 	if err := term.SendKeys(tuitest.Ctrl('b'), "i"); err != nil {
 		t.Fatalf("open the cockpit: %v", err)
 	}
+	const lastCommand = "go test ./pkg30/..."
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
-		return containsAll(s.Text(), "Task 30: make pkg30", "go test ./pkg30/...", "Task 29 is done.")
+		return containsAll(s.Text(), "Task 30: make pkg30", lastCommand, "Task 29 is done.")
 	}, uiTimeout); err != nil {
 		t.Fatalf("ASSERTION: the thread never showed the live last turn: %v\n%s", err, term.Snapshot())
 	}
@@ -1175,7 +1176,8 @@ func cockpitTurnFolds(t *testing.T, base, path string) {
 	scrollTo := func(key, want string) {
 		t.Helper()
 		for range 200 {
-			if strings.Contains(term.Screen().Text(), want) {
+			text := term.Screen().Text()
+			if strings.Contains(text, want) || (key == "J" && strings.Contains(text, lastCommand)) {
 				return
 			}
 			if err := term.SendKeys(key); err != nil {
