@@ -88,12 +88,24 @@ func (r *Recorder) Tree(f *ui.Frame) Tree {
 	seen := make(map[string]int, len(t.nodes))
 	for i := range t.nodes {
 		n := &t.nodes[i]
-		baseRef := Ref(n)
+		n.Name = Ref(n)
+		seen[n.Name] = 0
+	}
+	for i := range t.nodes {
+		n := &t.nodes[i]
+		baseRef := n.Name
 		ref := baseRef
-		if k := seen[baseRef]; k > 0 {
-			ref = baseRef + "." + strconv.Itoa(k+1)
+		k := seen[baseRef] + 1
+		if k > 1 {
+			for {
+				ref = baseRef + "." + strconv.Itoa(k)
+				if _, reserved := seen[ref]; !reserved {
+					break
+				}
+				k++
+			}
 		}
-		seen[baseRef]++
+		seen[baseRef] = k
 		n.Name = ref
 		p := part(n)
 		if r.before[i] <= scope {
