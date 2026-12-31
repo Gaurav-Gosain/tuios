@@ -64,6 +64,7 @@ func (m *OS) OpenSlowCommands() tea.Cmd {
 		return nil
 	}
 	m.slowCmds.open = true
+	m.slowCmds.rows = nil
 	m.slowCmds.list.Reset()
 	m.raiseOverlay(overlayKindSlowCmds)
 	m.slowCmds.gen++
