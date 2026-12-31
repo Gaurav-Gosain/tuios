@@ -1613,6 +1613,10 @@ func (d *Daemon) setAgentState(cs *connState, params json.RawMessage, ownPane bo
 	if verr != nil {
 		return nil, verr
 	}
+	added, starting := sess.startingWindows.Load(target)
+	if starting {
+		<-added.(chan struct{})
+	}
 	harnessID := p.Harness
 	var dropWindow, previousSession, previousPath string
 	if p.AgentSessionID != "" {
@@ -1642,6 +1646,7 @@ func (d *Daemon) setAgentState(cs *connState, params json.RawMessage, ownPane bo
 		IfSubagent: p.IfSubagentID,
 
 		HarnessIsCaller: callerRunsHarness(cs, p.HarnessPID),
+		exactWindow:     starting,
 
 		SessionStart: p.SessionStart,
 		SharedServer: d.agentMatcher.registry.SharedServer(p.Harness),
