@@ -106,6 +106,9 @@ func (t *TMLPaneView) Err() error { return t.err }
 func (t *TMLPaneView) Init() tea.Cmd { return t.refresh() }
 
 func (t *TMLPaneView) read() tea.Cmd {
+	if t.v.surface == nil {
+		t.note = ""
+	}
 	call, id := t.o.Call, t.o.Surface
 	return func() tea.Msg {
 		raw, err := call("tml-get", map[string]any{"surface": id}, tmlInputTimeout)
@@ -291,6 +294,9 @@ func (t *TMLPaneView) readOnly() bool { return t.o.NoInput != "" }
 
 func (t *TMLPaneView) key(key string) tea.Cmd {
 	v := t.v
+	if v.surface == nil && key == "r" && !v.refreshing && t.note != "" {
+		return t.refresh()
+	}
 	if v.surface == nil || t.readOnly() {
 		return nil
 	}
@@ -420,6 +426,9 @@ func (t *TMLPaneView) timers() tea.Cmd {
 }
 
 func (t *TMLPaneView) noteText() string {
+	if t.v.surface == nil && t.note != "" {
+		return "Press r to retry. " + t.note
+	}
 	if t.note != "" {
 		return t.note
 	}
