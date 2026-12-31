@@ -21,7 +21,7 @@ const (
 )
 
 var (
-	list       = s.Of(s.Grow(1), s.MinHeight(0), s.Width(s.Fill))
+	list       = s.Of(s.Grow(1), s.MinHeight(76), s.Width(s.Fill))
 	item       = s.Of(s.Width(s.Fill), s.Radius(10))
 	itemOpen   = s.Of(s.Padding(0, 0, 8, 0))
 	panesWrap  = s.Of(s.Width(s.Fill), s.Padding(2, 0, 0, 18))

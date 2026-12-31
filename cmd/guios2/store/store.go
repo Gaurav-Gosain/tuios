@@ -55,21 +55,27 @@ type Store struct {
 	// canonical agent-state source when set.
 	ResolvePaneStatus func(paneID string) (proto.Status, bool)
 
-	cmd       Commander
-	sessions  map[string]*Session
-	panes     map[string]*Pane
-	listeners []func(proto.Message)
+	cmd         Commander
+	hostCmd     map[string]Commander
+	hostStates  map[string]*proto.State
+	hostOrder   []string
+	sessions    map[string]*Session
+	panes       map[string]*Pane
+	paneAccents map[string]string
+	listeners   []func(proto.Message)
 	dragging    map[string]bool
 	draggingSig *ui.Signal[string]
 	lastClosed  map[string]proto.CreateParams
-	viewSent   *string
-	chose     bool
-	creating  map[string]bool
+	viewSent    *string
+	chose       bool
+	creating    map[string]bool
 }
 
 // Session is a session's record.
 type Session struct {
 	ID string
+	// Host is the remote machine name, or "" for the local daemon.
+	Host string
 	// Name is the name the sidebar shows; Project the project it is in;
 	// Accent its colour as the daemon records it.
 	Name, Project, Accent *ui.Signal[string]
@@ -98,10 +104,12 @@ type Pane struct {
 	ID string
 	// Session is the id of the session the pane is in.
 	Session string
+	// Host is the remote machine name, or "" for the local daemon.
+	Host string
 	// Title is the pane's name: the one the user or its program gave, or
 	// the foreground program.
-	Title, Dir, Process, Agent, Kind *ui.Signal[string]
-	Status                           *ui.Signal[proto.Status]
+	Title, Dir, Process, Agent, Kind, Accent *ui.Signal[string]
+	Status                                   *ui.Signal[proto.Status]
 	// Data is the whole record as the daemon last sent it. It changes on
 	// every change to the pane, its activity time too.
 	Data *ui.Signal[proto.Pane]
@@ -111,15 +119,51 @@ type Pane struct {
 // nil until the app connects: see SetCommander.
 func New(cmd Commander) *Store {
 	return &Store{
-		Sessions: ui.NewSignalFunc[[]string](nil, slices.Equal),
-		Selected: ui.NewSignal(""),
-		Conn:     ui.NewSignal(Conn{}),
-		cmd:      cmd,
+		Sessions:    ui.NewSignalFunc[[]string](nil, slices.Equal),
+		Selected:    ui.NewSignal(""),
+		Conn:        ui.NewSignal(Conn{}),
+		cmd:         cmd,
+		hostCmd:     map[string]Commander{},
+		hostStates:  map[string]*proto.State{},
 		sessions:    map[string]*Session{},
 		panes:       map[string]*Pane{},
+		paneAccents: map[string]string{},
 		dragging:    map[string]bool{},
 		draggingSig: ui.NewSignal(""),
 	}
+}
+
+// SetHostCommander registers cmd for remote machine host.
+func (st *Store) SetHostCommander(host string, cmd Commander) {
+	if host == "" {
+		st.SetCommander(cmd)
+		return
+	}
+	if cmd == nil {
+		delete(st.hostCmd, host)
+		return
+	}
+	st.hostCmd[host] = cmd
+}
+
+// SetPaneAccent sets or clears the accent color for pane id.
+func (st *Store) SetPaneAccent(id, accent string) {
+	if id == "" {
+		return
+	}
+	if accent == "" {
+		delete(st.paneAccents, id)
+	} else {
+		st.paneAccents[id] = accent
+	}
+	if p := st.panes[id]; p != nil && p.Accent != nil {
+		p.Accent.Set(accent)
+	}
+}
+
+// PaneAccent returns the stored accent color for pane id.
+func (st *Store) PaneAccent(id string) string {
+	return st.paneAccents[id]
 }
 
 // IsDragging reports whether session has an active pointer split drag.
@@ -176,33 +220,112 @@ func (st *Store) Event(m proto.Message) {
 	}
 }
 
-// Apply writes the daemon's state into the signals. Only the signals whose
-// values changed wake their readers.
+// Apply writes the local daemon's state into the signals. Only the signals
+// whose values changed wake their readers.
 func (st *Store) Apply(s *proto.State) {
-	ids := make([]string, 0, len(s.Sessions))
-	seenSess := make(map[string]bool, len(s.Sessions))
-	seen := make(map[string]bool, len(st.panes))
-	for i := range s.Sessions {
-		ss := &s.Sessions[i]
-		ids = append(ids, ss.ID)
-		seenSess[ss.ID] = true
-		rec := st.sessions[ss.ID]
-		if rec == nil {
-			rec = newSession(ss.ID)
-			st.sessions[ss.ID] = rec
+	st.ApplyHost("", s)
+}
+
+// ApplyHost writes a daemon's state for host ("" for local) and merges all
+// connected hosts' sessions into the store signals.
+func (st *Store) ApplyHost(host string, s *proto.State) {
+	if s == nil {
+		return
+	}
+	if st.hostStates == nil {
+		st.hostStates = map[string]*proto.State{}
+	}
+	if _, ok := st.hostStates[host]; !ok {
+		if host == "" {
+			st.hostOrder = append([]string{""}, st.hostOrder...)
+		} else {
+			st.hostOrder = append(st.hostOrder, host)
 		}
-		for j := range ss.Panes {
-			p := &ss.Panes[j]
-			seen[p.ID] = true
-			pr := st.panes[p.ID]
-			if pr == nil {
-				pr = newPane(p.ID, ss.ID)
-				st.panes[p.ID] = pr
+	}
+	st.hostStates[host] = s
+	st.applyMerged()
+}
+
+// RemoveHost removes all sessions and panes belonging to remote host.
+func (st *Store) RemoveHost(host string) {
+	if host == "" {
+		return
+	}
+	delete(st.hostStates, host)
+	delete(st.hostCmd, host)
+	st.hostOrder = slices.DeleteFunc(st.hostOrder, func(h string) bool { return h == host })
+	st.applyMerged()
+}
+
+func (st *Store) applyMerged() {
+	var ids []string
+	seenSess := map[string]bool{}
+	seen := map[string]bool{}
+	stillInSession := map[string]bool{}
+	viewed := ""
+	for _, host := range st.hostOrder {
+		s := st.hostStates[host]
+		if s == nil {
+			continue
+		}
+		if host == "" {
+			viewed = s.Viewed
+		}
+		for i := range s.Sessions {
+			ss := &s.Sessions[i]
+			ids = append(ids, ss.ID)
+			seenSess[ss.ID] = true
+			rec := st.sessions[ss.ID]
+			if rec == nil {
+				rec = newSession(ss.ID)
+				st.sessions[ss.ID] = rec
 			}
-			pr.Session = ss.ID
-			applyPane(pr, p)
+			rec.Host = host
+			for j := range ss.Panes {
+				p := &ss.Panes[j]
+				seen[p.ID] = true
+				stillInSession[p.ID] = true
+				pr := st.panes[p.ID]
+				if pr == nil {
+					pr = newPane(p.ID, ss.ID)
+					if acc := st.paneAccents[p.ID]; acc != "" {
+						pr.Accent.Set(acc)
+					}
+					st.panes[p.ID] = pr
+				}
+				pr.Session = ss.ID
+				pr.Host = host
+				applyPane(pr, p)
+			}
+			for j := range ss.Others {
+				stillInSession[ss.Others[j].ID] = true
+			}
+			for j := range ss.Minimized {
+				stillInSession[ss.Minimized[j].ID] = true
+			}
+			for j := range ss.Stacked {
+				stillInSession[ss.Stacked[j].ID] = true
+			}
+			st.applySession(rec, ss)
 		}
-		st.applySession(rec, ss)
+	}
+	for id, pr := range st.panes {
+		if !seen[id] {
+			if !stillInSession[id] && seenSess[pr.Session] {
+				d := pr.Data.Peek()
+				if st.lastClosed == nil {
+					st.lastClosed = map[string]proto.CreateParams{}
+				}
+				if _, already := st.lastClosed[pr.Session]; !already || d.WorkDir() != "" || d.URL != "" {
+					st.lastClosed[pr.Session] = proto.CreateParams{
+						Split: pr.Session,
+						Dir:   d.WorkDir(),
+						URL:   d.URL,
+					}
+				}
+			}
+			delete(st.panes, id)
+		}
 	}
 	st.Sessions.Set(ids)
 	for id := range st.sessions {
@@ -210,16 +333,11 @@ func (st *Store) Apply(s *proto.State) {
 			delete(st.sessions, id)
 		}
 	}
-	for id := range st.panes {
-		if !seen[id] {
-			delete(st.panes, id)
-		}
-	}
 	sel := st.Selected.Peek()
 	if st.sessions[sel] == nil {
 		sel = ""
-		if !st.chose && st.sessions[s.Viewed] != nil {
-			sel = s.Viewed
+		if !st.chose && st.sessions[viewed] != nil {
+			sel = viewed
 		} else if len(ids) > 0 {
 			sel = ids[0]
 		}
@@ -257,6 +375,7 @@ func newPane(id, session string) *Pane {
 		Process: ui.NewSignal(""),
 		Agent:   ui.NewSignal(""),
 		Kind:    ui.NewSignal(""),
+		Accent:  ui.NewSignal(""),
 		Status:  ui.NewSignal(proto.Status("")),
 		Data:    ui.NewSignalFunc(proto.Pane{}, func(a, b proto.Pane) bool { return reflect.DeepEqual(a, b) }),
 	}
@@ -290,7 +409,11 @@ func (st *Store) applySession(r *Session, s *proto.Session) {
 		}
 		r.Arrange.Set(s.Arrange)
 	}
-	r.Focus.Set(s.Focus)
+	focus := ""
+	if p := s.FocusPane(); p != nil {
+		focus = p.ID
+	}
+	r.Focus.Set(focus)
 	r.Zoomed.Set(s.Zoomed)
 	r.LayoutMode.Set(s.LayoutMode)
 	r.Workspace.Set(s.Workspace)

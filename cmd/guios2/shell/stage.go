@@ -2,6 +2,7 @@ package shell
 
 import (
 	"slices"
+	"strconv"
 
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
@@ -10,22 +11,27 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/slot"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/store"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/theme"
+	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
 )
 
 var (
 	stageHost  = s.Of(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.Overflow(s.Clip))
 	stageStyle = s.Of(s.Position(s.Absolute), s.Left(theme.PaneOuter), s.Top(0), s.Right(theme.PaneOuter), s.Bottom(theme.PaneOuter))
 	paneBox    = s.Of(s.Position(s.Absolute), s.Radius(theme.PaneRadius), s.BorderWidth(1), s.Overflow(s.Clip))
-	empty      = s.Of(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.FontSize(13))
+	empty      = s.Of(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Gap(10), s.FontSize(13.5))
+	emptyBtn   = s.Of(s.Height(34), s.Padding(0, 14), s.Radius(8), s.Align(s.Center), s.Justify(s.Center), s.FontSize(13), s.FontWeight(s.Medium), s.Cursor(s.CursorPointer))
 	pill       = s.Of(s.Radius(1.5))
+	paneBadge  = s.Of(s.Position(s.Absolute), s.Top(38), s.Left(12), s.MinWidth(32), s.Height(32), s.Padding(0, 10), s.Radius(8),
+		s.Align(s.Center), s.Justify(s.Center), s.BorderWidth(1), s.FontSize(15), s.FontWeight(s.Semibold), s.FontFeatures("tnum"))
 )
 
 type stageKey struct {
 	session   string
 	workspace int
+	empty     bool
 }
 
-func stage(st *store.Store, size func() ui.Size, start func()) {
+func stage(st *store.Store, size func() ui.Size, start func(), labels func() bool) {
 	var prev stageKey
 	ui.Box().Style(stageHost).Children(func() {
 		ui.DynamicOn(func() stageKey {
@@ -34,7 +40,7 @@ func stage(st *store.Store, size func() ui.Size, start func()) {
 			if sess == nil {
 				return stageKey{session: id}
 			}
-			return stageKey{session: id, workspace: sess.Workspace.Get()}
+			return stageKey{session: id, workspace: sess.Workspace.Get(), empty: len(sess.Panes.Get()) == 0}
 		}, func(k stageKey) {
 			sameSession := prev.session != "" && prev.session == k.session && prev.workspace != k.workspace
 			forward := k.workspace >= prev.workspace
@@ -45,22 +51,31 @@ func stage(st *store.Store, size func() ui.Size, start func()) {
 				return
 			}
 			if sess == nil {
-				ui.Column().Style(empty, s.TextColor(theme.Text3)).Children(func() {
-					ui.Text(func() string {
-						if st.Conn.Get().Phase == store.Connected {
-							return "There are no sessions."
-						}
-						return ""
+				ui.Show(func() bool { return st.Conn.Get().Phase == store.Connected }, func() {
+					ui.Column().Style(empty, s.TextColor(theme.Text2)).Children(func() {
+						ui.Text("No sessions yet.").Style(s.FontSize(14), s.FontWeight(s.Medium), s.TextColor(theme.Text2))
+						ui.ButtonBase().Style(emptyBtn, theme.PrimaryHover(), s.Background(theme.Accent), s.TextColor(theme.AccentInk)).
+							Label("New session").OnClick(func() { st.CreateSession(proto.CreateParams{}, nil) }).
+							Children(func() { ui.Text("New session") })
 					})
 				})
 				return
 			}
-			sessionStage(st, sess, size, sameSession, forward)
+			if k.empty {
+				ui.Column().Style(stageStyle, empty, s.Radius(theme.PaneRadius), s.Background(theme.Pane), s.BorderWidth(1), s.BorderColor(theme.Line)).Children(func() {
+					ui.Text("This session has no panes.").Style(s.FontSize(14), s.FontWeight(s.Medium), s.TextColor(theme.Text2))
+					ui.ButtonBase().Style(emptyBtn, theme.PrimaryHover(), s.Background(theme.Accent), s.TextColor(theme.AccentInk)).
+						Label("New pane").OnClick(func() { st.Split(sess.ID, "", "right") }).
+						Children(func() { ui.Text("New pane") })
+				})
+				return
+			}
+			sessionStage(st, sess, size, sameSession, forward, labels)
 		})
 	})
 }
 
-func sessionStage(st *store.Store, sess *store.Session, size func() ui.Size, animateWS, forward bool) {
+func sessionStage(st *store.Store, sess *store.Session, size func() ui.Size, animateWS, forward bool, labels func() bool) {
 	res := ui.NewMemoFunc(func() layout.Result {
 		sz := size()
 		return layout.Compute(layout.Input{
@@ -81,7 +96,7 @@ func sessionStage(st *store.Store, sess *store.Session, size func() ui.Size, ani
 	}
 	ui.Box().Style(stageStyle, motion).Children(func() {
 		ui.For(sess.Panes, func(id string) string { return id }, func(id string) {
-			paneSlot(st, sess, id, res)
+			paneSlot(st, sess, id, res, labels)
 		})
 		ui.For(paths, func(p string) string { return p }, func(path string) {
 			splitBar(st, sess, path, res)
@@ -92,7 +107,7 @@ func sessionStage(st *store.Store, sess *store.Session, size func() ui.Size, ani
 	})
 }
 
-func paneSlot(st *store.Store, sess *store.Session, id string, res *ui.Memo[layout.Result]) {
+func paneSlot(st *store.Store, sess *store.Session, id string, res *ui.Memo[layout.Result], labels func() bool) {
 	p := st.Pane(id)
 	if p == nil {
 		return
@@ -144,6 +159,23 @@ func paneSlot(st *store.Store, sess *store.Session, id string, res *ui.Memo[layo
 			slot.FuncFor(slot.KindOf(p.Data.Peek()))(slot.Pane{
 				Pane: p, Session: sess, Store: st, Focused: focused, Rect: rect,
 			})
+			if labels != nil {
+				ui.Show(labels, func() {
+					ui.Box().Style(paneBadge, s.Background(theme.Accent), s.BorderColor(theme.Line2), s.TextColor(theme.AccentInk), s.ZIndex(50)).
+						Children(func() {
+							ui.Text(func() string {
+								idx := slices.Index(sess.Panes.Get(), id)
+								if idx < 0 {
+									return ""
+								}
+								if idx == 9 {
+									return "0"
+								}
+								return strconv.Itoa(idx + 1)
+							}).Style(s.FontSize(15), s.FontWeight(s.Semibold), s.TextColor(theme.AccentInk))
+						})
+				})
+			}
 		})
 }
 

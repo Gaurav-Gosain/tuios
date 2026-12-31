@@ -157,6 +157,11 @@ func (r *Router) WhichKey() bool { return r.whichKey }
 // Pane returns the pane that had the focus as the leader came.
 func (r *Router) Pane() string { return r.at.Peek() }
 
+// ShowLabels arms the numbered pane picker overlay ("labels" menu) for pane.
+func (r *Router) ShowLabels(pane string) {
+	r.setArmed("labels", pane)
+}
+
 // Key takes a key pressed in a pane's terminal (terminal.Options.OnKey)
 // and reports whether the router took it. A key that types text while
 // the router waits is left to come as text (Text), so that the key's
@@ -181,6 +186,15 @@ func (r *Router) Key(pane string, mods ui.Modifiers, key ui.Key) bool {
 		return true
 	}
 	if TypesText(mods, key) {
+		if ok && r.Menu.Peek() == "layout" && r.reg != nil {
+			lk := k
+			if shiftNum, mapped := shiftedDigits[k]; mapped {
+				lk = shiftNum
+			}
+			if r.reg.Action(config.TableLayoutPrefix, lk) != "" {
+				return r.step(lk)
+			}
+		}
 		return false
 	}
 	if !ok {
@@ -194,6 +208,9 @@ func (r *Router) guiKey(pane, k string) bool {
 		return false
 	}
 	act := r.reg.Action(config.TableGUI, k)
+	if act == "" && strings.HasPrefix(k, "ctrl+alt+shift+") {
+		act = r.reg.Action(config.TableGUI, "ctrl+shift+alt+"+strings.TrimPrefix(k, "ctrl+alt+shift+"))
+	}
 	if to, ok := aliases[act]; ok {
 		act = to
 	}
@@ -327,6 +344,11 @@ func (r *Router) step(k string) bool {
 	var action string
 	if t, ok := tables[menu]; ok {
 		action = r.reg.Action(t, k)
+		if action == "" && menu == "layout" {
+			if shiftNum, ok := shiftedDigits[k]; ok {
+				action = r.reg.Action(t, shiftNum)
+			}
+		}
 	}
 	if menu == "labels" {
 		if n, err := strconv.Atoi(k); err == nil && n >= 0 && n <= 9 {
@@ -417,7 +439,12 @@ func (r *Router) run(a Action) {
 	}
 }
 
+var shiftedDigits = map[string]string{
+	"%": "shift+5", "^": "shift+6", "&": "shift+7", "*": "shift+8", "(": "shift+9",
+}
+
 var aliases = map[string]string{
+	"focus_up": "terminal_focus_up", "focus_down": "terminal_focus_down",
 	"toggle_spotlight":      "prefix_toggle_spotlight",
 	"toggle_help":           "prefix_help",
 	"open_settings":         "prefix_settings",

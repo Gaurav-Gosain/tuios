@@ -55,6 +55,8 @@ const (
 
 // Deps is what the settings window needs.
 type Deps struct {
+	// Present shows the prepared settings in an embedded host instead of a native window.
+	Present func(*Window)
 	// Settings is the settings file as signals.
 	Settings *ui.Signal[settings.Settings]
 	// TuiosTheme is the theme of the tuios config, dark and light, for a
@@ -173,6 +175,10 @@ func (w *Window) Open(page string) {
 		w.Page.Set(page)
 	}
 	w.loadConf()
+	if w.d.Present != nil {
+		w.d.Present(w)
+		return
+	}
 	if w.win != nil {
 		w.win.Show()
 		w.win.Focus()
@@ -316,12 +322,25 @@ func (w *Window) View() {
 	ui.Shortcut(ui.Cmd, ui.KeyW, w.close)
 	ui.Shortcut(ui.Alt, ui.KeyDown, func() { w.stepPage(1) })
 	ui.Shortcut(ui.Alt, ui.KeyUp, func() { w.stepPage(-1) })
+	win := ui.Current().Size()
+	navW := func() float32 {
+		if sz := win.Get().Width; sz > 0 && sz < 820 {
+			return 164
+		}
+		return NavWidth
+	}
+	colMaxW := func() float32 {
+		if sz := win.Get().Width; sz >= 1800 {
+			return 1040
+		}
+		return Column
+	}
 	ui.Row().Style(frame).Children(func() {
 		top := float32(10)
 		if w.isMac() && !w.d.ShowTrafficLights {
 			top = 40
 		}
-		ui.Column().Style(nav, s.PaddingTop(top)).DragWindow().Children(func() {
+		ui.Column().Style(nav, s.Width(navW), s.PaddingTop(top)).DragWindow().Children(func() {
 			if w.d.ShowTrafficLights {
 				ui.Row().Style(s.Direction(s.Horizontal), s.Gap(8), s.Padding(12, 8, 8, 8), s.Align(s.Center), s.NoShrink(true)).Children(func() {
 					ui.Box().Style(s.Width(12), s.Height(12), s.Radius(6), s.Background(s.Hex("#ee615e")))
@@ -362,7 +381,7 @@ func (w *Window) View() {
 								})
 								return
 							}
-							ui.Column().Style(pageCol).Children(func() {
+							ui.Column().Style(pageCol, s.MaxWidth(colMaxW)).Children(func() {
 								ui.Column().Children(func() {
 									ui.Text(p.title()).Style(pageTitle)
 									if p.sub != "" {

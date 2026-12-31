@@ -3,6 +3,7 @@ package agents
 import (
 	"encoding/json"
 	"fmt"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -184,7 +185,7 @@ func (c *Controller) SelectLatestMessage() (Row, bool) {
 	return best, true
 }
 
-// CycleSort cycles the agents list filter/order view.
+// CycleSort cycles the agents list filter view.
 func (c *Controller) CycleSort() string {
 	order := []string{"all", "needs", "working", "done"}
 	cur := c.Filter.Peek()
@@ -197,6 +198,128 @@ func (c *Controller) CycleSort() string {
 	}
 	c.Filter.Set(next)
 	return next
+}
+
+// StepGrouping cycles how agents are grouped (state, session, machine).
+func (c *Controller) StepGrouping() string {
+	order := []string{"state", "session", "machine"}
+	cur := c.GroupBy.Peek()
+	next := order[0]
+	for i, v := range order {
+		if v == cur {
+			next = order[(i+1)%len(order)]
+			break
+		}
+	}
+	c.GroupBy.Set(next)
+	c.StatusErr.Set(false)
+	c.StatusText.Set("Grouped by " + next + ".")
+	return next
+}
+
+// ToggleMarkSelected toggles bulk-selection mark on the selected agent row.
+func (c *Controller) ToggleMarkSelected() int {
+	row, ok := c.SelectedRow()
+	if !ok {
+		return len(c.Marked.Peek())
+	}
+	cur := slices.Clone(c.Marked.Peek())
+	if i := slices.Index(cur, row.Key); i >= 0 {
+		cur = slices.Delete(cur, i, i+1)
+	} else {
+		cur = append(cur, row.Key)
+	}
+	c.Marked.Set(cur)
+	c.StatusErr.Set(false)
+	if len(cur) == 0 {
+		c.StatusText.Set("Cleared marked agents.")
+	} else {
+		c.StatusText.Set(fmt.Sprintf("%d marked.", len(cur)))
+	}
+	return len(cur)
+}
+
+// ToggleMarkAll marks all visible agents for bulk actions, or clears all marks
+// when every visible agent is already marked.
+func (c *Controller) ToggleMarkAll() int {
+	rows := c.Rows.Peek()
+	cur := c.Marked.Peek()
+	allMarked := len(rows) > 0
+	for _, r := range rows {
+		if !slices.Contains(cur, r.Key) {
+			allMarked = false
+			break
+		}
+	}
+	if allMarked {
+		c.Marked.Set(nil)
+		c.StatusErr.Set(false)
+		c.StatusText.Set("Cleared marked agents.")
+		return 0
+	}
+	next := make([]string, 0, len(rows))
+	for _, r := range rows {
+		next = append(next, r.Key)
+	}
+	c.Marked.Set(next)
+	c.StatusErr.Set(false)
+	c.StatusText.Set(fmt.Sprintf("%d marked.", len(next)))
+	return len(next)
+}
+
+// ClearMarks clears all bulk-marked agents.
+func (c *Controller) ClearMarks() {
+	c.Marked.Set(nil)
+	c.StatusText.Set("")
+}
+
+// SnoozeMarked snoozes every marked agent for 15 minutes and clears marks.
+func (c *Controller) SnoozeMarked() {
+	keys := slices.Clone(c.Marked.Peek())
+	if len(keys) == 0 {
+		return
+	}
+	c.mu.Lock()
+	until := time.Now().Add(15 * time.Minute)
+	for _, k := range keys {
+		c.snoozed[k] = until
+	}
+	c.mu.Unlock()
+	c.Marked.Set(nil)
+	c.rebuild()
+	c.StatusErr.Set(false)
+	c.StatusText.Set(fmt.Sprintf("Snoozed %d marked agents.", len(keys)))
+}
+
+// FocusReply requests keyboard focus on the agent reply input field.
+func (c *Controller) FocusReply() {
+	c.ReplyFocusSeq.Set(c.ReplyFocusSeq.Peek() + 1)
+}
+
+// LoadMentionSuggestions reads up to 8 file names from dir for inline @mention
+// suggestions in the composer.
+func (c *Controller) LoadMentionSuggestions(dir string) {
+	if dir == "" {
+		c.MentionSuggestions.Set(nil)
+		return
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		c.MentionSuggestions.Set(nil)
+		return
+	}
+	var out []string
+	for _, e := range entries {
+		name := e.Name()
+		if strings.HasPrefix(name, ".") {
+			continue
+		}
+		out = append(out, name)
+		if len(out) >= 8 {
+			break
+		}
+	}
+	c.MentionSuggestions.Set(out)
 }
 
 // AddAttachment attaches a file or image path to the next reply.
@@ -251,7 +374,7 @@ func (c *Controller) LoadArtifacts(r Row) {
 	}
 	rem := c.Remote(r.Host)
 	if rem == nil {
-		c.ArtifactsErr.Set("Daemon is not connected.")
+		c.ArtifactsErr.Set("Daemon is not connected. Start the tuios daemon and try again.")
 		return
 	}
 	c.ArtifactsLoading.Set(true)
@@ -361,7 +484,7 @@ func (c *Controller) SendHumanMailReplyTo(host, sess, to string, replyTo uint64,
 	}
 	rem := c.Remote(host)
 	if rem == nil {
-		c.MailErr.Set("Daemon is not connected.")
+		c.MailErr.Set("Daemon is not connected. Start the tuios daemon and try again.")
 		return
 	}
 	go func() {
@@ -508,9 +631,7 @@ func (c *Controller) boardView() {
 					ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8), s.NoShrink(true)).Children(func() {
 						ui.Box().Style(s.Width(7), s.Height(7), s.Radius(3.5), s.Background(grp.col))
 						ui.Text(grp.title).Style(s.FontSize(13), s.FontWeight(s.Semibold), s.TextColor(theme.Text), s.Grow(1))
-						ui.Row().Style(s.Padding(1, 7), s.Radius(99), s.Background(theme.Fill)).Children(func() {
-							ui.Text(func() string { return strconv.Itoa(len(keys.Get())) }).Style(s.FontSize(11.5), s.FontWeight(s.Medium), s.FontFeatures("tnum"), s.TextColor(theme.Text2))
-						})
+						theme.CountBadge(func() string { return strconv.Itoa(len(keys.Get())) }, theme.Fill, theme.Text2)
 					})
 					ui.List(keys, func(k string) string { return k }, func(k string, _ ui.ListRow) {
 						c.boardCard(k, grp.group, byKey)

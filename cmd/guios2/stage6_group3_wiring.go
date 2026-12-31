@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/dialog"
@@ -25,9 +26,28 @@ func (a *app) client() *client.Client {
 	return a.localClient
 }
 
+func (a *app) clientForSession(sid string) *client.Client {
+	if s := a.st.Session(sid); s != nil && s.Host != "" {
+		a.mu.Lock()
+		rc := a.remoteClients[s.Host]
+		a.mu.Unlock()
+		if rc != nil {
+			return rc
+		}
+	}
+	return a.client()
+}
+
 func (a *app) postUI(fn func()) {
-	if a.uiCtx != nil {
-		a.uiCtx.Post(fn)
+	a.mu.Lock()
+	dead := a.detached
+	ctx := a.uiCtx
+	a.mu.Unlock()
+	if dead {
+		return
+	}
+	if ctx != nil {
+		ctx.Post(fn)
 		return
 	}
 	fn()
@@ -232,6 +252,9 @@ func (a *app) openLayoutsPalette(saveFirst bool) {
 			for _, l := range saved {
 				name := l.Name
 				detail := locales.LayoutPanes(l.Panes)
+				if age := formatLayoutAge(l.SavedAt); age != "" {
+					detail += " · " + age
+				}
 				items = append(items, (&palette.Item{
 					Key:    "layout:" + name,
 					Kind:   palette.KindCommand,
@@ -239,6 +262,13 @@ func (a *app) openLayoutsPalette(saveFirst bool) {
 					Detail: detail,
 					NoDot:  true,
 				}).OnRun(func() { a.loadSavedLayout(sid, name, nil) }))
+				items = append(items, (&palette.Item{
+					Key:    "layout:delete:" + name,
+					Kind:   palette.KindCommand,
+					Title:  "Delete layout: " + name,
+					Detail: "Remove saved layout",
+					NoDot:  true,
+				}).OnRun(func() { a.deleteSavedLayout(sid, name) }))
 			}
 			if !saveFirst {
 				items = append(items, saveItem)
@@ -300,6 +330,54 @@ func (a *app) saveLayoutNamed(sid, name string, done func(error)) {
 			}
 		})
 	}()
+}
+
+func (a *app) deleteSavedLayout(sid, name string) {
+	if name == "" || sid == "" {
+		return
+	}
+	cl := a.clientForSession(sid)
+	if cl == nil {
+		return
+	}
+	go func() {
+		err := cl.Call("layout.delete", proto.LayoutTemplateParams{Session: sid, Name: name}, nil)
+		a.postUI(func() {
+			if err != nil {
+				if a.notify != nil {
+					a.notify(err.Error())
+				}
+				return
+			}
+			if a.notify != nil {
+				a.notify("Deleted layout " + name + ".")
+			}
+		})
+	}()
+}
+
+func formatLayoutAge(ms int64) string {
+	if ms <= 0 {
+		return ""
+	}
+	t := time.UnixMilli(ms)
+	if ms < 1e11 {
+		t = time.Unix(ms, 0)
+	}
+	if t.Year() < 2020 {
+		return ""
+	}
+	d := time.Since(t)
+	switch {
+	case d < time.Minute:
+		return "just now"
+	case d < time.Hour:
+		return fmt.Sprintf("%dm ago", int(d.Minutes()))
+	case d < 24*time.Hour:
+		return fmt.Sprintf("%dh ago", int(d.Hours()))
+	default:
+		return fmt.Sprintf("%dd ago", int(d.Hours()/24))
+	}
 }
 
 func (a *app) loadSavedLayout(sid, name string, done func(error)) {
@@ -400,7 +478,7 @@ func (a *app) pasteNamedBuffer(sid, name string, done func(error)) {
 	if ss := a.st.Session(sid); ss != nil {
 		focus = ss.Focus.Peek()
 	}
-	params := map[string]any{"session": sid}
+	params := map[string]any{"session": cl.SessionName(sid)}
 	if focus != "" {
 		params["window"] = focus
 	}

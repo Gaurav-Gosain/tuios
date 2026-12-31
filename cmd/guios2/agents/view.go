@@ -1,6 +1,7 @@
 package agents
 
 import (
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -48,11 +49,11 @@ var (
 	topBarSt     = s.Of(s.Direction(s.Horizontal), s.Height(theme.TopBar), s.Padding(0, 16), s.Gap(8), s.Align(s.Center), s.NoShrink(true))
 	crumbBtn     = s.Of(s.Direction(s.Horizontal), s.Gap(6), s.Align(s.Center), s.Padding(5, 10), s.Radius(7), s.Cursor(s.CursorPointer), s.Hover(s.Background(s.Palette.SurfacePressed)))
 	stageWrap    = s.Of(s.Direction(s.Horizontal), s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.Padding(0, 12, 12, 12), s.Gap(12), s.MinHeight(0))
-	listPane     = s.Of(s.Width(316), s.Height(s.Fill), s.NoShrink(true), s.Radius(theme.PaneRadius), s.BorderWidth(1), s.Overflow(s.Clip))
+	listPane     = s.Of(s.Height(s.Fill), s.NoShrink(true), s.Radius(theme.PaneRadius), s.BorderWidth(1), s.Overflow(s.Clip))
 	detailPane   = s.Of(s.Grow(1), s.Height(s.Fill), s.MinWidth(0), s.Radius(theme.PaneRadius), s.BorderWidth(1), s.Overflow(s.Clip))
-	listHead     = s.Of(s.Direction(s.Horizontal), s.Padding(16, 16, 12, 16), s.Align(s.Center), s.NoShrink(true))
-	listTitle    = s.Of(s.FontSize(17.5), s.FontWeight(s.Semibold), s.Grow(1))
-	newBtn       = s.Of(s.Direction(s.Horizontal), s.Height(32), s.Padding(0, 12), s.Gap(6), s.Radius(8), s.BorderWidth(1), s.Align(s.Center), s.FontSize(13), s.FontWeight(s.Medium), s.Cursor(s.CursorPointer))
+	listHead     = s.Of(s.Direction(s.Horizontal), s.Padding(16, 16, 12, 16), s.Gap(8), s.Align(s.Center), s.NoShrink(true))
+	listTitle    = s.Of(s.FontSize(17.5), s.FontWeight(s.Semibold), s.SingleLine(true), s.Grow(1), s.MinWidth(0))
+	newBtn       = s.Of(s.Direction(s.Horizontal), s.Height(32), s.Padding(0, 12), s.Gap(6), s.Radius(8), s.BorderWidth(1), s.Align(s.Center), s.FontSize(13), s.FontWeight(s.Medium), s.SingleLine(true), s.NoShrink(true), s.Cursor(s.CursorPointer))
 	searchRow    = s.Of(s.Direction(s.Horizontal), s.Margin(0, 16, 12, 16), s.Gap(8), s.Align(s.Center), s.NoShrink(true))
 	searchWrap   = s.Of(s.Direction(s.Horizontal), s.Grow(1), s.MinWidth(0), s.Height(34), s.Padding(0, 11), s.Gap(8), s.Align(s.Center), s.Radius(9), s.BorderWidth(1))
 	filterBtn    = s.Of(s.Width(34), s.Height(34), s.Radius(9), s.BorderWidth(1), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true), s.Cursor(s.CursorPointer))
@@ -91,12 +92,12 @@ var (
 	askCard     = s.Of(s.Width(s.Fill), s.Radius(14), s.BorderWidth(1), s.Padding(20, 24), s.Gap(16))
 	askBadge    = s.Of(s.Direction(s.Horizontal), s.Gap(7), s.Align(s.Center))
 	askTitle    = s.Of(s.FontSize(17.5), s.FontWeight(s.Semibold), s.LineHeight(1.35))
-	askOptRow   = s.Of(s.Direction(s.Horizontal), s.Gap(12), s.Width(s.Fill))
-	askOptCard  = s.Of(s.Direction(s.Horizontal), s.Grow(1), s.MinWidth(0), s.Height(44), s.Padding(0, 14), s.Gap(10), s.Align(s.Center), s.Radius(10), s.BorderWidth(1.5), s.Cursor(s.CursorPointer))
+	askOptRow   = s.Of(s.Direction(s.Horizontal), s.Gap(12), s.Width(s.Fill), s.Wrap(true))
+	askOptCard  = s.Of(s.Direction(s.Horizontal), s.Grow(1), s.MinWidth(145), s.Height(44), s.Padding(0, 14), s.Gap(10), s.Align(s.Center), s.Radius(10), s.BorderWidth(1.5), s.Cursor(s.CursorPointer))
 	radioOuter  = s.Of(s.Width(15), s.Height(15), s.Radius(7.5), s.BorderWidth(1.5), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true))
 	radioInner  = s.Of(s.Width(7), s.Height(7), s.Radius(3.5))
 	optKeyCap   = s.Of(s.Width(22), s.Height(22), s.Radius(6), s.Align(s.Center), s.Justify(s.Center), s.FontSize(12), s.FontWeight(s.Medium), s.BorderWidth(1), s.NoShrink(true))
-	askFoot     = s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Width(s.Fill))
+	askFoot     = s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(8), s.Wrap(true), s.Width(s.Fill))
 	sendAnsBtn  = s.Of(s.Direction(s.Horizontal), s.Height(38), s.Padding(0, 18), s.Gap(8), s.Radius(9), s.Align(s.Center), s.FontSize(13.5), s.FontWeight(s.Semibold), s.Cursor(s.CursorPointer), s.NoShrink(true))
 	composerBar = s.Of(s.Direction(s.Horizontal), s.Margin(0, 28, 20, 28), s.Height(48), s.Padding(0, 12, 0, 16), s.Gap(12), s.Align(s.Center), s.Radius(12), s.BorderWidth(1), s.NoShrink(true))
 	composerIn  = s.Of(s.Grow(1), s.MinWidth(0), s.FontSize(13.5))
@@ -183,14 +184,17 @@ func (ls listState) row(key string) Row {
 	return Row{}
 }
 
-func buildListState(rows []Row, query, filter string) listState {
+func buildListState(rows []Row, query, filter, groupBy string) listState {
 	q := strings.ToLower(strings.TrimSpace(query))
-	var byGroup [4][]int
+	var filtered []int
 	for i, r := range rows {
 		if filter == "needs" && r.Group != appui.GroupNeeds {
 			continue
 		}
 		if filter == "working" && r.Group != appui.GroupWorking {
+			continue
+		}
+		if filter == "done" && r.Group != appui.GroupDone {
 			continue
 		}
 		if q != "" {
@@ -199,16 +203,53 @@ func buildListState(rows []Row, query, filter string) listState {
 				continue
 			}
 		}
-		g := int(r.Group)
+		filtered = append(filtered, i)
+	}
+	keys := make([]string, 0, len(filtered)+4)
+	headers := make(map[string]listHeader, 4)
+	idx := make(map[string]int, len(filtered))
+	if groupBy == "session" || groupBy == "machine" {
+		var order []string
+		buckets := map[string][]int{}
+		for _, ri := range filtered {
+			r := rows[ri]
+			title := r.Session
+			if groupBy == "machine" {
+				title = r.Machine
+				if title == "" {
+					title = "This machine"
+				}
+			}
+			if title == "" {
+				title = "Other"
+			}
+			if _, ok := buckets[title]; !ok {
+				order = append(order, title)
+			}
+			buckets[title] = append(buckets[title], ri)
+		}
+		for i, title := range order {
+			list := buckets[title]
+			hk := "g:" + strconv.Itoa(i)
+			keys = append(keys, hk)
+			headers[hk] = listHeader{title: title, count: len(list)}
+			for _, ri := range list {
+				k := rows[ri].Key
+				keys = append(keys, k)
+				idx[k] = ri
+			}
+		}
+		return listState{keys: keys, headers: headers, rows: rows, idx: idx}
+	}
+	var byGroup [4][]int
+	for _, ri := range filtered {
+		g := int(rows[ri].Group)
 		if g < 0 || g >= len(byGroup) {
 			g = int(appui.GroupQuiet)
 		}
-		byGroup[g] = append(byGroup[g], i)
+		byGroup[g] = append(byGroup[g], ri)
 	}
 	titles := [4]string{"Needs you", "Working", "Done", "Quiet"}
-	keys := make([]string, 0, len(rows)+4)
-	headers := make(map[string]listHeader, 4)
-	idx := make(map[string]int, len(rows))
 	for g, list := range byGroup {
 		if len(list) == 0 {
 			continue
@@ -227,22 +268,38 @@ func buildListState(rows []Row, query, filter string) listState {
 
 func (c *Controller) listColumn() {
 	state := ui.NewMemoFunc(func() listState {
-		return buildListState(c.Rows.Get(), c.Query.Get(), c.Filter.Get())
+		return buildListState(c.Rows.Get(), c.Query.Get(), c.Filter.Get(), c.GroupBy.Get())
 	}, func(_, _ listState) bool { return false })
 	keys := ui.NewMemoFunc(func() []string { return state.Get().keys }, slices.Equal)
 	sel := ui.NewSelector[string](c.Selected)
-	ui.Column().Style(listPane, s.Background(theme.Pane), s.BorderColor(theme.Line)).Children(func() {
-		ui.Row().Style(listHead).Children(func() {
-			ui.Text("Agents").Style(listTitle, s.TextColor(theme.Text))
-			ui.Row().Style(newBtn, s.Background(theme.Fill), s.BorderColor(theme.Line2), s.TextColor(theme.Text)).
+	win := ui.Current().Size()
+	ui.Column().Style(listPane, s.Width(func() float32 { return theme.ListPaneWidthFor(win.Get().Width) }), s.Background(theme.Pane), s.BorderColor(theme.Line)).Children(func() {
+		ui.Row().Style(listHead, s.Dynamic(func() s.Attr {
+			if win.Get().Width > 0 && win.Get().Width < 860 {
+				return s.Padding(12, 10, 10, 12)
+			}
+			return s.Attr{}
+		})).Children(func() {
+			ui.Text("Agents").Style(listTitle, s.TextColor(theme.Text), s.Dynamic(func() s.Attr {
+				if win.Get().Width > 0 && win.Get().Width < 860 {
+					return s.FontSize(15)
+				}
+				return s.Attr{}
+			}))
+			ui.Row().Style(newBtn, theme.ButtonHover(), s.Background(theme.Fill), s.BorderColor(theme.Line2), s.TextColor(theme.Text), s.Dynamic(func() s.Attr {
+				if win.Get().Width > 0 && win.Get().Width < 860 {
+					return s.Of(s.Height(28), s.Padding(0, 8), s.Gap(4), s.FontSize(11.5))
+				}
+				return s.Attr{}
+			})).
 				Role(ui.RoleButton).Label("New agent").
 				OnClick(func() {
 					if c.OnNew != nil {
 						c.OnNew()
 					}
 				}).Children(func() {
-				ui.Icon(icPlus).Style(s.Width(14), s.Height(14))
-				ui.Text("New agent")
+				ui.Icon(icPlus).Style(s.Width(13), s.Height(13), s.NoShrink(true))
+				ui.Text("New agent").Style(s.SingleLine(true))
 			})
 		})
 		ui.Row().Style(searchRow).Children(func() {
@@ -282,6 +339,27 @@ func (c *Controller) listColumn() {
 				}))
 			})
 		})
+		ui.Show(func() bool { return c.GroupBy.Get() != "state" }, func() {
+			ui.Row().Style(s.Direction(s.Horizontal), s.Padding(0, 14, 8, 14), s.Gap(8), s.Align(s.Center), s.NoShrink(true)).Children(func() {
+				ui.Text(func() string { return "Grouped by " + c.GroupBy.Get() }).Style(s.FontSize(12), s.FontWeight(s.Medium), s.TextColor(theme.AccentText), s.Grow(1))
+				ui.ButtonBase().Style(s.Padding(2, 8), s.Radius(6), s.Background(theme.Fill), s.FontSize(11.5), s.TextColor(theme.Text2), s.Cursor(s.CursorPointer)).
+					Label("Reset grouping").OnClick(func() { c.GroupBy.Set("state") }).
+					Children(func() { ui.Text("Reset") })
+			})
+		})
+		ui.Show(func() bool { return len(c.Marked.Get()) > 0 }, func() {
+			ui.Row().Style(s.Direction(s.Horizontal), s.Padding(6, 12), s.Margin(0, 12, 8, 12), s.Gap(8), s.Align(s.Center), s.Radius(8),
+				s.Background(theme.AccentSoft), s.BorderWidth(1), s.BorderColor(theme.AccentLine), s.NoShrink(true)).Children(func() {
+				ui.Text(func() string { return fmt.Sprintf("%d marked", len(c.Marked.Get())) }).
+					Style(s.FontSize(12), s.FontWeight(s.Semibold), s.TextColor(theme.AccentText), s.Grow(1))
+				ui.ButtonBase().Style(s.Padding(3, 8), s.Radius(6), s.Background(theme.Fill), s.FontSize(11.5), s.TextColor(theme.Text), s.Cursor(s.CursorPointer)).
+					Label("Snooze marked").OnClick(c.SnoozeMarked).
+					Children(func() { ui.Text("Snooze") })
+				ui.ButtonBase().Style(s.Padding(3, 8), s.Radius(6), s.Background(theme.Fill), s.FontSize(11.5), s.TextColor(theme.Text2), s.Cursor(s.CursorPointer)).
+					Label("Clear marks").OnClick(c.ClearMarks).
+					Children(func() { ui.Text("Clear") })
+			})
+		})
 		ui.List(keys, func(k string) string { return k }, func(k string, _ ui.ListRow) {
 			if strings.HasPrefix(k, "g:") {
 				ui.Row().Style(groupHead).Children(func() {
@@ -292,12 +370,21 @@ func (c *Controller) listColumn() {
 			}
 			c.agentRowView(k, state, sel)
 		}).EstimatedRowHeight(76).MoveAnimation(theme.MotionListMove()).Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill)).Label("Agents list").Children(func() {
-			ui.Column().Style(s.Padding(24, 16), s.Align(s.Center), s.Gap(6)).Children(func() {
+			ui.Column().Style(s.Padding(24, 16), s.Align(s.Center), s.Gap(10)).Children(func() {
 				ui.Text("No agents are running.").Style(s.FontSize(13), s.FontWeight(s.Medium), s.TextColor(theme.Text2))
-				ui.Text("Start an agent to see its work here.").Style(s.FontSize(12), s.TextColor(theme.Text3))
+				if c.OnNew != nil {
+					ui.ButtonBase().Style(newBtn, theme.PrimaryHover(), s.Background(theme.Accent), s.BorderColor(s.Transparent), s.TextColor(theme.AccentInk)).
+						Label("Start an agent").OnClick(c.OnNew).
+						Children(func() { ui.Text("New agent") })
+				}
 			})
 		})
-		ui.Row().Style(listFoot, s.BorderColor(theme.Line)).Children(func() {
+		ui.Row().Style(listFoot, s.BorderColor(theme.Line), s.Dynamic(func() s.Attr {
+			if win.Get().Width > 0 && win.Get().Width < 860 {
+				return s.Of(s.Padding(0, 6), s.Gap(2))
+			}
+			return s.Attr{}
+		})).Children(func() {
 			c.footerTab(icArchive, "Archive", "archive")
 			ui.Box().Style(s.Grow(1))
 			c.footerTab(icBoard, "Board", "board")
@@ -307,7 +394,14 @@ func (c *Controller) listColumn() {
 }
 
 func (c *Controller) footerTab(ic *ui.SVG, label, mode string) {
+	win := ui.Current().Size()
 	ui.Row().Style(footBtn,
+		s.Dynamic(func() s.Attr {
+			if win.Get().Width > 0 && win.Get().Width < 860 {
+				return s.Of(s.Padding(0, 5), s.Gap(3), s.FontSize(11))
+			}
+			return s.Attr{}
+		}),
 		s.Background(func() s.Color {
 			if c.ViewMode.Get() == mode {
 				return theme.NavActive()
@@ -345,10 +439,13 @@ func (c *Controller) agentRowView(key string, state *ui.Memo[listState], sel *ui
 			if sel.Is(key) {
 				return theme.SessionCard()
 			}
+			if slices.Contains(c.Marked.Get(), key) {
+				return theme.AccentSoft()
+			}
 			return s.Transparent
 		}),
 		s.BorderColor(func() s.Color {
-			if sel.Is(key) {
+			if sel.Is(key) || slices.Contains(c.Marked.Get(), key) {
 				return theme.AccentLine()
 			}
 			return s.Transparent
@@ -360,7 +457,9 @@ func (c *Controller) agentRowView(key string, state *ui.Memo[listState], sel *ui
 		ui.Column().Style(agentInfo).Children(func() {
 			ui.Row().Style(agentNameRow).Children(func() {
 				ui.Text(func() string { return row.Get().Name }).Style(agentName, s.TextColor(theme.Text))
-				ui.Text(func() string { return formatAge(row.Get().StateAt) }).Style(agentAge, s.TextColor(theme.Text4))
+				ui.Show(func() bool { return formatAge(row.Get().StateAt) != "" }, func() {
+					ui.Text(func() string { return formatAge(row.Get().StateAt) }).Style(agentAge, s.TextColor(theme.Text4))
+				})
 			})
 			ui.Row().Style(agentMeta).Children(func() {
 				ui.Text(func() string { return row.Get().Session }).Style(s.FontSize(11.5), s.TextColor(theme.Text3), s.SingleLine(true), s.Shrink(1), s.MinWidth(0), s.Ellipsis("…"))
@@ -432,6 +531,18 @@ func (c *Controller) detailColumn() {
 				}
 				c.detailHeader(row)
 				c.tabsRow(row)
+				ui.Show(c.SubagentsOpen, func() {
+					ui.Column().Style(s.Margin(8, 28, 0, 28), s.Padding(10, 14), s.Gap(4), s.Radius(10),
+						s.Background(theme.Well), s.BorderWidth(1), s.BorderColor(theme.Line)).Children(func() {
+						ui.Row().Style(s.Direction(s.Horizontal), s.Align(s.Center)).Children(func() {
+							ui.Text("Subagents").Style(s.FontSize(12.5), s.FontWeight(s.Semibold), s.TextColor(theme.Text), s.Grow(1))
+							ui.ButtonBase().Style(s.Padding(2, 8), s.Radius(6), s.Background(theme.Fill), s.FontSize(11.5), s.TextColor(theme.Text2), s.Cursor(s.CursorPointer)).
+								Label("Hide subagents").OnClick(func() { c.SubagentsOpen.Set(false) }).
+								Children(func() { ui.Text("Hide") })
+						})
+						ui.Text("No child subagents are active for " + row.Name + ".").Style(s.FontSize(12), s.TextColor(theme.Text3))
+					})
+				})
 				ui.Dynamic(func() {
 					if c.ActiveTab.Get() == "artifacts" {
 						c.artifactsArea(row)
@@ -478,11 +589,23 @@ func (c *Controller) tabsRow(row Row) {
 		{"checkpoints", "Checkpoints"},
 		{"artifacts", "Artifacts"},
 	}
-	ui.Row().Style(tabsBar, s.BorderColor(theme.Line)).Children(func() {
+	win := ui.Current().Size()
+	ui.Row().Style(tabsBar, s.BorderColor(theme.Line), s.Dynamic(func() s.Attr {
+		if win.Get().Width > 0 && win.Get().Width < 860 {
+			return s.Of(s.Padding(0, 10), s.Gap(10))
+		}
+		return s.Attr{}
+	})).Children(func() {
 		for _, tb := range tabs {
 			id, label := tb[0], tb[1]
 			active := ui.NewMemo(func() bool { return c.ActiveTab.Get() == id })
 			ui.Row().Style(tabItem,
+				s.Dynamic(func() s.Attr {
+					if win.Get().Width > 0 && win.Get().Width < 860 {
+						return s.FontSize(11.5)
+					}
+					return s.Attr{}
+				}),
 				s.TextColor(func() s.Color {
 					if active.Get() {
 						return theme.Text()
@@ -823,8 +946,7 @@ func (c *Controller) questionCard(r Row, opts []string) {
 		ui.Row().Style(askFoot).Children(func() {
 			ui.Text("Select an option. Then send your answer.").Style(s.FontSize(12.5), s.TextColor(theme.Text3))
 			ui.Box().Style(s.Grow(1))
-			ui.ButtonBase().Style(sendAnsBtn, s.Background(theme.Accent), s.TextColor(theme.AccentInk),
-				s.Hover(s.Opacity(0.92)), s.Pressed(s.Opacity(0.85))).
+			ui.ButtonBase().Style(sendAnsBtn, theme.PrimaryHover(), s.Background(theme.Accent), s.TextColor(theme.AccentInk)).
 				Label("Send answer").
 				OnClick(func() {
 					idx := c.SelectedOption.Peek()
@@ -860,6 +982,20 @@ func (c *Controller) composer(r Row) {
 					Children(func() { ui.Text("@mention") })
 			})
 			ui.Dynamic(func() {
+				sugs := c.MentionSuggestions.Get()
+				if len(sugs) == 0 {
+					return
+				}
+				ui.Row().Style(s.Direction(s.Horizontal), s.Wrap(true), s.Gap(6), s.Align(s.Center)).Children(func() {
+					for _, name := range sugs {
+						fn := name
+						ui.ButtonBase().Style(s.Height(22), s.Padding(0, 7), s.Radius(6), s.Background(theme.Fill), s.FontSize(11.5), s.TextColor(theme.AccentText), s.Cursor(s.CursorPointer)).
+							Label("Mention " + fn).OnClick(func() { c.InsertMention(fn) }).
+							Children(func() { ui.Text("@" + fn) })
+					}
+				})
+			})
+			ui.Dynamic(func() {
 				atts := c.Attachments.Get()
 				if len(atts) == 0 {
 					return
@@ -885,6 +1021,11 @@ func (c *Controller) composer(r Row) {
 			Children(func() { ui.Icon(icPaperclip).Style(s.Width(16), s.Height(16), s.TextColor(theme.Text3)) })
 		in := ui.TextInputBase(c.ReplyText).Placeholder(placeholder).OnSubmit(func() { c.SendReply(nil) })
 		in.Style(composerIn, s.TextColor(theme.Text), s.PlaceholderColor(theme.Text3)).Label(placeholder).FocusRing(false)
+		ui.Watch(c.ReplyFocusSeq.Get, func(seq, prev int) {
+			if seq > prev {
+				in.Focus()
+			}
+		})
 		ui.Box().Style(s.Width(28), s.Height(28), s.Radius(6), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer),
 			s.Hover(s.Background(s.Palette.SurfacePressed))).
 			Role(ui.RoleButton).Label("Snooze agent").

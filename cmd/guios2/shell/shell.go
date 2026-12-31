@@ -31,6 +31,9 @@ type Options struct {
 	// StageActions adds quick split, equalize and new-pane actions in the
 	// right side of the top bar when a session is selected.
 	StageActions bool
+	// LabelsActive, when non-nil and returning true, draws numbered pane badges
+	// (1..9, 0) over every visible pane on the stage.
+	LabelsActive func() bool
 	// ShowTrafficLights renders the three macOS window buttons in the top-left
 	// of the sidebar for headless macOS previews. Native macOS windows draw
 	// their own controls and leave this false.
@@ -53,12 +56,12 @@ func New(st *store.Store, o Options) *Shell {
 var (
 	root        = s.Of(s.Direction(s.Horizontal), s.Width(s.Fill), s.Height(s.Fill))
 	sidebarWrap = s.Of(s.Height(s.Fill), s.NoShrink(true), s.Overflow(s.Clip))
-	sidebar     = s.Of(s.Width(theme.SidebarWidth), s.Height(s.Fill), s.NoShrink(true), s.Padding(0, 12, 10, 12), s.Gap(2), s.BorderWidth(0, 1, 0, 0))
+	sidebar     = s.Of(s.Height(s.Fill), s.NoShrink(true), s.Padding(0, 12, 10, 12), s.Gap(2), s.BorderWidth(0, 1, 0, 0))
 	main        = s.Of(s.Grow(1), s.Height(s.Fill), s.MinWidth(0), s.Overflow(s.Clip))
 	modeLayer   = s.Of(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Width(s.Fill), s.Height(s.Fill))
 	topBar    = s.Of(s.Direction(s.Horizontal), s.Height(theme.TopBar), s.Padding(0, 16, 0, 16), s.Gap(12), s.Align(s.Center), s.NoShrink(true))
-	nameText  = s.Of(s.FontSize(15.5), s.FontWeight(s.Semibold), s.SingleLine(true))
-	metaText  = s.Of(s.FontSize(13.5), s.SingleLine(true))
+	nameText  = s.Of(s.FontSize(15.5), s.FontWeight(s.Semibold), s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.Ellipsis("…"))
+	metaText  = s.Of(s.FontSize(13.5), s.SingleLine(true), s.MinWidth(0), s.Shrink(2), s.Ellipsis("…"))
 	branchBox = s.Of(s.Direction(s.Horizontal), s.Gap(6), s.Align(s.Center), s.NoShrink(true))
 	branchIc  = s.Of(s.Width(14), s.Height(14), s.NoShrink(true))
 	segments  = s.Of(s.Direction(s.Horizontal), s.Padding(3), s.Gap(2), s.Radius(9))
@@ -92,10 +95,11 @@ func (sh *Shell) View() {
 	c.Root().Style(s.Background(theme.Base), s.TextColor(theme.Text))
 	win := c.Size()
 	bar := c.TitleBar()
+	sbW := func() float32 { return theme.SidebarWidthFor(win.Get().Width) }
 	stageSize := func() ui.Size {
 		w := win.Get()
 		if sh.SidebarShown.Get() {
-			w.Width -= theme.SidebarWidth
+			w.Width -= sbW()
 		}
 		w.Height -= theme.TopBar
 		return ui.Size{Width: max(w.Width, 0), Height: max(w.Height, 0)}
@@ -106,7 +110,7 @@ func (sh *Shell) View() {
 			theme.MotionSidebarStyle(),
 			s.Width(func() float32 {
 				if sh.SidebarShown.Get() {
-					return theme.SidebarWidth
+					return sbW()
 				}
 				return 0
 			}),
@@ -118,7 +122,7 @@ func (sh *Shell) View() {
 			}),
 		).Children(func() {
 			ui.Show(sh.SidebarShown, func() {
-				ui.Column().Style(sidebar, theme.MotionSidebarInnerStyle(), s.Background(theme.SidebarBg), s.BorderColor(theme.Line)).Children(func() {
+				ui.Column().Style(sidebar, s.Width(sbW), theme.MotionSidebarInnerStyle(), s.Background(theme.SidebarBg), s.BorderColor(theme.Line)).Children(func() {
 					ui.Row().Style(head, s.PaddingStart(func() float32 {
 						if sh.opts.ShowTrafficLights {
 							return 0
@@ -162,7 +166,7 @@ func (sh *Shell) View() {
 						ui.Show(func() bool { return sh.Store.Conn.Get().Phase != store.Connected }, func() {
 							ui.Text(func() string { return connText(sh.Store.Conn.Get()) }).Style(banner, s.TextColor(theme.Text3))
 						})
-						stage(sh.Store, stageSize, sh.opts.Empty)
+						stage(sh.Store, stageSize, sh.opts.Empty, sh.opts.LabelsActive)
 					})
 				})
 			} else {
@@ -170,7 +174,7 @@ func (sh *Shell) View() {
 				ui.Show(func() bool { return sh.Store.Conn.Get().Phase != store.Connected }, func() {
 					ui.Text(func() string { return connText(sh.Store.Conn.Get()) }).Style(banner, s.TextColor(theme.Text3))
 				})
-				stage(sh.Store, stageSize, sh.opts.Empty)
+				stage(sh.Store, stageSize, sh.opts.Empty, sh.opts.LabelsActive)
 			}
 		})
 	})
@@ -182,9 +186,9 @@ func connText(c store.Conn) string {
 		return "Connecting to the tuios daemon."
 	case store.Lost:
 		if c.Err != "" {
-			return "The tuios daemon is not available: " + c.Err
+			return "The tuios daemon is not available: " + c.Err + " Start the daemon and try again."
 		}
-		return "The connection to the tuios daemon stopped. guios tries again."
+		return "Connection to the tuios daemon stopped. Waiting to reconnect."
 	}
 	return ""
 }

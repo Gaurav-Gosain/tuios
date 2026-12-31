@@ -148,7 +148,7 @@ func (sc *Screen) Refresh(host, sess string) {
 	sc.Host.Set(host)
 	sc.Session.Set(sess)
 	if sc.opts.OnListServers == nil {
-		sc.ErrText.Set("Dev server preview is not connected.")
+		sc.ErrText.Set("Preview is not connected. Start a dev server in this session and try again.")
 		return
 	}
 	sc.Loading.Set(true)
@@ -341,7 +341,7 @@ func (sc *Screen) tryOpenLiveWebView(host string, port int, pagePath string) boo
 
 func (sc *Screen) openFallbackList(seq int, host string, port int, pagePath string) {
 	if sc.opts.OnFetchPage == nil {
-		sc.ErrText.Set("Page fetch is not connected.")
+		sc.ErrText.Set("Page fetch is not connected. Check that the dev server is running and try again.")
 		return
 	}
 	sc.PageLoading.Set(true)

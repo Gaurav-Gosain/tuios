@@ -214,7 +214,11 @@ func Header(p Pane) {
 		ui.Box().Style(gap)
 		exited := ui.NewMemo(func() bool { return sigGet(p.Status) == proto.Exited })
 		mf := ui.NewMemo(func() bool { return p.Multifocus != nil && p.Multifocus() })
-		ui.Show(func() bool { return exited.Get() || mf.Get() }, func() {
+		acc := ui.NewMemo(func() string { return sigGet(p.Accent) })
+		ui.Show(func() bool { return exited.Get() || mf.Get() || acc.Get() != "" }, func() {
+			ui.Show(func() bool { return acc.Get() != "" }, func() {
+				ui.Box().Style(s.Width(8), s.Height(8), s.Radius(4), s.NoShrink(true), s.Background(func() s.Color { return theme.NamedAccentColor(acc.Get()) }))
+			})
 			ui.Show(mf.Get, func() {
 				ui.Text(locales.MultifocusChip()).Style(chip).Tooltip(locales.MultifocusChipTip(multifocusClick()))
 			})

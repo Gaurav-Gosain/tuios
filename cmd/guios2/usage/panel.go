@@ -60,7 +60,7 @@ func (u *Usage) Toggle() {
 var (
 	panel = s.Of(s.Position(s.Absolute), s.Right(16), s.Top(theme.TopBar+4), s.Width(300), s.ZIndex(800), s.Radius(12),
 		s.Background(theme.Raised), s.BorderWidth(1), s.BorderColor(theme.Line2), s.Padding(10, 12, 12, 12), s.Gap(8),
-		s.Shadow(s.BoxShadow{Y: 10, Blur: 28, Spread: -10, Color: s.RGBA(0, 0, 0, 0.6)}), s.TextColor(theme.Text))
+		s.Shadow(s.BoxShadow{Y: 2, Blur: 6, Color: s.RGBA(0, 0, 0, 0.16)}), s.TextColor(theme.Text))
 	head     = s.Of(s.Direction(s.Horizontal), s.Align(s.Center))
 	headText = s.Of(s.FontSize(12), s.FontWeight(s.Semibold), s.TextColor(theme.Text2), s.Grow(1))
 	small    = s.Of(s.FontSize(12), s.TextColor(theme.Text3), s.LineHeight(1.4))

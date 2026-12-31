@@ -14,9 +14,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/adrg/xdg"
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
+	"github.com/adrg/xdg"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/actions"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/agents"
@@ -198,6 +198,19 @@ func makeFakeRepo(t *testing.T, dir, branch string) {
 }
 
 func startStageDaemons(t *testing.T) (hubSock, farSock, fakeHome string) {
+	if os.Getenv("GUIOS_CHECK_DIR") != "" && os.TempDir() == "/var/tmp/g2" {
+		parityPowerStub(t)
+		dir, err := os.MkdirTemp("", "g2.")
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.RemoveAll(dir) })
+		return startStageWithLink(t, dir, nil)
+	}
+	return startStageWithLink(t, testutil.RuntimeDir(t), nil)
+}
+
+func startStageWithLink(t *testing.T, rtDir string, connect func(*stagePipe) bool) (hubSock, farSock, fakeHome string) {
 	t.Helper()
 	realHome, _ := os.UserHomeDir()
 	base := t.TempDir()
@@ -214,7 +227,6 @@ func startStageDaemons(t *testing.T) (hubSock, farSock, fakeHome string) {
 	}
 	t.Setenv("HOME", fakeHome)
 	t.Setenv("SHELL", "/bin/zsh")
-	rtDir := testutil.RuntimeDir(t)
 	farSock = filepath.Join(rtDir, "far.sock")
 	t.Setenv("XDG_RUNTIME_DIR", rtDir)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(base, "config"))
@@ -255,6 +267,11 @@ func startStageDaemons(t *testing.T) (hubSock, farSock, fakeHome string) {
 		}
 		hubSide := &stagePipe{r: hubR, w: hubW}
 		farSide := &stagePipe{r: remoteR, w: remoteW}
+		if connect != nil && !connect(hubSide) {
+			_ = hubSide.Close()
+			_ = farSide.Close()
+			return nil, net.ErrClosed
+		}
 		go func() {
 			_ = federation.ServeProxyFor(farSide, farSide, func(open federation.StreamOpen) (net.Conn, error) {
 				path := session.LinkSocketPath(farSock)

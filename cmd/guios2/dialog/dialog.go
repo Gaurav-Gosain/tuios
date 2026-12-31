@@ -92,7 +92,7 @@ type Frame struct {
 var (
 	scrimStyle = s.Of(s.Background(theme.Scrim))
 	panelStyle = s.Of(s.Radius(Radius), s.Background(theme.Raised), s.BorderWidth(1), s.BorderColor(theme.Line2),
-		s.Shadow(s.BoxShadow{Y: 12, Blur: 32, Spread: -12, Color: s.RGBA(0, 0, 0, 0.7)}), s.Overflow(s.Clip),
+		s.Shadow(s.BoxShadow{Y: 2, Blur: 6, Color: s.RGBA(0, 0, 0, 0.16)}), s.Overflow(s.Clip),
 		s.Gap(0), s.TextColor(theme.Text))
 	headStyle = s.Of(s.Direction(s.Horizontal), s.Gap(14), s.Align(s.Center), s.Padding(Pad, Pad, 0, Pad))
 	tileStyle = s.Of(s.Width(TileBox), s.Height(TileBox), s.Radius(10), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center),
@@ -199,8 +199,8 @@ func hint(keys string) {
 
 // PrimaryButton is the accent button, with a key hint in it.
 func PrimaryButton(label, keys string, fn func()) ui.Element {
-	return ui.ButtonBase().Style(btnStyle, s.Background(theme.Accent), s.TextColor(theme.AccentInk),
-		s.Hover(s.Opacity(0.92)), s.Pressed(s.Opacity(0.85)), s.Disabled(s.Opacity(0.45), s.Cursor(s.CursorDefault))).
+	return ui.ButtonBase().Style(btnStyle, theme.PrimaryHover(), s.Background(theme.Accent), s.TextColor(theme.AccentInk),
+		s.Disabled(s.Opacity(0.45), s.Cursor(s.CursorDefault))).
 		Label(label).OnClick(fn).Children(func() {
 		ui.Text(label).Style(s.SingleLine(true))
 		hint(keys)
@@ -209,8 +209,8 @@ func PrimaryButton(label, keys string, fn func()) ui.Element {
 
 // SecondaryButton is a fill button, with a key hint in it.
 func SecondaryButton(label, keys string, fn func()) ui.Element {
-	return ui.ButtonBase().Style(btnStyle, s.Background(theme.Fill2), s.TextColor(theme.Text),
-		s.Hover(s.Background(s.Palette.SurfaceHover)), s.Disabled(s.Opacity(0.45), s.Cursor(s.CursorDefault))).
+	return ui.ButtonBase().Style(btnStyle, theme.ButtonHover(), s.Background(theme.Fill2), s.TextColor(theme.Text),
+		s.Disabled(s.Opacity(0.45), s.Cursor(s.CursorDefault))).
 		Label(label).OnClick(fn).Children(func() {
 		ui.Text(label).Style(s.SingleLine(true))
 		hint(keys)
@@ -219,7 +219,7 @@ func SecondaryButton(label, keys string, fn func()) ui.Element {
 
 // DangerButton is a destructive action: red text on no fill.
 func DangerButton(label string, fn func()) ui.Element {
-	return ui.ButtonBase().Style(btnStyle, s.TextColor(theme.Err), s.Hover(s.Background(s.Palette.SurfacePressed))).
+	return ui.ButtonBase().Style(btnStyle, theme.RowHover(), s.TextColor(theme.Err)).
 		Label(label).OnClick(fn).Children(func() { ui.Text(label).Style(s.SingleLine(true)) })
 }
 

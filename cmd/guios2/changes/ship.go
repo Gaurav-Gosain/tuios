@@ -58,7 +58,7 @@ func (rs *ReviewScreen) SelectShipTab(tab string) {
 
 func (rs *ReviewScreen) previewPush() {
 	if rs.opts.OnShipPushPreview == nil {
-		rs.ShipErr.Set("Push is not connected.")
+		rs.ShipErr.Set("Push is not connected. Select a live session and try again.")
 		return
 	}
 	host, sess, win := rs.Host.Peek(), rs.Session.Peek(), rs.Window.Peek()
@@ -88,7 +88,7 @@ func (rs *ReviewScreen) previewPush() {
 
 func (rs *ReviewScreen) previewPR() {
 	if rs.opts.OnShipPRPreview == nil {
-		rs.ShipErr.Set("Pull request is not connected.")
+		rs.ShipErr.Set("Pull request is not connected. Select a live session and try again.")
 		return
 	}
 	host, sess, win := rs.Host.Peek(), rs.Session.Peek(), rs.Window.Peek()
@@ -119,7 +119,7 @@ func (rs *ReviewScreen) previewPR() {
 
 func (rs *ReviewScreen) runCommit() {
 	if rs.opts.OnShipCommit == nil {
-		rs.ShipErr.Set("Commit is not connected.")
+		rs.ShipErr.Set("Commit is not connected. Select a live session and try again.")
 		return
 	}
 	msg := strings.TrimSpace(rs.ShipCommitMsg.Peek())
@@ -175,7 +175,7 @@ func (rs *ReviewScreen) runCommit() {
 
 func (rs *ReviewScreen) runPush() {
 	if rs.opts.OnShipPush == nil {
-		rs.ShipErr.Set("Push is not connected.")
+		rs.ShipErr.Set("Push is not connected. Select a live session and try again.")
 		return
 	}
 	prev := rs.ShipPreview.Peek()
@@ -223,7 +223,7 @@ func (rs *ReviewScreen) runPush() {
 
 func (rs *ReviewScreen) runPR() {
 	if rs.opts.OnShipPR == nil {
-		rs.ShipErr.Set("Pull request is not connected.")
+		rs.ShipErr.Set("Pull request is not connected. Select a live session and try again.")
 		return
 	}
 	prev := rs.ShipPreview.Peek()

@@ -66,6 +66,8 @@ type app struct {
 	cfg            *config.UserConfig
 	st             *store.Store
 	hm             *hosts.Model
+	forwardsPanel  *hosts.ForwardsPanel
+	tools          *parityTools
 	tm             *transfers.Model
 	ag             *agents.Controller
 	ib             *inbox.Inbox
@@ -84,6 +86,7 @@ type app struct {
 	sh             *shell.Shell
 	nv             *navigator.Navigator
 	navMounted     *ui.Signal[bool]
+	browsers       map[string]*browser.View
 	panes          *term.Panes
 	router         *keys.Router
 	ch             *chrome
@@ -93,9 +96,13 @@ type app struct {
 	win       *mygo.Window
 	localName string
 	notify    func(text string)
+	quit      func()
 
 	mu               sync.Mutex
+	detached         bool
 	localClient      *client.Client
+	remoteClients    map[string]*client.Client
+	remoteDialing    map[string]bool
 	previewKey       []byte
 	navCaptures      map[string]*ui.Signal[string]
 	tmlViews         map[string]*tmlview.View
@@ -132,23 +139,25 @@ func newApp(opts appOptions) *app {
 	}
 
 	a := &app{
-		pr:             pr,
-		cfg:            cfg,
-		st:             store.New(nil),
-		hm:             hosts.NewModel(),
-		tm:             transfers.NewModel(),
-		mode:           ui.NewSignal(""),
-		lookMounted:    ui.NewSignal(false),
-		scrollMounted:  ui.NewSignal(false),
-		navMounted:     ui.NewSignal(false),
+		pr:               pr,
+		cfg:              cfg,
+		st:               store.New(nil),
+		hm:               hosts.NewModel(),
+		tm:               transfers.NewModel(),
+		mode:             ui.NewSignal(""),
+		lookMounted:      ui.NewSignal(false),
+		scrollMounted:    ui.NewSignal(false),
+		navMounted:       ui.NewSignal(false),
 		ended:            ui.NewSignalFunc[[]proto.Conversation](nil, func(a, b []proto.Conversation) bool { return false }),
 		localName:        localName,
 		keepAwakeSupport: opts.KeepAwakeSupported,
-		navCaptures:    map[string]*ui.Signal[string]{},
-		tmlViews:       map[string]*tmlview.View{},
-		workingSince:   map[string]time.Time{},
-		finishedSeen:   map[string]bool{},
-		newPreviewPage: opts.NewPreviewPage,
+		remoteClients:    map[string]*client.Client{},
+		remoteDialing:    map[string]bool{},
+		navCaptures:      map[string]*ui.Signal[string]{},
+		tmlViews:         map[string]*tmlview.View{},
+		workingSince:     map[string]time.Time{},
+		finishedSeen:     map[string]bool{},
+		newPreviewPage:   opts.NewPreviewPage,
 	}
 
 	post := func(fn func()) {
@@ -164,6 +173,9 @@ func newApp(opts appOptions) *app {
 		}
 	}
 	a.notify = notify
+	a.quit = quit
+	a.tools = newParityTools()
+	a.forwardsPanel = hosts.NewForwardsPanel(a.hm, post, notify)
 
 	a.ag = agents.New(localName, post)
 	a.ag.Notify = notify
@@ -275,8 +287,8 @@ func newApp(opts appOptions) *app {
 		AgentState: func(paneID string) (string, proto.Status, bool) {
 			return a.ag.PaneState("", paneID)
 		},
-		Sections:          ui.NewMemo(func() string { return pr.Settings.Get().RailSections }),
-		Custom:            ui.NewMemo(func() config.SidebarCustomConfig { return pr.Settings.Get().RailCustom }),
+		Sections: ui.NewMemo(func() string { return pr.Settings.Get().RailSections }),
+		Custom:   ui.NewMemo(func() config.SidebarCustomConfig { return pr.Settings.Get().RailCustom }),
 		Dock: func() config.DockConfig {
 			if pr.Settings.Get().DockCells {
 				return pr.Dock.Get()
@@ -327,6 +339,7 @@ func newApp(opts appOptions) *app {
 			})
 		},
 		StageActions: true,
+		LabelsActive: func() bool { return a.router != nil && a.router.Menu.Get() == "labels" },
 	})
 
 	a.router = keys.New(cfg, keys.Options{Send: func(id string, b []byte) { a.panes.Send(id, b) }, Notify: notify})
@@ -401,8 +414,8 @@ func newApp(opts appOptions) *app {
 	})
 	slot.Register(slot.Terminal, a.panes.Slot)
 	slot.Register(slot.TML, a.tmlSlot)
-	a.ch = newChrome(a.st, a.sh, pr, cfg)
-	a.ch.reg.Handle(func() { quit() }, "app.quit")
+	a.ch = newChrome(a.st, a.sh, pr, cfg, func(updated *config.UserConfig) { a.cfg = updated; a.router.Load(updated) })
+	a.ch.reg.Handle(func() { quit() }, "app.quit", "gui_quit", "app_quit", "app_close_window")
 	a.ch.reg.Handle(func() { a.closeTopPopup() }, "popup.close")
 	a.ch.reg.Handle(func() { a.openNavigator("") }, "navigator.open")
 	a.ch.reg.Handle(func() { a.openScrollback() }, "scrollback.open")
@@ -414,7 +427,18 @@ func newApp(opts appOptions) *app {
 			a.openMode("agents")
 		}
 	}, "agents.toggle")
-	a.ch.reg.Handle(func() { a.openMode("agents") }, "agent_reply", "prefix_inbox")
+	a.ch.reg.Handle(func() { a.openMode("agents") }, "prefix_inbox")
+	a.ch.reg.Handle(func() {
+		if s := a.st.Session(a.st.Selected.Peek()); s != nil {
+			if row, ok := a.ag.RowForPane("", s.Focus.Peek()); ok {
+				a.ag.Select(row.Key)
+			}
+		}
+		a.openMode("agents")
+		a.ag.OpenViewMode("list")
+		a.ag.ActiveTab.Set("conversation")
+		a.ag.FocusReply()
+	}, "agent_reply")
 	a.ch.reg.Handle(func() {
 		a.openMode("agents")
 		a.ag.OpenViewMode("mail")
@@ -432,10 +456,29 @@ func newApp(opts appOptions) *app {
 			a.ag.SnoozeRow(row.Key, 15*time.Minute)
 		}
 	}, "agent_snooze")
-	a.ch.reg.Handle(func() { a.ag.MarkAllDoneRead() }, "inbox_mark_all")
-	a.ch.reg.Handle(func() { a.ch.openSettings("hosts") }, "host.add", "add_machine")
+	a.ch.reg.Handle(func() {
+		if _, ok := a.ag.SelectedRow(); ok {
+			a.openMode("agents")
+			a.ag.OpenViewMode("list")
+			a.ag.ActiveTab.Set("conversation")
+			dir := ""
+			if s := a.st.Session(a.st.Selected.Peek()); s != nil {
+				sd := s.Data.Peek()
+				dir = sd.WorkDir()
+			}
+			a.ag.LoadMentionSuggestions(dir)
+			a.ag.AttachOpen.Set(true)
+		}
+	}, "reply.mention")
+	a.ch.reg.Handle(func() {
+		a.openMode("agents")
+		a.ag.OpenViewMode("list")
+		a.ag.SubagentsOpen.Set(!a.ag.SubagentsOpen.Peek())
+	}, "agent_subagents")
+	a.ch.reg.Handle(func() { a.ch.openSettings("machines") }, "host.add", "add_machine")
 	a.ch.reg.Handle(func() { a.ch.openSettings("appearance") }, "theme.pick", "theme_picker")
-	a.ch.reg.Handle(func() { a.ch.start.OpenHelp() }, "gui_keys", "prefix_help", "prefix_keybinds")
+	a.ch.reg.Handle(func() { a.ch.start.OpenHelp() }, "gui_keys", "prefix_help")
+	a.ch.reg.Handle(func() { a.ch.openSettings("keys") }, "prefix_keybinds")
 	a.ch.reg.Handle(func() { a.ch.openSettings("") }, "prefix_settings")
 	a.ch.reg.Handle(func() { a.ch.openSettings("agents") }, "prefix_agents_settings")
 	a.ch.reg.Handle(func() { a.ch.palette.Show() }, "prefix_command_palette")
@@ -452,26 +495,43 @@ func newApp(opts appOptions) *app {
 		} else {
 			a.openMode("review")
 		}
-	}, "changes.toggle", "agent_review")
+	}, "changes.toggle", "agent_review", "prefix_review")
 	a.ch.reg.Handle(func() {
+		if row, ok := a.ag.SelectedRow(); ok && row.Host == "" && row.Session != "" {
+			if a.st.Session(row.Session) != nil {
+				a.st.Select(row.Session)
+			}
+		}
 		a.openMode("review")
 		a.Review().OpenShip()
 	}, "inbox_ship")
+	a.ch.reg.Handle(func() {
+		atts := a.ag.Attachments.Peek()
+		if len(atts) == 0 {
+			if a.notify != nil {
+				a.notify(locales.CockpitNoDraftImages())
+			}
+			return
+		}
+		a.openQuickLook(atts[len(atts)-1])
+	}, "reply.preview")
 	a.ch.reg.Handle(func() {
 		if a.mode.Peek() == "preview" {
 			a.openMode("")
 		} else {
 			a.openMode("preview")
 		}
-	}, "reply.preview")
+	}, "preview.toggle")
 	a.ch.reg.Handle(func() {
 		a.openMode("compare")
 	}, "fan.compare")
 	a.wirePartBActions()
 	a.wireGroup3Actions()
+	a.wireParityTools()
 	a.wireQuickTerminal()
 	routeEntries(a.ch.reg, a.router, a.st)
-	slot.Register(slot.Browser, browser.Slot(browser.SlotOptions{Window: func() *mygo.Window { return a.win }, Settings: pr.Settings}))
+	a.browsers = make(map[string]*browser.View)
+	slot.Register(slot.Browser, browser.Slot(browser.SlotOptions{Views: a.browsers, Window: func() *mygo.Window { return a.win }, Settings: pr.Settings}))
 	return a
 }
 
@@ -496,9 +556,14 @@ func (a *app) View() {
 		_ = a.st.Selected.Get()
 		_ = a.hm.Reports.Get()
 		a.syncFilesMachines()
+		a.syncRemoteHostStores()
 	})
 	a.sh.View()
 	a.popupOverlay()
+	if a.forwardsPanel != nil {
+		a.forwardsPanel.View()
+	}
+	a.parityToolsView()
 	ui.Show(a.navMounted.Get, func() {
 		if a.nv != nil {
 			a.nv.View()
@@ -520,6 +585,7 @@ func (a *app) View() {
 
 func (a *app) Attach(c *ui.Context, cl *client.Client, sock string) {
 	a.mu.Lock()
+	a.detached = false
 	a.localClient = cl
 	a.mu.Unlock()
 	a.st.SetCommander(cl)
@@ -537,8 +603,21 @@ func (a *app) Attach(c *ui.Context, cl *client.Client, sock string) {
 
 func (a *app) Detach() {
 	a.mu.Lock()
+	a.detached = true
 	a.localClient = nil
+	remotes := make([]*client.Client, 0, len(a.remoteClients))
+	for h, rc := range a.remoteClients {
+		remotes = append(remotes, rc)
+		delete(a.remoteClients, h)
+	}
+	clear(a.remoteDialing)
 	a.mu.Unlock()
+	for _, rc := range remotes {
+		_ = rc.Close()
+	}
+	if a.forwardsPanel != nil {
+		a.forwardsPanel.StopAll()
+	}
 	a.st.SetCommander(nil)
 	a.st.Conn.Set(store.Conn{Phase: store.Lost})
 	a.hm.Detach()
@@ -557,11 +636,33 @@ func (a *app) Files() *files.Screen {
 			TabWidth:     func() int { return a.pr.Settings.Get().TabWidth },
 			OnBack:       func() { a.openMode("") },
 			OnOpenInPane: a.openFileInPane,
-			OnSaveFile:   a.saveFile,
-			OnQuickLook:  a.openQuickLook,
+			OnInsert: func(path string) {
+				s := a.st.Session(a.st.Selected.Peek())
+				if s == nil {
+					return
+				}
+				id := s.Focus.Peek()
+				if id == "" {
+					return
+				}
+				p := a.panes.Pane(id)
+				if p == nil || p.Terminal() == nil {
+					return
+				}
+				text, refusal := pastequote.Path(a.panes.Hooks.Dialect(id), path)
+				if refusal != "" {
+					a.notify(refusal)
+					return
+				}
+				a.openMode("")
+				p.Terminal().Paste(text)
+			},
+			OnSaveFile:  a.saveFile,
+			OnQuickLook: a.openQuickLook,
 			OnCopy: func(fromHost, srcPath, toHost string) {
 				a.tm.CopyTo(fromHost, srcPath, toHost)
 			},
+			Post:   a.postUI,
 			Notify: a.notify,
 		})
 	}
@@ -586,6 +687,7 @@ func (a *app) Review() *changes.ReviewScreen {
 			OnShipPR:            a.shipPR,
 			OnCompare:           func() { a.openMode("compare") },
 			OnBack:              func() { a.openMode("") },
+			Post:                a.postUI,
 			Notify:              a.notify,
 		})
 	}
@@ -608,6 +710,9 @@ func (a *app) Preview() *preview.Screen {
 }
 
 func (a *app) openMode(which string) {
+	if which == "" {
+		a.closeToolOverlays()
+	}
 	if which == "compare" {
 		a.openCompare()
 	} else {
@@ -681,6 +786,85 @@ func (a *app) syncFilesMachines() {
 	}
 	if len(list) > 0 {
 		a.filesScreen.Machines.Set(list)
+	}
+}
+
+func (a *app) openForwards() {
+	if a.forwardsPanel != nil {
+		a.forwardsPanel.Show()
+	}
+}
+
+func (a *app) syncRemoteHostStores() {
+	if a.hm == nil {
+		return
+	}
+	upHosts := map[string]bool{}
+	for _, rep := range a.hm.Reports.Peek() {
+		if rep.Host != "" && rep.Status == client.HostUp {
+			upHosts[rep.Host] = true
+		}
+	}
+	var drop []*client.Client
+	var dropNames []string
+	var needDial []string
+	a.mu.Lock()
+	for h, rc := range a.remoteClients {
+		if !upHosts[h] {
+			drop = append(drop, rc)
+			dropNames = append(dropNames, h)
+			delete(a.remoteClients, h)
+		}
+	}
+	for h := range upHosts {
+		if a.remoteClients[h] == nil && !a.remoteDialing[h] {
+			a.remoteDialing[h] = true
+			needDial = append(needDial, h)
+		}
+	}
+	a.mu.Unlock()
+	for _, rc := range drop {
+		_ = rc.Close()
+	}
+	for _, h := range dropNames {
+		a.st.RemoveHost(h)
+	}
+	for _, host := range needDial {
+		h := host
+		go func() {
+			rc, err := client.ConnectHost(h)
+			a.mu.Lock()
+			delete(a.remoteDialing, h)
+			if err != nil {
+				a.mu.Unlock()
+				return
+			}
+			if a.localClient == nil {
+				a.mu.Unlock()
+				_ = rc.Close()
+				return
+			}
+			a.remoteClients[h] = rc
+			ctx := a.uiCtx
+			a.mu.Unlock()
+			rc.OnEvent(func(m proto.Message) {
+				if m.Event == "state" && m.State != nil {
+					apply := func() { a.st.ApplyHost(h, m.State) }
+					if ctx != nil {
+						ctx.Post(apply)
+					} else {
+						apply()
+					}
+				}
+			})
+			reg := func() { a.st.SetHostCommander(h, rc) }
+			if ctx != nil {
+				ctx.Post(reg)
+			} else {
+				reg()
+			}
+			rc.Go("subscribe", nil, nil)
+		}()
 	}
 }
 
@@ -948,7 +1132,18 @@ func (a *app) syncTrayFromAgents() {
 			if _, ok := a.workingSince[r.Key]; !ok {
 				start := now
 				if r.StateAt > 0 {
-					start = time.Unix(0, r.StateAt)
+					var parsed time.Time
+					switch {
+					case r.StateAt < 1e12:
+						parsed = time.Unix(r.StateAt, 0)
+					case r.StateAt < 1e15:
+						parsed = time.UnixMilli(r.StateAt)
+					default:
+						parsed = time.Unix(0, r.StateAt)
+					}
+					if parsed.Year() >= 2020 {
+						start = parsed
+					}
 				}
 				a.workingSince[r.Key] = start
 			}

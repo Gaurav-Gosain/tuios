@@ -1,6 +1,7 @@
 package actions
 
 import (
+	"encoding/json"
 	"os/exec"
 	"slices"
 	"strconv"
@@ -58,11 +59,13 @@ type Handlers struct {
 	last      string
 	focusHist []string
 	focusPos  int
+	curWS     map[string]int
+	lastWS    map[string]int
 }
 
 // NewHandlers registers the shell's handlers in r.
 func NewHandlers(r *Registry, d Deps) *Handlers {
-	sh := &Handlers{d: d, focusPos: -1}
+	sh := &Handlers{d: d, focusPos: -1, curWS: map[string]int{}, lastWS: map[string]int{}}
 	sh.register(r)
 	return sh
 }
@@ -79,6 +82,12 @@ func (sh *Handlers) View() {
 		sess := sh.d.Store.Session(sh.d.Store.Selected.Get())
 		if sess == nil {
 			return
+		}
+		if ws := sess.Workspace.Get(); ws > 0 {
+			if prev, ok := sh.curWS[sess.ID]; ok && prev != ws {
+				sh.lastWS[sess.ID] = prev
+			}
+			sh.curWS[sess.ID] = ws
 		}
 		f := sess.Focus.Get()
 		if f == "" {
@@ -129,7 +138,7 @@ func (sh *Handlers) register(r *Registry) {
 	r.Handle(sh.rename, "session.rename", "rename_session")
 	r.Handle(func() { sh.NewSession("") }, "session.new", "new_session")
 	r.Handle(sh.NewHomeSession, "session.newHome")
-	r.Handle(sh.NewWorktreeSession, "session.newWorktree")
+	r.Handle(sh.NewWorktreeSession, "session.newWorktree", "new_worktree")
 	if sh.d.NewAgent != nil {
 		r.Handle(sh.d.NewAgent, "agents.new", "new_agent")
 	}
@@ -152,7 +161,7 @@ func (sh *Handlers) register(r *Registry) {
 		}
 		st.Select(sh.last)
 	}, "last_session")
-	r.Handle(func() { sh.d.Sidebar.Set(!sh.d.Sidebar.Peek()) }, "sidebar.toggle")
+	r.Handle(func() { sh.d.Sidebar.Set(!sh.d.Sidebar.Peek()) }, "sidebar.toggle", "prefix_toggle_sidebar")
 	r.Handle(sh.with(func(s *store.Session, f string) {
 		st.Split(s.ID, f, "right")
 	}), "pane.split.right", "pane.new", "new_window")
@@ -206,19 +215,32 @@ func (sh *Handlers) register(r *Registry) {
 		if f == "" {
 			return
 		}
-		st.Verb(s.ID, "screenshot", map[string]any{"window": f}, func(err error) {
+		st.VerbRaw(s.ID, "screenshot", map[string]any{"window": f}, func(raw json.RawMessage, err error) {
 			if sh.d.Post == nil {
 				return
 			}
+			var res struct {
+				Path string `json:"path"`
+			}
+			_ = json.Unmarshal(raw, &res)
 			sh.d.Post(func() {
 				if err != nil {
 					sh.d.Notify("Screenshot failed: " + err.Error())
+					return
+				}
+				if res.Path != "" {
+					sh.d.Notify("Saved screenshot to " + res.Path)
 					return
 				}
 				sh.d.Notify("Saved pane screenshot.")
 			})
 		})
 	}), "screenshot_window", "prefix_screenshot")
+	r.Handle(sh.with(func(s *store.Session, f string) {
+		if f != "" {
+			st.RestartPane(f, sh.after("Restart pane"))
+		}
+	}), "pane.restart", "gui_restart_pane")
 	r.Handle(sh.with(func(s *store.Session, f string) {
 		if f != "" {
 			st.ClosePane(f)
@@ -291,6 +313,43 @@ func (sh *Handlers) register(r *Registry) {
 			}
 		}
 	}), "layout.master.focus")
+	r.Handle(sh.with(func(s *store.Session, f string) {
+		st.ResizePaneHalf(s.ID, f, true)
+	}), "resize_width_50")
+	r.Handle(sh.with(func(s *store.Session, f string) {
+		st.ResizePaneHalf(s.ID, f, false)
+	}), "resize_height_50")
+	r.Handle(sh.with(func(s *store.Session, _ string) {
+		cur := s.Workspace.Peek()
+		target := sh.lastWS[s.ID]
+		if target == 0 || target == cur {
+			for _, w := range s.Workspaces.Peek() {
+				if w.N != cur && w.Panes > 0 {
+					target = w.N
+					break
+				}
+			}
+		}
+		if target > 0 && target != cur {
+			st.ShowWorkspace(s.ID, target)
+		}
+	}), "last_workspace")
+	r.Handle(sh.with(func(s *store.Session, _ string) {
+		ws := s.Workspace.Peek()
+		panes := slices.Clone(s.Panes.Peek())
+		sh.d.Ask(dialog.Ask{
+			Icon:    dialog.IconClose,
+			Title:   "Close workspace " + itoa(ws) + "?",
+			Detail:  "This closes every pane in workspace " + itoa(ws) + ".",
+			Action:  "Close workspace",
+			Destroy: true,
+			Run: func() {
+				for _, pid := range panes {
+					st.ClosePane(pid)
+				}
+			},
+		})
+	}), "close_workspace")
 	r.Handle(sh.stepWorkspace(1), "workspace.next")
 	r.Handle(sh.stepWorkspace(-1), "workspace.previous")
 	r.Handle(sh.with(func(s *store.Session, _ string) {
@@ -310,6 +369,11 @@ func (sh *Handlers) register(r *Registry) {
 				st.MovePane(s.ID, f, ws)
 			}
 		}), "send_to_workspace_"+itoa(ws))
+		r.Handle(sh.with(func(s *store.Session, f string) {
+			if f != "" && ws != s.Workspace.Peek() {
+				st.MovePaneAndFollow(s.ID, f, ws)
+			}
+		}), "pane.workspace."+itoa(ws))
 		r.Handle(func() {
 			if ids := st.Sessions.Peek(); ws <= len(ids) {
 				st.Select(ids[ws-1])
@@ -614,7 +678,7 @@ func (sh *Handlers) runCommand(action string) {
 		go func() { _ = cmd.Wait() }()
 		sh.d.Notify(locales.CommandEntryRan(label))
 	case config.CommandTypePluginAction:
-		sh.d.Notify("Plugin actions are not available in guios2 yet.")
+		sh.d.Notify("Plugin actions are not available here.")
 	default:
 		popup("popup-"+c.ResolvedName(), true)
 	}

@@ -12,6 +12,8 @@ import (
 
 // SlotOptions are what the browser panes of a window share.
 type SlotOptions struct {
+	// Views holds the mounted browser views by pane ID.
+	Views map[string]*View
 	// Window returns the window the panes are in, nil before it opens.
 	Window func() *mygo.Window
 	// Settings holds the app settings reader.
@@ -38,6 +40,14 @@ func Slot(o SlotOptions) slot.Func {
 			},
 			Tell: func(url, title string) { st.SetPage(id, url, title) },
 		})
+		if o.Views != nil {
+			o.Views[id] = v
+			ui.OnCleanup(func() {
+				if o.Views[id] == v {
+					delete(o.Views, id)
+				}
+			})
+		}
 		v.View()
 	}
 }

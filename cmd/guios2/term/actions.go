@@ -32,6 +32,24 @@ func (ps *Panes) Actions(r *keys.Router, focused func() string) {
 	}
 	copyOn := func(kind string) func(keys.Action) { return on(func(p *Pane) { p.Copy(kind) }) }
 	r.Handle(copyOn(CopyMode), "prefix_selection", "gui_copy_mode")
+	r.Handle(func(a keys.Action) {
+		id := a.Pane
+		if id == "" {
+			id = focused()
+		}
+		entered := false
+		for pid, p := range ps.m {
+			if p != nil && (pid == id || ps.Multifocused(pid)) {
+				p.Copy(CopyMode)
+				entered = true
+			}
+		}
+		if !entered {
+			if p := ps.m[id]; p != nil {
+				p.Copy(CopyMode)
+			}
+		}
+	}, "multi_copy_mode")
 	r.Handle(copyOn(CopyHints), config.ActionHints)
 	r.Handle(copyOn(CopySearch), config.ActionCopyModeSearchForward)
 	r.Handle(copyOn(CopySearchBack), config.ActionCopyModeSearchBackward)

@@ -59,7 +59,7 @@ func (sh *Handlers) renameFocusedPane() {
 			if name == "" || name == old {
 				return
 			}
-			sh.d.Store.Verb(s.ID, "rename-window", map[string]any{"window": focus, "name": name}, sh.after("Rename pane"))
+			sh.d.Store.Verb(s.ID, "set-window", map[string]any{"window": focus, "name": name}, sh.after("Rename pane"))
 		},
 	})
 }
@@ -151,6 +151,7 @@ func (sh *Handlers) chooseSessionAccent() {
 		Action:      "Apply",
 		Value:       cur,
 		Placeholder: "violet",
+		Swatches:    settings.Accents,
 		RunText: func(val string) {
 			sh.d.Store.SetSessionAccent(s.ID, strings.TrimSpace(val))
 		},
@@ -172,6 +173,7 @@ func (sh *Handlers) choosePaneAccent() {
 		Detail:      "Choose one of: " + strings.Join(settings.Accents, ", ") + ", or leave blank to clear.",
 		Action:      "Apply",
 		Placeholder: "violet",
+		Swatches:    settings.Accents,
 		RunText: func(val string) {
 			if sh.d.SetPaneAccent != nil {
 				sh.d.SetPaneAccent(focus, strings.TrimSpace(val))
@@ -236,7 +238,9 @@ func (sh *Handlers) stepStack(delta int) func() {
 			return
 		}
 		var members []string
-		for _, p := range d.Panes {
+		panes := slices.Concat(d.Panes, d.Stacked)
+		slices.SortStableFunc(panes, func(x, y proto.Pane) int { return x.StackIndex - y.StackIndex })
+		for _, p := range panes {
 			if p.Stack == stackID {
 				members = append(members, p.ID)
 			}

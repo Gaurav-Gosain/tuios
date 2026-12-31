@@ -67,6 +67,9 @@ type Controller struct {
 	Selected       *ui.Signal[string]
 	Query          *ui.Signal[string]
 	Filter         *ui.Signal[string]
+	GroupBy        *ui.Signal[string]
+	Marked         *ui.Signal[[]string]
+	SubagentsOpen  *ui.Signal[bool]
 	ActiveTab        *ui.Signal[string]
 	ViewMode         *ui.Signal[string]
 	ChangesCount     *ui.Signal[int]
@@ -74,8 +77,10 @@ type Controller struct {
 	NeedsCount       *ui.Signal[int]
 	Blocks           *ui.Signal[[]appui.Block]
 	SelectedOption   *ui.Signal[int]
-	ReplyText        *ui.Signal[string]
-	Attachments      *ui.Signal[[]string]
+	ReplyText          *ui.Signal[string]
+	ReplyFocusSeq      *ui.Signal[int]
+	MentionSuggestions *ui.Signal[[]string]
+	Attachments        *ui.Signal[[]string]
 	AttachOpen       *ui.Signal[bool]
 	AttachDraft      *ui.Signal[string]
 	Artifacts        *ui.Signal[[]Artifact]
@@ -127,6 +132,9 @@ func New(localName string, post func(func())) *Controller {
 		Selected:       ui.NewSignal(""),
 		Query:          ui.NewSignal(""),
 		Filter:         ui.NewSignal("all"),
+		GroupBy:        ui.NewSignal("state"),
+		Marked:         ui.NewSignalFunc[[]string](nil, slices.Equal),
+		SubagentsOpen:  ui.NewSignal(false),
 		ActiveTab:        ui.NewSignal("conversation"),
 		ViewMode:         ui.NewSignal("list"),
 		ChangesCount:     ui.NewSignal(0),
@@ -134,8 +142,10 @@ func New(localName string, post func(func())) *Controller {
 		NeedsCount:       ui.NewSignal(0),
 		Blocks:           ui.NewSignalFunc[[]appui.Block](nil, sameBlocks),
 		SelectedOption:   ui.NewSignal(0),
-		ReplyText:        ui.NewSignal(""),
-		Attachments:      ui.NewSignalFunc[[]string](nil, func(a, b []string) bool { return slices.Equal(a, b) }),
+		ReplyText:          ui.NewSignal(""),
+		ReplyFocusSeq:      ui.NewSignal(0),
+		MentionSuggestions: ui.NewSignalFunc[[]string](nil, slices.Equal),
+		Attachments:        ui.NewSignalFunc[[]string](nil, func(a, b []string) bool { return slices.Equal(a, b) }),
 		AttachOpen:       ui.NewSignal(false),
 		AttachDraft:      ui.NewSignal(""),
 		Artifacts:        ui.NewSignalFunc[[]Artifact](nil, func(a, b []Artifact) bool { return false }),
@@ -1135,11 +1145,38 @@ func FilteredItems(rows []Row, query, filter string) []listItem {
 	return out
 }
 
-func formatAge(ns int64) string {
-	if ns <= 0 {
-		return "now"
+func parseTimestamp(ts int64) (time.Time, bool) {
+	if ts <= 0 {
+		return time.Time{}, false
 	}
-	d := time.Since(time.Unix(0, ns))
+	var t time.Time
+	switch {
+	case ts < 1e12:
+		t = time.Unix(ts, 0)
+	case ts < 1e15:
+		t = time.UnixMilli(ts)
+	default:
+		t = time.Unix(0, ts)
+	}
+	if t.Year() < 2020 {
+		return time.Time{}, false
+	}
+	d := time.Since(t)
+	if d < -24*time.Hour || d > 3650*24*time.Hour {
+		return time.Time{}, false
+	}
+	return t, true
+}
+
+func formatAge(ts int64) string {
+	t, ok := parseTimestamp(ts)
+	if !ok {
+		return ""
+	}
+	d := time.Since(t)
+	if d < 0 {
+		d = 0
+	}
 	switch {
 	case d < time.Minute:
 		return "now"
@@ -1152,11 +1189,12 @@ func formatAge(ns int64) string {
 	}
 }
 
-func formatClock(ns int64) string {
-	if ns <= 0 {
+func formatClock(ts int64) string {
+	t, ok := parseTimestamp(ts)
+	if !ok {
 		return ""
 	}
-	return time.Unix(0, ns).Format("15:04")
+	return t.Format("15:04")
 }
 
 func harnessLabel(harness string) string {

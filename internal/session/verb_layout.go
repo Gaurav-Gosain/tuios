@@ -296,12 +296,13 @@ func (d *Daemon) verbSetWindow(cs *connState, params json.RawMessage) (any, *ver
 		Name      *string `json:"name"`
 		Minimized *bool   `json:"minimized"`
 		URI       *string `json:"uri"`
+		Restart   *bool   `json:"restart"`
 	}
 	if verr := decodeParams(params, &p); verr != nil {
 		return nil, verr
 	}
-	if p.Name == nil && p.Minimized == nil && p.URI == nil {
-		return nil, invalidParam("name", "nothing to set: pass name, minimized or uri")
+	if p.Name == nil && p.Minimized == nil && p.URI == nil && (p.Restart == nil || !*p.Restart) {
+		return nil, invalidParam("name", "nothing to set: pass name, minimized, uri or restart")
 	}
 	if p.URI != nil {
 		if *p.URI == "" {
@@ -346,6 +347,12 @@ func (d *Daemon) verbSetWindow(cs *connState, params json.RawMessage) (any, *ver
 			if errors.Is(err, errWindowHasNoURI) {
 				return nil, invalidParam("uri", err.Error())
 			}
+			return nil, mapResolveErr(err, sess)
+		}
+	}
+	if p.Restart != nil && *p.Restart {
+		onExit := func(ptyID string) { d.notifyPTYClosed(sess.ID, ptyID) }
+		if err := sess.RestartDaemonWindow(windowID, onExit); err != nil {
 			return nil, mapResolveErr(err, sess)
 		}
 	}

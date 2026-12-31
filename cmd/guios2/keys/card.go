@@ -18,7 +18,7 @@ var (
 	text1  = s.LightDark(s.Hex("#191924"), s.Hex("#eeeef2"))
 	text2  = s.LightDark(s.Hex("#545460"), s.Hex("#b3b3c0"))
 	text3  = s.LightDark(s.Hex("#6d6d79"), s.Hex("#878896"))
-	lift   = s.BoxShadow{Y: 12, Blur: 32, Spread: -12, Color: s.Hex("#000000").Alpha(0.7)}
+	lift   = s.BoxShadow{Y: 2, Blur: 6, Color: s.RGBA(0, 0, 0, 0.16)}
 )
 
 var (

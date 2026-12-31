@@ -36,7 +36,7 @@ func (rs *ReviewScreen) CloseCheckpoints() {
 
 func (rs *ReviewScreen) loadCheckpoints() {
 	if rs.opts.OnListCheckpoints == nil {
-		rs.CpErr.Set("Checkpoints are not connected.")
+		rs.CpErr.Set("Checkpoints are not connected. Select a live session and try again.")
 		return
 	}
 	host, sess, win := rs.Host.Peek(), rs.Session.Peek(), rs.Window.Peek()
@@ -196,7 +196,18 @@ func (rs *ReviewScreen) checkpointsView() {
 						}
 						clockStr := ""
 						if cp.At > 0 {
-							clockStr = time.Unix(0, cp.At).Format("15:04")
+							var parsed time.Time
+							switch {
+							case cp.At < 1e12:
+								parsed = time.Unix(cp.At, 0)
+							case cp.At < 1e15:
+								parsed = time.UnixMilli(cp.At)
+							default:
+								parsed = time.Unix(0, cp.At)
+							}
+							if parsed.Year() >= 2020 {
+								clockStr = parsed.Format("15:04")
+							}
 						}
 						bg := s.Transparent
 						if active {

@@ -144,10 +144,10 @@ var areas = map[string]Area{
 }
 
 var titles = map[string]func() string{
-	"settings.open": locales.ActionSettings,
-	"navigator.open": func() string { return "Pane navigator" },
+	"settings.open":   locales.ActionSettings,
+	"navigator.open":  func() string { return "Pane navigator" },
 	"scrollback.open": func() string { return "Scrollback browser" },
-	"session.new": locales.ActionNewSession, "session.newHome": locales.ActionNewSessionHome, "session.newWorktree": locales.ActionNewSessionWorktree,
+	"session.new":     locales.ActionNewSession, "session.newHome": locales.ActionNewSessionHome, "session.newWorktree": locales.ActionNewSessionWorktree,
 	"project.open": locales.ActionOpenProject, "host.add": locales.ActionAttachMachine, "palette.open": locales.ActionGoToSession,
 	"conversation.resume": locales.ActionResumeConversation, "session.attention": locales.ActionJumpToAttention,
 	"agents.toggle": locales.PaletteAgents, "machine.keepAwake": locales.ActionKeepAwake, "machine.forwards": locales.ActionPortForwards,
@@ -232,7 +232,7 @@ func Catalog() []Entry {
 			Title: locales.ActionGoToWorkspace(itoa(n))})
 	}
 	for n := 1; n <= 9; n++ {
-		add(Entry{ID: "pane.workspace." + itoa(n), Action: "workspace_prefix_move_" + itoa(n), Menu: "workspace", Area: Terminal,
+		add(Entry{ID: "pane.workspace." + itoa(n), Action: "move_and_follow_" + itoa(n), Menu: "workspace", Area: Terminal,
 			Title: locales.ActionMovePaneToWorkspace(itoa(n))})
 	}
 	for _, a := range slices.Concat(IDActions, SwitchActions) {

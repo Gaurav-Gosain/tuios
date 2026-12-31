@@ -99,9 +99,10 @@ func TestStage6PartBAllWeeklyAndRareActionsWiredAndWork(t *testing.T) {
 
 	a.ch.reg.Run(actions.Entry{ID: "gui_pane_picker"})
 	tt.Frame()
-	if !tt.HasText("partb-demo") {
-		t.Fatalf("expected gui_pane_picker to open navigator showing partb-demo")
+	if a.router.Menu.Peek() != "labels" {
+		t.Fatalf("expected gui_pane_picker to arm labels menu, got %q", a.router.Menu.Peek())
 	}
+	a.router.Cancel()
 
 	a.openMode("review")
 	rs := a.Review()

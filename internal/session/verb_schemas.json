@@ -1156,7 +1156,7 @@
   },
   {
     "n": "set-window",
-    "p": "session;window;name;minimized:bool;uri",
+    "p": "session;window;name;minimized:bool;uri;restart:bool",
     "r": "window_id;display_name;minimized:bool"
   },
   {

@@ -1,5 +1,10 @@
 package actions
 
+import (
+	"iter"
+	"maps"
+)
+
 // Registry runs the entries of the table. Make one per app, register the
 // handlers of each area at start, and run entries from handlers.
 type Registry struct {
@@ -21,6 +26,9 @@ func (r *Registry) Handle(fn func(), ids ...string) {
 		r.fns[id] = fn
 	}
 }
+
+// IDs returns the registered command names, including keyboard-only commands.
+func (r *Registry) IDs() iter.Seq[string] { return maps.Keys(r.fns) }
 
 // Runs tells whether something runs the entry e.
 func (r *Registry) Runs(e Entry) bool {

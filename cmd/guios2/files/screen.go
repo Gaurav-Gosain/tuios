@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
@@ -40,11 +41,25 @@ type ScreenOptions struct {
 	MonoFont     string
 	TabWidth     func() int
 	OnBack       func()
+	OnInsert     func(path string)
 	OnOpenInPane func(host, filePath string) error
 	OnSaveFile   func(host, filePath, baseHash, content string, force bool) (newHash string, diskText string, err error)
 	OnQuickLook  func(filePath string)
 	OnCopy       func(fromHost, srcPath, toHost string)
+	Post         func(func())
 	Notify       func(text string)
+}
+
+func (sc *Screen) post(fn func()) {
+	if sc.opts.Post != nil {
+		sc.opts.Post(fn)
+		return
+	}
+	if sc.ctx != nil {
+		sc.ctx.Post(fn)
+		return
+	}
+	fn()
 }
 
 type previewData struct {
@@ -96,11 +111,20 @@ type Screen struct {
 }
 
 type proxyFS struct {
-	current func() FS
+	mu sync.RWMutex
+	fs FS
+}
+
+func (p *proxyFS) set(fs FS) {
+	p.mu.Lock()
+	p.fs = fs
+	p.mu.Unlock()
 }
 
 func (p *proxyFS) Call(method string, params, out any) error {
-	fs := p.current()
+	p.mu.RLock()
+	fs := p.fs
+	p.mu.RUnlock()
 	if fs == nil {
 		return fmt.Errorf("machine is not connected")
 	}
@@ -116,13 +140,13 @@ func NewScreen(opts ScreenOptions) *Screen {
 		opts.MonoFont = "JetBrainsMono Nerd Font Mono"
 	}
 	sc := &Screen{
-		Open:      ui.NewSignal(false),
-		Machines:  ui.NewSignalFunc[[]MachineSource](nil, sameMachines),
-		Active:    ui.NewSignal(""),
-		Selected:  ui.NewSignal(""),
-		MDSource:  ui.NewSignal(false),
-		Editing:   ui.NewSignal(false),
-		EditText:  ui.NewSignal(""),
+		Open:             ui.NewSignal(false),
+		Machines:         ui.NewSignalFunc[[]MachineSource](nil, sameMachines),
+		Active:           ui.NewSignal(""),
+		Selected:         ui.NewSignal(""),
+		MDSource:         ui.NewSignal(false),
+		Editing:          ui.NewSignal(false),
+		EditText:         ui.NewSignal(""),
 		Status:           ui.NewSignal(""),
 		StatusErr:        ui.NewSignal(false),
 		opts:             opts,
@@ -134,12 +158,7 @@ func NewScreen(opts ScreenOptions) *Screen {
 		conflictShowBoth: ui.NewSignal(false),
 		conflictAllLines: ui.NewSignal(false),
 	}
-	sc.fsProxy = &proxyFS{current: func() FS {
-		if m, ok := sc.activeMachine(); ok {
-			return m.FS
-		}
-		return nil
-	}}
+	sc.fsProxy = &proxyFS{}
 	sc.tree = New(Options{
 		FS:   sc.fsProxy,
 		Host: func() string { return sc.Active.Get() },
@@ -161,9 +180,10 @@ func NewScreen(opts ScreenOptions) *Screen {
 			}
 			return false
 		},
-		Remote: func() bool { return sc.Active.Get() != "" },
-		Shown:  sc.Selected.Get,
-		OnOpen: func(p string, _ bool) { sc.OpenFile(p) },
+		Remote:   func() bool { return sc.Active.Get() != "" },
+		Shown:    sc.Selected.Get,
+		OnInsert: sc.opts.OnInsert,
+		OnOpen:   func(p string, _ bool) { sc.OpenFile(p) },
 	})
 	return sc
 }
@@ -183,14 +203,17 @@ func sameMachines(a, b []MachineSource) bool {
 func (sc *Screen) activeMachine() (MachineSource, bool) {
 	ms := sc.Machines.Get()
 	if len(ms) == 0 {
+		sc.fsProxy.set(nil)
 		return MachineSource{}, false
 	}
 	want := sc.Active.Get()
 	for _, m := range ms {
 		if m.Host == want {
+			sc.fsProxy.set(m.FS)
 			return m, true
 		}
 	}
+	sc.fsProxy.set(ms[0].FS)
 	return ms[0], true
 }
 
@@ -207,6 +230,7 @@ func (sc *Screen) SelectMachine(host string) {
 }
 
 func (sc *Screen) selectMachineNow(host string) {
+	sc.loadSeq++
 	sc.clearEditorState()
 	sc.Active.Set(host)
 	sc.Selected.Set("")
@@ -259,7 +283,6 @@ func (sc *Screen) openFileNow(filePath string) {
 	seq := sc.loadSeq
 	name := path.Base(strings.ReplaceAll(filePath, "\\", "/"))
 	sc.preview.Set(previewData{host: m.Host, path: filePath, name: name, loading: true})
-	c := sc.ctx
 	fs := m.FS
 	go func() {
 		var res proto.FSRead
@@ -271,11 +294,7 @@ func (sc *Screen) openFileNow(filePath string) {
 			}
 			sc.preview.Set(pd)
 		}
-		if c != nil {
-			c.Post(apply)
-		} else {
-			apply()
-		}
+		sc.post(apply)
 	}()
 }
 
@@ -382,7 +401,7 @@ var (
 	scTopBar     = s.Of(s.Direction(s.Horizontal), s.Height(theme.TopBar), s.Padding(0, 16), s.Gap(8), s.Align(s.Center), s.NoShrink(true))
 	scCrumb      = s.Of(s.Direction(s.Horizontal), s.Gap(6), s.Align(s.Center), s.Padding(5, 10), s.Radius(7), s.Cursor(s.CursorPointer), s.Hover(s.Background(s.Palette.SurfacePressed)))
 	scWrap       = s.Of(s.Direction(s.Horizontal), s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.Padding(0, 12, 12, 12), s.Gap(12), s.MinHeight(0))
-	scLeftPane   = s.Of(s.Width(316), s.Height(s.Fill), s.NoShrink(true), s.Radius(theme.PaneRadius), s.BorderWidth(1), s.Overflow(s.Clip))
+	scLeftPane   = s.Of(s.Height(s.Fill), s.NoShrink(true), s.Radius(theme.PaneRadius), s.BorderWidth(1), s.Overflow(s.Clip))
 	scRightPane  = s.Of(s.Grow(1), s.Height(s.Fill), s.MinWidth(0), s.Radius(theme.PaneRadius), s.BorderWidth(1), s.Overflow(s.Clip))
 	scLeftHead   = s.Of(s.Direction(s.Horizontal), s.Padding(16, 16, 10, 16), s.Align(s.Center), s.NoShrink(true))
 	scTitle      = s.Of(s.FontSize(17.5), s.FontWeight(s.Semibold), s.Grow(1))
@@ -475,7 +494,8 @@ func (sc *Screen) View() {
 }
 
 func (sc *Screen) leftColumn() {
-	ui.Column().Style(scLeftPane, s.Background(theme.Pane), s.BorderColor(theme.Line)).Children(func() {
+	win := ui.Current().Size()
+	ui.Column().Style(scLeftPane, s.Width(func() float32 { return theme.ListPaneWidthFor(win.Get().Width) }), s.Background(theme.Pane), s.BorderColor(theme.Line)).Children(func() {
 		ui.Row().Style(scLeftHead).Children(func() {
 			ui.Text("Files").Style(scTitle, s.TextColor(theme.Text))
 		})
@@ -574,7 +594,12 @@ func (sc *Screen) rightColumn() {
 				sc.textBody(pd)
 			}
 			ui.Show(func() bool { return sc.Status.Get() != "" }, func() {
-				ui.Row().Style(scStatusFoot, s.BorderColor(theme.Line), theme.MotionPillStyle()).Children(func() {
+				ui.Row().Style(scStatusFoot, s.BorderColor(theme.Line), theme.Motion(&ui.Transition{
+					Animation: ui.Animation{Duration: theme.MotionFast, Ease: ui.EaseOut, Oklab: true},
+					Opacity:   true,
+					Pose:      true,
+					Colors:    true,
+				}), s.Enter(s.Opacity(0), s.Scale(0.94))).Children(func() {
 					ui.Text(sc.Status.Get).Style(s.FontSize(12.5), s.TextColor(func() s.Color {
 						if sc.StatusErr.Get() {
 							return theme.Err()
@@ -648,14 +673,18 @@ func (sc *Screen) previewHeader(pd previewData) {
 					Children(func() { ui.Text("Edit") })
 			}
 		}
-		if other, ok := sc.otherMachine(pd.host); ok && !pd.loading && pd.err == "" && !sc.Editing.Get() {
+		for _, other := range sc.otherMachines(pd.host) {
+			if pd.loading || pd.err != "" || sc.Editing.Get() {
+				break
+			}
+			destHost := other.Host
 			destLabel := other.Label
 			if destLabel == "" {
 				destLabel = other.Host
 			}
 			ui.ButtonBase().Style(scActBtn, s.Background(theme.Fill), s.BorderColor(theme.Line), s.TextColor(theme.Text)).
 				Label("Copy to " + destLabel).
-				OnClick(func() { sc.handleDrop(FileDrag{Host: pd.host, Path: pd.path, Name: pd.name}, other.Host) }).
+				OnClick(func() { sc.handleDrop(FileDrag{Host: pd.host, Path: pd.path, Name: pd.name}, destHost) }).
 				Children(func() {
 					ui.Icon(icCopy).Style(s.Width(14), s.Height(14), s.TextColor(theme.Text2))
 					ui.Text("Copy to " + destLabel)
@@ -677,13 +706,14 @@ func (sc *Screen) previewHeader(pd previewData) {
 	})
 }
 
-func (sc *Screen) otherMachine(cur string) (MachineSource, bool) {
+func (sc *Screen) otherMachines(cur string) []MachineSource {
+	var out []MachineSource
 	for _, m := range sc.Machines.Peek() {
 		if m.Host != cur {
-			return m, true
+			out = append(out, m)
 		}
 	}
-	return MachineSource{}, false
+	return out
 }
 
 func (sc *Screen) imageBody(pd previewData) {

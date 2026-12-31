@@ -135,9 +135,9 @@ func (st *Start) Screen() {
 }
 
 func (st *Start) button(label string, ic *ui.SVG, keys string, primary bool, fn func()) {
-	fill, ink := s.Of(s.Background(theme.Fill), s.BorderColor(theme.Line2), s.TextColor(theme.Text), s.Hover(s.Background(s.Palette.SurfaceHover))), theme.Text
+	fill, ink := s.Of(s.Background(theme.Fill), s.BorderColor(theme.Line2), s.TextColor(theme.Text), theme.ButtonHover()), theme.Text
 	if primary {
-		fill, ink = s.Of(s.Background(theme.Accent), s.BorderColor(s.Transparent), s.TextColor(theme.AccentInk), s.Hover(s.Opacity(0.92)), s.Pressed(s.Opacity(0.85))), theme.AccentInk
+		fill, ink = s.Of(s.Background(theme.Accent), s.BorderColor(s.Transparent), s.TextColor(theme.AccentInk), theme.PrimaryHover()), theme.AccentInk
 	}
 	ui.ButtonBase().Style(btn, fill).Label(label).OnClick(fn).Children(func() {
 		ui.Icon(ic).Style(btnIcon, s.TextColor(ink))

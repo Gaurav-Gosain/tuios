@@ -19,9 +19,10 @@ var (
 )
 
 // CountBadge draws a soft-rectangle count badge whose digit ink is centered
-// vertically inside the box.
+// vertically inside the box and animates cleanly on appearance and updates
+// without rebuilding DOM nodes.
 func CountBadge[V ui.StringValue](text V, bg, fg func() s.Color) ui.Element {
-	return ui.Box().Style(CountBadgeBox, s.Background(bg)).Children(func() {
-		ui.Text(text).Style(CountBadgeText, s.TextColor(fg))
+	return ui.Box().Style(CountBadgeBox, s.Background(bg), s.Overflow(s.Clip), MotionPillStyle()).Children(func() {
+		ui.Text(text).Style(CountBadgeText, s.TextColor(fg), MotionColorStyle())
 	})
 }

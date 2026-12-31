@@ -1,6 +1,11 @@
 package dialog
 
-import "github.com/Gaurav-Gosain/mygo/v2/ui"
+import (
+	s "github.com/Gaurav-Gosain/mygo/v2/style"
+	"github.com/Gaurav-Gosain/mygo/v2/ui"
+
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/theme"
+)
 
 // Ask is a question with one action, as "End the session web?".
 type Ask struct {
@@ -19,6 +24,9 @@ type Ask struct {
 	RunText func(text string)
 	// Value and Placeholder fill the text field of RunText.
 	Value, Placeholder string
+	// Swatches, when non-empty, renders clickable color swatches above the
+	// text input so a user can pick a color visually or type a name.
+	Swatches []string
 }
 
 // Asker shows one question at a time. Make it once per window and call
@@ -68,6 +76,25 @@ func (a *Asker) View() {
 			body = func() {
 				if q.Detail != "" {
 					ui.Text(q.Detail).Style(textStyle)
+				}
+				if len(q.Swatches) > 0 && text != nil {
+					ui.Row().Style(s.Direction(s.Horizontal), s.Wrap(true), s.Gap(6)).Children(func() {
+						for _, sw := range q.Swatches {
+							col := sw
+							ui.ButtonBase().Style(s.Direction(s.Horizontal), s.Height(26), s.Padding(0, 9), s.Gap(6), s.Align(s.Center), s.Radius(99),
+								s.Background(theme.Well), s.BorderWidth(1), s.BorderColor(theme.Line), s.Cursor(s.CursorPointer), theme.ButtonHover()).
+								Label("Choose " + col).OnClick(func() {
+								text.Set(col)
+								open.Set(false)
+								if q.RunText != nil {
+									q.RunText(col)
+								}
+							}).Children(func() {
+								ui.Box().Style(s.Width(10), s.Height(10), s.Radius(5), s.Background(theme.NamedAccentColor(col)))
+								ui.Text(col).Style(s.FontSize(11.5), s.TextColor(theme.Text2))
+							})
+						}
+					})
 				}
 				if text != nil {
 					Input(text, q.Placeholder, true).Label(q.Title)

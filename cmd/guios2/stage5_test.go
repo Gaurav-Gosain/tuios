@@ -407,16 +407,11 @@ func TestStage5DesktopMenuItemsAllWired(t *testing.T) {
 	t.Cleanup(a.Detach)
 
 	menu := desktop.BuildMenu(a.ch.reg)
-	for _, sec := range menu.Sections {
-		for _, it := range sec.Items {
-			if it.Separator {
-				continue
-			}
-			if !a.ch.reg.Runs(actions.Entry{ID: it.ID}) {
-				t.Errorf("desktop menu item %q (%s -> %s) has no registered handler in app registry", it.ID, sec.Title, it.Title)
-			}
+	menu.Walk(func(sec string, it desktop.MenuItem) {
+		if !a.ch.reg.Runs(actions.Entry{ID: it.ID}) {
+			t.Errorf("desktop menu item %q (%s -> %s) has no registered handler in app registry", it.ID, sec, it.Title)
 		}
-	}
+	})
 
 	probeIn := os.Getenv("GUIOS2_PARITY_IN")
 	probeOut := os.Getenv("GUIOS2_PARITY_OUT")

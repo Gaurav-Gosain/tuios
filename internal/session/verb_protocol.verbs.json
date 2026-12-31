@@ -6525,6 +6525,10 @@
       {
         "name": "uri",
         "description": "What a web, view or app window shows now, such as the page a browser pane moved to. At most 8 KiB, with no control character. A terminal or a TML window refuses it."
+      },
+      {
+        "name": "restart",
+        "description": "Replace the window's process with a fresh shell while keeping the same window id and layout slot."
       }
     ],
     "returns": [

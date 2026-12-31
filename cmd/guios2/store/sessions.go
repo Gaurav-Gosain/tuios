@@ -1,6 +1,7 @@
 package store
 
 import (
+	"encoding/json"
 	"slices"
 
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
@@ -132,15 +133,54 @@ func (st *Store) Verb(session, verb string, args map[string]any, done func(error
 	st.sendThen("verb", proto.VerbParams{Verb: verb, Session: session, Args: args}, done)
 }
 
+// VerbRaw runs a daemon verb and returns its JSON response asynchronously.
+func (st *Store) VerbRaw(session, verb string, args map[string]any, done func(json.RawMessage, error)) {
+	c, ok := st.cmdForSession(session).(interface {
+		Call(method string, params, out any) error
+	})
+	if !ok {
+		if done != nil {
+			done(nil, errNotConnected)
+		}
+		return
+	}
+	go func() {
+		var raw json.RawMessage
+		err := c.Call("verb", proto.VerbParams{Verb: verb, Session: session, Args: args}, &raw)
+		if done != nil {
+			done(raw, err)
+		}
+	}()
+}
+
 // Shutdown stops the tuios daemon and every session in it.
 func (st *Store) Shutdown(done func(error)) { st.sendThen("shutdown", nil, done) }
 
-func (st *Store) sendThen(method string, params any, done func(error)) {
-	if st.cmd == nil {
+func (st *Store) cmdForSession(sessionID string) Commander {
+	if s := st.sessions[sessionID]; s != nil && s.Host != "" {
+		if c := st.hostCmd[s.Host]; c != nil {
+			return c
+		}
+	}
+	return st.cmd
+}
+
+func (st *Store) sendForHost(host, method string, params any, done func(error)) {
+	c := st.cmd
+	if host != "" {
+		if hc := st.hostCmd[host]; hc != nil {
+			c = hc
+		}
+	}
+	if c == nil {
 		if done != nil {
 			done(errNotConnected)
 		}
 		return
 	}
-	st.cmd.Go(method, params, done)
+	c.Go(method, params, done)
+}
+
+func (st *Store) sendThen(method string, params any, done func(error)) {
+	st.sendForHost("", method, params, done)
 }

@@ -120,15 +120,20 @@ func templateFromState(st *SessionState, ws int, name string, w, h int) layouttm
 	if m, ok := st.WorkspaceLayoutModes[ws]; ok {
 		mode = m
 	}
-	if !st.AutoTiling {
-		mode = "floating"
+	tiling := st.AutoTiling
+	if mode == "" && !tiling {
+		mode = (&ArrangeTree{}).Mode()
+		tiling = mode != ArrangeModeFloating
+	}
+	if !tiling {
+		mode = ArrangeModeFloating
 	}
 	if mode == "" {
-		mode = "bsp"
+		mode = ArrangeModeBSP
 	}
 	t := layouttmpl.Template{
 		Name: name, CreatedAt: time.Now(), Version: layouttmpl.Version,
-		AutoTiling: st.AutoTiling, Mode: mode, MasterRatio: st.MasterRatio,
+		AutoTiling: tiling, Mode: mode, MasterRatio: st.MasterRatio,
 		TilingScheme: layout.AutoScheme(st.TilingScheme).String(),
 		ScreenWidth:  w, ScreenHeight: h,
 	}

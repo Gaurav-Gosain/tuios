@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
@@ -42,6 +43,8 @@ type Browser struct {
 	Lines       *ui.Signal[[]Line]
 	Loading     *ui.Signal[bool]
 	Err         *ui.Signal[string]
+	copied      *ui.Signal[bool]
+	copiedSeq   uint64
 	listEl      *ui.ListElement[int, int]
 	pendingRow  int
 }
@@ -63,6 +66,7 @@ func New(o Options) *Browser {
 		Lines:       ui.NewSignalFunc[[]Line](nil, func(a, b []Line) bool { return false }),
 		Loading:     ui.NewSignal(false),
 		Err:         ui.NewSignal(""),
+		copied:      ui.NewSignal(false),
 		pendingRow:  -1,
 	}
 }
@@ -91,13 +95,13 @@ func (b *Browser) Close() {
 // Reload fetches fresh scrollback from the daemon for the current pane.
 func (b *Browser) Reload() {
 	if b.o.Capture == nil {
-		b.Err.Set("Scrollback capture is not connected.")
+		b.Err.Set("Scrollback is not connected. Select a live pane and try again.")
 		return
 	}
 	sess := b.Session.Peek()
 	pane := b.Pane.Peek()
 	if sess == "" || pane == "" {
-		b.Err.Set("No pane is selected.")
+		b.Err.Set("No pane is selected. Focus a pane and open Scrollback again.")
 		return
 	}
 	ctx := b.ctx
@@ -372,13 +376,13 @@ func (b *Browser) header() {
 			return fmt.Sprintf("%d / %d hits · %d lines", ai+1, hits, all)
 		}).Style(s.FontSize(12), s.FontFeatures("tnum"), s.TextColor(theme.Text3), s.NoShrink(true))
 		ui.Show(func() bool { return strings.TrimSpace(b.Query.Get()) != "" }, func() {
-			ui.ButtonBase().Style(btnStyle, s.Background(theme.Fill), s.BorderColor(theme.Line2), s.TextColor(theme.Text)).
+			ui.ButtonBase().Style(btnStyle, theme.ButtonHover(), s.Background(theme.Fill), s.BorderColor(theme.Line2), s.TextColor(theme.Text)).
 				Label("Previous hit").OnClick(func() { b.StepHit(-1) }).
 				Children(func() { ui.Text("Prev") })
-			ui.ButtonBase().Style(btnStyle, s.Background(theme.Fill), s.BorderColor(theme.Line2), s.TextColor(theme.Text)).
+			ui.ButtonBase().Style(btnStyle, theme.ButtonHover(), s.Background(theme.Fill), s.BorderColor(theme.Line2), s.TextColor(theme.Text)).
 				Label("Next hit").OnClick(func() { b.StepHit(1) }).
 				Children(func() { ui.Text("Next") })
-			ui.ButtonBase().Style(btnStyle, s.Background(func() s.Color {
+			ui.ButtonBase().Style(btnStyle, theme.ButtonHover(), s.Background(func() s.Color {
 				if b.MatchesOnly.Get() {
 					return theme.AccentSoft()
 				}
@@ -392,21 +396,62 @@ func (b *Browser) header() {
 				OnClick(func() { b.MatchesOnly.Set(!b.MatchesOnly.Peek()) }).
 				Children(func() { ui.Text("Matches only") })
 		})
-		ui.ButtonBase().Style(btnStyle, s.Background(theme.Fill), s.BorderColor(theme.Line2), s.TextColor(theme.Text)).
+		ui.ButtonBase().Style(btnStyle, theme.ButtonHover(), theme.MotionColorStyle(),
+			s.Background(func() s.Color {
+				if b.copied.Get() {
+					return theme.OkSoft()
+				}
+				return theme.Fill()
+			}),
+			s.BorderColor(func() s.Color {
+				if b.copied.Get() {
+					return theme.Ok()
+				}
+				return theme.Line2()
+			}),
+			s.TextColor(func() s.Color {
+				if b.copied.Get() {
+					return theme.Ok()
+				}
+				return theme.Text()
+			})).
 			Label("Copy scrollback").
 			OnClick(func() {
 				text := b.FilteredText()
 				if b.ctx != nil {
 					b.ctx.WriteClipboard(text)
 				}
+				b.copiedSeq++
+				seq := b.copiedSeq
+				b.copied.Set(true)
+				ctx := b.ctx
+				time.AfterFunc(1500*time.Millisecond, func() {
+					reset := func() {
+						if b.copiedSeq == seq {
+							b.copied.Set(false)
+						}
+					}
+					if ctx != nil {
+						ctx.Post(reset)
+						return
+					}
+					reset()
+				})
 				if b.o.Notify != nil {
 					b.o.Notify("Copied scrollback.")
 				}
-			}).Children(func() { ui.Text("Copy") })
-		ui.ButtonBase().Style(btnStyle, s.Background(theme.Fill), s.BorderColor(theme.Line2), s.TextColor(theme.Text)).
+			}).Children(func() {
+			ui.Text(func() string {
+				if b.copied.Get() {
+					return "Copied"
+				}
+				return "Copy"
+			})
+		})
+		ui.ButtonBase().Style(btnStyle, theme.ButtonHover(), s.Background(theme.Fill), s.BorderColor(theme.Line2), s.TextColor(theme.Text)).
 			Label("Refresh scrollback").OnClick(b.Reload).
 			Children(func() { ui.Text("Refresh") })
-		ui.ButtonBase().Style(btnStyle, s.Background(theme.Fill), s.BorderColor(theme.Line2), s.TextColor(theme.Text2)).
+		ui.ButtonBase().Style(btnStyle, theme.ButtonHover(), s.Background(theme.Fill), s.BorderColor(theme.Line2), s.TextColor(theme.Text2)).
 			Label("Close scrollback").OnClick(b.Close).
 			Children(func() { ui.Text("Close") })
 	})

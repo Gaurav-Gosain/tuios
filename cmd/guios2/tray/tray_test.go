@@ -116,7 +116,7 @@ func TestTrayIngestDropsAgentMailAndSupportsAllStates(t *testing.T) {
 
 	ctrl.Items.Set(nil)
 	tt.Frame()
-	if !tt.HasText("All quiet") {
+	if !tt.HasText("No agents need you.") {
 		t.Fatalf("missing empty tray state: %q", tt.Texts())
 	}
 

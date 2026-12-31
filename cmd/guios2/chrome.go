@@ -37,14 +37,25 @@ type chrome struct {
 	shell   *actions.Handlers
 	cfg     *config.UserConfig
 	ctx     *ui.Context
+	reload  func()
 
+	refreshQuick       func()
 	keepAwakeSupported func() bool
 	keepAwakeMode      func() string
 	setKeepAwake       func(string)
 }
 
-func newChrome(st *store.Store, sh *shell.Shell, pr *prefs.Prefs, cfg *config.UserConfig) *chrome {
+func newChrome(st *store.Store, sh *shell.Shell, pr *prefs.Prefs, cfg *config.UserConfig, apply func(*config.UserConfig)) *chrome {
 	c := &chrome{reg: actions.NewRegistry(), asker: dialog.NewAsker(), pr: pr, cfg: cfg}
+	c.reload = func() {
+		if updated, err := config.LoadUserConfig(); err == nil {
+			c.cfg = updated
+			apply(updated)
+			if c.refreshQuick != nil {
+				c.refreshQuick()
+			}
+		}
+	}
 	conf := func() *config.UserConfig { return c.cfg }
 	c.palette = palette.New(st, c.reg, conf)
 	c.spawn = spawn.New(spawn.Deps{Store: st, Notify: c.notify, Post: func(fn func()) { c.ctx.Post(fn) }})
@@ -65,18 +76,15 @@ func newChrome(st *store.Store, sh *shell.Shell, pr *prefs.Prefs, cfg *config.Us
 		return v.VerbInto("pane-usage", nil, false, out)
 	}})
 	c.reg.Handle(c.usage.Toggle, "usage.toggle")
-	c.reg.Missing = func(e actions.Entry) { c.notify(e.Title + " is not available in guios2 yet.") }
+	c.reg.Missing = func(e actions.Entry) { c.notify(e.Title + " is not available here.") }
 	c.shell = actions.NewHandlers(c.reg, actions.Deps{
 		Store: st, Ask: c.asker.Ask, Notify: c.notify, Sidebar: sh.SidebarShown, Settings: pr.Settings,
-		Config: conf,
-		Reload: func() {
-			if cfg, err := config.LoadUserConfig(); err == nil {
-				c.cfg = cfg
-			}
-		},
+		Config:  conf,
+		Reload:  c.reload,
 		Palette: c.palette.Show, Goto: func(q string) { c.gotoP.ShowWith(q) }, NewAgent: c.spawn.Show, OpenSettings: c.openSettings, Quit: mygo.App.Quit, RestartDaemon: cli.RestartDaemon,
 		Post: func(fn func()) { c.ctx.Post(fn) },
 		SetPaneAccent: func(paneID, accent string) {
+			st.SetPaneAccent(paneID, accent)
 			if accent == "" {
 				c.notify("Cleared pane accent.")
 			} else {
@@ -99,11 +107,7 @@ func (c *chrome) openSettings(page string) {
 			KeepAwakeSupported: c.keepAwakeSupported,
 			KeepAwakeMode:      c.keepAwakeMode,
 			SetKeepAwake:       c.setKeepAwake,
-			Reload: func() {
-				if cfg, err := config.LoadUserConfig(); err == nil {
-					c.cfg = cfg
-				}
-			},
+			Reload:             c.reload,
 		})
 	}
 	c.prefs.Open(page)

@@ -156,4 +156,9 @@ func routeEntries(reg *actions.Registry, router *keys.Router, st *store.Store) {
 			router.Do(e.Action, pane)
 		}, e.ID)
 	}
+	for id := range reg.IDs() {
+		if !strings.Contains(id, ".") && !router.Handles(id) {
+			router.Handle(func(keys.Action) { reg.Run(actions.Entry{ID: id}) }, id)
+		}
+	}
 }

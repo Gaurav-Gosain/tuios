@@ -570,6 +570,60 @@ func scratchNameIf(opts NewWindowOptions) string {
 	return opts.ScratchName
 }
 
+// RestartDaemonWindow replaces the PTY of the window matching target with a
+// fresh process while keeping the same window ID, workspace, and layout slot.
+func (s *Session) RestartDaemonWindow(target string, onExit func(ptyID string)) error {
+	var oldPTYID, windowID, cwd string
+	var width, height, ws int
+	err := s.mutateState(func(state *SessionState) error {
+		idx, err := findWindowStateIndex(state.Windows, target)
+		if err != nil {
+			return err
+		}
+		w := state.Windows[idx]
+		oldPTYID = w.PTYID
+		windowID = w.ID
+		width = max(w.Width-2, 1)
+		height = max(w.Height-2, 1)
+		ws = w.Workspace
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	if cwd == "" {
+		cwd = s.inheritedCwd("")
+	}
+	if cwd == "" {
+		cwd = s.StartDir()
+	}
+	spawn := ptySpawn{
+		windowID:  windowID,
+		cwd:       cwd,
+		onExit:    onExit,
+		workspace: ws,
+	}
+	pty, err := s.createPTY(width, height, spawn)
+	if err != nil {
+		return err
+	}
+	if err := s.mutateState(func(state *SessionState) error {
+		idx, err := findWindowStateIndex(state.Windows, windowID)
+		if err != nil {
+			return err
+		}
+		state.Windows[idx].PTYID = pty.ID
+		return nil
+	}); err != nil {
+		_ = s.ClosePTY(pty.ID)
+		return err
+	}
+	if oldPTYID != "" {
+		_ = s.ClosePTY(oldPTYID)
+	}
+	return nil
+}
+
 // CloseDaemonWindow removes the window matching target from the session state
 // and closes its PTY. It moves focus to another window in the same workspace
 // when the closed window was focused. It returns the closed window's ID.

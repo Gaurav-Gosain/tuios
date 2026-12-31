@@ -3,7 +3,6 @@
 package main
 
 import (
-	"log"
 	"math"
 	"sync/atomic"
 	"time"
@@ -26,26 +25,44 @@ const (
 )
 
 type quickTerm struct {
-	win    *mygo.Window
-	shown  bool
-	keys   string
-	slides atomic.Int64
+	win      *mygo.Window
+	shown    bool
+	keys     string
+	back     string
+	creating string
+	slides   atomic.Int64
 }
 
 func (a *app) wireQuickTerminal() {
 	a.ch.reg.Handle(a.toggleQuickTerminal, quickAction)
+	a.ch.refreshQuick = a.applyQuickShortcut
+	a.applyQuickShortcut()
+}
+
+func (a *app) applyQuickShortcut() {
+	var acc string
 	if a.cfg != nil {
-		if ks := a.cfg.Keybindings.GUI[quickAction]; len(ks) > 0 {
-			acc := actions.Accelerator(ks[0])
-			if acc != "" {
-				if err := mygo.GlobalShortcut.Register(acc, a.toggleQuickTerminal); err != nil {
-					log.Println("guios2: quick terminal shortcut:", err)
-				} else {
-					a.quick.keys = acc
-				}
+		for _, key := range a.cfg.Keybindings.GUI[config.GUIMenuIDs()[quickAction]] {
+			if acc = actions.Accelerator(key); acc != "" {
+				break
 			}
 		}
 	}
+	if acc == a.quick.keys {
+		return
+	}
+	if a.quick.keys != "" {
+		mygo.GlobalShortcut.Unregister(a.quick.keys)
+		a.quick.keys = ""
+	}
+	if acc == "" {
+		return
+	}
+	if err := mygo.GlobalShortcut.Register(acc, a.toggleQuickTerminal); err != nil {
+		a.notify(locales.ToastGlobalShortcutFailed(acc, err.Error()))
+		return
+	}
+	a.quick.keys = acc
 }
 
 func (a *app) toggleQuickTerminal() {
@@ -89,13 +106,27 @@ func (a *app) ensureScratchPane() {
 		a.st.FocusPane(sid, id)
 		return
 	}
-	cl := a.client()
-	if cl == nil {
+	if a.quick.creating == sid {
 		return
 	}
+	a.quick.creating = sid
+	cl := a.clientForSession(sid)
 	d := ss.Data.Peek()
 	go func() {
-		_ = cl.Call("scratch", proto.ScratchParams{Session: sid, Dir: d.Pane.Dir, From: d.Focus}, nil)
+		err := errNoDaemon
+		if cl != nil {
+			err = cl.Call("scratch", proto.ScratchParams{Session: sid, Dir: d.Pane.Dir, From: d.Focus}, nil)
+		}
+		a.postUI(func() {
+			if a.quick.creating != sid {
+				return
+			}
+			a.quick.creating = ""
+			if err != nil && a.st.Selected.Peek() == sid {
+				a.hideQuickTerminal()
+				a.notify("The quick terminal cannot start. Check the session and try again.")
+			}
+		})
 	}()
 }
 
@@ -117,7 +148,12 @@ func (a *app) showQuickTerminal() {
 		})
 		a.quick.win.OnBlur(a.hideQuickTerminal)
 	}
-	a.ensureScratchPane()
+	if ss := a.st.Session(a.st.Selected.Peek()); ss != nil {
+		d := ss.Data.Peek()
+		if p := d.FocusPane(); p != nil {
+			a.quick.back = p.ID
+		}
+	}
 	d := mygo.Screen.DisplayNearestPoint(mygo.Screen.CursorScreenPoint())
 	wa := d.WorkArea
 	r := mygo.Rectangle{X: wa.X, Y: wa.Y, Width: wa.Width, Height: int(float64(wa.Height) * quickHeight)}
@@ -125,6 +161,7 @@ func (a *app) showQuickTerminal() {
 	a.slideQuick(r, wa.Y-r.Height, wa.Y, nil)
 	a.quick.win.Show()
 	a.quick.win.Focus()
+	a.ensureScratchPane()
 }
 
 func (a *app) hideQuickTerminal() {
@@ -132,6 +169,12 @@ func (a *app) hideQuickTerminal() {
 		return
 	}
 	a.quick.shown = false
+	if ss := a.st.Session(a.st.Selected.Peek()); ss != nil {
+		d := ss.Data.Peek()
+		if d.PaneByID(a.quick.back) != nil && (d.Focus == a.scratchPaneID() || ss.Focus.Peek() == a.scratchPaneID()) {
+			a.st.FocusPane(d.ID, a.quick.back)
+		}
+	}
 	r := a.quick.win.Bounds()
 	a.slideQuick(r, r.Y, r.Y-r.Height, a.quick.win.Hide)
 }

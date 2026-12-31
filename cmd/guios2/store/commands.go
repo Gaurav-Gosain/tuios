@@ -146,9 +146,47 @@ func (st *Store) ResizePane(session, pane, dir string) {
 		return
 	}
 	wantRow := dir == "left" || dir == "right"
-	step := 0.05
+	split := findEnclosingSplit(l, pane, wantRow)
+	if split == nil || split.A == nil || split.B == nil {
+		return
+	}
+	pa, pb := split.A.Panes(), split.B.Panes()
+	if len(pa) == 0 || len(pb) == 0 {
+		return
+	}
+	target := st.Pane(pane)
+	if target == nil {
+		return
+	}
+	data := target.Data.Peek()
+	size, step := data.Cols, 2
+	if !wantRow {
+		size, step = data.Rows, 1
+	}
+	if size < 1 {
+		return
+	}
 	if dir == "left" || dir == "up" {
 		step = -step
+	}
+	share := split.Ratio
+	if !containsPane(split.A, pane) {
+		share = 1 - share
+	}
+	next := layout.Ratio(split.Ratio + float64(step)*share/float64(size))
+	st.Arrange(proto.ArrangeParams{Session: session, Op: "split.ratio", Pane: pa[0], Target: pb[0], Ratio: next})
+}
+
+// ResizePaneHalf resets the enclosing split along wantRow (true for width,
+// false for height) to 50%.
+func (st *Store) ResizePaneHalf(session, pane string, wantRow bool) {
+	s := st.sessions[session]
+	if s == nil || pane == "" {
+		return
+	}
+	l := s.Layout.Peek()
+	if l == nil {
+		return
 	}
 	split := findEnclosingSplit(l, pane, wantRow)
 	if split == nil || split.A == nil || split.B == nil {
@@ -158,8 +196,7 @@ func (st *Store) ResizePane(session, pane, dir string) {
 	if len(pa) == 0 || len(pb) == 0 {
 		return
 	}
-	next := layout.Ratio(split.Ratio + step)
-	st.Arrange(proto.ArrangeParams{Session: session, Op: "split.ratio", Pane: pa[0], Target: pb[0], Ratio: next})
+	st.Arrange(proto.ArrangeParams{Session: session, Op: "split.ratio", Pane: pa[0], Target: pb[0], Ratio: 0.5})
 }
 
 func findEnclosingSplit(l *proto.Layout, pane string, wantRow bool) *proto.Layout {
@@ -241,6 +278,11 @@ func (st *Store) SetBuffer(session, text string) {
 // MovePane moves a pane of a session to the workspace n.
 func (st *Store) MovePane(session, pane string, n int) {
 	st.sendThen("workspace", proto.WorkspaceParams{Session: session, Pane: pane, Workspace: n}, nil)
+}
+
+// MovePaneAndFollow moves the pane and selects its destination workspace.
+func (st *Store) MovePaneAndFollow(session, pane string, n int) {
+	st.sendThen("workspace", proto.WorkspaceParams{Session: session, Pane: pane, Workspace: n, Follow: true}, nil)
 }
 
 // SetPage tells the daemon the page a browser pane shows.

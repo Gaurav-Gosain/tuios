@@ -233,3 +233,18 @@ func MotionRevealStyle() s.Attr {
 		s.Exit(s.Opacity(0), s.Y(-4)),
 	)
 }
+
+// MotionCountTickStyle animates a changing counter digit gliding smoothly into
+// place over MotionFast.
+func MotionCountTickStyle() s.Attr {
+	return s.Of(
+		Motion(&ui.Transition{
+			Animation:    ui.Animation{Duration: MotionFast, Ease: ui.EaseOut},
+			ExitDuration: MotionFast,
+			Opacity:      true,
+			Pose:         true,
+		}),
+		s.Enter(s.Opacity(0), s.Y(-4)),
+		s.Exit(s.Opacity(0), s.Y(4)),
+	)
+}

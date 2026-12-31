@@ -219,7 +219,7 @@ func (c *Controller) syncTray() {
 func (c *Controller) answerItem(item Item, opt Option, idx int) {
 	if c.opts.OnAnswer == nil {
 		c.StatusErr.Set(true)
-		c.Status.Set("Daemon is not connected.")
+		c.Status.Set("Daemon is not connected. Start the tuios daemon and try again.")
 		return
 	}
 	fn := c.opts.OnAnswer
@@ -327,7 +327,7 @@ func (c *Controller) View() {
 			})
 			ui.Box().Style(s.Grow(1))
 			if c.opts.OnShow != nil {
-				ui.ButtonBase().Style(trBtn, s.Background(theme.Fill), s.BorderColor(theme.Line), s.TextColor(theme.Text)).
+				ui.ButtonBase().Style(trBtn, theme.ButtonHover(), s.Background(theme.Fill), s.BorderColor(theme.Line), s.TextColor(theme.Text)).
 					Label("Open guios").OnClick(c.opts.OnShow).Children(func() { ui.Text("Open guios") })
 			}
 		})
@@ -342,11 +342,15 @@ func (c *Controller) View() {
 				ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(6), s.Padding(24)).Children(func() {
 					ui.Text("Could not reach the daemon").Style(s.FontSize(14), s.FontWeight(s.Semibold), s.TextColor(theme.Err))
 					ui.Text(c.ErrText).Style(s.FontSize(12.5), s.TextColor(theme.Text2), s.TextAlign(s.Center))
+					ui.Text("Start the tuios daemon, then try again.").Style(s.FontSize(12), s.TextColor(theme.Text3), s.TextAlign(s.Center))
 				})
 			case len(c.Items.Get()) == 0:
-				ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(6), s.Padding(24)).Children(func() {
-					ui.Text("All quiet").Style(s.FontSize(14.5), s.FontWeight(s.Semibold), s.TextColor(theme.Text))
-					ui.Text("No agents need you right now.").Style(s.FontSize(13), s.TextColor(theme.Text3))
+				ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(10), s.Padding(24)).Children(func() {
+					ui.Text("No agents need you.").Style(s.FontSize(13.5), s.FontWeight(s.Medium), s.TextColor(theme.Text2))
+					if c.opts.OnShow != nil {
+						ui.ButtonBase().Style(trBtn, theme.ButtonHover(), s.Background(theme.Fill), s.BorderColor(theme.Line2), s.TextColor(theme.Text)).
+							Label("Open Agents").OnClick(c.opts.OnShow).Children(func() { ui.Text("Open Agents") })
+					}
 				})
 			default:
 				c.itemsList()
@@ -365,7 +369,7 @@ func (c *Controller) View() {
 				return theme.Text3()
 			}))
 			if c.opts.OnQuit != nil {
-				ui.ButtonBase().Style(s.Height(26), s.Padding(0, 8), s.Radius(6), s.Align(s.Center), s.FontSize(12), s.TextColor(theme.Text3), s.Cursor(s.CursorPointer)).
+				ui.ButtonBase().Style(s.Height(26), s.Padding(0, 8), s.Radius(6), s.Align(s.Center), s.FontSize(12), s.TextColor(theme.Text3), s.Cursor(s.CursorPointer), theme.RowHover()).
 					Label("Quit").OnClick(c.opts.OnQuit).Children(func() { ui.Text("Quit") })
 			}
 		})

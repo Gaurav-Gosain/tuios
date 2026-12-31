@@ -52,7 +52,20 @@ type ReviewOptions struct {
 	OnShipPR            func(host, session, window, title string, draft bool, confirmToken string) (ShipResult, *ShipPreview, error)
 	OnCompare           func()
 	OnBack              func()
+	Post                func(func())
 	Notify              func(text string)
+}
+
+func (rs *ReviewScreen) post(fn func()) {
+	if rs.opts.Post != nil {
+		rs.opts.Post(fn)
+		return
+	}
+	if rs.ctx != nil {
+		rs.ctx.Post(fn)
+		return
+	}
+	fn()
 }
 
 type diffRowKind int
@@ -118,10 +131,10 @@ type ReviewScreen struct {
 		hunk    string
 		unstage bool
 	}
-	StatusText   *ui.Signal[string]
-	StatusErr    *ui.Signal[bool]
-	FilterText   *ui.Signal[string]
-	ShowFilter   *ui.Signal[bool]
+	StatusText *ui.Signal[string]
+	StatusErr  *ui.Signal[bool]
+	FilterText *ui.Signal[string]
+	ShowFilter *ui.Signal[bool]
 
 	ViewMode      *ui.Signal[string]
 	Checkpoints   *ui.Signal[[]worktree.Checkpoint]
@@ -163,24 +176,24 @@ func NewReviewScreen(opts ReviewOptions) *ReviewScreen {
 		opts.LoadDiff = defaultLoadDiff
 	}
 	return &ReviewScreen{
-		Open:         ui.NewSignal(false),
-		Host:         ui.NewSignal(""),
-		Session:      ui.NewSignal(""),
-		Window:       ui.NewSignal(""),
-		Dir:          ui.NewSignal(""),
-		Branch:       ui.NewSignal(""),
-		BaseName:     ui.NewSignal(""),
-		ContextLines: ui.NewSignal(DefaultContextLines),
-		AgentName:    ui.NewSignal(""),
-		AgentStatus:  ui.NewSignal(""),
-		AgentTarget:  ui.NewSignal(""),
-		Diff:         ui.NewSignalFunc[*review.Diff](nil, func(a, b *review.Diff) bool { return a == b }),
-		Loading:      ui.NewSignal(false),
-		ErrText:      ui.NewSignal(""),
-		SelectedFile: ui.NewSignal(""),
-		SelectedRow:  ui.NewSignal(""),
-		SplitMode:    ui.NewSignal(false),
-		Notes:        ui.NewSignalFunc[[]review.Note](nil, func(a, b []review.Note) bool { return false }),
+		Open:          ui.NewSignal(false),
+		Host:          ui.NewSignal(""),
+		Session:       ui.NewSignal(""),
+		Window:        ui.NewSignal(""),
+		Dir:           ui.NewSignal(""),
+		Branch:        ui.NewSignal(""),
+		BaseName:      ui.NewSignal(""),
+		ContextLines:  ui.NewSignal(DefaultContextLines),
+		AgentName:     ui.NewSignal(""),
+		AgentStatus:   ui.NewSignal(""),
+		AgentTarget:   ui.NewSignal(""),
+		Diff:          ui.NewSignalFunc[*review.Diff](nil, func(a, b *review.Diff) bool { return a == b }),
+		Loading:       ui.NewSignal(false),
+		ErrText:       ui.NewSignal(""),
+		SelectedFile:  ui.NewSignal(""),
+		SelectedRow:   ui.NewSignal(""),
+		SplitMode:     ui.NewSignal(false),
+		Notes:         ui.NewSignalFunc[[]review.Note](nil, func(a, b []review.Note) bool { return false }),
 		StagedFiles:   ui.NewSignalFunc(map[string]bool{}, func(a, b map[string]bool) bool { return false }),
 		StagedHunks:   ui.NewSignalFunc(map[string]bool{}, func(a, b map[string]bool) bool { return false }),
 		Index:         ui.NewSignalFunc[*review.Index](nil, func(a, b *review.Index) bool { return false }),
@@ -205,9 +218,9 @@ func NewReviewScreen(opts ReviewOptions) *ReviewScreen {
 		ShipBusy:      ui.NewSignal(false),
 		ShipErr:       ui.NewSignal(""),
 		composing:     ui.NewSignal[*composeTarget](nil),
-		draftText:    ui.NewSignal(""),
-		opts:         opts,
-		hlCache:      map[string][][][]diffview.Span{},
+		draftText:     ui.NewSignal(""),
+		opts:          opts,
+		hlCache:       map[string][][][]diffview.Span{},
 	}
 }
 
@@ -276,7 +289,6 @@ func (rs *ReviewScreen) LoadTarget(req LoadRequest) {
 	seq := rs.loadSeq
 	rs.Loading.Set(true)
 	rs.ErrText.Set("")
-	c := rs.ctx
 	loader := rs.opts.LoadDiff
 	idxReader := rs.opts.OnReadIndex
 	go func() {
@@ -302,11 +314,7 @@ func (rs *ReviewScreen) LoadTarget(req LoadRequest) {
 			rs.Index.Set(idx)
 			rs.SetDiff(d)
 		}
-		if c != nil {
-			c.Post(apply)
-		} else {
-			apply()
-		}
+		rs.post(apply)
 	}()
 }
 
@@ -319,17 +327,12 @@ func (rs *ReviewScreen) refreshIndex() {
 		return
 	}
 	fn := rs.opts.OnReadIndex
-	c := rs.ctx
 	go func() {
 		idx, err := fn(context.Background(), host, sess, win)
 		if err != nil {
 			return
 		}
-		if c != nil {
-			c.Post(func() { rs.Index.Set(idx) })
-		} else {
-			rs.Index.Set(idx)
-		}
+		rs.post(func() { rs.Index.Set(idx) })
 	}()
 }
 
@@ -802,7 +805,7 @@ var (
 	rvTopBar     = s.Of(s.Direction(s.Horizontal), s.Height(theme.TopBar), s.Padding(0, 16), s.Gap(8), s.Align(s.Center), s.NoShrink(true))
 	rvCrumb      = s.Of(s.Direction(s.Horizontal), s.Gap(6), s.Align(s.Center), s.Padding(5, 10), s.Radius(7), s.Cursor(s.CursorPointer), s.Hover(s.Background(s.Palette.SurfacePressed)))
 	rvWrap       = s.Of(s.Direction(s.Horizontal), s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.Padding(0, 12, 12, 12), s.Gap(12), s.MinHeight(0))
-	rvLeftPane   = s.Of(s.Width(302), s.Height(s.Fill), s.NoShrink(true), s.Radius(theme.PaneRadius), s.BorderWidth(1), s.Overflow(s.Clip))
+	rvLeftPane   = s.Of(s.Height(s.Fill), s.NoShrink(true), s.Radius(theme.PaneRadius), s.BorderWidth(1), s.Overflow(s.Clip))
 	rvRightPane  = s.Of(s.Grow(1), s.Height(s.Fill), s.MinWidth(0), s.Radius(theme.PaneRadius), s.BorderWidth(1), s.Overflow(s.Clip))
 	rvLeftHead   = s.Of(s.Direction(s.Horizontal), s.Padding(16, 16, 10, 16), s.Align(s.Center), s.NoShrink(true))
 	rvTitle      = s.Of(s.FontSize(17.5), s.FontWeight(s.Semibold), s.Grow(1))
@@ -923,6 +926,18 @@ func (rs *ReviewScreen) View() {
 			rs.SendNotes()
 			return true
 		}
+		if (ev.Mods == 0 || ev.Mods == ui.Shift) && (ev.Key == ui.KeyBracketLeft || ev.Key == ui.KeyBracketRight) {
+			step := 1
+			if ev.Key == ui.KeyBracketLeft {
+				step = -1
+			}
+			if ev.Mods == ui.Shift {
+				rs.stepFile(step)
+			} else {
+				rs.StepHunk(step)
+			}
+			return true
+		}
 		if ev.Mods != 0 {
 			return false
 		}
@@ -939,11 +954,8 @@ func (rs *ReviewScreen) View() {
 		case ui.KeyK, ui.KeyUp:
 			rs.stepLine(-1)
 			return true
-		case ui.KeyBracketLeft:
-			rs.stepFile(-1)
-			return true
-		case ui.KeyBracketRight:
-			rs.stepFile(1)
+		case ui.KeyZ:
+			rs.UndoLastStage()
 			return true
 		case ui.KeyN:
 			rs.startNoteOnSelected()
@@ -970,7 +982,14 @@ func (rs *ReviewScreen) View() {
 }
 
 func (rs *ReviewScreen) leftColumn() {
-	ui.Column().Style(rvLeftPane, s.Background(theme.Pane), s.BorderColor(theme.Line)).Children(func() {
+	win := ui.Current().Size()
+	ui.Column().Style(rvLeftPane, s.Width(func() float32 {
+		w := theme.ListPaneWidthFor(win.Get().Width)
+		if w == 316 {
+			return 302
+		}
+		return w
+	}), s.Background(theme.Pane), s.BorderColor(theme.Line)).Children(func() {
 		ui.Row().Style(rvLeftHead).Children(func() {
 			ui.Text("Review").Style(rvTitle, s.TextColor(theme.Text))
 			ui.Box().Style(s.Width(28), s.Height(28), s.Radius(7), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer),

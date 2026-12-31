@@ -326,7 +326,19 @@ func (c *Client) dispatch(method string, params any) (any, error) {
 		return proto.Project{ID: c.projectID(id), Name: p.Name, Dir: p.Dir}, nil
 
 	case "restart":
-		return nil, errNotYet("restarting a pane")
+		p, err := decode[proto.IDParams](params)
+		if err != nil {
+			return nil, err
+		}
+		_, name, ok := c.st.lookup(p.ID)
+		if !ok {
+			return nil, errors.New("no such pane")
+		}
+		_, err = c.verb("set-window", map[string]any{"session": name, "window": p.ID, "restart": true})
+		if err == nil {
+			c.Refresh()
+		}
+		return true, err
 
 	case "worktree.check":
 		return proto.WorktreeCheck{}, nil

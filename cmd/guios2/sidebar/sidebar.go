@@ -146,7 +146,7 @@ var (
 	machMore = s.Of(s.FontSize(13), s.SingleLine(true), s.NoShrink(true))
 	machName = s.Of(s.FontSize(13.5), s.FontWeight(s.Medium), s.SingleLine(true), s.Shrink(1))
 	chevron  = s.Of(s.Width(13), s.Height(13), s.NoShrink(true))
-	hover    = s.Hover(s.Background(s.Palette.SurfacePressed))
+	hover    = s.Of(s.Hover(s.Background(s.Palette.SurfacePressed)), s.Pressed(s.Scale(0.985)), s.Focused(s.BorderColor(s.Palette.Accent)))
 )
 
 // View makes the sidebar's content in the current parent. Pass it as

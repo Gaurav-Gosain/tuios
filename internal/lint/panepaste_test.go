@@ -34,6 +34,7 @@ var writesNoPath = map[string]string{
 	"internal/app/transfers_dialog.go:pasteDropText":                   "text the person pasted, or paths that quotePaths wrote",
 	"cmd/guios/multifocus.go:mirrorPaste":                              "text the person pasted",
 	"cmd/guios2/term/multifocus.go:mirrorPaste":                        "text the person pasted",
+	"cmd/guios2/parity_tools.go:pasteClipboardToFocused":               "text the person pasted",
 	"internal/app/inbox_reply_image.go:composerPasteCmd":               "text of the reply box, which no pane reads yet",
 	"internal/app/inbox_reply_image.go:applyReplyImage":                "text of the reply box, which no pane reads yet",
 	"internal/app/paste_buffers.go:handlePasteBufferFetched":           "a paste buffer",
