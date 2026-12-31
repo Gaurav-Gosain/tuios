@@ -1164,7 +1164,7 @@
   },
   {
     "n": "ship-commit",
-    "p": "session;window;message;force:bool=false",
+    "p": "session;window;message;force:bool=false;staged:bool=false;expected_tree",
     "r": "session;window;worktree;branch;commit;message"
   },
   {
@@ -1184,8 +1184,8 @@
   },
   {
     "n": "ship-status",
-    "p": "session;window;refresh:bool=false",
-    "r": "session;window;worktree;branch;gh:bool;?pr:object"
+    "p": "session;window;refresh:bool=false;preview:bool=false",
+    "r": "session;window;worktree;branch;gh:bool;supports_staged:bool;?preview:object;?pr:object"
   },
   {
     "n": "show-buffer",

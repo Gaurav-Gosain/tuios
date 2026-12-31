@@ -195,6 +195,7 @@ It also has more about the verbs that need it.
 - [`resize-window`](#resize-window)
 - [`resolve-pane`](#resolve-pane)
 - [`respond`](#respond)
+- [`restart-window`](#restart-window)
 - [`restore-checkpoint`](#restore-checkpoint)
 - [`restrict-connection`](#restrict-connection)
 - [`restrict-to-grants`](#restrict-to-grants)
@@ -5001,6 +5002,24 @@ Answer the prompt an agent is blocked on, with the keys its harness's manifest d
 {"id":1,"verb":"respond","params":{"session":"work","window":"a1b2c3d4","action":"approve","prompt_id":"<from peek-prompt>","human_nonce":"<from the attach reply>"}}
 ```
 
+### `restart-window`
+
+Replace a window's process with a fresh shell in the window's own working directory while keeping the same window id, workspace and layout slot. A pane that calls it needs the admin grant.
+
+| Param | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `session` | string |  |  | Session name. Omit from a pane for the pane's own session, and from outside every pane for the most recently active one. |
+| `window` | string |  |  | Window id or name. Omit to target the focused window. |
+
+| Result field | Type | Description |
+|---|---|---|
+| `window_id` | string | Id of the window that restarted. |
+| `session` | string | Name of the session that holds the window. |
+
+```json
+{"id":1,"verb":"restart-window","params":{"session":"work","window":"build"}}
+```
+
 ### `restore-checkpoint`
 
 Put a pane's git work tree back to a checkpoint. The work tree is first saved as a safety checkpoint, so the restore can be undone by restoring that one. Only files that differ are written or removed. The index, HEAD, the branch and ignored files are not changed. Refused while the pane's agent is working or waiting on a prompt, unless force is given.
@@ -6300,7 +6319,7 @@ Put the workspaces in an order, renumbering them: a workspace's number is its po
 
 ### `ship-commit`
 
-Stage every change in a pane's git work tree, untracked files included and ignored ones not, and commit it on the branch checked out there. git runs with the person's own identity, signing and hooks, and the message is used as given. Refused while the pane's agent is working or waiting on a prompt, unless force is given.
+Commit all changes in the pane's work tree by default. This includes untracked files and excludes ignored files. Set staged to commit only staged changes. Use force if the agent is working or waiting for input.
 
 | Param | Type | Required | Default | Description |
 |---|---|---|---|---|
@@ -6308,6 +6327,8 @@ Stage every change in a pane's git work tree, untracked files included and ignor
 | `window` | string |  |  | Window id or name. Omit to target the focused window. |
 | `message` | string |  |  | The commit message. Omit to use the pane's last prompt or turn summary. The call is refused when there is none. |
 | `force` | bool |  | `false` | Commit while the agent is mid-turn. |
+| `staged` | bool |  | `false` | Commit only the Git index. If it has no changes, the call returns nothing_to_commit. |
+| `expected_tree` | string |  |  | Use the Git tree from the ship-status preview. Refuse the commit if the tree or the staging status changes. |
 
 | Result field | Type | Description |
 |---|---|---|
@@ -6427,6 +6448,7 @@ Read the pull request of a pane's branch as tuios last saw it, and with refresh 
 | `session` | string |  |  | Session name. Omit from a pane for the pane's own session, and from outside every pane for the most recently active one. |
 | `window` | string |  |  | Window id or name. Omit to target the focused window. |
 | `refresh` | bool |  | `false` | Ask gh now instead of reading what tuios last saw. |
+| `preview` | bool |  | `false` | List staged changes for a commit. If nothing is staged, list all changes. |
 
 | Result field | Type | Description |
 |---|---|---|
@@ -6435,6 +6457,8 @@ Read the pull request of a pane's branch as tuios last saw it, and with refresh 
 | `worktree` | string | The root of the work tree. |
 | `branch` | string | The branch checked out there, empty on a detached HEAD. |
 | `gh` | bool | Whether the gh CLI is installed. |
+| `supports_staged` | bool | True if ship-commit accepts staged. |
+| `preview` | object or null | The commit preview with staged, tree, files and the number of other changed files. Null unless requested. |
 | `pr` | object or null | The pull request: number, url, state (open, merged or closed), checks (pass, fail or pending, omitted when there are none), passed, failed, pending, branch and checked_at (Unix nanoseconds). Null when tuios knows of none. |
 
 ```json

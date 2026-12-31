@@ -18,6 +18,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/ghpr"
 	"github.com/Gaurav-Gosain/tuios/internal/gitstate"
 	"github.com/Gaurav-Gosain/tuios/internal/plural"
+	"github.com/Gaurav-Gosain/tuios/internal/review"
 	"github.com/Gaurav-Gosain/tuios/internal/worktree"
 )
 
@@ -129,10 +130,12 @@ func (d *Daemon) shipCommitMessage(sess *Session, window string) string {
 
 func (d *Daemon) verbShipCommit(cs *connState, params json.RawMessage) (any, *verbError) {
 	var p struct {
-		Session string `json:"session"`
-		Window  string `json:"window"`
-		Message string `json:"message"`
-		Force   bool   `json:"force"`
+		Session      string `json:"session"`
+		Window       string `json:"window"`
+		Message      string `json:"message"`
+		Force        bool   `json:"force"`
+		Staged       bool   `json:"staged"`
+		ExpectedTree string `json:"expected_tree"`
 	}
 	if verr := decodeParams(params, &p); verr != nil {
 		return nil, verr
@@ -147,8 +150,12 @@ func (d *Daemon) verbShipCommit(cs *connState, params json.RawMessage) (any, *ve
 	if verr := d.shipPaneRefusal(cs, "ship-commit", target); verr != nil {
 		return nil, verr
 	}
+	command := "tuios ship commit"
+	if p.Staged {
+		command += " --staged"
+	}
 	if !p.Force {
-		if verr := shipBusy(sess, target, "tuios ship commit"); verr != nil {
+		if verr := shipBusy(sess, target, command); verr != nil {
 			return nil, verr
 		}
 	}
@@ -157,7 +164,7 @@ func (d *Daemon) verbShipCommit(cs *connState, params json.RawMessage) (any, *ve
 		msg = d.shipCommitMessage(sess, target.ID)
 	}
 	if msg == "" {
-		return nil, verbErrParamCmd(ErrVerbInvalidParams, "message is required: window "+shortWindowID(target.ID)+" has no prompt or turn summary to use", "message", "tuios ship commit -s "+sess.Name()+" -w "+shortWindowID(target.ID)+" -m '<message>'", "Nothing was committed. Give the commit message.")
+		return nil, verbErrParamCmd(ErrVerbInvalidParams, "message is required: window "+shortWindowID(target.ID)+" has no prompt or turn summary to use", "message", command+" -s "+sess.Name()+" -w "+shortWindowID(target.ID)+" -m '<message>'", "Nothing was committed. Give the commit message.")
 	}
 	ctx, cancel := d.shipContext(cs, shipTimeout)
 	defer cancel()
@@ -167,8 +174,10 @@ func (d *Daemon) verbShipCommit(cs *connState, params json.RawMessage) (any, *ve
 	if verr != nil {
 		return nil, verr
 	}
-	commit, err := worktree.CommitAll(ctx, repo.root, msg)
+	commit, err := worktree.CommitChanges(ctx, repo.root, msg, p.Staged, p.ExpectedTree)
 	switch {
+	case errors.Is(err, worktree.ErrNothingToCommit) && p.Staged:
+		return nil, verbErrDetail(ErrVerbNothingToCommit, "nothing is staged", "Stage a file or a hunk, then try again.")
 	case errors.Is(err, worktree.ErrNothingToCommit):
 		return nil, verbErrDetail(ErrVerbNothingToCommit, "the work tree "+repo.root+" has no change to commit", "Nothing was committed. The work tree matches HEAD.")
 	case err != nil:
@@ -822,6 +831,7 @@ func (d *Daemon) verbShipStatus(cs *connState, params json.RawMessage) (any, *ve
 		Session string `json:"session"`
 		Window  string `json:"window"`
 		Refresh bool   `json:"refresh"`
+		Preview bool   `json:"preview"`
 	}
 	if verr := decodeParams(params, &p); verr != nil {
 		return nil, verr
@@ -856,13 +866,23 @@ func (d *Daemon) verbShipStatus(cs *connState, params json.RawMessage) (any, *ve
 			d.recordPR(sess, repo.root, pr)
 		}
 	}
+	var preview *review.CommitPreview
+	if p.Preview {
+		var err error
+		preview, err = review.PreviewCommit(ctx, repo.root)
+		if err != nil {
+			return nil, shipGitFailed(ctx, err)
+		}
+	}
 	return map[string]any{
-		"type":     "ship_status",
-		"session":  sess.Name(),
-		"window":   target.ID,
-		"worktree": repo.root,
-		"branch":   branch,
-		"gh":       ghErr == nil,
-		"pr":       pr,
+		"type":            "ship_status",
+		"supports_staged": true,
+		"preview":         preview,
+		"session":         sess.Name(),
+		"window":          target.ID,
+		"worktree":        repo.root,
+		"branch":          branch,
+		"gh":              ghErr == nil,
+		"pr":              pr,
 	}, nil
 }

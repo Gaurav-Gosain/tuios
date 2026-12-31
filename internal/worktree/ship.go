@@ -62,30 +62,70 @@ func (e *DirtyError) Error() string {
 // index is put back as it was, so the attempt leaves nothing staged that was
 // not staged before.
 func CommitAll(ctx context.Context, dir, message string) (string, error) {
+	return CommitChanges(ctx, dir, message, false, "")
+}
+
+// CommitChanges commits the index when staged is true. An optional expected
+// tree pins a Git preview and prevents an all-files commit after staging.
+func CommitChanges(ctx context.Context, dir, message string, staged bool, expected string) (string, error) {
 	if strings.TrimSpace(message) == "" {
 		return "", errors.New("the commit message is empty")
 	}
 	if r := gitstate.Find(dir); r.JJ {
+		if staged {
+			return "", ErrNothingToCommit
+		}
 		return jjCommitAll(ctx, r.Root, message)
 	}
-	n, err := ChangesCtx(ctx, dir)
-	if err != nil {
-		return "", err
+	if staged || expected != "" {
+		paths, err := runCtx(ctx, dir, nil, "diff", "--cached", "--no-ext-diff", "--no-textconv", "--ignore-submodules=none", "--name-only", "-z", "--")
+		if err != nil {
+			return "", err
+		}
+		if staged && paths == "" {
+			return "", ErrNothingToCommit
+		}
+		if !staged && paths != "" {
+			return "", errfmt.Errorf("the index changed. Check the preview again")
+		}
 	}
-	if n == 0 {
-		return "", ErrNothingToCommit
+	if !staged {
+		n, err := ChangesCtx(ctx, dir)
+		if err != nil {
+			return "", err
+		}
+		if n == 0 {
+			return "", ErrNothingToCommit
+		}
 	}
 	saved, err := runCtx(ctx, dir, nil, "write-tree")
 	if err != nil {
 		return "", err
 	}
-	if err := StageAll(ctx, dir, nil, nil, nil); err != nil {
-		_, _ = runCtx(context.WithoutCancel(ctx), dir, nil, "read-tree", strings.TrimSpace(saved))
+	saved = strings.TrimSpace(saved)
+	restore := func(err error) (string, error) {
+		_, _ = runCtx(context.WithoutCancel(ctx), dir, nil, "read-tree", saved)
 		return "", err
 	}
+	if !staged {
+		if err := StageAll(ctx, dir, nil, nil, nil); err != nil {
+			return restore(err)
+		}
+	}
+	if expected != "" {
+		tree := saved
+		if !staged {
+			tree, err = runCtx(ctx, dir, nil, "write-tree")
+			if err != nil {
+				return restore(err)
+			}
+		}
+		if strings.TrimSpace(tree) != expected {
+			return restore(errfmt.Errorf("the changes differ from the preview. Check the preview again"))
+		}
+	}
 	if _, err := runCtx(ctx, dir, nil, "commit", "-q", "-m", message); err != nil {
-		_, _ = runCtx(context.WithoutCancel(ctx), dir, nil, "read-tree", strings.TrimSpace(saved))
-		return "", err
+		return restore(err)
 	}
 	return HeadCommitCtx(ctx, dir)
 }

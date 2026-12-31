@@ -6220,15 +6220,17 @@ not, as `review-note` adds notes. Over a link it needs `write`.
 
 ### ship-commit
 
-Stage every change in a pane's git work tree, untracked files included and
-ignored ones not, and commit it on the branch checked out there. The pane is
+By default, commit all changes in the pane's work tree, including untracked files.
+Skip ignored files. Set `staged` to true to commit only staged changes.
+If nothing is staged, this returns `nothing_to_commit`. Stage a file or a hunk first.
+Pass the preview tree as `expected_tree` to reject a changed Git preview. The pane is
 found as for `review-diff`. A call from inside a pane that names neither
 `session` nor `window` is about the caller's own pane. git runs in the daemon
 with the daemon's environment, which is the person's: their identity, signing
 setup and hooks. The daemon sets no identity and adds nothing to the message.
 When the commit fails, the index is put back as it was.
 
-Params: `session`, `window`, `message`, `force`. Without `message`, the
+Params: `session`, `window`, `message`, `force`, `staged`, `expected_tree`. Without `message`, the
 message is the pane's last prompt or the line its last turn ended with. With
 neither, the call is `invalid_params`. While the agent is `working` or
 `needs_input` the call is `not_ready`, unless `force`. Errors:
@@ -6324,6 +6326,10 @@ The pull request is recorded on the session's `worktree` record as `pr`. Over
 a link both verbs need `write`, and are then refused by the handler.
 
 ### ship-status
+
+Check that `supports_staged` is true before using `ship-commit` with `staged`.
+Set `preview` to true to get the staged files and line counts.
+The preview includes all changes if nothing is staged.
 
 The pull request of a pane's branch as the daemon last read it, and with
 `refresh` as gh says now. `gh` says whether the gh CLI is installed. `pr` is

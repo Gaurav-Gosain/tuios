@@ -1,6 +1,6 @@
 {
   "ship-commit": {
-    "description": "Stage every change in a pane's git work tree, untracked files included and ignored ones not, and commit it on the branch checked out there. git runs with the person's own identity, signing and hooks, and the message is used as given. Refused while the pane's agent is working or waiting on a prompt, unless force is given.",
+    "description": "Commit all changes in the pane's work tree by default. This includes untracked files and excludes ignored files. Set staged to commit only staged changes. Use force if the agent is working or waiting for input.",
     "params": [
       {
         "name": "session",
@@ -17,6 +17,14 @@
       {
         "name": "force",
         "description": "Commit while the agent is mid-turn."
+      },
+      {
+        "name": "staged",
+        "description": "Commit only the Git index. If it has no changes, the call returns nothing_to_commit."
+      },
+      {
+        "name": "expected_tree",
+        "description": "Use the Git tree from the ship-status preview. Refuse the commit if the tree or the staging status changes."
       }
     ],
     "returns": [
@@ -294,6 +302,10 @@
       {
         "name": "refresh",
         "description": "Ask gh now instead of reading what tuios last saw."
+      },
+      {
+        "name": "preview",
+        "description": "List staged changes for a commit. If nothing is staged, list all changes."
       }
     ],
     "returns": [
@@ -316,6 +328,14 @@
       {
         "name": "gh",
         "description": "Whether the gh CLI is installed."
+      },
+      {
+        "name": "supports_staged",
+        "description": "True if ship-commit accepts staged."
+      },
+      {
+        "name": "preview",
+        "description": "The commit preview with staged, tree, files and the number of other changed files. Null unless requested."
       },
       {
         "name": "pr",
