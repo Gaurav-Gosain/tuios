@@ -16,6 +16,9 @@ func sendMouseToWindow(o *app.OS, win *terminal.Window, event uv.MouseEvent) {
 	if win.Terminal == nil {
 		return
 	}
+	if click, ok := event.(uv.MouseClickEvent); ok {
+		notePointerCapturePress(o, win, tea.MouseButton(click.Button))
+	}
 	mouse := event.Mouse()
 	at := o.PointerPixelIn(win.CellPixelWidth, win.CellPixelHeight, mouse.X, mouse.Y)
 	if win.DaemonMode {
