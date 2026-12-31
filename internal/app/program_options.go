@@ -304,7 +304,7 @@ func FilterMouseMotion(model tea.Model, msg tea.Msg) tea.Msg {
 		}
 	}
 
-	if m.Settings.FocusFollowsMouse || m.AnyOverlayOpen() {
+	if m.Settings.FocusFollowsMouse || m.AnyOverlayOpen() || m.TourOpen() {
 		return msg
 	}
 

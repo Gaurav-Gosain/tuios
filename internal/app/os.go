@@ -379,6 +379,8 @@ type OS struct {
 	logList                listnav.State
 	msgView                messageViewState
 	relNotes               releaseNotesState
+	tour                   tourState
+	whichKeyRect           image.Rectangle
 	releaseNotesSeen       string
 	filesMachineHintDone   bool
 	recentMessages         []messageEntry

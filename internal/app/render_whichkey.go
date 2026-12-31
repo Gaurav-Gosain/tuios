@@ -2,8 +2,10 @@ package app
 
 import (
 	"fmt"
+	"image"
 	"image/color"
 	"strings"
+	"time"
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -641,4 +643,46 @@ func whichKeyTitle(title string, declared bool) string {
 		return title
 	}
 	return strings.ToLower(title)
+}
+
+func (m *OS) whichKeyShows() bool {
+	return m.PrefixActive && !m.ShowHelp && m.Settings.WhichKeyEnabled && time.Since(m.LastPrefixTime) > m.Settings.WhichKeyDelay()
+}
+
+func (m *OS) placeWhichKey() (string, image.Rectangle) {
+	renderedOverlay, overlayWidth, overlayHeight := m.renderWhichKey()
+	var overlayX, overlayY int
+
+	renderWidth := m.GetRenderWidth()
+	renderHeight := m.GetRenderHeight()
+	regionX, regionW := 0, renderWidth
+	if room := m.ViewContentWidth(); overlayWidth+4 <= room {
+		regionX, regionW = m.viewReserve().Left, room
+	}
+	reserve := m.viewReserve()
+	screen := overlay.Rect{X0: 0, Y0: reserve.Top, X1: renderWidth, Y1: renderHeight - reserve.Bottom}
+	left, right := regionX+2, regionX+regionW-2
+	top, bottom := 1, renderHeight-2
+	var corner overlay.Rect
+	var place overlay.Placement
+	switch m.Settings.WhichKeyPosition {
+	case "top-left":
+		corner, place = overlay.Rect{X0: left, Y0: top, X1: left, Y1: top}, overlay.Placement{Side: overlay.SideBelow}
+	case "top-right":
+		corner, place = overlay.Rect{X0: right, Y0: top, X1: right, Y1: top}, overlay.Placement{Side: overlay.SideBelow, Align: overlay.AlignEnd}
+	case "bottom-left":
+		corner, place = overlay.Rect{X0: left, Y0: bottom, X1: left, Y1: bottom}, overlay.Placement{Side: overlay.SideAbove}
+	default:
+		corner, place = overlay.Rect{X0: right, Y0: bottom, X1: right, Y1: bottom}, overlay.Placement{Side: overlay.SideAbove, Align: overlay.AlignEnd}
+	}
+	if m.Settings.WhichKeyPosition == "center" {
+		overlayX, overlayY = overlay.Clamp((renderWidth-overlayWidth)/2, (renderHeight-overlayHeight)/2, overlayWidth, overlayHeight, screen)
+	} else {
+		overlayX, overlayY, _ = overlay.Place(corner, overlayWidth, overlayHeight, screen, place)
+	}
+	if regionW == renderWidth {
+		overlayX = m.railCoverX(overlayX, overlayWidth, renderWidth)
+	}
+
+	return renderedOverlay, image.Rect(overlayX, overlayY, overlayX+overlayWidth, overlayY+overlayHeight)
 }

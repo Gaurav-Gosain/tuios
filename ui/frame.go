@@ -86,6 +86,9 @@ type Frame struct {
 	Focus hit.ID
 	// Clock collects the deadlines of everything that moves in this draw.
 	Clock motion.Clock
+	// Shared says that Buf belongs to a host that draws into it first, so
+	// Begin neither resets its style table nor clears it.
+	Shared bool
 	// Reporter takes what parts report for agents. Nil turns reports off.
 	Reporter Reporter
 	// Seen is the Agent number of the last agent event the model took. A
@@ -153,7 +156,7 @@ func NewFrame(w, h int, t *token.Fitted) *Frame {
 // StyleBudget styles, Begin resets it and clears the buffer, so a stream of
 // pictures with many colours keeps its colours and a bounded table.
 func (f *Frame) Begin(now time.Time) {
-	if t := f.Buf.Tab; t.Full() || t.Styles() > StyleBudget {
+	if t := f.Buf.Tab; !f.Shared && (t.Full() || t.Styles() > StyleBudget) {
 		t.Reset()
 		f.Buf.Clear()
 	}

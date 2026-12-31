@@ -78,6 +78,11 @@ var effects = [...]effect{
 		name: "inspect outline", live: (*OS).inspectOutlineLive,
 		draw: (*OS).drawInspectOutline,
 	},
+	{name: "tour", live: (*OS).tourShows, draw: (*OS).drawTour, held: true},
+	{
+		name: "tour motion", live: (*OS).tourMoves, paintOnly: true,
+		every: (*OS).tourEvery, step: (*OS).stepTour,
+	},
 	{
 		name: "workspace slide", live: func(m *OS) bool { return m.wsSlide.running() },
 		every: (*OS).slideFrameInterval,

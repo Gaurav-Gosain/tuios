@@ -23,6 +23,10 @@ func HandleInput(msg tea.Msg, o *app.OS) (tea.Model, tea.Cmd) {
 		defer o.SettleMultiCopy()
 	}
 
+	if cmd, taken := o.TourInput(msg); taken {
+		return o, cmd
+	}
+
 	msg = o.MapPointer(msg)
 	defer o.SetPointerInLayout(false)
 	if o.PointerSwallowed() {

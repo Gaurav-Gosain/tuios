@@ -1124,6 +1124,7 @@ func (m *OS) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if hide := m.subagentHideCmd(); hide != nil {
 		loading = tea.Batch(loading, hide)
 	}
+	m.syncTour()
 	motion := m.motionCmd()
 	agents := m.agentsSyncCmd()
 	m.CockpitReplyCheck()

@@ -98,6 +98,10 @@ func TestTourMouse(t *testing.T) {
 	if tr.At != 2 {
 		t.Fatalf("dot: at %d", tr.At)
 	}
+	if !tr.hits[tourIDSkip].Empty() {
+		t.Fatalf("the last step still offers to skip the rest:\n%s", screen(f))
+	}
+	click(tr.dots[1])
 	if a := click(tr.hits[tourIDSkip]); a.Kind != ui.Dismiss {
 		t.Fatalf("Skip: %v", a.Kind)
 	}
@@ -264,5 +268,20 @@ func TestTourWarmFrameDoesNotAllocate(t *testing.T) {
 	}
 	if n := testing.AllocsPerRun(20, draw); n > 0 {
 		t.Fatalf("%v allocations", n)
+	}
+}
+
+// TestTourCardGetsNarrow puts a tall target in the right half of the screen,
+// with a little less room beside it than the card likes.
+func TestTourCardGetsNarrow(t *testing.T) {
+	f := overlayFrame(token.TrueColor)
+	f.Motion = motion.Off
+	f.Buf.Resize(100, 34)
+	tr := newTour()
+	tr.Steps[1].Target = cell.Rect{X: 46, Y: 0, W: 54, H: 34}
+	tr.Go(1)
+	drawTour(f, tr, t0.Add(time.Second))
+	if c := tr.Rect(); c.X < 1 || c.X+c.W >= 46 || c.W < tourNarrow {
+		t.Fatalf("the card is at %+v, not in the 46 columns beside the target:\n%s", c, screen(f))
 	}
 }

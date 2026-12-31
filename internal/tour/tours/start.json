@@ -1,0 +1,60 @@
+{
+  "id": "start",
+  "title": "The first five minutes",
+  "about": "Panes, splits, the dock and the menu",
+  "track": "basics",
+  "steps": [
+    {
+      "title": "Open a pane",
+      "if": "no-panes",
+      "target": "desk",
+      "wait": "pane",
+      "text": "A pane runs your shell or any program. Press {new_window} to open one."
+    },
+    {
+      "title": "This is a pane",
+      "if": "panes",
+      "target": "pane",
+      "text": "A pane runs your shell or any program. The bright border shows which pane is active."
+    },
+    {
+      "title": "Open one more",
+      "if": "floating",
+      "target": "pane",
+      "wait": "pane",
+      "text": "Press {new_window}. A second pane opens on top of this one."
+    },
+    {
+      "title": "Split it",
+      "if": "tiled",
+      "target": "pane",
+      "wait": "pane",
+      "text": "Press {split_vertical} to open a second pane beside this one."
+    },
+    {
+      "title": "Move between panes",
+      "target": "pane",
+      "wait": "focus",
+      "text": "Press {other_pane} to go to the other pane. The bright border goes with you."
+    },
+    {
+      "title": "The dock",
+      "target": "dock",
+      "around": true,
+      "text": "The dock shows your mode, your workspaces and your messages. Click a part to use it."
+    },
+    {
+      "title": "The menu",
+      "target": "menu",
+      "wait": "menu",
+      "hold_ms": 4000,
+      "if": "menu",
+      "text": "Press {leader} and wait a moment. The menu shows the next key for each action."
+    },
+    {
+      "title": "Find the rest",
+      "target": "",
+      "text": "Press {command_palette} to find an action by name. Press {toggle_help} to see all the keys."
+    }
+  ]
+}

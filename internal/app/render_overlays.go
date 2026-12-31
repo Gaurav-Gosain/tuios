@@ -470,48 +470,17 @@ func (m *OS) renderOverlays() []*lipgloss.Layer {
 		layers = append(layers, scriptLayer)
 	}
 
-	if m.PrefixActive && !m.ShowHelp && m.Settings.WhichKeyEnabled && time.Since(m.LastPrefixTime) > m.Settings.WhichKeyDelay() {
-		renderedOverlay, overlayWidth, overlayHeight := m.renderWhichKey()
-		var overlayX, overlayY int
-
-		renderWidth := m.GetRenderWidth()
-		renderHeight := m.GetRenderHeight()
-		regionX, regionW := 0, renderWidth
-		if room := m.ViewContentWidth(); overlayWidth+4 <= room {
-			regionX, regionW = m.viewReserve().Left, room
-		}
-		reserve := m.viewReserve()
-		screen := overlay.Rect{X0: 0, Y0: reserve.Top, X1: renderWidth, Y1: renderHeight - reserve.Bottom}
-		left, right := regionX+2, regionX+regionW-2
-		top, bottom := 1, renderHeight-2
-		var corner overlay.Rect
-		var place overlay.Placement
-		switch m.Settings.WhichKeyPosition {
-		case "top-left":
-			corner, place = overlay.Rect{X0: left, Y0: top, X1: left, Y1: top}, overlay.Placement{Side: overlay.SideBelow}
-		case "top-right":
-			corner, place = overlay.Rect{X0: right, Y0: top, X1: right, Y1: top}, overlay.Placement{Side: overlay.SideBelow, Align: overlay.AlignEnd}
-		case "bottom-left":
-			corner, place = overlay.Rect{X0: left, Y0: bottom, X1: left, Y1: bottom}, overlay.Placement{Side: overlay.SideAbove}
-		default:
-			corner, place = overlay.Rect{X0: right, Y0: bottom, X1: right, Y1: bottom}, overlay.Placement{Side: overlay.SideAbove, Align: overlay.AlignEnd}
-		}
-		if m.Settings.WhichKeyPosition == "center" {
-			overlayX, overlayY = overlay.Clamp((renderWidth-overlayWidth)/2, (renderHeight-overlayHeight)/2, overlayWidth, overlayHeight, screen)
-		} else {
-			overlayX, overlayY, _ = overlay.Place(corner, overlayWidth, overlayHeight, screen, place)
-		}
-		if regionW == renderWidth {
-			overlayX = m.railCoverX(overlayX, overlayWidth, renderWidth)
-		}
-
+	m.whichKeyRect = image.Rectangle{}
+	if m.whichKeyShows() {
+		var renderedOverlay string
+		renderedOverlay, m.whichKeyRect = m.placeWhichKey()
 		z := config.ZIndexWhichKey
 		if m.menuOrigin.Set {
 			z = config.ZIndexReview + 2
 		}
 		whichKeyLayer := lipgloss.NewLayer(renderedOverlay).
-			X(overlayX).
-			Y(overlayY).
+			X(m.whichKeyRect.Min.X).
+			Y(m.whichKeyRect.Min.Y).
 			Z(z).
 			ID("whichkey")
 

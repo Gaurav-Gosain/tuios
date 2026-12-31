@@ -26,6 +26,7 @@ const (
 	tourWidth  = 48
 	tourStripW = 60
 	tourStripH = 18
+	tourNarrow = 36
 	tourMinW   = 30
 	tourMinH   = 10
 	tourHold   = 700 * time.Millisecond
@@ -57,6 +58,9 @@ type TourStep struct {
 	// the mouse on the target, go to the app. Call Did when it happened. Next
 	// still goes on, for a person who only reads.
 	Wait bool
+	// Hold is how long the check stays after Did, for a step with something
+	// new to read. Zero means 700 ms.
+	Hold time.Duration
 	// Action is the label of one more button, and ActionKey its key.
 	Action, ActionKey string
 }
@@ -96,6 +100,8 @@ type Tour struct {
 	arrowX     int
 	arrowY     int
 	arrowReady bool
+	spot       tourSpot
+	placed     cell.Rect
 }
 
 type tourBit struct {
@@ -106,6 +112,9 @@ type tourBit struct {
 
 // Fits reports whether a screen of w by h cells has room for a tour.
 func (t *Tour) Fits(w, h int) bool { return w >= tourMinW && h >= tourMinH }
+
+// Waits reports whether the current step still waits for the person.
+func (t *Tour) Waits() bool { return t.step().Wait && t.did.IsZero() }
 
 // Rect is where the card drew last.
 func (t *Tour) Rect() cell.Rect { return t.card.to }
@@ -133,10 +142,17 @@ func (t *Tour) Did(now time.Time) {
 // Advance goes on when the pause after Did is over, and reports what Update
 // reports for Next. Call it before Draw.
 func (t *Tour) Advance(now time.Time) ui.Action {
-	if t.did.IsZero() || now.Sub(t.did) < tourHold {
+	if t.did.IsZero() || now.Sub(t.did) < t.hold() {
 		return ui.Action{}
 	}
 	return t.next()
+}
+
+func (t *Tour) hold() time.Duration {
+	if h := t.step().Hold; h > 0 {
+		return h
+	}
+	return tourHold
 }
 
 func (t *Tour) next() ui.Action {
@@ -172,7 +188,7 @@ func (t *Tour) Update(ev ui.Event) ui.Action {
 	}
 	s := t.step()
 	rest := ui.Action{Kind: ui.Handled}
-	if s.Wait {
+	if t.Waits() {
 		rest = ui.Action{}
 	}
 	switch ev.Kind {
@@ -288,7 +304,7 @@ func (t *Tour) Draw(f *ui.Frame, screen cell.Rect) {
 		}
 	}
 	if !t.did.IsZero() {
-		f.Wake(t.did.Add(tourHold))
+		f.Wake(t.did.Add(t.hold()))
 	}
 
 	lit, card := t.lit.at(f.Now), t.card.at(f.Now)
@@ -315,8 +331,25 @@ func (t *Tour) edge(f *ui.Frame) (x, y int) {
 	return 0, 1
 }
 
+type tourSpot struct {
+	screen, target cell.Rect
+	text           string
+	width, ex, ey  int
+	chips, ascii   bool
+}
+
 func (t *Tour) place(f *ui.Frame, screen cell.Rect, strip bool) cell.Rect {
 	ex, ey := t.edge(f)
+	spot := tourSpot{screen: screen, target: t.target, text: t.step().Text, width: t.Width, ex: ex, ey: ey,
+		chips: HintLookOf(f) == ChipKeys, ascii: f.Glyph == &ui.ASCIIGlyphs}
+	if t.lines == nil || spot != t.spot {
+		t.spot = spot
+		t.placed = t.fit(f, screen, strip, ex, ey)
+	}
+	return t.placed
+}
+
+func (t *Tour) fit(f *ui.Frame, screen cell.Rect, strip bool, ex, ey int) cell.Rect {
 	t.arrowReady = false
 	if strip {
 		w := screen.W - 2*ex
@@ -351,6 +384,14 @@ func (t *Tour) place(f *ui.Frame, screen cell.Rect, strip bool) cell.Rect {
 	over := anchor.Spec{Anchor: at, W: ow, H: oh, Bounds: screen, Prefer: tourRows}
 	if !r.Intersect(at).Empty() || r.W > screen.W {
 		r, p = anchor.Fit(over, anchor.None{})
+	}
+	room := max(at.X-screen.X, screen.X+screen.W-at.X-at.W) - 2
+	if !r.Intersect(at).Empty() && room-2*ex >= tourNarrow {
+		w = min(w, room-2*ex)
+		t.wrap(f, w-6)
+		ow, oh = w+2*ex, len(t.lines)+5+2*ey
+		beside.W, beside.H = ow+1, oh
+		r, p = anchor.Fit(beside, anchor.None{})
 	}
 	if !r.Intersect(at).Empty() {
 		x, y := at.X+(at.W-ow)/2, at.Y+at.H-oh-2
@@ -515,7 +556,10 @@ func (t *Tour) drawCard(f *ui.Frame, r cell.Rect, s *TourStep, strip bool) {
 		pad, y = 2, r.Y
 	}
 	x, right := r.X+pad, r.X+r.W-pad
-	sx := t.skip(f, right, y)
+	sx := right + 2
+	if t.At < len(t.Steps)-1 {
+		sx = t.skip(f, right, y)
+	}
 	f.TextCut(x, y, s.Title, f.Style(tourTitle, 0), sx-x-2)
 	for i, line := range t.lines {
 		if y+1+i >= r.Y+r.H-1 {

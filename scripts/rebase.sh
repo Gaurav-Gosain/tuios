@@ -24,6 +24,7 @@ generator() {
 	skills/tuios.tar.bz2) echo ./skills ;;
 	internal/session/verbdocs.tar.bz2) echo ./internal/session ;;
 	internal/learn/lessons/lessons.tar.bz2) echo ./internal/learn/lessons ;;
+	internal/tour/tours.tar.bz2) echo ./internal/tour ;;
 	internal/integration/assets.tar.bz2) echo ./internal/integration ;;
 	harness/manifests.tar.bz2) echo ./harness ;;
 	internal/releasenotes/notes.md.gz) echo ./internal/releasenotes ;;

@@ -168,6 +168,7 @@ func (m *OS) trackModalOverlays() {
 	opened, closed := open&^mo.open, mo.open&^open
 	mo.open = open
 	fade := m.fadeAllowed()
+	leave := fade && !m.tour.on
 	if opened != 0 {
 		m.endExits()
 	}
@@ -190,7 +191,7 @@ func (m *OS) trackModalOverlays() {
 			mo.fadeStart[i] = time.Time{}
 			mo.fading--
 		}
-		if fade && opened == 0 {
+		if leave && opened == 0 {
 			m.beginExit(i, now)
 		} else {
 			mo.exits[i].snap = false

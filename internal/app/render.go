@@ -973,7 +973,7 @@ func (m *OS) flushGraphicsForView() {
 		m.gotoPicker.open || m.buffers.open || m.navigator.open || m.ShowLayoutPicker || m.ShowHostPicker || m.ports.open || m.slowCmds.open || m.locate.open || m.ShowQuitMenu || m.DaemonRestartOpen() || m.ShowScrollbackBrowser ||
 		m.ShowLogs || m.msgView.open || m.relNotes.open || m.helpAnswer.open || m.ShowCacheStats ||
 		m.ShowSettings || m.ShowThemePicker || m.themeEditor.open || m.presetPicker.open || m.ShowKeybindManager || m.ShowAccentPicker || m.ShowTapeManager || m.ShowTapeReview ||
-		m.ShotPreview.Open || m.review.open || m.quickLook.open || m.switchPreviewOn()
+		m.ShotPreview.Open || m.review.open || m.quickLook.open || m.switchPreviewOn() || m.tour.on
 	if m.KittyPassthrough != nil {
 		m.KittyPassthrough.SetOverlayActive(hideImages)
 		m.KittyPassthrough.SetChromeOccluders(m.pipOccluders(m.kittyChrome))
