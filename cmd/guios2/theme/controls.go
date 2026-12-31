@@ -29,13 +29,18 @@ func PrimaryHover() s.Attr {
 		Motion(&ui.Transition{
 			Animation: ui.Animation{Duration: MotionFast, Ease: ui.EaseOut},
 			Opacity:   true,
-			Colors:    true,
 			Pose:      true,
 		}),
 		s.Hover(s.Opacity(0.92)),
 		s.Pressed(s.Scale(0.97), s.Opacity(0.86)),
 		s.Focused(s.BorderColor(s.Palette.Accent)),
 	)
+}
+
+// SoftShadow applies a subtle elevation shadow on light windows and none on
+// dark windows, where crisp borders separate floating surfaces.
+func SoftShadow() s.Attr {
+	return s.Shadow(s.BoxShadow{Y: 2, Blur: 6, Color: s.LightDark(s.RGBA(0, 0, 0, 0.14), s.Transparent)})
 }
 
 // RowHover applies the shared interactive row hover, subtle press, and focus

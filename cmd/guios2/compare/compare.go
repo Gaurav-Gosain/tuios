@@ -110,15 +110,15 @@ type attempt struct {
 
 // View is the Compare view. Make it with New and show it with View.
 type View struct {
-	o         Options
-	c         *ui.Context
-	gen       uint64
-	armedGen  uint64
-	verdictAt int64
-	focusOn   string
-	keepSig   string
-	judge     string
-	confirm   bool
+	o            Options
+	c            *ui.Context
+	gen          uint64
+	armedGen     uint64
+	verdictAt    int64
+	focusOn      string
+	keepSig      string
+	judge        string
+	confirm      bool
 	loading      *ui.Signal[bool]
 	err          *ui.Signal[string]
 	res          *ui.Signal[*result]
@@ -844,8 +844,9 @@ func (v *View) foot() {
 		ui.Text(func() string { w, _ := v.warn(); return w }).Style(s.FontSize(12), s.MaxLines(3), s.NoShrink(true),
 			s.TextColor(func() s.Color { _, c := v.warn(); return c() }))
 	})
-	ui.Row().Style(s.Gap(12), s.Align(s.Center), s.NoShrink(true), s.Width(s.Fill)).Children(func() {
-		ui.Row().Style(s.Gap(12), s.Align(s.Center), s.Grow(1), s.MinWidth(0)).Children(func() {
+	win := ui.Current().Size()
+	ui.Row().Style(s.Gap(12), s.Align(s.Center), s.NoShrink(true), s.Width(s.Fill), s.Overflow(s.ScrollX)).Children(func() {
+		ui.Row().Style(s.Gap(12), s.Align(s.Center), s.Grow(1), s.MinWidth(0), s.Overflow(s.Clip)).Hidden(func() bool { return win.Get().Width < 1060 }).Children(func() {
 			hint("A / B", "pick")
 			hint("← →", "step")
 			hint("↵", "open pane")

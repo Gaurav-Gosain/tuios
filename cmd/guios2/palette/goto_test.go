@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
@@ -172,6 +173,8 @@ func TestGotoFrame(t *testing.T) {
 		r.tt.SetScale(2)
 		r.tt.SetDark(dark)
 		r.gotoOpen(t, "goto_picker")
+		r.tt.Advance(300 * time.Millisecond)
+		r.tt.Frame()
 		name := "goto-light.png"
 		if dark {
 			name = "goto-dark.png"

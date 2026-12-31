@@ -270,7 +270,7 @@ var (
 	toolBackdrop = s.Of(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Width(s.Fill), s.Height(s.Fill),
 		s.Align(s.Center), s.Justify(s.Center), s.ZIndex(92))
 	toolCard = s.Of(s.Width(480), s.MaxWidth(540), s.Radius(14), s.BorderWidth(1), s.Padding(20), s.Gap(12),
-		s.Shadow(s.BoxShadow{Y: 4, Blur: 14, Color: s.RGBA(0, 0, 0, 0.22)}))
+		theme.SoftShadow())
 	toolBtn = s.Of(s.Height(30), s.Padding(0, 12), s.Radius(8), s.Align(s.Center), s.Justify(s.Center),
 		s.FontSize(12.5), s.FontWeight(s.Medium), s.Cursor(s.CursorPointer), s.NoShrink(true))
 	toolRail = s.Of(s.Position(s.Absolute), s.Top(theme.TopBar), s.Right(0), s.Bottom(0), s.Width(280),

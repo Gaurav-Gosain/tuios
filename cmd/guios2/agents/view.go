@@ -133,7 +133,7 @@ func (c *Controller) TopBar(st *store.Store) {
 					return sess.Name.Get()
 				}
 				return "Sessions"
-			}).Style(s.FontSize(13.5), s.FontWeight(s.Medium), s.TextColor(theme.Text2))
+			}).Style(s.FontSize(13.5), s.FontWeight(s.Medium), s.TextColor(theme.Text2), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"))
 		})
 		ui.Icon(icChevRight).Style(s.Width(13), s.Height(13), s.TextColor(theme.Text4))
 		ui.Text(func() string {
@@ -147,22 +147,22 @@ func (c *Controller) TopBar(st *store.Store) {
 			default:
 				return "Agents"
 			}
-		}).Style(s.FontSize(14), s.FontWeight(s.Semibold), s.TextColor(theme.Text))
+		}).Style(s.FontSize(14), s.FontWeight(s.Semibold), s.TextColor(theme.Text), s.SingleLine(true), s.NoShrink(true))
 		ui.Box().Style(s.Grow(1))
 		ui.Show(func() bool { return branch.Get() != "" }, func() {
 			ui.Row().Style(s.Direction(s.Horizontal), s.Gap(5), s.Align(s.Center), s.Margin(0, 8, 0, 0)).Children(func() {
 				ui.Icon(icBranch).Style(s.Width(13), s.Height(13), s.TextColor(theme.Text3))
-				ui.Text(branch.Get).Style(s.FontSize(12.5), s.TextColor(theme.Text3))
+				ui.Text(branch.Get).Style(s.FontSize(12.5), s.TextColor(theme.Text3), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"))
 			})
 		})
-		ui.Row().Style(crumbBtn, s.Background(theme.Fill)).Role(ui.RoleButton).Label("Show panes").OnClick(func() {
+		ui.Row().Style(crumbBtn, s.NoShrink(true), s.Background(theme.Fill)).Role(ui.RoleButton).Label("Show panes").OnClick(func() {
 			c.Open.Set(false)
 			if c.OnBack != nil {
 				c.OnBack()
 			}
 		}).Children(func() {
 			ui.Icon(icPrompt).Style(s.Width(14), s.Height(14), s.TextColor(theme.Text2))
-			ui.Text("Show panes").Style(s.FontSize(12.5), s.FontWeight(s.Medium), s.TextColor(theme.Text))
+			ui.Text("Show panes").Style(s.FontSize(12.5), s.FontWeight(s.Medium), s.TextColor(theme.Text), s.SingleLine(true), s.NoShrink(true))
 		})
 	})
 }
@@ -324,8 +324,18 @@ func (c *Controller) listColumn() {
 				ui.Text("New agent").Style(s.SingleLine(true))
 			})
 		})
-		ui.Row().Style(searchRow).Children(func() {
-			ui.Row().Style(searchWrap, s.Background(theme.Well), s.BorderColor(theme.Line)).Children(func() {
+		ui.Row().Style(searchRow, s.Dynamic(func() s.Attr {
+			if win.Get().Width < 820 {
+				return s.Of(s.Margin(0, 10, 12, 12), s.Gap(6))
+			}
+			return s.Attr{}
+		})).Children(func() {
+			ui.Row().Style(searchWrap, s.Background(theme.Well), s.BorderColor(theme.Line), s.Dynamic(func() s.Attr {
+				if win.Get().Width < 820 {
+					return s.Of(s.Padding(0, 8), s.Gap(6))
+				}
+				return s.Attr{}
+			})).Children(func() {
 				ui.Icon(icSearch).Style(s.Width(15), s.Height(15), s.TextColor(theme.Text3), s.NoShrink(true))
 				in := ui.TextInputBase(c.Query).Placeholder("Find an agent")
 				in.Style(searchIn, s.TextColor(theme.Text), s.PlaceholderColor(theme.Text3)).Label("Find an agent").FocusRing(false)
@@ -545,9 +555,9 @@ func (c *Controller) detailColumn() {
 			ui.DynamicOn(c.Selected.Get, func(string) {
 				row, ok := c.selectedRowPeek()
 				if !ok {
-					ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(8)).Children(func() {
+					ui.Column().Style(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Padding(14), s.Gap(8)).Children(func() {
 						ui.Icon(icSparkle).Style(s.Width(28), s.Height(28), s.TextColor(theme.Text4))
-						ui.Text("Select an agent to view its conversation.").Style(s.FontSize(13.5), s.TextColor(theme.Text3))
+						ui.Text("Select an agent to view its conversation.").Style(s.TextAlign(s.Center), s.FontSize(13.5), s.TextColor(theme.Text3))
 					})
 					return
 				}
@@ -562,7 +572,7 @@ func (c *Controller) detailColumn() {
 								Label("Hide subagents").OnClick(func() { c.SubagentsOpen.Set(false) }).
 								Children(func() { ui.Text("Hide") })
 						})
-						ui.Text("No child subagents are active for " + row.Name + ".").Style(s.FontSize(12), s.TextColor(theme.Text3))
+						ui.Text("No child subagents are active for "+row.Name+".").Style(s.FontSize(12), s.TextColor(theme.Text3))
 					})
 				})
 				ui.Dynamic(func() {

@@ -92,7 +92,7 @@ type Frame struct {
 var (
 	scrimStyle = s.Of(s.Background(theme.Scrim))
 	panelStyle = s.Of(s.Radius(Radius), s.Background(theme.Raised), s.BorderWidth(1), s.BorderColor(theme.Line2),
-		s.Shadow(s.BoxShadow{Y: 2, Blur: 6, Color: s.RGBA(0, 0, 0, 0.16)}), s.Overflow(s.Clip),
+		theme.SoftShadow(), s.Overflow(s.Clip),
 		s.Gap(0), s.TextColor(theme.Text))
 	headStyle = s.Of(s.Direction(s.Horizontal), s.Gap(14), s.Align(s.Center), s.Padding(Pad, Pad, 0, Pad))
 	tileStyle = s.Of(s.Width(TileBox), s.Height(TileBox), s.Radius(10), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center),
@@ -281,10 +281,11 @@ func Note(parts ...string) ui.Element {
 	return mixed(noteStyle, s.Of(s.TextColor(s.Palette.Text)), parts)
 }
 
-// Warn is a line with the warning sign, in the "needs you" colour.
+// Warn is a caution line with a red warning icon so amber stays reserved for
+// agents that need the user.
 func Warn(text string) ui.Element {
 	return ui.Row().Style(warnStyle).Children(func() {
-		ui.Icon(IconWarn).Style(s.Width(16), s.Height(16), s.TextColor(theme.Need), s.NoShrink(true))
+		ui.Icon(IconWarn).Style(s.Width(16), s.Height(16), s.TextColor(theme.Err), s.NoShrink(true))
 		ui.Text(text).Style(s.FontSize(13), s.TextColor(theme.Text2))
 	})
 }

@@ -154,8 +154,18 @@ var (
 func (sb *Sidebar) View(*store.Store) {
 	ui.Column().Style(column).Children(func() {
 		sb.searchRow()
-		sb.sections()
-		sb.metricsSection()
+		win := ui.Current().Size()
+		ui.Show(func() bool { return win.Get().Height < 720 }, func() {
+			ui.ScrollView().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0)).Children(func() {
+				ui.Column().Style(s.Width(s.Fill), s.MinHeight(590), s.NoShrink(true)).Children(func() {
+					sb.sections()
+					sb.metricsSection()
+				})
+			})
+		}, func() {
+			sb.sections()
+			sb.metricsSection()
+		})
 		ui.Box().Style(hairline, s.Background(theme.Line))
 		if sb.o.Transfers != nil {
 			transfers.Section(sb.o.Transfers)

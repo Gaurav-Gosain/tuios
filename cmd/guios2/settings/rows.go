@@ -76,12 +76,19 @@ func (w *Window) group(g group) {
 		if len(g.rows) == 0 {
 			return
 		}
+		win := ui.Current().Size()
+		compact := s.Dynamic(func() s.Attr {
+			if win.Get().Width < 660 {
+				return s.Of(s.Direction(s.Vertical), s.Align(s.Stretch), s.Gap(8), s.Padding(10))
+			}
+			return s.Attr{}
+		})
 		ui.Column().Style(rowsCard).Children(func() {
 			for i, r := range g.rows {
 				if i > 0 {
 					ui.Box().Style(rowDivider)
 				}
-				ui.Row().Style(rowBox).Children(func() {
+				ui.Row().Style(rowBox, compact).Children(func() {
 					ui.Column().Style(rowText).Children(func() {
 						ui.Text(r.label).Style(rowLabel)
 						switch {

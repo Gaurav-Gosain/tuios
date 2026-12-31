@@ -235,6 +235,8 @@ func TestFrame(t *testing.T) {
 		r.sh.SetWhere(InWorktree)
 		r.sh.SetAttempts(2)
 		r.tt.Frame()
+		r.tt.Advance(300 * time.Millisecond)
+		r.tt.Frame()
 		name := "spawn-light.png"
 		if dark {
 			name = "spawn-dark.png"

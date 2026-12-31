@@ -402,7 +402,7 @@ func (v *View) cannotShow() {
 
 func floating() s.Attr {
 	return s.Of(s.Position(s.Absolute), s.Radius(10), s.Background(theme.Raised), s.BorderWidth(1), s.BorderColor(theme.Line2),
-		s.Shadow(s.BoxShadow{Y: 2, Blur: 6, Color: s.RGBA(0, 0, 0, 0.16)}))
+		theme.SoftShadow())
 }
 
 func (v *View) iconButton(label string, svg *ui.SVG, fn func()) {

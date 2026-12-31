@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
@@ -40,6 +41,8 @@ func TestFrames(t *testing.T) {
 			}, 1200, 760, ui.TesterOptions{Dark: dark})
 			tt.SetScale(2)
 			n.Open("")
+			tt.Frame()
+			tt.Advance(300 * time.Millisecond)
 			tt.Frame()
 			name := "nav-" + layout + "-light.png"
 			if dark {

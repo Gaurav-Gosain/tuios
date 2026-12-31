@@ -585,28 +585,31 @@ func (sc *Screen) TopBar(st *store.Store) {
 		}
 	}
 	bar := ui.Current().TitleBar()
+	win := ui.Current().Size()
+	compact := func() bool { return win.Get().Width < 960 }
+
 	ui.Row().Style(pvTopBar, s.PaddingEnd(func() float32 { return bar.Get().Right + 16 })).DragWindow().Children(func() {
 		ui.Row().Style(pvCrumb).Role(ui.RoleButton).Label("Show panes").OnClick(back).Children(func() {
 			ui.Icon(pvIcChevLeft).Style(s.Width(14), s.Height(14), s.TextColor(theme.Text3))
-			ui.Text(sessName).Style(s.FontSize(13.5), s.FontWeight(s.Medium), s.TextColor(theme.Text2))
+			ui.Text(sessName).Style(s.FontSize(13.5), s.FontWeight(s.Medium), s.TextColor(theme.Text2), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"))
 		})
 		ui.Icon(pvIcChevRight).Style(s.Width(13), s.Height(13), s.TextColor(theme.Text3))
-		ui.Text("Preview").Style(s.FontSize(14), s.FontWeight(s.Semibold), s.TextColor(theme.Text))
+		ui.Text("Preview").Style(s.FontSize(14), s.FontWeight(s.Semibold), s.TextColor(theme.Text), s.SingleLine(true), s.NoShrink(true))
 		ui.Box().Style(s.Grow(1))
 		ui.Show(func() bool { return sc.Selected.Get() > 0 }, func() {
 			ui.Text(func() string {
 				return fmt.Sprintf("http://localhost:%d%s", sc.Selected.Get(), sc.Path.Get())
-			}).Style(s.Font(sc.opts.MonoFont), s.FontSize(12), s.TextColor(theme.Text3), s.MarginEnd(8))
+			}).Style(s.Font(sc.opts.MonoFont), s.FontSize(12), s.TextColor(theme.Text3), s.MarginEnd(8), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"))
 		})
-		ui.Row().Style(pvCrumb, s.Background(theme.Fill), s.BorderWidth(1), s.BorderColor(theme.Line)).
+		ui.Row().Style(pvCrumb, s.NoShrink(true), s.Background(theme.Fill), s.BorderWidth(1), s.BorderColor(theme.Line)).
 			Role(ui.RoleButton).Label("Refresh servers").OnClick(func() { sc.Refresh(sc.Host.Peek(), sc.Session.Peek()) }).Children(func() {
 			ui.Icon(pvIcRefresh).Style(s.Width(13), s.Height(13), s.TextColor(theme.Text2))
-			ui.Text("Refresh").Style(s.FontSize(12.5), s.FontWeight(s.Medium), s.TextColor(theme.Text))
+			ui.Text("Refresh").Style(s.FontSize(12.5), s.FontWeight(s.Medium), s.TextColor(theme.Text), s.SingleLine(true), s.NoShrink(true)).Hidden(compact)
 		})
-		ui.Row().Style(pvCrumb, s.Background(theme.Fill), s.BorderWidth(1), s.BorderColor(theme.Line)).
+		ui.Row().Style(pvCrumb, s.NoShrink(true), s.Background(theme.Fill), s.BorderWidth(1), s.BorderColor(theme.Line)).
 			Role(ui.RoleButton).Label("Show panes").OnClick(back).Children(func() {
 			ui.Icon(pvIcTerm).Style(s.Width(14), s.Height(14), s.TextColor(theme.Text2))
-			ui.Text("Show panes").Style(s.FontSize(12.5), s.FontWeight(s.Medium), s.TextColor(theme.Text))
+			ui.Text("Show panes").Style(s.FontSize(12.5), s.FontWeight(s.Medium), s.TextColor(theme.Text), s.SingleLine(true), s.NoShrink(true)).Hidden(compact)
 		})
 	})
 }
@@ -634,7 +637,13 @@ func (sc *Screen) View() {
 }
 
 func (sc *Screen) leftColumn() {
-	ui.Column().Style(pvLeftPane, s.Background(theme.Pane), s.BorderColor(theme.Line)).Children(func() {
+	win := ui.Current().Size()
+	ui.Column().Style(pvLeftPane, s.Width(func() float32 {
+		if win.Get().Width < 960 {
+			return 176
+		}
+		return 250
+	}), s.Background(theme.Pane), s.BorderColor(theme.Line)).Children(func() {
 		ui.Row().Style(pvHead, s.Background(theme.PaneHdr), s.BorderColor(theme.Line)).Children(func() {
 			ui.Icon(pvIcGlobe).Style(s.Width(15), s.Height(15), s.TextColor(theme.Text2))
 			ui.Text("Dev servers").Style(s.FontSize(14.5), s.FontWeight(s.Semibold), s.TextColor(theme.Text), s.Grow(1))
@@ -689,6 +698,8 @@ func (sc *Screen) leftColumn() {
 }
 
 func (sc *Screen) rightColumn() {
+	win := ui.Current().Size()
+	compact := func() bool { return win.Get().Width < 960 }
 	ui.Column().Style(pvRightPane, s.Background(theme.Pane), s.BorderColor(theme.Line)).Children(func() {
 		ui.Row().Style(pvHead, s.Background(theme.PaneHdr), s.BorderColor(theme.Line)).Children(func() {
 			ui.Text(func() string {
@@ -699,11 +710,11 @@ func (sc *Screen) rightColumn() {
 					return fmt.Sprintf("Port %d", p)
 				}
 				return "Page preview"
-			}).Style(s.FontSize(14), s.FontWeight(s.Semibold), s.TextColor(theme.Text), s.Grow(1), s.SingleLine(true), s.Ellipsis("…"))
+			}).Style(s.FontSize(14), s.FontWeight(s.Semibold), s.TextColor(theme.Text), s.Grow(1), s.SingleLine(true), s.Ellipsis("…")).Hidden(compact)
 			in := ui.TextInputBase(sc.Path).Placeholder("/").OnSubmit(func() {
 				sc.OpenServer(sc.Selected.Peek(), sc.Path.Peek())
 			})
-			in.Style(s.Width(160), s.Height(30), s.Padding(0, 10), s.Radius(7), s.BorderWidth(1),
+			in.Style(s.Width(160), s.MinWidth(0), s.Shrink(1), s.Height(30), s.Padding(0, 10), s.Radius(7), s.BorderWidth(1),
 				s.Background(theme.Well), s.BorderColor(theme.Line), s.Font(sc.opts.MonoFont), s.FontSize(12),
 				s.TextColor(theme.Text), s.PlaceholderColor(theme.Text3)).Label("Page path").FocusRing(false)
 			ui.ButtonBase().Style(pvBtn, s.Background(theme.Fill), s.BorderColor(theme.Line), s.TextColor(theme.Text)).
@@ -745,9 +756,9 @@ func (sc *Screen) rightColumn() {
 			ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Height(s.Fill), s.MinHeight(0)).Children(func() {
 				ui.Dynamic(func() {
 					if sc.Selected.Get() == 0 {
-						ui.Column().Style(s.Padding(40), s.Align(s.Center), s.Gap(6)).Children(func() {
-							ui.Text("Select a dev server").Style(s.FontSize(14), s.FontWeight(s.Semibold), s.TextColor(theme.Text))
-							ui.Text("Pick an element on the live page to send a note to the agent.").Style(s.FontSize(12.5), s.TextColor(theme.Text3))
+						ui.Column().Style(s.Grow(1), s.Justify(s.Center), s.Padding(16), s.Align(s.Center), s.Gap(6)).Children(func() {
+							ui.Text("Select a dev server").Style(s.TextAlign(s.Center), s.FontSize(14), s.FontWeight(s.Semibold), s.TextColor(theme.Text))
+							ui.Text("Pick an element on the live page to send a note to the agent.").Style(s.TextAlign(s.Center), s.FontSize(12.5), s.TextColor(theme.Text3))
 						})
 						return
 					}
@@ -775,7 +786,7 @@ func (sc *Screen) rightColumn() {
 					return "Hover outlines an element. Click opens a note. Esc leaves."
 				}
 				return "Notes include the selector and visible text."
-			}).Style(s.FontSize(12), s.TextColor(theme.Text3))
+			}).Style(s.FontSize(12), s.MinWidth(0), s.MaxLines(2), s.Ellipsis("…"), s.TextColor(theme.Text3))
 		})
 	})
 }
@@ -934,7 +945,7 @@ func (sc *Screen) sideNotePanel() {
 		ui.Column().Style(pvSideNote, s.Background(theme.AskCard), s.BorderColor(theme.Line)).Children(func() {
 			ui.Row().Style(s.Direction(s.Horizontal), s.Gap(8), s.Align(s.Center), s.Width(s.Fill)).Children(func() {
 				ui.Icon(pvIcComment).Style(s.Width(14), s.Height(14), s.TextColor(theme.AccentText))
-				ui.Text("Note on " + el.Role).Style(s.FontSize(13.5), s.FontWeight(s.Semibold), s.TextColor(theme.Text), s.Grow(1))
+				ui.Text("Note on "+el.Role).Style(s.FontSize(13.5), s.FontWeight(s.Semibold), s.TextColor(theme.Text), s.Grow(1))
 				ui.ButtonBase().Style(pvBtn, s.Height(26), s.Background(theme.Fill), s.BorderColor(theme.Line), s.TextColor(theme.Text3)).
 					Label("Cancel comment").OnClick(func() { sc.Picked.Set(nil) }).
 					Children(func() { ui.Text("Esc") })

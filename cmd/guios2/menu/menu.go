@@ -42,7 +42,7 @@ func Apply() { ui.Current().SetMenuPresentation(ui.PopoverMenus) }
 // as the menu opens. The build function runs again as the theme changes.
 func Look(m *ui.Menu) {
 	m.Style(s.Radius(Radius), s.Padding(5), s.MinWidth(200), s.Background(theme.Raised()), s.BorderWidth(1), s.BorderColor(theme.Line2()),
-		s.Shadow(s.BoxShadow{Y: 2, Blur: 6, Color: s.RGBA(0, 0, 0, 0.16)}), s.TextColor(theme.Text()), s.FontSize(13))
+		s.Shadow(s.BoxShadow{Y: 2, Blur: 6, Color: s.LightDark(s.RGBA(0, 0, 0, 0.14), s.Transparent)}), s.TextColor(theme.Text()), s.FontSize(13))
 	m.ItemStyle(row)
 	m.SeparatorStyle(s.Margin(4, 8), s.Background(theme.Line()))
 	m.MaxWidth(MaxWidth)

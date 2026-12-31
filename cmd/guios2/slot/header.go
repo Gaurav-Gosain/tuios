@@ -180,8 +180,14 @@ func paneSubtitle(p Pane) string {
 func Header(p Pane) {
 	hovered := ui.NewSignal(false)
 	multi := ui.NewMemo(func() bool { return len(p.Session.Panes.Get()) > 1 })
+	tiny := func() bool { return multi.Get() && p.Rect != nil && p.Rect.Get().W < 108 }
 	c := ui.Current()
-	row := ui.Row().Style(header, s.Background(func() s.Color {
+	row := ui.Row().Style(header, s.Dynamic(func() s.Attr {
+		if tiny() {
+			return s.Of(s.Padding(0, 4), s.Gap(0), s.Justify(s.Center))
+		}
+		return s.Attr{}
+	}), s.Background(func() s.Color {
 		if p.Focused.Get() {
 			return theme.PaneHdrFocus()
 		}
@@ -195,7 +201,7 @@ func Header(p Pane) {
 		})
 	}
 	row.Children(func() {
-		ui.Row().Style(leftGroup).Children(func() {
+		ui.Row().Style(leftGroup).Hidden(tiny).Children(func() {
 			tile(p)
 			ui.Text(p.Title).Style(title, s.TextColor(func() s.Color {
 				if multi.Get() && !p.Focused.Get() {
@@ -219,7 +225,7 @@ func Header(p Pane) {
 		exited := ui.NewMemo(func() bool { return sigGet(p.Status) == proto.Exited })
 		mf := ui.NewMemo(func() bool { return p.Multifocus != nil && p.Multifocus() })
 		acc := ui.NewMemo(func() string { return sigGet(p.Accent) })
-		ui.Show(func() bool { return exited.Get() || mf.Get() || acc.Get() != "" }, func() {
+		ui.Show(func() bool { return !tiny() && (exited.Get() || mf.Get() || acc.Get() != "") }, func() {
 			ui.Show(func() bool { return acc.Get() != "" }, func() {
 				ui.Box().Style(s.Width(8), s.Height(8), s.Radius(4), s.NoShrink(true), s.Background(func() s.Color { return theme.NamedAccentColor(acc.Get()) }))
 			})
@@ -234,7 +240,7 @@ func Header(p Pane) {
 			})
 		})
 		ui.Show(func() bool { return hovered.Get() || multi.Get() }, func() {
-			paneButtons(p, multi, hovered)
+			paneButtons(p, multi, hovered, tiny)
 		})
 	})
 }
@@ -319,9 +325,9 @@ func PaneRunning(p *store.Pane) bool {
 	return true
 }
 
-func paneButtons(p Pane, multi ui.Reader[bool], hovered ui.Reader[bool]) {
-	canClose := func() bool { return multi.Get() || sigGet(p.Status) == proto.Exited }
-	showSplit := func() bool { return p.Focused.Get() || hovered.Get() }
+func paneButtons(p Pane, multi ui.Reader[bool], hovered ui.Reader[bool], tiny func() bool) {
+	canClose := func() bool { return !tiny() && (multi.Get() || sigGet(p.Status) == proto.Exited) }
+	showSplit := func() bool { return (p.Rect == nil || p.Rect.Get().W >= 152) && (p.Focused.Get() || hovered.Get()) }
 	confirmClose := ui.NewSignal(false)
 	sess, id := p.Session.ID, p.ID
 	requestClose := func() {

@@ -188,7 +188,7 @@ func (m *Mode) rowSpans(y int, th *terminal.Theme, pal *theme.Palette) []ui.Span
 		return m.hintSpans(y, th, pal)
 	}
 	looks := [...][]s.Attr{
-		found:  {s.Background(pal.NeedSoft)},
+		found:  {s.Background(pal.AccentSoft)},
 		cursor: {s.Background(pal.Accent), s.TextColor(pal.AccentInk)},
 	}
 	from, to, sel := m.span(y)
@@ -270,7 +270,7 @@ func (m *Mode) hintSpans(y int, th *terminal.Theme, pal *theme.Palette) []ui.Spa
 			n := min(len(h.label), h.n)
 			spans = append(spans,
 				ui.Span{Text: h.label[:n], Style: s.Of(s.Background(pal.Accent), s.TextColor(pal.AccentInk), s.FontWeight(s.Bold))},
-				ui.Span{Text: string(row[h.x+n : h.x+h.n]), Style: s.Of(base, s.Background(pal.NeedSoft))})
+				ui.Span{Text: string(row[h.x+n : h.x+h.n]), Style: s.Of(base, s.Background(pal.AccentSoft))})
 		} else {
 			spans = append(spans, ui.Span{Text: string(row[h.x : h.x+h.n]), Style: base})
 		}

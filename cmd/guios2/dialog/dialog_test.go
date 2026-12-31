@@ -173,6 +173,8 @@ func TestFrame(t *testing.T) {
 		tt.SetScale(2)
 		tt.SetDark(dark)
 		tt.Frame()
+		tt.Advance(300 * time.Millisecond)
+		tt.Frame()
 		name := "dialog-light.png"
 		if dark {
 			name = "dialog-dark.png"

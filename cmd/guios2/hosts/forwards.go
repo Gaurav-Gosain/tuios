@@ -236,7 +236,7 @@ var (
 	fwdBackdrop = s.Of(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Width(s.Fill), s.Height(s.Fill),
 		s.Align(s.Center), s.Justify(s.Center), s.ZIndex(90))
 	fwdCard = s.Of(s.Width(480), s.MaxWidth(520), s.Radius(14), s.BorderWidth(1), s.Padding(20), s.Gap(14),
-		s.Shadow(s.BoxShadow{Y: 4, Blur: 14, Color: s.RGBA(0, 0, 0, 0.22)}))
+		theme.SoftShadow())
 	fwdInput = s.Of(s.Height(34), s.Padding(0, 10), s.Radius(8), s.BorderWidth(1), s.FontSize(13), s.Grow(1), s.MinWidth(0))
 	fwdBtn   = s.Of(s.Height(34), s.Padding(0, 12), s.Radius(8), s.Align(s.Center), s.Justify(s.Center), s.FontSize(13), s.FontWeight(s.Medium), s.Cursor(s.CursorPointer), s.NoShrink(true))
 )

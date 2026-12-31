@@ -227,7 +227,7 @@ func (w *Window) editorView() {
 		dialog.Label(locales.ThemeEditName())
 		ui.Row().Style(editRows).Children(func() {
 			if e.fresh {
-				field(e.id, e.draft.ID, 220, true)
+				field(e.id, e.draft.ID, 260, true)
 			} else {
 				ui.Text(themeName(e.draft.ID)).Style(s.FontSize(13.5))
 			}

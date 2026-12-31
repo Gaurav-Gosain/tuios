@@ -354,7 +354,9 @@ func (w *Window) View() {
 			}
 			ui.Box().Style(navTitle).Children(func() { ui.Text(locales.SettingsTitle()) })
 			w.search()
-			ui.For(func() []string { return w.navPages() }, func(id string) string { return id }, func(id string) { w.navRow(find(id)) })
+			ui.ScrollView().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill), s.Gap(2)).Children(func() {
+				ui.For(func() []string { return w.navPages() }, func(id string) string { return id }, func(id string) { w.navRow(find(id)) })
+			})
 			ui.Show(func() bool { return len(w.navPages()) == 0 }, func() { ui.Text(locales.CommonNoResults()).Style(none) })
 		})
 		bar := ui.Current().TitleBar()

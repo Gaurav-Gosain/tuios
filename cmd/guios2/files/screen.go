@@ -444,21 +444,21 @@ func (sc *Screen) TopBar(st *store.Store) {
 	ui.Row().Style(scTopBar, s.PaddingEnd(func() float32 { return bar.Get().Right + 16 })).DragWindow().Children(func() {
 		ui.Row().Style(scCrumb).Role(ui.RoleButton).Label("Show panes").OnClick(back).Children(func() {
 			ui.Icon(icChevLeft).Style(s.Width(14), s.Height(14), s.TextColor(theme.Text3))
-			ui.Text(sessName).Style(s.FontSize(13.5), s.FontWeight(s.Medium), s.TextColor(theme.Text2))
+			ui.Text(sessName).Style(s.FontSize(13.5), s.FontWeight(s.Medium), s.TextColor(theme.Text2), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"))
 		})
 		ui.Icon(icChevRight).Style(s.Width(13), s.Height(13), s.TextColor(theme.Text3))
-		ui.Text("Files").Style(s.FontSize(14), s.FontWeight(s.Semibold), s.TextColor(theme.Text))
+		ui.Text("Files").Style(s.FontSize(14), s.FontWeight(s.Semibold), s.TextColor(theme.Text), s.SingleLine(true), s.NoShrink(true))
 		ui.Box().Style(s.Grow(1))
 		ui.Show(func() bool { return branch() != "" }, func() {
 			ui.Row().Style(s.Direction(s.Horizontal), s.Gap(5), s.Align(s.Center), s.MarginEnd(10)).Children(func() {
 				ui.Icon(icBranch).Style(s.Width(13), s.Height(13), s.TextColor(theme.Text3))
-				ui.Text(branch).Style(s.FontSize(12.5), s.TextColor(theme.Text3))
+				ui.Text(branch).Style(s.FontSize(12.5), s.TextColor(theme.Text3), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"))
 			})
 		})
-		ui.Row().Style(scCrumb, s.Background(theme.Fill), s.BorderWidth(1), s.BorderColor(theme.Line)).
+		ui.Row().Style(scCrumb, s.NoShrink(true), s.Background(theme.Fill), s.BorderWidth(1), s.BorderColor(theme.Line)).
 			Role(ui.RoleButton).Label("Show panes").OnClick(back).Children(func() {
 			ui.Icon(icTerm).Style(s.Width(14), s.Height(14), s.TextColor(theme.Text2))
-			ui.Text("Show panes").Style(s.FontSize(12.5), s.FontWeight(s.Medium), s.TextColor(theme.Text))
+			ui.Text("Show panes").Style(s.FontSize(12.5), s.FontWeight(s.Medium), s.TextColor(theme.Text), s.SingleLine(true), s.NoShrink(true))
 		})
 	})
 }

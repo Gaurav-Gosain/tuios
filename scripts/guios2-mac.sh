@@ -21,7 +21,8 @@ bin="$app/Contents/MacOS"
 res="$app/Contents/Resources"
 mkdir -p "$bin" "$res"
 go build -p 2 -trimpath -ldflags "-s -w -X github.com/Gaurav-Gosain/tuios/internal/guios/client.Version=$version" -o "$bin/guios" ./cmd/guios2
-CGO_ENABLED=0 GOFLAGS="$(scripts/goflags.sh)" go build -p 2 -trimpath -ldflags "-s -w -X main.version=$version $(scripts/ldflags.sh)" -o "$bin/tuios" ./cmd/tuios
+GOOS= GOARCH= go run ./scripts/deferoverlay
+CGO_ENABLED=0 GOFLAGS="$(scripts/goflags.sh)" go build -p 2 -overlay=.dev/overlay/overlay.json -trimpath -ldflags "-s -w -X main.version=$version $(scripts/ldflags.sh)" -o "$bin/tuios" ./cmd/tuios
 
 manifest=$(go list -f '{{.Dir}}' github.com/Gaurav-Gosain/mygo/v2/plugins/terminal)/mygo-plugin.json
 key="libraries.0.files.darwin-$arch"

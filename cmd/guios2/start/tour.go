@@ -39,7 +39,7 @@ func (st *Start) saw(id string) {
 var (
 	tourCard = s.Of(s.Position(s.Absolute), s.Right(16), s.Bottom(16), s.Width(340), s.ZIndex(900), s.Radius(12),
 		s.Background(theme.Raised), s.BorderWidth(1), s.BorderColor(theme.Line2), s.Padding(14, 16), s.Gap(10),
-		s.Shadow(s.BoxShadow{Y: 2, Blur: 6, Color: s.RGBA(0, 0, 0, 0.16)}), s.TextColor(theme.Text))
+		theme.SoftShadow(), s.TextColor(theme.Text))
 	tourHead  = s.Of(s.Direction(s.Horizontal), s.Gap(8), s.Align(s.Center))
 	tourLabel = s.Of(s.FontSize(12), s.FontWeight(s.Semibold), s.TextColor(theme.AccentText), s.SingleLine(true))
 	tourCount = s.Of(s.FontSize(12), s.TextColor(theme.Text3), s.SingleLine(true), s.Grow(1), s.TextAlign(s.End))

@@ -668,7 +668,7 @@ func (v *View) theme() *editor.Theme {
 	if c.Theme().Dark {
 		p = dark
 	}
-	t.Background, t.Added, t.Deleted, t.Modified = p.Pane, p.Ok, p.Err, p.Need
+	t.Background, t.Added, t.Deleted, t.Modified = p.Pane, p.Ok, p.Err, p.Accent
 	return t
 }
 

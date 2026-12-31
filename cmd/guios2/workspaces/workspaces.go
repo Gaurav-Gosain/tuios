@@ -59,13 +59,13 @@ func Name(w proto.Workspace) string {
 }
 
 var (
-	track    = s.Of(s.Direction(s.Horizontal), s.Height(34), s.Padding(0, 4), s.Gap(3), s.Radius(9), s.Align(s.Center), s.NoShrink(true), s.BorderWidth(1))
-	pill     = s.Of(s.Direction(s.Horizontal), s.Height(26), s.MinWidth(30), s.Padding(0, 11), s.Gap(6), s.Radius(7), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer))
+	track    = s.Of(s.Direction(s.Horizontal), s.Height(34), s.Padding(0, 4), s.Gap(3), s.Radius(9), s.Align(s.Center), s.MinWidth(0), s.Shrink(0.25), s.Overflow(s.ScrollX), s.BorderWidth(1))
+	pill     = s.Of(s.Direction(s.Horizontal), s.Height(26), s.NoShrink(true), s.MinWidth(30), s.Padding(0, 11), s.Gap(6), s.Radius(7), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer))
 	numLabel = s.Of(s.FontSize(12.5), s.FontWeight(s.Semibold), s.SingleLine(true), s.FontFeatures("tnum"))
 	label    = s.Of(s.FontSize(13), s.FontWeight(s.Medium), s.SingleLine(true), s.MaxWidth(104), s.Ellipsis("…"), s.FontFeatures("tnum"))
 	minCount = s.Of(s.FontSize(12.5), s.SingleLine(true), s.FontFeatures("tnum"))
 	dot      = s.Of(s.Width(7), s.Height(7), s.Radius(3.5), s.NoShrink(true))
-	add      = s.Of(s.Width(28), s.Height(26), s.Radius(7), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer),
+	add      = s.Of(s.Width(28), s.NoShrink(true), s.Height(26), s.Radius(7), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer),
 		s.Hover(s.Background(s.Palette.SurfacePressed), s.TextColor(s.Palette.Text)))
 	addIcon = s.Of(s.Width(14), s.Height(14))
 	input   = s.Of(s.Width(96), s.Height(24), s.Padding(0, 6), s.Radius(5), s.FontSize(13), s.FontWeight(s.Medium))
@@ -132,6 +132,8 @@ func workspacePill(st *store.Store, sess *store.Session, n int, renaming *ui.Sig
 	over := ui.NewSignal(false)
 	hovered := ui.NewSignal(false)
 	editing := ui.NewMemo(func() bool { return renaming.Get() == n })
+	win := ui.Current().Size()
+	numbered := func() bool { return win.Get().Width < 820 && len(sess.Workspaces.Get()) >= 3 }
 	ui.Row().Style(pill,
 		s.Background(func() s.Color {
 			switch {
@@ -177,7 +179,7 @@ func workspacePill(st *store.Store, sess *store.Session, n int, renaming *ui.Sig
 		})).
 		Children(func() {
 			ui.Show(editing.Get, func() { renameInput(st, sess, w.Peek(), renaming) }, func() {
-				ui.Show(func() bool { return w.Get().Name != "" }, func() {
+				ui.Show(func() bool { return !numbered() && w.Get().Name != "" }, func() {
 					ui.Text(strconv.Itoa(n)).Style(numLabel, s.TextColor(func() s.Color {
 						if shown.Get() {
 							return theme.AccentInk().Alpha(0.75)
@@ -185,7 +187,12 @@ func workspacePill(st *store.Store, sess *store.Session, n int, renaming *ui.Sig
 						return theme.Text4()
 					}))
 				})
-				ui.Text(func() string { return Name(w.Get()) }).Style(label, s.TextColor(func() s.Color {
+				ui.Text(func() string {
+					if numbered() {
+						return strconv.Itoa(n)
+					}
+					return Name(w.Get())
+				}).Style(label, s.TextColor(func() s.Color {
 					if shown.Get() {
 						return theme.AccentInk()
 					}

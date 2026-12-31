@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
@@ -131,6 +132,8 @@ func TestPluginDialogFrame(t *testing.T) {
 		r.tt.SetDark(dark)
 		r.send(ask("dev.build-status", "ui"))
 		r.a.typed.Set("allow")
+		r.tt.Frame()
+		r.tt.Advance(300 * time.Millisecond)
 		r.tt.Frame()
 		name := "plugin-light.png"
 		if dark {

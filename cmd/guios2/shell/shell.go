@@ -62,22 +62,22 @@ var (
 	sidebar     = s.Of(s.Height(s.Fill), s.NoShrink(true), s.Padding(0, 12, 10, 12), s.Gap(2), s.BorderWidth(0, 1, 0, 0))
 	main        = s.Of(s.Grow(1), s.Height(s.Fill), s.MinWidth(0), s.Overflow(s.Clip))
 	modeLayer   = s.Of(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Width(s.Fill), s.Height(s.Fill))
-	topBar    = s.Of(s.Direction(s.Horizontal), s.Height(theme.TopBar), s.Padding(0, 16, 0, 16), s.Gap(12), s.Align(s.Center), s.NoShrink(true))
-	nameText  = s.Of(s.FontSize(15.5), s.FontWeight(s.Semibold), s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.Ellipsis("…"))
-	metaText  = s.Of(s.FontSize(13.5), s.SingleLine(true), s.MinWidth(0), s.Shrink(2), s.Ellipsis("…"))
-	branchBox = s.Of(s.Direction(s.Horizontal), s.Gap(6), s.Align(s.Center), s.NoShrink(true))
-	branchIc  = s.Of(s.Width(14), s.Height(14), s.NoShrink(true))
-	segments  = s.Of(s.Direction(s.Horizontal), s.Padding(3), s.Gap(2), s.Radius(9))
-	segment   = s.Of(s.Width(30), s.Height(26), s.Radius(6), s.Align(s.Center), s.Justify(s.Center), s.FontSize(13), s.FontWeight(s.Medium))
-	label     = s.Of(s.FontSize(12.5), s.FontWeight(s.Medium), s.Padding(16, 10, 6, 10))
-	row       = s.Of(s.Direction(s.Horizontal), s.Height(36), s.Padding(0, 10), s.Gap(8), s.Align(s.Center), s.Radius(8))
-	rowName   = s.Of(s.FontSize(13.5), s.FontWeight(s.Medium), s.SingleLine(true), s.Shrink(1))
-	rowMeta   = s.Of(s.FontSize(12.5), s.SingleLine(true), s.Shrink(1))
-	rowCount  = s.Of(s.FontSize(12.5), s.Grow(1), s.TextAlign(s.End))
-	head      = s.Of(s.Direction(s.Horizontal), s.Height(theme.TopBar), s.Align(s.Center), s.NoShrink(true))
-	lightsRow = s.Of(s.Direction(s.Horizontal), s.Gap(8), s.PaddingStart(8), s.Align(s.Center), s.NoShrink(true))
-	lightDot  = s.Of(s.Width(12), s.Height(12), s.Radius(6), s.NoShrink(true))
-	topBtn    = s.Of(s.Width(30), s.Height(30), s.Radius(7), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true), s.Cursor(s.CursorPointer),
+	topBar      = s.Of(s.Direction(s.Horizontal), s.Height(theme.TopBar), s.Padding(0, 16, 0, 16), s.Gap(12), s.Align(s.Center), s.NoShrink(true))
+	nameText    = s.Of(s.FontSize(15.5), s.FontWeight(s.Semibold), s.SingleLine(true), s.MinWidth(0), s.Shrink(1), s.Ellipsis("…"))
+	metaText    = s.Of(s.FontSize(13.5), s.SingleLine(true), s.MinWidth(0), s.Shrink(2), s.Ellipsis("…"))
+	branchBox   = s.Of(s.Direction(s.Horizontal), s.Gap(6), s.Align(s.Center), s.MinWidth(0), s.Shrink(2), s.Overflow(s.Clip))
+	branchIc    = s.Of(s.Width(14), s.Height(14), s.NoShrink(true))
+	segments    = s.Of(s.Direction(s.Horizontal), s.Padding(3), s.Gap(2), s.Radius(9))
+	segment     = s.Of(s.Width(30), s.Height(26), s.Radius(6), s.Align(s.Center), s.Justify(s.Center), s.FontSize(13), s.FontWeight(s.Medium))
+	label       = s.Of(s.FontSize(12.5), s.FontWeight(s.Medium), s.Padding(16, 10, 6, 10))
+	row         = s.Of(s.Direction(s.Horizontal), s.Height(36), s.Padding(0, 10), s.Gap(8), s.Align(s.Center), s.Radius(8))
+	rowName     = s.Of(s.FontSize(13.5), s.FontWeight(s.Medium), s.SingleLine(true), s.Shrink(1))
+	rowMeta     = s.Of(s.FontSize(12.5), s.SingleLine(true), s.Shrink(1))
+	rowCount    = s.Of(s.FontSize(12.5), s.Grow(1), s.TextAlign(s.End))
+	head        = s.Of(s.Direction(s.Horizontal), s.Height(theme.TopBar), s.Align(s.Center), s.NoShrink(true))
+	lightsRow   = s.Of(s.Direction(s.Horizontal), s.Gap(8), s.PaddingStart(8), s.Align(s.Center), s.NoShrink(true))
+	lightDot    = s.Of(s.Width(12), s.Height(12), s.Radius(6), s.NoShrink(true))
+	topBtn      = s.Of(s.Width(30), s.Height(30), s.Radius(7), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true), s.Cursor(s.CursorPointer),
 		s.Hover(s.Background(s.Palette.SurfacePressed), s.TextColor(s.Palette.Text)))
 	topBtnIc = s.Of(s.Width(16), s.Height(16))
 	connWrap = s.Of(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Padding(24))
@@ -101,10 +101,16 @@ func (sh *Shell) View() {
 	c.Root().Style(s.Background(theme.Base), s.TextColor(theme.Text))
 	win := c.Size()
 	bar := c.TitleBar()
+	sidebarVisible := func() bool {
+		if win.Get().Width < 640 && sh.opts.ModeActive != nil && sh.opts.ModeView != nil && sh.opts.ModeActive() {
+			return false
+		}
+		return sh.SidebarShown.Get()
+	}
 	sbW := func() float32 { return theme.SidebarWidthFor(win.Get().Width) }
 	stageSize := func() ui.Size {
 		w := win.Get()
-		if sh.SidebarShown.Get() {
+		if sidebarVisible() {
 			w.Width -= sbW()
 		}
 		w.Height -= theme.TopBar
@@ -115,19 +121,19 @@ func (sh *Shell) View() {
 		ui.Box().Style(sidebarWrap,
 			theme.MotionSidebarStyle(),
 			s.Width(func() float32 {
-				if sh.SidebarShown.Get() {
+				if sidebarVisible() {
 					return sbW()
 				}
 				return 0
 			}),
 			s.Opacity(func() float32 {
-				if sh.SidebarShown.Get() {
+				if sidebarVisible() {
 					return 1
 				}
 				return 0
 			}),
 		).Children(func() {
-			ui.Show(sh.SidebarShown, func() {
+			ui.Show(sidebarVisible, func() {
 				ui.Column().Style(sidebar, s.Width(sbW), theme.MotionSidebarInnerStyle(), s.Background(theme.SidebarBg), s.BorderColor(theme.Line)).Children(func() {
 					ui.Row().Style(head, s.PaddingStart(func() float32 {
 						if sh.opts.ShowTrafficLights {
@@ -157,23 +163,27 @@ func (sh *Shell) View() {
 		})
 		ui.Column().Style(main).Children(func() {
 			if sh.opts.ModeActive != nil && sh.opts.ModeView != nil {
+				ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill)).Hidden(sh.opts.ModeActive).Children(func() {
+					sh.topBar()
+					ui.Show(func() bool { return sh.Store.Conn.Get().Phase != store.Connected }, func() {
+						connView(sh.Store.Conn.Get, sh.opts.RetryConnect)
+					}, func() {
+						stage(sh.Store, stageSize, sh.opts.Empty, sh.opts.LabelsActive)
+					})
+				})
 				ui.Show(sh.opts.ModeActive, func() {
 					ui.Column().Style(modeLayer, theme.MotionPageStyle(), s.Background(theme.Base)).Children(func() {
 						if sh.opts.ModeTopBar != nil {
-							sh.opts.ModeTopBar()
+							ui.Column().Style(s.Width(s.Fill), s.NoShrink(true), s.PaddingStart(func() float32 {
+								if sidebarVisible() {
+									return 0
+								}
+								return bar.Get().Left
+							})).Children(sh.opts.ModeTopBar)
 						} else {
 							sh.topBar()
 						}
 						sh.opts.ModeView()
-					})
-				}, func() {
-					ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
-						sh.topBar()
-						ui.Show(func() bool { return sh.Store.Conn.Get().Phase != store.Connected }, func() {
-							connView(sh.Store.Conn.Get, sh.opts.RetryConnect)
-						}, func() {
-							stage(sh.Store, stageSize, sh.opts.Empty, sh.opts.LabelsActive)
-						})
 					})
 				})
 			} else {
@@ -189,8 +199,16 @@ func (sh *Shell) View() {
 }
 
 func connView(conn func() store.Conn, retry func()) {
-	ui.Column().Style(connWrap).Children(func() {
-		ui.Column().Style(connCard, s.Background(theme.Pane), s.BorderColor(theme.Line)).Children(func() {
+	win := ui.Current().Size()
+	compact := func() bool { return win.Get().Height < 500 }
+	pad := s.Dynamic(func() s.Attr {
+		if compact() {
+			return s.Of(s.Padding(10), s.Gap(7))
+		}
+		return s.Attr{}
+	})
+	ui.Column().Style(connWrap, pad).Children(func() {
+		ui.Column().Style(connCard, pad, s.Background(theme.Pane), s.BorderColor(theme.Line)).Children(func() {
 			ui.DynamicOn(func() store.Phase { return conn().Phase }, func(phase store.Phase) {
 				if phase == store.Connecting {
 					ui.Spinner()
@@ -198,11 +216,11 @@ func connView(conn func() store.Conn, retry func()) {
 					ui.Text("Your sessions and panes appear as soon as the daemon responds.").Style(s.FontSize(12.5), s.TextColor(theme.Text3), s.TextAlign(s.Center))
 					return
 				}
-				ui.Text("Cannot reach the tuios daemon").Style(s.FontSize(16), s.FontWeight(s.Semibold), s.TextColor(theme.Text))
+				ui.Text("Cannot reach the tuios daemon").Style(s.FontSize(16), s.FontWeight(s.Semibold), s.TextColor(theme.Text), s.TextAlign(s.Center))
 				ui.Text("Start the daemon with tuios start-server, then try again.").Style(s.FontSize(13), s.TextColor(theme.Text2), s.TextAlign(s.Center))
 				ui.Show(func() bool { return cleanConnErr(conn().Err) != "" }, func() {
 					ui.Box().Style(connErr, s.Background(theme.Well), s.BorderColor(theme.Line)).Children(func() {
-						ui.Text(func() string { return cleanConnErr(conn().Err) }).Style(s.FontSize(12), s.TextColor(theme.Text3))
+						ui.Text(func() string { return cleanConnErr(conn().Err) }).Style(s.FontSize(12), s.TextColor(theme.Text3), s.MaxLines(3), s.Ellipsis("…"))
 					})
 				})
 				if retry != nil {

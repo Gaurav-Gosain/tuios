@@ -849,22 +849,25 @@ func (rs *ReviewScreen) TopBar(st *store.Store) {
 		}
 	}
 	bar := ui.Current().TitleBar()
+	win := ui.Current().Size()
+	compact := func() bool { return win.Get().Width < 960 }
+
 	ui.Row().Style(rvTopBar, s.PaddingEnd(func() float32 { return bar.Get().Right + 16 })).DragWindow().Children(func() {
 		ui.Row().Style(rvCrumb).Role(ui.RoleButton).Label("Show panes").OnClick(back).Children(func() {
 			ui.Icon(rvIcChevLeft).Style(s.Width(14), s.Height(14), s.TextColor(theme.Text3))
-			ui.Text(sessName).Style(s.FontSize(13.5), s.FontWeight(s.Medium), s.TextColor(theme.Text2))
+			ui.Text(sessName).Style(s.FontSize(13.5), s.FontWeight(s.Medium), s.TextColor(theme.Text2), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"))
 		})
 		ui.Icon(rvIcChevRight).Style(s.Width(13), s.Height(13), s.TextColor(theme.Text3))
-		ui.Text("Review").Style(s.FontSize(14), s.FontWeight(s.Semibold), s.TextColor(theme.Text))
+		ui.Text("Review").Style(s.FontSize(14), s.FontWeight(s.Semibold), s.TextColor(theme.Text), s.SingleLine(true), s.NoShrink(true))
 		ui.Box().Style(s.Grow(1))
 		ui.Show(func() bool { return rs.Branch.Get() != "" }, func() {
 			ui.Row().Style(s.Direction(s.Horizontal), s.Gap(5), s.Align(s.Center), s.MarginEnd(10)).Children(func() {
 				ui.Icon(rvIcBranch).Style(s.Width(13), s.Height(13), s.TextColor(theme.Text3))
-				ui.Text(rs.Branch).Style(s.FontSize(12.5), s.TextColor(theme.Text3))
+				ui.Text(rs.Branch).Style(s.FontSize(12.5), s.TextColor(theme.Text3), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"))
 			})
 		})
 		if rs.opts.OnListCheckpoints != nil {
-			ui.Row().Style(rvCrumb, s.Background(func() s.Color {
+			ui.Row().Style(rvCrumb, s.NoShrink(true), s.Background(func() s.Color {
 				if rs.ViewMode.Get() == "checkpoints" {
 					return theme.NavActive()
 				}
@@ -878,11 +881,11 @@ func (rs *ReviewScreen) TopBar(st *store.Store) {
 				}
 			}).Children(func() {
 				ui.Icon(rvIcHistory).Style(s.Width(14), s.Height(14), s.TextColor(theme.Text2))
-				ui.Text("Checkpoints").Style(s.FontSize(12.5), s.FontWeight(s.Medium), s.TextColor(theme.Text))
+				ui.Text("Checkpoints").Style(s.FontSize(12.5), s.FontWeight(s.Medium), s.TextColor(theme.Text), s.SingleLine(true), s.NoShrink(true)).Hidden(compact)
 			})
 		}
 		if rs.opts.OnShipCommit != nil || rs.opts.OnShipPushPreview != nil || rs.opts.OnShipPRPreview != nil {
-			ui.Row().Style(rvCrumb, s.Background(func() s.Color {
+			ui.Row().Style(rvCrumb, s.NoShrink(true), s.Background(func() s.Color {
 				if rs.ShipOpen.Get() {
 					return theme.NavActive()
 				}
@@ -897,20 +900,20 @@ func (rs *ReviewScreen) TopBar(st *store.Store) {
 				}
 			}).Children(func() {
 				ui.Icon(rvIcShip).Style(s.Width(14), s.Height(14), s.TextColor(theme.Text2))
-				ui.Text("Ship").Style(s.FontSize(12.5), s.FontWeight(s.Medium), s.TextColor(theme.Text))
+				ui.Text("Ship").Style(s.FontSize(12.5), s.FontWeight(s.Medium), s.TextColor(theme.Text), s.SingleLine(true), s.NoShrink(true)).Hidden(compact)
 			})
 		}
 		if rs.opts.OnCompare != nil {
-			ui.Row().Style(rvCrumb, s.Background(theme.Fill), s.BorderWidth(1), s.BorderColor(theme.Line)).
+			ui.Row().Style(rvCrumb, s.NoShrink(true), s.Background(theme.Fill), s.BorderWidth(1), s.BorderColor(theme.Line)).
 				Role(ui.RoleButton).Label("Compare").OnClick(rs.opts.OnCompare).Children(func() {
 				ui.Icon(rvIcCompare).Style(s.Width(14), s.Height(14), s.TextColor(theme.Text2))
-				ui.Text("Compare").Style(s.FontSize(12.5), s.FontWeight(s.Medium), s.TextColor(theme.Text))
+				ui.Text("Compare").Style(s.FontSize(12.5), s.FontWeight(s.Medium), s.TextColor(theme.Text), s.SingleLine(true), s.NoShrink(true)).Hidden(compact)
 			})
 		}
-		ui.Row().Style(rvCrumb, s.Background(theme.Fill), s.BorderWidth(1), s.BorderColor(theme.Line)).
+		ui.Row().Style(rvCrumb, s.NoShrink(true), s.Background(theme.Fill), s.BorderWidth(1), s.BorderColor(theme.Line)).
 			Role(ui.RoleButton).Label("Show panes").OnClick(back).Children(func() {
 			ui.Icon(rvIcTerm).Style(s.Width(14), s.Height(14), s.TextColor(theme.Text2))
-			ui.Text("Show panes").Style(s.FontSize(12.5), s.FontWeight(s.Medium), s.TextColor(theme.Text))
+			ui.Text("Show panes").Style(s.FontSize(12.5), s.FontWeight(s.Medium), s.TextColor(theme.Text), s.SingleLine(true), s.NoShrink(true)).Hidden(compact)
 		})
 	})
 }

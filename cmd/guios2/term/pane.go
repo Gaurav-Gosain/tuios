@@ -74,6 +74,7 @@ type Pane struct {
 	light, dark *terminal.Theme
 	once        sync.Once
 	link        link
+	closed      bool
 }
 
 // Keys takes keys and text typed in a pane, as the tuios key router.
@@ -135,6 +136,7 @@ func (p *Pane) Terminal() *terminal.Terminal { return p.term.Get() }
 
 // Close ends the stream and frees the terminal.
 func (p *Pane) Close() {
+	p.closed = true
 	if t := p.term.Peek(); t != nil {
 		t.Close()
 	}
@@ -270,6 +272,12 @@ func (p *Pane) attach(c *ui.Context) {
 		c.Post(func() { p.State.Set(Ended) })
 	}()
 	c.Post(func() {
+		if p.closed {
+			_ = t.Close()
+			_ = l.Close()
+			p.State.Set(Ended)
+			return
+		}
 		p.link = l
 		p.term.Set(t)
 		p.State.Set(Live)

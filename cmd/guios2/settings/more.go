@@ -37,7 +37,7 @@ var (
 	codeWell   = s.Of(s.Padding(12, 16), s.Radius(8), s.Background(theme.Well), s.BorderWidth(1), s.BorderColor(theme.Line))
 	codeText   = s.Of(s.Font(dialog.Mono), s.FontSize(12), s.LineHeight(1.55), s.TextColor(theme.Text2))
 	fieldStyle = s.Of(s.Height(30), s.Padding(0, 10), s.Radius(8), s.FontSize(13), s.Background(theme.Fill), s.BorderWidth(1),
-		s.BorderColor(theme.Line), s.TextColor(theme.Text), s.PlaceholderColor(theme.Text3), s.Focused(s.BorderColor(s.Palette.Accent)))
+		s.BorderColor(theme.Line), s.TextColor(theme.Text), s.PlaceholderColor(theme.Text3), s.Overflow(s.Clip), s.Focused(s.BorderColor(s.Palette.Accent)))
 	formRow = s.Of(s.Direction(s.Horizontal), s.Gap(8), s.Align(s.Center), s.Padding(12, 16))
 	errLine = s.Of(s.FontSize(12.5), s.TextColor(theme.Err), s.Padding(0, 16, 12, 16))
 )

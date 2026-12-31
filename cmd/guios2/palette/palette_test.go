@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
@@ -333,6 +334,8 @@ func TestFrame(t *testing.T) {
 		r.tt.SetDark(dark)
 		r.open(t)
 		r.tt.Type("pane")
+		r.tt.Frame()
+		r.tt.Advance(300 * time.Millisecond)
 		r.tt.Frame()
 		name := map[bool]string{true: "palette-dark.png", false: "palette-light.png"}[dark]
 		f, err := os.Create(filepath.Join(dir, name))

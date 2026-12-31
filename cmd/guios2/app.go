@@ -779,6 +779,15 @@ func (a *app) openMode(which string) {
 		a.Preview().Open.Set(true)
 		a.loadPreviewForSelectedSession()
 	}
+	if which == "" {
+		a.postUI(func() {
+			if ss := a.st.Session(a.st.Selected.Peek()); ss != nil {
+				if p := a.panes.Pane(ss.Focus.Peek()); p != nil {
+					p.Focus()
+				}
+			}
+		})
+	}
 }
 
 func (a *app) syncFilesMachines() {

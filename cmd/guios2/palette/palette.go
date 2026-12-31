@@ -486,6 +486,12 @@ func (p *Palette) View() {
 }
 
 func (p *Palette) body() {
+	win := ui.Current().Size()
+	maxList := func() float32 {
+		h := win.Get().Height
+		return min(MaxList, max(0, h-max(h*0.14, 48)-56-42-16))
+	}
+
 	sp := p.spec
 	var items []*Item
 	if p.customItems != nil {
@@ -550,15 +556,15 @@ func (p *Palette) body() {
 				} else {
 					h += RowH
 				}
-				if h > MaxList {
-					return MaxList
+				if h > maxList() {
+					return maxList()
 				}
 			}
 			if h <= 12 {
 				return 0
 			}
 			if sp.preview && h < 280 {
-				return 280
+				return min(280, maxList())
 			}
 			return h
 		}
@@ -638,7 +644,7 @@ func (p *Palette) body() {
 	if sp.preview {
 		ui.Row().Style(s.Width(s.Fill)).Children(func() {
 			ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(listBody)
-			p.previewPanel(rows)
+			ui.Show(func() bool { return win.Get().Width >= 720 && maxList() >= 280 }, func() { p.previewPanel(rows) })
 		})
 	} else {
 		listBody()
@@ -682,7 +688,7 @@ func (p *Palette) foot(rows *ui.Memo[[]row]) {
 		})
 		if p.spec.preview {
 			ui.Box().Style(s.Grow(1))
-			ui.Text(p.breadcrumb).Style(s.FontSize(12), s.TextColor(theme.Text3), s.SingleLine(true))
+			ui.Text(p.breadcrumb).Style(s.FontSize(12), s.TextColor(theme.Text3), s.SingleLine(true), s.MinWidth(0), s.Ellipsis("…"))
 			ui.Row().Style(s.Direction(s.Horizontal), s.Gap(6), s.Align(s.Center), s.NoShrink(true)).Children(func() {
 				ui.Text("↵").Style(keyCap)
 				ui.Text(func() string {
