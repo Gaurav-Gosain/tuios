@@ -73,33 +73,44 @@ func (p *stagePart) bar(root bool) {
 			p.barActions()
 		})
 	}, func() {
-		row(s.Gap(8), s.NoShrink(true), s.MinHeight(56), s.Padding(4, 8)).Children(func() {
+		narrow := func() bool { return p.phone() && a.terminalsOnly() && a.width() < max(370, 300*a.scale()) }
+		place := func() {
+			line(func() string {
+				a.on()
+				if words := p.lost(); words != "" {
+					return words
+				}
+				if v := p.view.Get(); p.phone() && len(v.spaces) > 1 {
+					return meta(p.spaceName(v.space), st.at.Machine)
+				}
+				return st.at.Machine
+			}, font.Small, tone.Text2)
+		}
+		row(s.Gap(8), s.NoShrink(true), s.MinHeight(56), s.Padding(4, 8), s.When(narrow, s.Padding(0, 4), s.Gap(0), s.MinHeight(48))).Children(func() {
 			ui.Show(func() bool { return !root || p.phone() }, func() {
-				tap("Back", func() { a.back() }).Style(s.Size(s.Px(48)), s.Radius(24), s.MarginRight(-8), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+				tap("Back", func() { a.back() }).Style(s.Size(s.Px(48)), s.Radius(24), s.MarginRight(-8), s.When(narrow, s.Width(44), s.MarginRight(0)), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 					Icon("chevron-left", 22, tone.Text)
 				})
 			})
 			row(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(12)).Children(func() {
-				a.opens(tap(func() string { return "Other terminals, " + name() }, nil), p.titlePage).Style(s.MinWidth(0), s.NoShrink(false), s.Shrink(1), s.MinHeight(48), s.Direction(s.Vertical), s.Align(s.Stretch), s.Justify(s.Center), s.Radius(14), s.Padding(2, 8)).Children(func() {
+				a.opens(tap(func() string { return "Other terminals, " + name() }, nil), p.titlePage).Style(s.MinWidth(0), s.NoShrink(false), s.Shrink(1), s.MinHeight(48), s.Direction(s.Vertical), s.Align(s.Stretch), s.Justify(s.Center), s.Radius(14), s.Padding(2, 8), s.When(narrow, s.Padding(2, 0), s.Grow(1))).Children(func() {
 					row(s.Gap(5), s.MinWidth(0)).Children(func() {
-						line(name, font.Header, tone.Text).Style(s.SingleLine(true), s.MaxLines(1), s.Shrink(1), s.MinWidth(0))
+						normal, small := textSize(font.Header), textSize(font.Small)
+						line(name, font.Header, tone.Text).Style(s.SingleLine(true), s.MaxLines(1), s.Shrink(1), s.MinWidth(0), s.FontSize(func() float32 {
+							if narrow() {
+								return small()
+							}
+							return normal()
+						}))
 						Icon("chevron-down", 16, tone.Text3)
 					})
-					line(func() string {
-						a.on()
-						if words := p.lost(); words != "" {
-							return words
-						}
-						if v := p.view.Get(); p.phone() && len(v.spaces) > 1 {
-							return meta(p.spaceName(v.space), st.at.Machine)
-						}
-						return st.at.Machine
-					}, font.Small, tone.Text2)
+					ui.Show(func() bool { return !narrow() }, place)
 				})
 				ui.Show(func() bool { return !p.phone() && len(p.view.Get().spaces) > 1 }, p.workspaces)
 			})
 			p.barActions()
 		})
+		ui.Show(narrow, func() { column(s.Padding(0, 12, 4, 12)).Children(place) })
 		ui.Show(p.phone, func() { p.strip(ids, false) }, p.hiddenPanes)
 	})
 }

@@ -97,7 +97,7 @@ func folderName(dir string) string {
 
 type fileRow struct {
 	Path, Name, Line, Git string
-	Folder                bool
+	Folder, HasPath       bool
 	Size                  int64
 }
 
@@ -139,6 +139,7 @@ func (a *App) rowOf(e files.Entry, below bool) fileRow {
 	r := fileRow{Path: e.Path, Name: e.Name, Git: e.Git, Folder: e.Folder(), Size: e.Size}
 	var parts []string
 	if dir := path.Dir(e.Rel); below && e.Rel != "" && dir != "." {
+		r.HasPath = true
 		parts = append(parts, dir)
 	} else if !r.Folder && e.Git != "deleted" {
 		parts = append(parts, sizeWords(e.Size))
@@ -648,8 +649,10 @@ func (p *folderPage) row(r fileRow) {
 						if word != "" {
 							txt(word, font.Small, color).Style(s.NoShrink(true))
 						}
-						if r.Line != "" {
+						if r.HasPath {
 							pathLine(r.Line, font.Line, tone.Text2).Style(tabular, s.Shrink(1), s.MinWidth(0))
+						} else if r.Line != "" {
+							line(r.Line, font.Line, tone.Text2).Style(tabular, s.Shrink(1))
 						}
 					})
 				}
@@ -811,7 +814,7 @@ func (a *App) fileHeading(title func() string, subtitle, end func()) {
 		})
 		column(s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(func() {
 			ui.Show(func() bool { return a.scale() >= largeText && !tight() }, func() {
-				txt(title, font.Sheet, tone.Text).Role(ui.RoleHeading).Style(s.MaxLines(2))
+				txt(title, font.Sheet, tone.Text).Role(ui.RoleHeading).Style(s.FontSize(titleSize()), s.MaxLines(2))
 			}, func() {
 				pathLine(title, font.Sheet, tone.Text).Role(ui.RoleHeading)
 			})

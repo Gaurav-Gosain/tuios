@@ -100,15 +100,35 @@ func (a *App) notices() {
 		return ok && (top.Kind == routePane || top.Kind == routeSession) || !ok && a.tab.Get() == TabTerminal
 	}
 	height := func() float32 { return size.Get().Height - safe.Get().Top - safe.Get().Bottom }
-	width := func() float32 { return size.Get().Width - safe.Get().Left - safe.Get().Right - a.pageLeft() }
+	pageWidth := func() float32 { return size.Get().Width - safe.Get().Left - safe.Get().Right - a.pageLeft() }
+	split := func() bool {
+		return a.tab.Get() == TabHome && a.homeSplit() && fewLetters(pageWidth(), a.scale())
+	}
+	overList := func() bool { return split() && a.note.Get().act == "" }
+	width := func() float32 {
+		if overList() {
+			return a.listWidth()
+		}
+		return pageWidth()
+	}
 	overTitle := func() bool {
 		top, ok := a.top()
 		return ok && top.Kind == routeActions && a.keyboardUp() && height() < 220 && width() >= 400
 	}
+	homeNotice := func() bool {
+		if a.tab.Get() != TabHome || a.hasList() || a.note.Get().act != "" {
+			return false
+		}
+		_, over := a.top()
+		return !over && fewLetters(width(), a.scale()) && height() < 440*a.scale()
+	}
 	high := func() bool {
-		return talks() || stage() || overTitle() || a.tab.Get() == TabHome && a.homeSplit() && fewLetters(width(), a.scale())
+		return homeNotice() || talks() || stage() || overTitle() || split() && !overList()
 	}
 	head := func() float32 {
+		if homeNotice() {
+			return 4
+		}
 		if overTitle() {
 			return 0
 		}
@@ -136,8 +156,16 @@ func (a *App) notices() {
 				return 0
 			}
 			row(rises(), s.Position(s.Absolute), s.Left(func() s.Length {
+				if overList() {
+					return s.Px(safe.Get().Left + railWidth)
+				}
 				return s.Px(safe.Get().Left + a.pageLeft() + inset())
-			}), s.Right(func() s.Length { return s.Px(safe.Get().Right) }), s.Justify(s.Center), s.PaddingX(margin), s.Top(func() s.Length {
+			}), s.Right(func() s.Length {
+				if overList() {
+					return s.Px(size.Get().Width - safe.Get().Left - railWidth - a.listWidth())
+				}
+				return s.Px(safe.Get().Right)
+			}), s.Justify(s.Center), s.PaddingX(margin), s.Top(func() s.Length {
 				if high() {
 					return s.Px(safe.Get().Top + head())
 				}

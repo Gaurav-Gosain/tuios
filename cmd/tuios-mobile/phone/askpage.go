@@ -509,7 +509,13 @@ func (a *App) askCard(key string, main func() bool, still ui.Reader[bool]) {
 				a.age(func() int64 { return q.row().Since })
 			})
 			ui.Show(func() bool { asks, _, _ := askWords(q.row().Row, ""); return asks != "" }, func() {
-				q.read.must(txt(q.title, font.Card, tone.Text))
+				normal, small := textSize(font.Card), textSize(font.Header)
+				q.read.must(txt(q.title, font.Card, tone.Text).Style(s.FontSize(func() float32 {
+					if huge() && fewLetters(a.width(), a.scale()) {
+						return small()
+					}
+					return normal()
+				})))
 			}, func() {
 				q.read.must(txt(q.title, font.Header, tone.Text).Style(s.MaxLines(6)))
 			})
@@ -616,8 +622,16 @@ func (a *App) cardAnswers(q *asked, main func() bool, still ui.Reader[bool], ope
 				return words
 			}
 		}
+		paired := func() bool {
+			return p.both && !p.allow && p.always == "" && a.scale() >= hugeText && a.width() >= 320 && fewLetters(a.width(), a.scale())
+		}
 		wide := func(words string) s.Attr {
-			return s.Of(s.Grow(1), s.Basis(func() s.Length { return s.Px(a.pill(words)) }))
+			return s.Of(s.Grow(1), s.Basis(func() s.Length {
+				if paired() {
+					return s.Px(0)
+				}
+				return s.Px(a.pill(words))
+			}), s.When(paired, s.Padding(8, 6)))
 		}
 		first := func(k look) {
 			if p.first == "Allow once" {
@@ -648,7 +662,7 @@ func (a *App) cardAnswers(q *asked, main func() bool, still ui.Reader[bool], ope
 			})
 			return
 		}
-		row(s.Gap(10), s.Wrap(true), s.WrapReverse(p.allow || p.both)).Children(func() {
+		row(s.Gap(10), s.Wrap(true), s.WrapReverse(p.allow || p.both), s.When(paired, s.Align(s.Stretch))).Children(func() {
 			switch {
 			case p.allow:
 				button(howToAllow, lookPlain, func() { a.may(ui.Untrack(q.row).Machine, "respond") }).Style(wide(howToAllow))

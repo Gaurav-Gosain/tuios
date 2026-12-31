@@ -37,7 +37,7 @@ func homeViewRows(now func() string, choose func(id string)) {
 					}
 					return s.Of(s.Direction(s.Horizontal), s.Align(s.Center))
 				}), s.Justify(s.Start), s.Gap(12), s.Radius(20), s.Background(s.Transparent)).Children(func() {
-				column(s.Width(100), s.NoShrink(true)).Children(func() { homePicture(v.id, on) })
+				column(s.Width(100), s.NoShrink(true), s.When(narrow, s.Order(1))).Children(func() { homePicture(v.id, on) })
 				column(s.Dynamic(func() s.Attr {
 					if narrow() {
 						return s.Of(s.Basis(s.Auto))

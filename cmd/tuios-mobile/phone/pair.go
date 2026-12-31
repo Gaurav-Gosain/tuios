@@ -393,6 +393,8 @@ func (a *App) pairCompare() {
 		a.on()
 		return p.step.Machine
 	}
+	size := ui.Current().Size()
+	brief := func() bool { return a.pairWaitBelow() || size.Get().Height < 640 }
 	ui.Show(func() bool { return who() != "" }, func() {
 		card(func() {
 			ui.DynamicOn(a.pairWaitBelow, func(compact bool) {
@@ -415,17 +417,24 @@ func (a *App) pairCompare() {
 					})
 					row(s.Gap(8), s.Align(s.Start)).Children(func() {
 						Icon("circle-alert", 20, tone.Need)
-						txt("Tap Cancel if the codes differ.", font.Line, tone.Text).Style(s.Grow(1), s.Basis(0), s.MinWidth(0))
+						txt(func() string {
+							if brief() {
+								return "Codes match? Accept on " + who() + ". If not, tap Cancel."
+							}
+							return "Tap Cancel if the codes differ."
+						}, font.Line, tone.Text).Style(s.Grow(1), s.Basis(0), s.MinWidth(0))
 					})
 				})
 			})
 		})
-		column(s.Gap(12)).Children(func() {
-			pairStep("1", func() {
-				txt(func() string { return "Check that " + who() + " shows the same code." }, font.Body, tone.Text)
-			})
-			pairStep("2", func() {
-				txt(func() string { return "Accept this device on " + who() + "." }, font.Body, tone.Text)
+		ui.Show(func() bool { return !brief() }, func() {
+			column(s.Gap(12)).Children(func() {
+				pairStep("1", func() {
+					txt(func() string { return "Check that " + who() + " shows the same code." }, font.Body, tone.Text)
+				})
+				pairStep("2", func() {
+					txt(func() string { return "Accept this device on " + who() + "." }, font.Body, tone.Text)
+				})
 			})
 		})
 	})
@@ -551,7 +560,7 @@ func (a *App) pairDone() {
 				switch {
 				case up():
 					if a.agentsOn(name) {
-						return "You can see its agents on Home."
+						return "Home shows its agents."
 					}
 					if !of().State.Fresh() {
 						return "Reading the sessions"
@@ -580,7 +589,7 @@ func (a *App) pairDone() {
 	ui.Show(up, func() {
 		if !a.Settings().HomeAsked && a.agentsOn(name) {
 			column(s.Gap(14), s.PaddingTop(8)).Children(func() {
-				txt("How do you want your Home?", font.Name, tone.Text).Role(ui.RoleHeading)
+				txt("Choose a Home view", font.Name, tone.Text).Role(ui.RoleHeading)
 				homeViewChoice(a.homeNow, a.SetHome)
 				txt("You can change it later at the top of Home.", font.Line, tone.Text2).Style(s.TextAlign(s.Center))
 			})

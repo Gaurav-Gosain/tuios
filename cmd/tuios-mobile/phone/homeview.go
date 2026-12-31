@@ -192,6 +192,9 @@ func (a *App) questionWords() string {
 	}
 	switch n {
 	case 0:
+		if a.reach.Get() == reachWaits {
+			return "Checking for questions"
+		}
 		return "No questions"
 	case 1:
 		return "1 needs you"
@@ -220,6 +223,9 @@ func (a *App) homeNeedsYou() {
 
 func (a *App) agentSummary(open *ui.Signal[bool]) {
 	words := ui.NewMemo(func() string {
+		if a.reach.Get() == reachWaits {
+			return "Show agents"
+		}
 		b := a.inbox.Get()
 		width := a.width()
 		if a.hasList() {
