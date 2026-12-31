@@ -90,8 +90,8 @@ func agentMailWrapLine(s string, width int) (spans [][2]int, pad int) {
 			end = brk
 		}
 		if end == i {
-			_, n := ansi.FirstGraphemeCluster(s[i:], ansi.GraphemeWidth)
-			end = i + max(n, 1)
+			g, _ := ansi.FirstGraphemeCluster(s[i:], ansi.GraphemeWidth)
+			end = i + max(len(g), 1)
 		}
 		for end < len(s) && s[end] == ' ' {
 			end++

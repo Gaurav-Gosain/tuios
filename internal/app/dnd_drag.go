@@ -789,6 +789,9 @@ func dndURIPaths(list string) ([]string, bool) {
 	if len(lines) == 0 {
 		return nil, false
 	}
+	for i, line := range lines {
+		lines[i] = "'" + strings.ReplaceAll(line, "'", "'\\''") + "'"
+	}
 	return parseDroppedPaths(strings.Join(lines, "\n"))
 }
 

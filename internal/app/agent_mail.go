@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -38,6 +39,7 @@ type AgentMailMarkMsg struct {
 
 // AgentMailLoadedMsg is the ring read back from the daemon.
 type AgentMailLoadedMsg struct {
+	started       time.Time
 	Messages      []session.AgentMessage
 	Evicted       uint64
 	EvictedUnread uint64
@@ -48,6 +50,7 @@ type AgentMailLoadedMsg struct {
 // sent. New is true for a new message. It rides on the result because the
 // line it was typed on may be closed by the time the daemon answers.
 type AgentMailSentMsg struct {
+	draft                   *composer.Model
 	Err                     error
 	New                     bool
 	histSession, histWindow string
@@ -113,7 +116,8 @@ type AgentMailState struct {
 	// only once the read has run past overlay.LoadingDelay.
 	LoadingSince time.Time
 	// Sending is true between enter on a reply and the daemon answering.
-	Sending bool
+	Sending      bool
+	sendingParts []composer.Part
 	// Picking is true while the list of agents a new message can go to is
 	// open. Pick is its cursor and window.
 	Picking bool
@@ -408,7 +412,13 @@ func (m *OS) agentMailLoad() tea.Cmd {
 	}
 	m.AgentMail.Loading = true
 	m.AgentMail.LoadingSince = time.Now()
-	return agentMailLoadCmd(m.agentMailDialer(), name)
+	started := m.AgentMail.LoadingSince
+	load := agentMailLoadCmd(m.agentMailDialer(), name)
+	return func() tea.Msg {
+		result := load().(AgentMailLoadedMsg)
+		result.started = started
+		return result
+	}
 }
 
 func (m *OS) verbDialer() agentMailDial { return m.agentMailDialer() }
@@ -507,6 +517,9 @@ func agentMailLoadCmd(dial agentMailDial, sessionName string) tea.Cmd {
 
 func (m *OS) applyAgentMailLoaded(msg AgentMailLoadedMsg) {
 	st := &m.AgentMail
+	if !st.Loading || st.LoadingSince != msg.started {
+		return
+	}
 	st.Loading = false
 	if msg.Err != nil {
 		st.Error = "The daemon did not answer. " + msg.Err.Error()
@@ -517,6 +530,9 @@ func (m *OS) applyAgentMailLoaded(msg AgentMailLoadedMsg) {
 		byID[mm.ID] = mm
 	}
 	for _, mm := range msg.Messages {
+		current := byID[mm.ID]
+		mm.ReadAt = max(mm.ReadAt, current.ReadAt)
+		mm.SeenAt = max(mm.SeenAt, current.SeenAt)
 		byID[mm.ID] = mm
 	}
 	merged := make([]session.AgentMessage, 0, len(byID))
@@ -917,16 +933,19 @@ func (m *OS) AgentMailSendReply() tea.Cmd {
 		name = m.SessionName
 	}
 	st.Sending = true
+	st.sendingParts = st.Comp.Parts()
 	st.Error = ""
 	send := agentMailSendCmd(m.agentMailDialer(), m.AttachedHost != "", name, inbox, replyTo, text, m.agentMailReplyNonce(m.inboxNonce()), parts)
 	w := st.wires
-	if w.histWindow == "" || st.draftAutomated() || m.ProcessingRemoteKeys {
-		return send
-	}
+	draft := st.Comp
+	remember := w.histWindow != "" && !st.draftAutomated() && !m.ProcessingRemoteKeys
 	return func() tea.Msg {
 		msg := send()
 		if sentMsg, ok := msg.(AgentMailSentMsg); ok {
-			sentMsg.histSession, sentMsg.histWindow, sentMsg.histParts = w.histSession, w.histWindow, sent
+			sentMsg.draft = draft
+			if remember {
+				sentMsg.histSession, sentMsg.histWindow, sentMsg.histParts = w.histSession, w.histWindow, sent
+			}
 			return sentMsg
 		}
 		return msg
@@ -975,6 +994,17 @@ func agentMailReplyParams(remote bool, sessionName, inbox string, replyTo uint64
 
 func (m *OS) applyAgentMailSent(msg AgentMailSentMsg) {
 	st := &m.AgentMail
+	if (msg.draft != nil && msg.draft != st.Comp) || (!st.Sending && st.Comp != nil) {
+		if msg.Err != nil {
+			m.ShowNotification("The previous message did not send. "+msg.Err.Error(), "error", m.Settings.NotificationDuration)
+		}
+		if st.Comp == nil {
+			st.Sending = false
+			st.sendingParts = nil
+		}
+		return
+	}
+	defer func() { st.sendingParts = nil }()
 	st.Sending = false
 	if msg.Err != nil {
 		what := "The reply"
@@ -982,6 +1012,10 @@ func (m *OS) applyAgentMailSent(msg AgentMailSentMsg) {
 			what = "The message"
 		}
 		st.Error = what + " did not send. " + msg.Err.Error()
+		return
+	}
+	if st.Comp != nil && !slices.Equal(st.sendingParts, st.Comp.Parts()) {
+		st.Error = "The earlier draft was sent. Review your changes before you send again."
 		return
 	}
 	if msg.New && st.ComposeTo != "" {

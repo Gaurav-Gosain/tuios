@@ -2053,7 +2053,10 @@ func LoadExistingUserConfig() (*UserConfig, error) {
 		}
 	} else {
 		if _, err := os.Stat(configPath); err != nil {
-			return nil, nil
+			if errors.Is(err, fs.ErrNotExist) {
+				return nil, nil
+			}
+			return nil, errfmt.Errorf("Cannot read the config file. Check the path. %w", err)
 		}
 	}
 

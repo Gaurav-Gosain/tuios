@@ -1615,12 +1615,22 @@ func (cs *connState) closeDone() {
 	cs.doneOnce.Do(func() { close(cs.done) })
 }
 
-func (cs *connState) takeBroadcastTicket() uint64 {
+const maxPendingBroadcasts = 256
+
+func (cs *connState) takeBroadcastTicket() (uint64, bool) {
 	cs.bcastMu.Lock()
 	defer cs.bcastMu.Unlock()
+	select {
+	case <-cs.done:
+		return 0, false
+	default:
+	}
+	if cs.bcastNext-cs.bcastDone >= maxPendingBroadcasts {
+		return 0, false
+	}
 	ticket := cs.bcastNext
 	cs.bcastNext++
-	return ticket
+	return ticket, true
 }
 
 func (cs *connState) awaitBroadcastTurn(ticket uint64) {

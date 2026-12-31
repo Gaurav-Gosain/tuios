@@ -7,6 +7,7 @@ import (
 	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
 	"tuios.dev/cellstr"
+	"tuios.dev/vt"
 
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 )
@@ -245,9 +246,7 @@ func ckCopyRowsText(rows []ckCopyRow, w int, start, end terminal.Position, line,
 
 func ckCellsText(cells []uv.Cell, a, b int) string {
 	var sb strings.Builder
-	for x := max(a, 0); x <= min(b, len(cells)-1); x++ {
-		sb.WriteString(cells[x].Content)
-	}
+	vt.WriteSelectedCells(&sb, cells, a, b)
 	return sb.String()
 }
 

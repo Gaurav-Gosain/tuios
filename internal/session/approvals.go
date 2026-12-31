@@ -175,6 +175,7 @@ type approvalOutcome struct {
 }
 
 type approvalHold struct {
+	expires       time.Time
 	id            string
 	itemID        string
 	session       string
@@ -237,6 +238,7 @@ func (a *attentionStore) startHold(spec holdSpec) (*approvalHold, string) {
 		kind = AttentionApproval
 	}
 	h := &approvalHold{
+		expires:     spec.expires,
 		id:          newApprovalID(),
 		itemID:      id,
 		session:     spec.session,
@@ -362,6 +364,11 @@ func (a *attentionStore) answer(requestID, decision, message, by, shown string, 
 			return prev, approvalHold{id: requestID}, false, nil
 		}
 		return approvalOutcome{}, approvalHold{}, false, errNoHold
+	}
+	if !hold.expires.IsZero() && !time.Now().Before(hold.expires) {
+		out = approvalOutcome{Reason: approvalEndTimeout}
+		a.endHoldLocked(requestID, out, true)
+		return out, *hold, false, nil
 	}
 	if decision == ApprovalAsk {
 		out = approvalOutcome{Reason: approvalEndHandedBack, By: by}
@@ -597,7 +604,7 @@ func (d *Daemon) verbRequestApproval(cs *connState, params json.RawMessage) (any
 		gone, stop = watchPeerGone(cs.conn)
 		defer stop()
 	}
-	timer := time.NewTimer(holdFor)
+	timer := time.NewTimer(time.Until(hold.expires))
 	defer timer.Stop()
 	select {
 	case out := <-hold.done:

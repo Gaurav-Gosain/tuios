@@ -32,7 +32,7 @@ type caller struct {
 	rw io.ReadWriteCloser
 	br *bufio.Reader
 
-	one    sync.Mutex
+	one    chan struct{}
 	broken bool
 
 	mu     sync.Mutex
@@ -40,22 +40,43 @@ type caller struct {
 }
 
 func newCaller(rw io.ReadWriteCloser) *caller {
-	return &caller{rw: rw, br: bufio.NewReaderSize(rw, 8<<10)}
+	return &caller{one: make(chan struct{}, 1), rw: rw, br: bufio.NewReaderSize(rw, 8<<10)}
 }
 
 var errCallNotSent = errors.New("federation: the call was not sent")
 
 func (c *caller) call(ctx context.Context, verb string, params any, failed func(error)) (json.RawMessage, error) {
-	if !lockOrDone(ctx, &c.one) {
+	select {
+	case c.one <- struct{}{}:
+	case <-ctx.Done():
 		return nil, errors.Join(errCallNotSent, ctx.Err())
 	}
-	defer c.one.Unlock()
+	release := true
+	defer func() {
+		if release {
+			<-c.one
+		}
+	}()
+	if err := ctx.Err(); err != nil {
+		return nil, errors.Join(errCallNotSent, err)
+	}
 	if c.broken {
 		return nil, errCallNotSent
 	}
 	raw, err := c.exchange(ctx, verb, params)
 	if _, answered := errors.AsType[*RemoteError](err); err != nil && !answered {
 		c.broken = true
+		if ctx.Err() != nil && errors.Is(err, ctx.Err()) {
+			release = false
+			go func() {
+				defer func() { <-c.one }()
+				_ = c.rw.Close()
+				if failed != nil {
+					failed(err)
+				}
+			}()
+			return raw, err
+		}
 		if failed != nil {
 			failed(err)
 		}
@@ -90,7 +111,7 @@ func (c *caller) exchange(ctx context.Context, verb string, params any) (json.Ra
 			done <- answer{err: werr}
 			return
 		}
-		raw, rerr := c.readResponse()
+		raw, rerr := c.readResponse(id)
 		done <- answer{raw: raw, err: rerr}
 	}()
 
@@ -98,22 +119,25 @@ func (c *caller) exchange(ctx context.Context, verb string, params any) (json.Ra
 	case a := <-done:
 		return a.raw, a.err
 	case <-ctx.Done():
-		_ = c.rw.Close()
 		return nil, ctx.Err()
 	}
 }
 
-func (c *caller) readResponse() (json.RawMessage, error) {
+func (c *caller) readResponse(id int) (json.RawMessage, error) {
 	line, err := readBoundedLine(c.br, maxResponseLine)
 	if err != nil {
 		return nil, err
 	}
 	var resp struct {
+		ID     *int            `json:"id"`
 		Result json.RawMessage `json:"result"`
 		Error  *RemoteError    `json:"error"`
 	}
 	if err := jsonx.Unmarshal(line, &resp); err != nil {
 		return nil, errfmt.Errorf("decode response: %w", err)
+	}
+	if resp.ID != nil && *resp.ID != id {
+		return nil, errfmt.Errorf("The host replied to call %d instead of %d. Check the host connection.", *resp.ID, id)
 	}
 	if resp.Error != nil {
 		return nil, resp.Error
@@ -142,29 +166,5 @@ func readBoundedLine(br *bufio.Reader, limit int) ([]byte, error) {
 			return buf, nil
 		}
 		return nil, err
-	}
-}
-
-func lockOrDone(ctx context.Context, mu *sync.Mutex) bool {
-	if ctx.Err() != nil {
-		return false
-	}
-	if mu.TryLock() {
-		return true
-	}
-	got := make(chan struct{})
-	go func() {
-		mu.Lock()
-		close(got)
-	}()
-	select {
-	case <-got:
-		return true
-	case <-ctx.Done():
-		go func() {
-			<-got
-			mu.Unlock()
-		}()
-		return false
 	}
 }

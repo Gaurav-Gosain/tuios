@@ -308,6 +308,9 @@ func (hp *hostedPane) resize(width, height, xpixel, ypixel int) error {
 	clampPx := func(v int) int { return min(max(v, 0), 65535) }
 	hp.winsizeMu.Lock()
 	defer hp.winsizeMu.Unlock()
+	if hp.ended() {
+		return os.ErrClosed
+	}
 	return hp.writeWinsizeLocked(clampHostedDim(width), clampHostedDim(height), clampPx(xpixel), clampPx(ypixel))
 }
 
@@ -327,6 +330,9 @@ func (hp *hostedPane) keepWinsize() {
 	}
 	hp.winsizeMu.Lock()
 	defer hp.winsizeMu.Unlock()
+	if hp.ended() {
+		return
+	}
 	w, h, ok := kernelCells(hp.pty)
 	if !ok || !hp.winsizeKeep.check(w, h, time.Now()) {
 		return
@@ -359,7 +365,9 @@ func (hp *hostedPane) close() {
 		if hp.cmd != nil && hp.cmd.Process != nil && !hp.hasExited() {
 			killPaneTree(hp.cmd.Process, hp.exited)
 		}
+		hp.winsizeMu.Lock()
 		_ = hp.pty.Close()
+		hp.winsizeMu.Unlock()
 		if hp.onEnd != nil {
 			hp.onEnd()
 		}

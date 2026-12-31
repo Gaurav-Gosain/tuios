@@ -445,8 +445,10 @@ type stagedWrite struct {
 func stageFile(path string, data []byte, config bool) (stagedWrite, error) {
 	target, mode := path, os.FileMode(0o600)
 	if config {
-		if resolved, err := filepath.EvalSymlinks(path); err == nil {
-			target = resolved
+		var err error
+		target, err = configWriteTarget(path)
+		if err != nil {
+			return stagedWrite{}, err
 		}
 		if info, err := os.Stat(target); err == nil {
 			mode = info.Mode().Perm()
@@ -533,21 +535,29 @@ func (p *LookPlan) commitFiles(look []byte, before func() error) error {
 			return err
 		}
 	}
+	remove := ""
+	if deleteSaved {
+		remove = LookSavedPath(p.Main)
+	}
+	return commitStaged(staged, remove)
+}
+
+func commitStaged(staged []stagedWrite, remove string) error {
 	dirs := map[string]bool{}
 	for i, s := range staged {
-		if s.config {
-			noteSelfWrite(s.data)
-		}
 		if err := os.Rename(s.tmp, s.target); err != nil {
 			for _, rest := range staged[i:] {
 				_ = os.Remove(rest.tmp)
 			}
 			return errfmt.Errorf("failed to write %s: %w", s.target, err)
 		}
+		if s.config {
+			noteSelfWrite(s.target, s.data)
+		}
 		dirs[filepath.Dir(s.target)] = true
 	}
-	if deleteSaved {
-		if err := os.Remove(LookSavedPath(p.Main)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+	if remove != "" {
+		if err := os.Remove(remove); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return err
 		}
 	}

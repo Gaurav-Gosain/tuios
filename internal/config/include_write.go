@@ -428,15 +428,21 @@ func (w *layerWriter) flush(note *WriteNote) error {
 			ready = append(ready, planned{main, out})
 		}
 	}
+	var staged []stagedWrite
 	for _, p := range ready {
 		if string(p.out) == string(w.lc.Layers[p.i].Data) && p.i != main {
 			continue
 		}
-		if err := writeConfigBytes(p.out, w.lc.Layers[p.i].Path); err != nil {
+		s, err := stageFile(w.lc.Layers[p.i].Path, p.out, true)
+		if err != nil {
+			for _, prev := range staged {
+				_ = os.Remove(prev.tmp)
+			}
 			return err
 		}
+		staged = append(staged, s)
 	}
-	return nil
+	return commitStaged(staged, "")
 }
 
 func (w *layerWriter) moveToMain(i int, note *WriteNote) error {

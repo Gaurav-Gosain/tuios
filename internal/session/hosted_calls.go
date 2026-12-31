@@ -110,8 +110,8 @@ func (h *hostedCalls) close() {
 }
 
 type hostedCallChannel struct {
-	conn    net.Conn
-	writeMu sync.Mutex
+	conn   net.Conn
+	writer chan struct{}
 
 	mu       sync.Mutex
 	next     uint64
@@ -133,7 +133,7 @@ type hostedCallReply struct {
 }
 
 func newHostedCallChannel(conn net.Conn) *hostedCallChannel {
-	return &hostedCallChannel{conn: conn, pending: make(map[uint64]chan hostedCallReply), done: make(chan struct{})}
+	return &hostedCallChannel{conn: conn, writer: make(chan struct{}, 1), pending: make(map[uint64]chan hostedCallReply), done: make(chan struct{})}
 }
 
 func (c *hostedCallChannel) call(ctx context.Context, verb string, params json.RawMessage) (json.RawMessage, *verbError) {
@@ -159,11 +159,25 @@ func (c *hostedCallChannel) call(ctx context.Context, verb string, params json.R
 	if err != nil {
 		return nil, newVerbError(ErrVerbInternal, "could not encode the call: "+err.Error())
 	}
-	c.writeMu.Lock()
-	_ = c.conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
+	select {
+	case c.writer <- struct{}{}:
+	case <-ctx.Done():
+		return nil, newVerbError(ErrVerbTimeout, "The call expired before tuios could send it. Try again.")
+	case <-c.done:
+		return nil, hostedChannelLost()
+	}
+	if ctx.Err() != nil {
+		<-c.writer
+		return nil, newVerbError(ErrVerbTimeout, "The call expired before tuios could send it. Try again.")
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	if end, ok := ctx.Deadline(); ok && end.Before(deadline) {
+		deadline = end
+	}
+	_ = c.conn.SetWriteDeadline(deadline)
 	_, err = c.conn.Write(append(line, '\n'))
 	_ = c.conn.SetWriteDeadline(time.Time{})
-	c.writeMu.Unlock()
+	<-c.writer
 	if err != nil {
 		return nil, hostedChannelLost()
 	}
@@ -174,7 +188,12 @@ func (c *hostedCallChannel) call(ctx context.Context, verb string, params json.R
 		}
 		return r.Result, nil
 	case <-c.done:
-		return nil, hostedChannelLost()
+		select {
+		case r := <-reply:
+			return r.Result, r.Error
+		default:
+			return nil, hostedChannelLost()
+		}
 	case <-ctx.Done():
 		return nil, newVerbError(ErrVerbTimeout, "the machine that owns this pane did not answer in time")
 	}

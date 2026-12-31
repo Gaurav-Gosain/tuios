@@ -564,7 +564,11 @@ func (d *Daemon) sendInBroadcastOrder(cs *connState, msgType MessageType, payloa
 	if err != nil {
 		return err
 	}
-	ticket := cs.takeBroadcastTicket()
+	ticket, ok := cs.takeBroadcastTicket()
+	if !ok {
+		cs.drop()
+		return net.ErrClosed
+	}
 	defer cs.finishBroadcast()
 	cs.awaitBroadcastTurn(ticket)
 	return d.sendEncoded(cs, msg)
@@ -575,7 +579,11 @@ func (d *Daemon) queueBroadcast(cs *connState, msg *Message, what string) {
 }
 
 func (d *Daemon) queueForAttach(cs *connState, msg *Message, what string, seq uint64) {
-	ticket := cs.takeBroadcastTicket()
+	ticket, ok := cs.takeBroadcastTicket()
+	if !ok {
+		cs.drop()
+		return
+	}
 	client := cs
 	started := d.goTracked(func() {
 		defer client.finishBroadcast()

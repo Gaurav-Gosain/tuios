@@ -152,11 +152,20 @@ func (a *mailArchive) write(session string, lines [][]byte) error {
 }
 
 func appendFile(path string, b []byte) error {
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR|os.O_APPEND, 0o600)
 	if err != nil {
 		return err
 	}
-	_, werr := f.Write(b)
+	info, werr := f.Stat()
+	if werr == nil && info.Size() > 0 {
+		var last [1]byte
+		if _, werr = f.ReadAt(last[:], info.Size()-1); werr == nil && last[0] != '\n' {
+			_, werr = f.Write([]byte{'\n'})
+		}
+	}
+	if werr == nil {
+		_, werr = f.Write(b)
+	}
 	if cerr := f.Close(); werr == nil {
 		werr = cerr
 	}
@@ -231,6 +240,18 @@ func (a *mailArchive) read(session string, limit int, keep func(*AgentMessage) b
 		_ = f.Close()
 		if err != nil {
 			return nil, 0, err
+		}
+	}
+	a.mu.Lock()
+	pending := append([]archiveLine(nil), a.pending...)
+	a.mu.Unlock()
+	for _, l := range pending {
+		if l.session != session {
+			continue
+		}
+		var m AgentMessage
+		if jsonx.Unmarshal(l.line, &m) == nil && keep(&m) {
+			out = append(out, m)
 		}
 	}
 	total := len(out)

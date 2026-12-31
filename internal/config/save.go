@@ -167,22 +167,33 @@ func MarshalUserConfig(cfg *UserConfig) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
+func configWriteTarget(path string) (string, error) {
+	resolved, err := filepath.EvalSymlinks(path)
+	if err == nil {
+		return resolved, nil
+	}
+	if _, statErr := os.Lstat(path); os.IsNotExist(statErr) {
+		return path, nil
+	}
+	return "", errfmt.Errorf("Cannot resolve %s. Check the config path and try again. %w", path, err)
+}
+
 func writeConfigBytes(data []byte, configPath string) error {
 	if err := os.MkdirAll(filepath.Dir(configPath), 0o750); err != nil {
 		return errfmt.Errorf("failed to create config directory: %w", err)
 	}
-	target := configPath
-	if resolved, err := filepath.EvalSymlinks(configPath); err == nil {
-		target = resolved
+	target, err := configWriteTarget(configPath)
+	if err != nil {
+		return err
 	}
 	mode := os.FileMode(0o600)
 	if info, err := os.Stat(target); err == nil {
 		mode = info.Mode().Perm()
 	}
-	noteSelfWrite(data)
 	if err := atomicfile.Write(target, data, mode, true); err != nil {
 		return errfmt.Errorf("failed to write config file: %w", err)
 	}
+	noteSelfWrite(target, data)
 	return nil
 }
 
@@ -193,15 +204,17 @@ var selfWrites struct {
 }
 
 type selfWrite struct {
-	sum [sha256.Size]byte
-	seq uint64
+	path string
+	sum  [sha256.Size]byte
+	seq  uint64
 }
 
-func noteSelfWrite(data []byte) {
+func noteSelfWrite(path string, data []byte) {
+	path = absPath(path)
 	sum := sha256.Sum256(data)
 	selfWrites.Lock()
 	selfWrites.seq++
-	selfWrites.entries[selfWrites.seq%uint64(len(selfWrites.entries))] = selfWrite{sum: sum, seq: selfWrites.seq}
+	selfWrites.entries[selfWrites.seq%uint64(len(selfWrites.entries))] = selfWrite{path: path, sum: sum, seq: selfWrites.seq}
 	selfWrites.Unlock()
 }
 
@@ -211,16 +224,20 @@ func lastSelfWrite() uint64 {
 	return selfWrites.seq
 }
 
-func selfWriteAfter(sum [sha256.Size]byte, after uint64) uint64 {
+func selfWriteAfter(path string, sum [sha256.Size]byte, after uint64) uint64 {
+	path = realPath(absPath(path))
 	selfWrites.Lock()
 	defer selfWrites.Unlock()
-	var found uint64
+	var latest selfWrite
 	for _, e := range selfWrites.entries {
-		if e.seq > after && e.seq > found && e.sum == sum {
-			found = e.seq
+		if e.path == path && e.seq > after && e.seq > latest.seq {
+			latest = e
 		}
 	}
-	return found
+	if latest.sum != sum {
+		return 0
+	}
+	return latest.seq
 }
 
 // WriteConfigFile marshals cfg to TOML (with the documented header) and writes
