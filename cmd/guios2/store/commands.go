@@ -81,13 +81,43 @@ func (st *Store) Split(session, pane, direction string) {
 	if at == "" {
 		at = session
 	}
-	st.sendTo(session, "split", proto.CreateParams{Split: at, Direction: direction}, nil)
+	st.SplitWith(proto.CreateParams{Split: at, Direction: direction}, nil)
 }
 
 // SplitWith creates a pane using explicit CreateParams (such as root splits,
 // browser panes, or reopening a closed pane).
 func (st *Store) SplitWith(p proto.CreateParams, done func(error)) {
-	st.sendTo(p.Split, "split", p, done)
+	s := st.sessions[p.Split]
+	if target := st.panes[p.Split]; target != nil {
+		s = st.sessions[target.Session]
+	}
+	if s == nil || len(s.Panes.Peek()) == 0 {
+		st.sendTo(p.Split, "split", p, done)
+		return
+	}
+	preview := p
+	if preview.Split == s.ID {
+		preview.Split = s.Focus.Peek()
+	}
+	s.PendingSplit.Set(&preview)
+	post := st.Post
+	st.sendTo(p.Split, "split", p, func(err error) {
+		if err != nil {
+			clearPreview := func() {
+				if s.PendingSplit.Peek() == &preview {
+					s.PendingSplit.Set(nil)
+				}
+			}
+			if post != nil {
+				post(clearPreview)
+			} else {
+				clearPreview()
+			}
+		}
+		if done != nil {
+			done(err)
+		}
+	})
 }
 
 // ClosePane closes a pane and ends its program, remembering its folder and URL

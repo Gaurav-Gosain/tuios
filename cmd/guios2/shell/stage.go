@@ -3,6 +3,7 @@ package shell
 import (
 	"slices"
 	"strconv"
+	"time"
 
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
@@ -78,11 +79,22 @@ func stage(st *store.Store, size func() ui.Size, start func(), labels func() boo
 func sessionStage(st *store.Store, sess *store.Session, size func() ui.Size, animateWS, forward bool, labels func() bool) {
 	res := ui.NewMemoFunc(func() layout.Result {
 		sz := size()
-		return layout.Compute(layout.Input{
+		in := layout.Input{
 			Tree: sess.Layout.Get(), Panes: sess.Panes.Get(), Focus: sess.Focus.Get(), Zoomed: sess.Zoomed.Get(),
 			Arrange: sess.Arrange.Get(), W: max(sz.Width-2*theme.PaneOuter, 0), H: max(sz.Height-theme.PaneOuter, 0), Gap: theme.PaneGap, Outer: 0,
-		})
+		}
+		return splitPreview(in, sess.PendingSplit.Get())
 	}, layout.Result.Equal)
+	c := ui.Current()
+	ui.Watch(sess.PendingSplit.Get, func(p, _ *proto.CreateParams) {
+		if p != nil {
+			c.After(10*time.Second, func() {
+				if sess.PendingSplit.Peek() == p {
+					sess.PendingSplit.Set(nil)
+				}
+			})
+		}
+	})
 	paths := ui.NewMemoFunc(func() []string {
 		var out []string
 		for _, sp := range res.Get().Splits {
@@ -105,6 +117,12 @@ func sessionStage(st *store.Store, sess *store.Session, size func() ui.Size, ani
 			paneSlot(st, sess, id, res, labels, !initialPanes[id])
 			delete(initialPanes, id)
 		})
+		ui.Show(func() bool { return res.Get().Preview.W > 0 }, func() {
+			ui.Column().Style(paneBox, s.Background(theme.Pane), s.BorderColor(theme.Line), s.TextColor(theme.Text3),
+				s.Left(func() float32 { return res.Get().Preview.X }), s.Top(func() float32 { return res.Get().Preview.Y }),
+				s.Width(func() float32 { return res.Get().Preview.W }), s.Height(func() float32 { return res.Get().Preview.H }),
+				s.Padding(18, 22), s.FontSize(13), s.ZIndex(999)).Children(func() { ui.Text("Opening the pane.") })
+		})
 		ui.For(paths, func(p string) string { return p }, func(path string) {
 			splitBar(st, sess, path, res)
 		})
@@ -112,6 +130,47 @@ func sessionStage(st *store.Store, sess *store.Session, size func() ui.Size, ani
 			masterBar(st, sess, res)
 		})
 	})
+}
+
+func splitPreview(in layout.Input, p *proto.CreateParams) layout.Result {
+	if p == nil {
+		return layout.Compute(in)
+	}
+	r := layout.Rect{W: in.W, H: in.H}
+	switch p.Direction {
+	case "root_right":
+		in.W = max(0, (in.W-in.Gap)/2)
+		r.W = in.W
+		r.X = in.W + in.Gap
+	case "root_down":
+		in.H = max(0, (in.H-in.Gap)/2)
+		r.H = in.H
+		r.Y = in.H + in.Gap
+	default:
+		res := layout.Compute(in)
+		old, ok := res.Rects[p.Split]
+		if !ok {
+			return res
+		}
+		next := old
+		if p.Direction == "up" || p.Direction == "down" {
+			old.H = max(0, (old.H-in.Gap)/2)
+			next.H = old.H
+			next.Y += old.H + in.Gap
+		} else {
+			old.W = max(0, (old.W-in.Gap)/2)
+			next.W = old.W
+			next.X += old.W + in.Gap
+		}
+		if p.Direction == "left" || p.Direction == "up" {
+			old, next = next, old
+		}
+		res.Rects[p.Split], res.Preview = old, next
+		return res
+	}
+	res := layout.Compute(in)
+	res.Preview = r
+	return res
 }
 
 func paneSlot(st *store.Store, sess *store.Session, id string, res *ui.Memo[layout.Result], labels func() bool, animateEnter bool) {
@@ -135,9 +194,9 @@ func paneSlot(st *store.Store, sess *store.Session, id string, res *ui.Memo[layo
 	})
 	z := ui.NewMemo(func() int { return slices.Index(res.Get().Order, id) + 1 })
 	focused := ui.NewMemo(func() bool { return sess.Focus.Get() == id })
-	paneMotion := theme.MotionPaneSteadyStyle(func() bool { return st.IsDragging(sess.ID) })
+	paneMotion := theme.MotionPaneSteadyStyle(func() bool { return st.IsDragging(sess.ID) || sess.PendingSplit.Get() != nil })
 	if animateEnter {
-		paneMotion = theme.MotionPaneStyle(func() bool { return st.IsDragging(sess.ID) })
+		paneMotion = theme.MotionPaneStyle(func() bool { return st.IsDragging(sess.ID) || sess.PendingSplit.Get() != nil })
 	}
 	ui.Column().Style(paneBox,
 		paneMotion,

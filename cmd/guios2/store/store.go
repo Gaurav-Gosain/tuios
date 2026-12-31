@@ -55,6 +55,7 @@ type Store struct {
 	// canonical agent-state source when set.
 	ResolvePaneStatus func(paneID string) (proto.Status, bool)
 
+	Post        func(func())
 	cmd         Commander
 	hostCmd     map[string]Commander
 	hostStates  map[string]*proto.State
@@ -84,9 +85,10 @@ type Session struct {
 	// Panes are the ids of the panes of the shown workspace, in the
 	// daemon's order; Layout their split tree, nil for one pane alone;
 	// Arrange the arrangement of every layout but bsp.
-	Panes   *ui.Signal[[]string]
-	Layout  *ui.Signal[*proto.Layout]
-	Arrange *ui.Signal[*proto.Arrange]
+	Panes        *ui.Signal[[]string]
+	Layout       *ui.Signal[*proto.Layout]
+	PendingSplit *ui.Signal[*proto.CreateParams]
+	Arrange      *ui.Signal[*proto.Arrange]
 	// Focus is the pane the user was in last, Zoomed the pane that fills
 	// the stage, LayoutMode the shown workspace's layout.
 	Focus, Zoomed, LayoutMode *ui.Signal[string]
@@ -349,20 +351,21 @@ func (st *Store) applyMerged() {
 
 func newSession(id string) *Session {
 	return &Session{
-		ID:         id,
-		Name:       ui.NewSignal(""),
-		Project:    ui.NewSignal(""),
-		Accent:     ui.NewSignal(""),
-		Status:     ui.NewSignal(proto.Status("")),
-		Panes:      ui.NewSignalFunc[[]string](nil, slices.Equal),
-		Layout:     ui.NewSignalFunc[*proto.Layout](nil, layout.SameTree),
-		Arrange:    ui.NewSignalFunc[*proto.Arrange](nil, func(a, b *proto.Arrange) bool { return reflect.DeepEqual(a, b) }),
-		Focus:      ui.NewSignal(""),
-		Zoomed:     ui.NewSignal(""),
-		LayoutMode: ui.NewSignal(""),
-		Workspace:  ui.NewSignal(0),
-		Workspaces: ui.NewSignalFunc[[]proto.Workspace](nil, proto.SameWorkspaces),
-		Data:       ui.NewSignalFunc(proto.Session{}, func(a, b proto.Session) bool { return reflect.DeepEqual(a, b) }),
+		ID:           id,
+		Name:         ui.NewSignal(""),
+		Project:      ui.NewSignal(""),
+		Accent:       ui.NewSignal(""),
+		Status:       ui.NewSignal(proto.Status("")),
+		Panes:        ui.NewSignalFunc[[]string](nil, slices.Equal),
+		PendingSplit: ui.NewSignal[*proto.CreateParams](nil),
+		Layout:       ui.NewSignalFunc[*proto.Layout](nil, layout.SameTree),
+		Arrange:      ui.NewSignalFunc[*proto.Arrange](nil, func(a, b *proto.Arrange) bool { return reflect.DeepEqual(a, b) }),
+		Focus:        ui.NewSignal(""),
+		Zoomed:       ui.NewSignal(""),
+		LayoutMode:   ui.NewSignal(""),
+		Workspace:    ui.NewSignal(0),
+		Workspaces:   ui.NewSignalFunc[[]proto.Workspace](nil, proto.SameWorkspaces),
+		Data:         ui.NewSignalFunc(proto.Session{}, func(a, b proto.Session) bool { return reflect.DeepEqual(a, b) }),
 	}
 }
 
@@ -395,6 +398,9 @@ func (st *Store) applySession(r *Session, s *proto.Session) {
 				break
 			}
 		}
+	}
+	if !panesSame || r.Workspace.Peek() != s.Workspace {
+		r.PendingSplit.Set(nil)
 	}
 	if !panesSame {
 		ids := make([]string, len(s.Panes))

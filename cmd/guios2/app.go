@@ -188,6 +188,7 @@ func newApp(opts appOptions) *app {
 		}
 	}
 	a.notify = notify
+	a.st.Post = post
 	a.quit = quit
 	a.tools = newParityTools()
 	a.forwardsPanel = hosts.NewForwardsPanel(a.hm, post, notify)
