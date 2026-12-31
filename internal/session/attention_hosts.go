@@ -47,6 +47,9 @@ func sanitizeHostItem(host string, in AttentionItem, now time.Time) (AttentionIt
 		Talked:        in.Talked,
 		remoteSeq:     in.Seq,
 	}
+	if in.Kind == AttentionMail {
+		out.Seen = min(max(in.Seen, 0), out.Count)
+	}
 	hostResumeDisplay(&out, in)
 	if out.Session == "" {
 		return AttentionItem{}, false

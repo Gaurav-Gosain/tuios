@@ -1184,11 +1184,16 @@ func (a *attentionStore) noteMailSeen(sessionName string, thread uint64, seen in
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	id, ok := a.byKey[attentionKey(AttentionMail, sessionName, "", thread)]
-	if !ok {
+	cur := a.openOrSnoozedLocked(attentionKey(AttentionMail, sessionName, "", thread))
+	if cur == nil {
 		return
 	}
-	it := *a.items[id]
+	if cur.SnoozedUntil != 0 {
+		cur.Seen = min(seen, cur.Count)
+		a.changedLocked()
+		return
+	}
+	it := *cur
 	it.Seen = min(seen, it.Count)
 	a.upsertLocked(it)
 }
