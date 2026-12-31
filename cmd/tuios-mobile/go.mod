@@ -18,7 +18,7 @@ require (
 	tuios.dev/progstatus v0.1.2-0.20261209150411-4c6e83d4d0de
 	tuios.dev/trp v0.0.0-20261231060242-9bd3cb064ab8
 	tuios.dev/ui v0.0.0-20261230194701-7ebe7b3bfa06
-	tuios.dev/vt v0.3.4-0.20261231060242-fa5fd1873135
+	tuios.dev/vt v0.3.4-0.20261231065201-076fd3402506
 )
 
 require (
