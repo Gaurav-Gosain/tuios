@@ -68,3 +68,28 @@ func TestFailedFolderNotice(t *testing.T) {
 		t.Errorf("incomplete failure notice %q", text)
 	}
 }
+
+func TestFilesOneFolderCounts(t *testing.T) {
+	for _, state := range []string{"done", "failed"} {
+		t.Run(state, func(t *testing.T) {
+			m := newNarrowOS(t, 80, 24)
+			j := m.filesNewJob("source", "/work", []string{"docs"}, "build", "/dst", false)
+			r := session.TransferRow{ID: "1", Name: "docs", State: state, Kind: "dir", Files: 4, FilesDone: 3, Same: 1, ConflictsLeft: 1}
+			r.Dst.Host = "build"
+			if state == "failed" {
+				r.Files, r.FailedFiles, r.Error = 5, 1, "disk full"
+			}
+			m.HandleFilesJobCall(filesJobCallMsg{job: j.id, call: transferCallMsg{Verb: "transfer-start", Name: r.Name, Row: &r}})
+			m.applyTransferRow(r, true)
+			if len(m.Notifications) != 1 {
+				t.Fatalf("want one notice, got %q", noticeTexts(m))
+			}
+			text := m.Notifications[0].Message
+			for _, want := range []string{"Copied 2 files", "Skipped 2 files", "Check the destination."} {
+				if !strings.Contains(text, want) {
+					t.Errorf("missing %q in %q", want, text)
+				}
+			}
+		})
+	}
+}

@@ -123,6 +123,10 @@ func (m *OS) filesJobMaybeEnded(j *filesJob) tea.Cmd {
 		}
 	}
 	j.noticed = true
+	if len(j.names) == 1 && len(rows) == 1 && rows[0].Kind == "dir" && !j.move {
+		m.transferEndNotice(rows[0])
+		return nil
+	}
 	done, whole, skipped, checked := 0, 0, 0, true
 	partial := false
 	var why string
