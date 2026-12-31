@@ -87,7 +87,7 @@ func handleMouseMotion(msg tea.MouseMotionMsg, o *app.OS) (*app.OS, tea.Cmd) {
 	if !o.Dragging && !o.Resizing && !o.ScrollbarDragging {
 		if o.OverlayMouseMotion(mouse.X, mouse.Y) {
 			o.DropLinkHover()
-			return o, nil
+			return o, o.TakePickerWork()
 		}
 		if w := o.SidebarSessionPaneAt(mouse.X, mouse.Y); w != nil {
 			o.DropLinkHover()

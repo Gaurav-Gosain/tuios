@@ -40,7 +40,7 @@ func handleMouseWheel(msg tea.MouseWheelMsg, o *app.OS) (*app.OS, tea.Cmd) {
 			return o, nil
 		}
 		if o.OverlayMouseWheel(wm.X, wm.Y, msg.Button == tea.MouseWheelUp) {
-			return o, o.LauncherIconWork()
+			return o, tea.Batch(o.TakePickerWork(), o.LauncherIconWork())
 		}
 	}
 

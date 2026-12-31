@@ -194,9 +194,15 @@ func (m *OS) OverlayMouseMotion(x, y int) bool {
 	return true
 }
 
+func (m *OS) TakePickerWork() tea.Cmd {
+	cmd := m.pickerWork
+	m.pickerWork = nil
+	return cmd
+}
+
 func (m *OS) overlayRowHover(kind string, idx int) {
 	if p := listPickerOfKind(kind); p != nil {
-		_ = p.hover(m, idx)
+		m.pickerWork = p.hover(m, idx)
 		return
 	}
 	switch kind {
@@ -275,7 +281,7 @@ func (m *OS) OverlayMouseWheel(x, y int, up bool) bool {
 	m.wheelMoving = true
 	defer func() { m.wheelMoving = false }()
 	if p := listPickerOfKind(h.Kind); p != nil {
-		_ = p.wheel(m, up)
+		m.pickerWork = p.wheel(m, up)
 		return true
 	}
 	switch h.Kind {
