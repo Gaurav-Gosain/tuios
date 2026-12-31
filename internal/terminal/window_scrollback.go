@@ -5,6 +5,7 @@ import (
 
 	uv "github.com/charmbracelet/ultraviolet"
 	"tuios.dev/vt"
+	"tuios.dev/vt/snapshot"
 )
 
 // ScrollbackLenSync returns the scrollback length without blocking on the
@@ -100,7 +101,7 @@ func (w *Window) ScrollbackLine(index int) uv.Line {
 		if index < 0 {
 			return nil
 		}
-		line, _, _, _ := w.remote.Load().line(w, span.first+int64(index), span.local, true)
+		line, _, _, _ := w.remote.Load().line(w, span.first+int64(index), span.local)
 		return line
 	} else {
 		index -= span.n
@@ -118,8 +119,9 @@ func (w *Window) ScrollbackRows(from, end int, fn func(index int, line uv.Line) 
 	}
 	span := w.remoteLines()
 	extra := span.n
+	var buf snapshot.RowBuffer
 	for i := max(from, 0); i < min(end, extra); i++ {
-		line, _, _, _ := w.remote.Load().line(w, span.first+int64(i), span.local, false)
+		line, _, _, _ := w.remote.Load().read(span.first+int64(i), &buf)
 		if !fn(i, line) {
 			return
 		}
@@ -144,9 +146,10 @@ func (w *Window) SearchScrollback(from, end int, query string, caseSensitive boo
 	if from < extra {
 		m := vt.NewLineMatcher(query, caseSensitive)
 		var line uv.Line
+		var row snapshot.RowBuffer
 		cell := func(x int) *uv.Cell { return &line[x] }
 		for i := max(from, 0); i < min(end, extra); i++ {
-			line, _, _, _ = w.remote.Load().line(w, span.first+int64(i), span.local, false)
+			line, _, _, _ = w.remote.Load().read(span.first+int64(i), &row)
 			if !m.Match(i, len(line), len(line), cell, fn) {
 				return
 			}
@@ -170,8 +173,9 @@ func (w *Window) AppendScrollbackSelection(buf *strings.Builder, fromLine, fromC
 	extra := span.n
 	if fromLine < extra {
 		remEnd := min(endLine, extra-1)
+		var row snapshot.RowBuffer
 		for i := max(fromLine, 0); i <= remEnd; i++ {
-			line, wrapped, padded, ok := w.remote.Load().line(w, span.first+int64(i), span.local, false)
+			line, wrapped, padded, ok := w.remote.Load().read(span.first+int64(i), &row)
 			wraps := i < endLine && ok && wrapped
 			lo := 0
 			if i == fromLine {
@@ -203,7 +207,7 @@ func (w *Window) ScrollbackSoftWrapped(index int) (wrapped, known bool) {
 		return false, false
 	}
 	if span := w.remoteLines(); index < span.n {
-		_, wrapped, _, ok := w.remote.Load().line(w, span.first+int64(index), span.local, true)
+		_, wrapped, _, ok := w.remote.Load().line(w, span.first+int64(index), span.local)
 		return wrapped, ok
 	} else {
 		index -= span.n
@@ -218,7 +222,7 @@ func (w *Window) ScrollbackPadded(index int) bool {
 		return false
 	}
 	if span := w.remoteLines(); index < span.n {
-		_, _, padded, _ := w.remote.Load().line(w, span.first+int64(index), span.local, true)
+		_, _, padded, _ := w.remote.Load().line(w, span.first+int64(index), span.local)
 		return padded
 	} else {
 		index -= span.n

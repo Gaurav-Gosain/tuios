@@ -15,6 +15,7 @@ type HistoryFetch func(before int64, max int) (*snapshot.HistoryPage, error)
 const (
 	historyPageLines = 256
 	maxHistoryPages  = 64
+	maxDecodedPages  = 4
 	maxWantedPages   = 4
 	historyRetry     = 2 * time.Second
 )
@@ -45,9 +46,8 @@ type wantedPage struct {
 }
 
 type historyPage struct {
-	first       int64
-	lines       []uv.Line
-	wraps, pads []bool
+	rows  *snapshot.HistoryRows
+	lines []uv.Line
 }
 
 func pageIndex(n int64) int64 {
@@ -142,23 +142,50 @@ func (w *Window) remoteLines() remoteSpan {
 	return remoteSpan{n: int(base - r.daemonBase), first: r.daemonBase, local: epoch}
 }
 
-func (r *remoteHistory) line(w *Window, n int64, local uint64, ask bool) (line uv.Line, wrapped, padded, ok bool) {
+func (r *remoteHistory) line(w *Window, n int64, local uint64) (line uv.Line, wrapped, padded, ok bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	p, i := r.findLocked(n)
+	if p == nil {
+		r.requestLocked(w, pageIndex(n), local)
+		return nil, false, false, false
+	}
+	if i < 0 {
+		return nil, false, false, false
+	}
+	if p.lines == nil {
+		p.lines = make([]uv.Line, p.rows.Len())
+	}
+	if p.lines[i] == nil {
+		p.lines[i] = p.rows.Read(i, &snapshot.RowBuffer{})
+	}
+	wrapped, padded = p.rows.Flags(i)
+	return p.lines[i], wrapped, padded, true
+}
+
+func (r *remoteHistory) read(n int64, buf *snapshot.RowBuffer) (line uv.Line, wrapped, padded, ok bool) {
+	r.mu.Lock()
+	p, i := r.findLocked(n)
+	r.mu.Unlock()
+	if p == nil || i < 0 {
+		return nil, false, false, false
+	}
+	wrapped, padded = p.rows.Flags(i)
+	return p.rows.Read(i, buf), wrapped, padded, true
+}
+
+func (r *remoteHistory) findLocked(n int64) (*historyPage, int) {
 	idx := pageIndex(n)
 	p := r.pages[idx]
 	if p == nil {
-		if ask {
-			r.requestLocked(w, idx, local)
-		}
-		return nil, false, false, false
+		return nil, -1
 	}
 	r.touchLocked(idx)
-	i := int(n - p.first)
-	if i < 0 || i >= len(p.lines) {
-		return nil, false, false, false
+	i := int(n - p.rows.First())
+	if i < 0 || i >= p.rows.Len() {
+		return p, -1
 	}
-	return p.lines[i], p.wraps[i], p.pads[i], true
+	return p, i
 }
 
 func (r *remoteHistory) held(first int64, n int) int {
@@ -166,8 +193,8 @@ func (r *remoteHistory) held(first int64, n int) int {
 	defer r.mu.Unlock()
 	held := 0
 	for idx, p := range r.pages {
-		lo := max(p.first, first, idx*historyPageLines)
-		hi := min(p.first+int64(len(p.lines)), first+int64(n), (idx+1)*historyPageLines)
+		lo := max(p.rows.First(), first, idx*historyPageLines)
+		hi := min(p.rows.First()+int64(p.rows.Len()), first+int64(n), (idx+1)*historyPageLines)
 		held += int(max(hi-lo, 0))
 	}
 	return held
@@ -223,12 +250,8 @@ func (w *Window) readHistoryPage(r *remoteHistory, fetch HistoryFetch, want want
 		held = true
 		local = w.Terminal.ScrollbackEpoch()
 		if err == nil && page != nil {
-			p = &historyPage{first: page.First}
-			_ = page.Lines(w.Terminal, func(_ int64, line uv.Line, wrapped, padded bool) {
-				p.lines = append(p.lines, line)
-				p.wraps = append(p.wraps, wrapped)
-				p.pads = append(p.pads, padded)
-			})
+			rows, _ := page.Rows(w.Terminal)
+			p = &historyPage{rows: rows}
 		}
 	}
 	w.RUnlockIO()
@@ -254,7 +277,7 @@ func (w *Window) readHistoryPage(r *remoteHistory, fetch HistoryFetch, want want
 			r.epoch = page.Epoch
 		}
 		r.daemonBase, r.known, r.lost, r.localEpoch = page.Base, true, false, local
-		if len(p.lines) > 0 {
+		if p.rows.Len() > 0 {
 			r.keepLocked(want.idx, p)
 		}
 	}
@@ -289,6 +312,9 @@ func (r *remoteHistory) keepLocked(idx int64, p *historyPage) {
 }
 
 func (r *remoteHistory) touchLocked(idx int64) {
+	if n := len(r.used); n > 0 && r.used[n-1] == idx {
+		return
+	}
 	for i, u := range r.used {
 		if u == idx {
 			r.used = append(r.used[:i], r.used[i+1:]...)
@@ -296,6 +322,11 @@ func (r *remoteHistory) touchLocked(idx int64) {
 		}
 	}
 	r.used = append(r.used, idx)
+	if n := len(r.used) - maxDecodedPages; n > 0 {
+		if p := r.pages[r.used[n-1]]; p != nil {
+			p.lines = nil
+		}
+	}
 }
 
 func (r *remoteHistory) dropPages() {

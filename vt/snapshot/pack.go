@@ -362,81 +362,96 @@ func walkPacked(blob []byte, nStyles int, fn func(y int, cells []packedCell) err
 		return nil
 	}
 	r := &blobReader{s: string(blob)}
-	nrows, err := r.uvarint()
+	nrows, err := r.rows()
 	if err != nil {
 		return err
 	}
-	if nrows > uint64(len(r.s)) {
-		return fmt.Errorf("packed snapshot: %d rows in %d bytes", nrows, len(r.s))
-	}
 	var row []packedCell
-	for y := range int(nrows) {
-		width, err := r.uvarint()
-		if err != nil {
+	for y := range nrows {
+		if row, err = r.row(nStyles, row); err != nil {
 			return err
-		}
-		kept, err := r.uvarint()
-		if err != nil {
-			return err
-		}
-		if kept > width {
-			return fmt.Errorf("packed snapshot: row keeps %d cells of %d", kept, width)
-		}
-		if width > 1<<16 {
-			return fmt.Errorf("packed snapshot: row of %d cells", width)
-		}
-		if uint64(cap(row)) < width {
-			row = make([]packedCell, width)
-		}
-		row = row[:width]
-		for i := uint64(0); i < kept; {
-			idx, err := r.uvarint()
-			if err != nil {
-				return err
-			}
-			if idx >= uint64(nStyles) {
-				return fmt.Errorf("packed snapshot: style %d of %d", idx, nStyles)
-			}
-			run, err := r.uvarint()
-			if err != nil {
-				return err
-			}
-			if run == 0 || i+run > kept {
-				return fmt.Errorf("packed snapshot: run of %d at cell %d of %d", run, i, kept)
-			}
-			for range run {
-				hdr, err := r.uvarint()
-				if err != nil {
-					return err
-				}
-				n := int(hdr >> 2)
-				cw := int(hdr & 3)
-				if cw == 3 {
-					w, err := r.uvarint()
-					if err != nil {
-						return err
-					}
-					cw = int(w)
-				}
-				content, err := r.take(n)
-				if err != nil {
-					return err
-				}
-				if holdsControl(content) {
-					content, cw = " ", 1
-				}
-				row[i] = packedCell{content: content, width: cw, style: uint32(idx)}
-				i++
-			}
-		}
-		for i := kept; i < width; i++ {
-			row[i] = packedBlank
 		}
 		if err := fn(y, row); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+func (r *blobReader) rows() (int, error) {
+	nrows, err := r.uvarint()
+	if err != nil {
+		return 0, err
+	}
+	if nrows > uint64(len(r.s)) {
+		return 0, fmt.Errorf("packed snapshot: %d rows in %d bytes", nrows, len(r.s))
+	}
+	return int(nrows), nil
+}
+
+func (r *blobReader) row(nStyles int, row []packedCell) ([]packedCell, error) {
+	width, err := r.uvarint()
+	if err != nil {
+		return row, err
+	}
+	kept, err := r.uvarint()
+	if err != nil {
+		return row, err
+	}
+	if kept > width {
+		return row, fmt.Errorf("packed snapshot: row keeps %d cells of %d", kept, width)
+	}
+	if width > 1<<16 {
+		return row, fmt.Errorf("packed snapshot: row of %d cells", width)
+	}
+	if uint64(cap(row)) < width {
+		row = make([]packedCell, width)
+	}
+	row = row[:width]
+	for i := uint64(0); i < kept; {
+		idx, err := r.uvarint()
+		if err != nil {
+			return row, err
+		}
+		if idx >= uint64(nStyles) {
+			return row, fmt.Errorf("packed snapshot: style %d of %d", idx, nStyles)
+		}
+		run, err := r.uvarint()
+		if err != nil {
+			return row, err
+		}
+		if run == 0 || i+run > kept {
+			return row, fmt.Errorf("packed snapshot: run of %d at cell %d of %d", run, i, kept)
+		}
+		for range run {
+			hdr, err := r.uvarint()
+			if err != nil {
+				return row, err
+			}
+			n := int(hdr >> 2)
+			cw := int(hdr & 3)
+			if cw == 3 {
+				w, err := r.uvarint()
+				if err != nil {
+					return row, err
+				}
+				cw = int(w)
+			}
+			content, err := r.take(n)
+			if err != nil {
+				return row, err
+			}
+			if holdsControl(content) {
+				content, cw = " ", 1
+			}
+			row[i] = packedCell{content: content, width: cw, style: uint32(idx)}
+			i++
+		}
+	}
+	for i := kept; i < width; i++ {
+		row[i] = packedBlank
+	}
+	return row, nil
 }
 
 func packedRowCount(blob []byte) int {

@@ -8061,3 +8061,27 @@ With 4 panes the cost is about the same as before.
 `TestAZoomDoesNotBlowUpThePanesOffScreen` zooms each pane of 2 to 14 in both
 layouts. It compares the screen, the focus moves and the layout after the zoom
 with what the full box gives.
+
+## 2026-12 the client keeps fetched history packed
+
+A pane that scrolls above the lines the client holds asks the daemon for pages
+of 256 lines. The client decoded each page into cells and kept up to 64 of them
+for each pane. The cells take about a hundred times the bytes of the packed
+page. While output streams under a scrolled pane, the pages come again and
+again, and each one was decoded in full.
+
+A page now stays packed, with the place where each line starts
+(`snapshot.HistoryRows`). A line is decoded when it is read. The decoded lines
+stay for the 4 pages read last. A search or a copy decodes into one buffer.
+
+| 4 panes, output floods below a scrolled pane | Before, five runs | After, five runs |
+|---|---|---|
+| Client memory after a search in copy mode | 364, 359, 300, 360, 342 MB | 48, 50, 53, 55, 45 MB |
+| Client CPU over 5 s, scrolled | 430, 650, 350, 1,170, 390 ms | 440, 470, 380, 340, 420 ms |
+
+The cost: a search over 9,000 fetched lines takes 27 to 34 ms, and took 16 to
+18 ms. `BenchmarkSearchDaemonHistory` measures it.
+
+`TestHistoryRowsGiveTheLinesOfThePage` compares both ways to read a page over
+200 random pages, some of them damaged. `TestDaemonHistoryPagesStayPacked`
+compares the lines, search and copy of a window with those of the daemon.
