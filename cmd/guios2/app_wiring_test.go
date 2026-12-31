@@ -927,3 +927,34 @@ func TestInboxRevealsWaitingAgent(t *testing.T) {
 		t.Fatal("opening Inbox reset the pending answer")
 	}
 }
+
+func TestFontSizeResizesLiveTerminal(t *testing.T) {
+	hub, _, home := startStageDaemons(t)
+	vc := dialVC(t, hub)
+	if _, err := vc.Call("new-session", map[string]any{"name": "Font", "cwd": home}); err != nil {
+		t.Fatal(err)
+	}
+	p := &parityRig{t: t, hub: hub}
+	p.mount(true)
+	p.selectName("Font", 1)
+	pane := p.panes.Pane(p.data().Focus)
+	p.wait("terminal grid", func() bool {
+		if pane.Terminal() == nil {
+			return false
+		}
+		_, _, ok := pane.Terminal().RowMetrics()
+		return ok
+	})
+	term := pane.Terminal()
+	h, _, _ := term.RowMetrics()
+	set := p.pr.Settings.Peek().Clone()
+	set.FontSize *= 2
+	p.pr.Settings.Set(set)
+	p.wait("larger terminal text", func() bool {
+		got, _, ok := term.RowMetrics()
+		return ok && got > h
+	})
+	if pane.Terminal() != term {
+		t.Fatal("the font change replaced the terminal")
+	}
+}

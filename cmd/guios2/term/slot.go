@@ -44,6 +44,27 @@ func NewPanes(dial client.Dialer, set settings.Settings, keys Keys) *Panes {
 		multi: ui.NewSignalFunc[map[string]string](nil, maps.Equal)}
 }
 
+// SetFont applies the terminal font to current and future panes.
+func (ps *Panes) SetFont(set settings.Settings) {
+	old := ps.set
+	if old.FontFamily == set.FontFamily && old.FontSize == set.FontSize && old.FontWeight == set.FontWeight &&
+		old.LineHeight == set.LineHeight && old.Thicken == set.Thicken && old.Ligatures == set.Ligatures {
+		return
+	}
+	update := func(dst *settings.Settings) {
+		dst.FontFamily, dst.FontSize, dst.FontWeight = set.FontFamily, set.FontSize, set.FontWeight
+		dst.LineHeight, dst.Thicken, dst.Ligatures = set.LineHeight, set.Thicken, set.Ligatures
+	}
+	update(&ps.set)
+	f := Font(set)
+	for _, p := range ps.m {
+		update(&p.set)
+		if t := p.term.Peek(); t != nil {
+			t.SetFont(f)
+		}
+	}
+}
+
 // SetOptionAsAlt selects how new terminals handle the Option key.
 func (ps *Panes) SetOptionAsAlt(enabled bool) {
 	ps.set.OptionAsAlt = enabled

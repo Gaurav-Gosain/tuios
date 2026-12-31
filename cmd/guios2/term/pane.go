@@ -163,7 +163,7 @@ func (p *Pane) Focus() {
 func (p *Pane) show(focus func() bool) ui.Element {
 	c := ui.Current()
 	p.ctx = c
-	p.once.Do(func() { go p.attach(c) })
+	p.once.Do(func() { go p.attach(c, p.set) })
 	box := ui.Box().Style(fill, s.Overflow(s.Clip))
 	box.Children(func() {
 		ui.Box().Style(liftBox, s.Top(func() float32 { return -p.lift() }), s.Bottom(p.lift)).Children(func() {
@@ -230,14 +230,14 @@ func (g *gate) ResizePixels(cols, rows, cellW, cellH int) error {
 
 var _ io.ReadWriteCloser = (*gate)(nil)
 
-func (p *Pane) attach(c *ui.Context) {
+func (p *Pane) attach(c *ui.Context, set settings.Settings) {
 	l, err := p.open()
 	if err != nil {
 		c.Post(func() { p.Err.Set(err.Error()); p.State.Set(Failed) })
 		return
 	}
 	g := &gate{link: l, ready: make(chan struct{})}
-	o := options(p.set)
+	o := options(set)
 	o.Theme, o.DarkTheme = p.themes()
 	o.Conn = g
 	var t *terminal.Terminal
@@ -266,7 +266,7 @@ func (p *Pane) attach(c *ui.Context) {
 	if light, dark := p.themes(); light != o.Theme || dark != o.DarkTheme {
 		t.SetTheme(light, dark)
 	}
-	cols, rows := l.start(t.Resize, func(ids bool) { t.SetScrollback(p.set.PaneScrollback(ids)) })
+	cols, rows := l.start(t.Resize, func(ids bool) { t.SetScrollback(set.PaneScrollback(ids)) })
 	t.Resize(cols, rows)
 	close(g.ready)
 	go func() {
@@ -280,6 +280,7 @@ func (p *Pane) attach(c *ui.Context) {
 			p.State.Set(Ended)
 			return
 		}
+		t.SetFont(Font(p.set))
 		p.link = l
 		p.term.Set(t)
 		p.State.Set(Live)
