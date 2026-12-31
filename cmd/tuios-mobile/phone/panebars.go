@@ -414,9 +414,9 @@ func (v *paneView) findBar() {
 	stacked := func() bool { return fewLetters(size.Get().Width, scale()) }
 	bar.Style(s.Dynamic(func() s.Attr {
 		if stacked() {
-			return s.Of(s.Direction(s.Vertical), s.Align(s.Stretch))
+			return s.Of(s.Direction(s.Vertical), s.Align(s.Stretch), s.PaddingBottom(10))
 		}
-		return s.Of(s.Direction(s.Horizontal), s.Align(s.Center))
+		return s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.PaddingY(4))
 	})).Children(func() {
 		row(s.PaddingLeft(8), s.MinWidth(0), s.Dynamic(func() s.Attr {
 			if stacked() {
