@@ -18,7 +18,6 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
-	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/kitlook"
 	"github.com/Gaurav-Gosain/tuios/internal/learn/lessons"
 	"github.com/Gaurav-Gosain/tuios/internal/releasenotes"
@@ -157,6 +156,8 @@ func (m *OS) StartTour(id string) tea.Cmd {
 	return cmd
 }
 
+const tourTooSmall = "The window is too small for a tour. Make it larger and try again."
+
 func (m *OS) startTour(id string) (tea.Cmd, error) {
 	def := tour.Find(id)
 	view := kit.Tour{ID: hit.Key("tour"), Name: "tour"}
@@ -164,7 +165,7 @@ func (m *OS) startTour(id string) (tea.Cmd, error) {
 	case def == nil:
 		return nil, errors.New("There is no tour with the name " + id + ". Run tuios tour for a list.")
 	case !view.Fits(m.GetRenderWidth(), m.GetRenderHeight()):
-		return nil, errfmt.Errorf("The window is too small for a tour. Make it larger and try again.")
+		return nil, errors.New(tourTooSmall)
 	case !m.tourIf(def.Needs):
 		return nil, errors.New(tourNeeds[def.Needs])
 	}
