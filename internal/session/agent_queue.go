@@ -61,6 +61,7 @@ type queueEntry struct {
 	recheck  func() (text string, undo func(), ok bool)
 	done     func(status string)
 	mailWake bool
+	skipped  bool
 	unwatch  chan struct{}
 	heldAt   time.Time
 	told     bool
@@ -762,7 +763,9 @@ func (d *Daemon) deliverQueued(window string) {
 		hook(window)
 	}
 	status, note, at, prompt := PromptNotSent, unready, int64(0), (*promptGate)(nil)
-	if unready == "" {
+	if d.skipRating(sess, target, e) {
+		note = mailHeldScreen
+	} else if unready == "" {
 		status, note, at, prompt = d.typeQueued(sess, target, e)
 	}
 	if at == 0 {
@@ -1008,6 +1011,14 @@ func (d *Daemon) queueOriginRefusal(e *queueEntry, sess *Session, target *Window
 func (d *Daemon) tellQueueStalled(sess *Session, w *WindowState, e *queueEntry) {
 	d.queue.mu.Lock()
 	o := e.origin
+	reason := "The agent did not confirm delivery."
+	if e.delivery == nil && !e.submissionUnknown {
+		if e.submitted > 0 {
+			reason = "The agent did not confirm delivery after Enter."
+		} else {
+			reason = "The prompt changed before tuios could send Enter."
+		}
+	}
 	d.queue.mu.Unlock()
 	if o.kind == "link" || o.hosted || o.outside {
 		return
@@ -1017,7 +1028,7 @@ func (d *Daemon) tellQueueStalled(sess *Session, w *WindowState, e *queueEntry) 
 		return
 	}
 	d.mailParent(PaneRef{Window: sender}, "", nil, WindowState{ID: taskByDaemon}, "Queued message stalled",
-		"tuios cannot confirm delivery of message "+e.id+" to pane "+w.ID+". Check the pane before you send it again.\n\ntuios capture-pane "+paneArgs(sess, w.ID), "", "")
+		"Message "+e.id+" stalled in pane "+w.ID+". "+reason+" Check the pane before you send it again.\n\ntuios capture-pane "+paneArgs(sess, w.ID), "", "")
 }
 
 func queueStalledSummary(w *WindowState) string {

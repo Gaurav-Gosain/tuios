@@ -14,6 +14,8 @@ func TestCodexRecapAboveComposer(t *testing.T) {
 		ready        bool
 	}{
 		{"offer", banner + empty, true},
+		{"next year", strings.ReplaceAll(banner, "2026", "2027") + empty, true},
+		{"different years", strings.Replace(banner, "2026", "2027", 1) + empty, false},
 		{"draft", banner + "› my draft\n  ? for shortcuts", false},
 		{"approval", strings.Replace(banner, "Watch now", "Allow this command", 1) + empty, false},
 		{"other menu", "› 1. Yes\n  2. No\n" + banner + empty, false},

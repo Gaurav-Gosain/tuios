@@ -99,7 +99,30 @@ func TestQueueTellsSenderWhenCodexStalls(t *testing.T) {
 	paintPane(t, p.pty, "› next\r\n  ? for shortcuts")
 	eventually(t, "the queue stalls", 3*time.Second, func() bool { return expectQueueState(p, queueStalled) })
 	eventually(t, "the sender gets the stalled message ID and target", time.Second, p.toldLead(result.ID))
+	if !p.toldLead("after Enter")() {
+		t.Error("the sender did not learn that Enter was sent")
+	}
 	if got := p.received(); got != bracketedPasteStart+"next"+bracketedPasteEnd+"\r\r\r" {
 		t.Errorf("input %q", got)
+	}
+}
+
+func TestCodexDelayedDraft(t *testing.T) {
+	p := newMailPane(t, "codex", "codex", submitCodexBox+proofReadLine)
+	p.d.promptStallOverride = 200 * time.Millisecond
+	w, _, _ := currentAgentTurn(p.sess, p.window)
+	e := &queueEntry{origin: queueOrigin{kind: "pane", window: p.lead, session: "proof"}, text: "next"}
+	if _, err := p.d.queuePrompt(p.sess, &w, e); err != nil {
+		t.Fatal(err)
+	}
+	first := bracketedPasteStart + "next" + bracketedPasteEnd + "\r"
+	eventually(t, "first Enter", 2*time.Second, func() bool { return p.received() == first })
+	time.Sleep(260 * time.Millisecond)
+	paintPane(t, p.pty, "› next\r\n  ? for shortcuts")
+	eventually(t, "retry when the draft appears", time.Second, func() bool { return p.received() == first+"\r" })
+	paintPane(t, p.pty, "› next!\r\n  ? for shortcuts")
+	eventually(t, "stall notice", 2*time.Second, p.toldLead(e.id))
+	if got := p.received(); got != first+"\r" {
+		t.Fatalf("changed draft received %q", got)
 	}
 }

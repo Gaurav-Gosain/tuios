@@ -213,7 +213,7 @@ func fileError(what, path string, err error) *verbError {
 }
 
 func missingCopyFolder(path string) string {
-	return "The folder " + echoName(path) + " does not exist. Create it before you copy."
+	return "The folder " + echoName(path) + " does not exist. Run tuios cp with --mkdir to create it."
 }
 
 func (fsys fileFS) checkCopyFolder(dir string) *verbError {

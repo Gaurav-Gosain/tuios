@@ -145,7 +145,7 @@ func TestADenyNameMatchesEveryFold(t *testing.T) {
 func TestCopyNamesMissingDestinationFolder(t *testing.T) {
 	dir := t.TempDir()
 	missing := filepath.Join(dir, "missing")
-	want := "The folder " + echoName(missing) + " does not exist. Create it before you copy."
+	want := "The folder " + echoName(missing) + " does not exist. Run tuios cp with --mkdir to create it."
 	job := &transferJob{dst: Endpoint{Path: missing}, opts: transferOptions{Place: "into"}}
 	end := fileEnd{}
 	_, into := new(transferManager).resolveTarget(t.Context(), job, end, statResult{})

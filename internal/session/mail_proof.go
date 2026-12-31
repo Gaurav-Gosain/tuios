@@ -775,6 +775,11 @@ func (d *Daemon) inspectPromptBox(sess *Session, window string, p mailProof, com
 		layout = draftLayout{text: strings.TrimRight(p.prompt, " \t\n"), width: width, positions: make([]int, rows)}
 	}
 	tail, shown, below := pty.tailShownAt(rows, layout.positions)
+	if hid == "antigravity" {
+		if visible, _ := harness.AntigravityRating(tail); visible {
+			return promptBox{Box: harness.Box{Form: true}}
+		}
+	}
 	reg := d.agentMatcher.registry
 	sent := d.activity.prompts(sess.ID, window)
 	box := promptBox{Box: reg.ReadMailBox(hid, tail, shown, below, sent...)}

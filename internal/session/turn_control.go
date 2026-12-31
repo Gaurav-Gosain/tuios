@@ -47,7 +47,11 @@ func (d *Daemon) controlTurn(cs *connState, verb string, params json.RawMessage)
 		return nil, mapResolveErr(err, sess)
 	}
 	w, since, ok := currentAgentTurn(sess, pty.windowID)
-	if !ok || w.AgentState != AgentStateWorking || w.AgentHarness == "" {
+	resume := ok && verb == "steer-agent" && usageLimited(w)
+	if resume && !d.queueLimitEnded(sess, &w) {
+		return nil, newVerbError(ErrVerbNotReady, "The usage limit or the prompt still blocks input. Check the pane.")
+	}
+	if !ok || !resume && w.AgentState != AgentStateWorking || w.AgentHarness == "" {
 		return nil, newVerbError(ErrVerbNotReady, "The pane has no running turn. Check the agent state.")
 	}
 	if verb == "stop-turn" {
@@ -81,7 +85,7 @@ func (d *Daemon) controlTurn(cs *connState, verb string, params json.RawMessage)
 		}
 		now, activeSince, found := currentAgentTurn(sess, w.ID)
 		if !found || now.PTYID != pty.ID || sess.GetPTY(pty.ID) != pty || pty.IsExited() ||
-			now.AgentState != AgentStateWorking || activeSince != since || now.CompletionSeq != w.CompletionSeq || since == 0 && now.AgentStateAt != w.AgentStateAt ||
+			now.AgentState != w.AgentState || activeSince != since || now.CompletionSeq != w.CompletionSeq || (resume || since == 0) && now.AgentStateAt != w.AgentStateAt ||
 			now.AgentHarness != w.AgentHarness || now.AgentSessionID != w.AgentSessionID || d.paneProtocol(w.ID) != protocol {
 			return inputHeld("the turn changed")
 		}
@@ -90,6 +94,9 @@ func (d *Daemon) controlTurn(cs *connState, verb string, params json.RawMessage)
 		}
 		if pty.humanKeyAt.Load() != proof.keyAt || proof.keyAt > 0 && time.Since(time.Unix(0, proof.keyAt)) < queueTypingQuiet {
 			return inputHeld(mailHeldTyping)
+		}
+		if resume && (protocol != "" || d.queue.count(w.ID) != 0 || !submit && !d.queueLimitEnded(sess, &now)) {
+			return inputHeld("the queue or the usage limit still blocks input")
 		}
 		if protocol != "" {
 			if d.protoTurns.controlKey(w.ID, pid, verb) != turnKey {
@@ -203,6 +210,14 @@ func (d *Daemon) waitForTurnEnd(sess *Session, pty *PTY, w WindowState, since in
 		}
 		if now.AgentState == AgentStateNeedsInput {
 			return inputHeld(mailHeldPrompt)
+		}
+		if now.AgentStateAt == w.AgentStateAt && d.claudeStopped(sess, pty, now, stop) {
+			if id, front := d.agentInFront(sess, now); !front || id != pid {
+				return inputHeld(mailHeldGone)
+			}
+			if _, applied, _ := sess.ApplyAgentReport(w.ID, AgentReport{State: AgentStateIdle, Source: AgentSourceScreen, Harness: w.AgentHarness, interruptedAt: w.AgentStateAt}); applied {
+				return nil
+			}
 		}
 		if stop.confirmed != nil && stop.confirmed() {
 			if id, front := d.agentInFront(sess, now); front && id == pid {

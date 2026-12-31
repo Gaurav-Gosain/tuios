@@ -72,6 +72,7 @@ type transferOptions struct {
 	Conflict          string
 	Each              string
 	Place             string
+	Mkdir             bool
 	Label             string
 	Private           bool
 	NoPerms           bool
@@ -634,7 +635,7 @@ func (m *transferManager) resolveTarget(ctx context.Context, j *transferJob, dst
 			return "", err
 		}
 		switch {
-		case st.exists && st.isDir:
+		case st.exists && st.isDir || !st.exists && place == "into" && j.opts.Mkdir:
 			target = joinRemote(target, transferName(j.src.Path))
 		case place == "into" && !st.exists:
 			return "", permanent(ErrVerbNoFile, missingCopyFolder(j.dst.String()))
@@ -747,11 +748,26 @@ func (m *transferManager) attemptFile(ctx context.Context, j *transferJob, src, 
 			return permanent(ErrVerbFileExists, j.dst.Host+":"+target+" already exists")
 		}
 	}
+	if j.opts.Mkdir && !existing.exists {
+		dir := path.Dir(target)
+		if dst.local() {
+			dir = filepath.Dir(target)
+		}
+		if err := dst.mkdir(ctx, dir); err != nil {
+			return classify(err)
+		}
+	}
 	got, skipped, sum, err := m.copyFile(ctx, j, src, dst, fileCopy{
 		rel: name, from: j.src.Path, to: target, size: info.size, conflict: action,
 		perm: info.perm, mtime: info.mtime, srcMTime: info.mtime,
 	})
 	if err != nil {
+		if !existing.exists && !dst.local() && !j.opts.Mkdir && j.opts.Place != "into" {
+			dir := path.Dir(target)
+			if st, check := dst.stat(ctx, dir); check == nil && !st.exists {
+				return permanent(ErrVerbNoFile, missingCopyFolder(Endpoint{Host: j.dst.Host, Path: dir}.String()))
+			}
+		}
 		return classify(err)
 	}
 	if skipped {
@@ -1852,6 +1868,7 @@ func (d *Daemon) verbTransferStart(cs *connState, params json.RawMessage) (any, 
 		Conflict   string   `json:"conflict"`
 		Each       string   `json:"each"`
 		Place      string   `json:"place"`
+		Mkdir      bool     `json:"mkdir"`
 		Perms      *bool    `json:"perms"`
 		Times      *bool    `json:"times"`
 		Compress   *bool    `json:"compress"`
@@ -1895,7 +1912,7 @@ func (d *Daemon) verbTransferStart(cs *connState, params json.RawMessage) (any, 
 		return nil, invalidParam("dst", "the copy would land on the file it copies")
 	}
 	o := transferOptions{
-		Move: p.Move, Conflict: p.Conflict, Each: p.Each, Place: p.Place, RateLimit: p.RateLimit,
+		Move: p.Move, Conflict: p.Conflict, Each: p.Each, Place: p.Place, Mkdir: p.Mkdir, RateLimit: p.RateLimit,
 		NoPerms: p.Perms != nil && !*p.Perms, NoTimes: p.Times != nil && !*p.Times, NoCompress: p.Compress != nil && !*p.Compress,
 	}
 	if p.Src.Host != p.Dst.Host && (p.KeepSuffix == nil || *p.KeepSuffix) {

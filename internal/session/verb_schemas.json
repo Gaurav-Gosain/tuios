@@ -1353,7 +1353,7 @@
   },
   {
     "n": "transfer-start",
-    "p": "*src:object;*dst:object;move:bool;conflict=fail{replace|keep-both|merge|skip|ask|fail};each{replace|keep-both|skip|ask};place{auto|into|contents};perms:bool=true;times:bool=true;compress:bool=true;rate_limit:int=0;keep_from:bool=true",
+    "p": "*src:object;*dst:object;move:bool;conflict=fail{replace|keep-both|merge|skip|ask|fail};each{replace|keep-both|skip|ask};place{auto|into|contents};mkdir:bool;perms:bool=true;times:bool=true;compress:bool=true;rate_limit:int=0;keep_from:bool=true",
     "r": "id;state{queued|running|verifying|waiting|paused|conflict|done|failed|cancelled};size:int;done:int;wire:int;rate:float;eta_ms:int;resumed_from:int;verified:bool;final;same:int;conflicts_skipped:int;conflicts:[]object;error"
   },
   {

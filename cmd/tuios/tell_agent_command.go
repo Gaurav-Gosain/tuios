@@ -61,15 +61,22 @@ func runTellAgent(w io.Writer, sessionName, window, text string, timeout int, js
 	if call := (*session.VerbCallError)(nil); err != nil && (!errors.As(err, &call) || call.Code != session.ErrVerbNoTranscript) {
 		return reportVerbError(t.explain("read-agent", err), jsonOutput)
 	}
-	raw, err := t.client.Call("queue-prompt", t.params(map[string]any{"window": window, "text": text}))
+	params := t.params(map[string]any{"window": window, "text": text})
+	if from := senderPane(""); from != "" && t.host == "" {
+		params["from"] = from
+	}
+	raw, err := t.client.Call("queue-prompt", params)
 	if err != nil {
 		return reportVerbError(t.explain("queue-prompt", err), jsonOutput)
 	}
 	id := promptIDOf(raw)
+	if !jsonOutput && isTerminal(os.Stderr) {
+		fmt.Fprintf(os.Stderr, "Queued text %s. Waiting for confirmation.\n", plainLine(id))
+	}
 	raw, res, err := callAnswer(t, window, id, tellWait(t.host, raw), timeout, false)
 	if err != nil {
 		if !jsonOutput {
-			fmt.Fprintf(os.Stderr, "The text is in the queue as %s. Do not send it again.\n", plainLine(id))
+			fmt.Fprintf(w, "The daemon queued text %s. Check the pane before you send it again.\n", plainLine(id))
 		}
 		return reportVerbError(t.explain("read-agent", err), jsonOutput)
 	}
@@ -83,18 +90,23 @@ func runTellAgent(w io.Writer, sessionName, window, text string, timeout int, js
 		}
 		return exitWith(code)
 	}
-	name := plainLine(res.Name) + t.on()
+	name := plainLine(firstNonEmptyText(res.Name, window)) + t.on()
 	if code == 0 {
-		fmt.Fprintf(w, "%s took the text %s.\n%s", name, plainLine(id), answerHint(sessionName, window, id, true))
+		fmt.Fprintf(w, "%s took the text %s.\n", name, plainLine(id))
 		return nil
 	}
-	fmt.Fprintf(w, "%s: %s.\n", name, answerStatus(res.Prompt))
+	status := answerStatus(res.Prompt)
+	if res.Prompt.Taken || res.Prompt.Proof == session.PromptProofState {
+		status = "tuios could not confirm delivery of text " + plainLine(id)
+	}
+	status += "."
 	if res.Note != "" {
-		fmt.Fprintln(w, plainLine(res.Note))
+		status += " " + res.Note
 	}
 	if code != answerExitEnded {
-		fmt.Fprintf(w, "Do not send the text again. To see its state, run:\n  %s\n", answerCommand(sessionName, window, id, false))
+		status += " Do not send the text again. Check with " + answerCommand(sessionName, window, id, false)
 	}
+	fmt.Fprintf(w, "%s: %s\n", name, plainLine(status))
 	return exitWith(code)
 }
 

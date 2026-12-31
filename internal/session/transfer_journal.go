@@ -45,6 +45,7 @@ type transferRecord struct {
 	Conflict    string                   `json:"conflict,omitempty"`
 	Each        string                   `json:"each,omitempty"`
 	Place       string                   `json:"place,omitempty"`
+	Mkdir       bool                     `json:"mkdir,omitempty"`
 	Label       string                   `json:"label,omitempty"`
 	Private     bool                     `json:"private,omitempty"`
 	NoPerms     bool                     `json:"no_perms,omitempty"`
@@ -74,7 +75,7 @@ func (j *transferJob) recordLocked(socket string) transferRecord {
 	o := j.opts
 	r := transferRecord{
 		Version: 1, ID: j.id, Socket: socket, Src: j.src, Dst: j.dst, Move: o.Move,
-		Conflict: o.Conflict, Each: o.Each, Place: o.Place, Label: o.Label, Private: o.Private,
+		Conflict: o.Conflict, Each: o.Each, Place: o.Place, Mkdir: o.Mkdir, Label: o.Label, Private: o.Private,
 		NoPerms: o.NoPerms, NoTimes: o.NoTimes, NoCompress: o.NoCompress, RateLimit: o.RateLimit,
 		Pane: o.Pane, PaneSession: o.PaneSession, PaneRoot: o.PaneRoot, Link: o.Link, Created: j.created.UnixMilli(),
 		State: j.state, Target: j.target, Final: j.final, Same: j.same, Skips: j.conflictsSkipped,
@@ -264,7 +265,7 @@ func (m *transferManager) load() {
 			rec.Label = ""
 		}
 		j := newJob(rec.ID, rec.Src, rec.Dst, transferOptions{
-			Move: rec.Move, Conflict: rec.Conflict, Each: rec.Each, Place: rec.Place, Label: rec.Label,
+			Move: rec.Move, Conflict: rec.Conflict, Each: rec.Each, Place: rec.Place, Mkdir: rec.Mkdir, Label: rec.Label,
 			Private: rec.Private, NoPerms: rec.NoPerms, NoTimes: rec.NoTimes, NoCompress: rec.NoCompress,
 			RateLimit: max(rec.RateLimit, 0), Pane: rec.Pane, PaneSession: rec.PaneSession, PaneRoot: rec.PaneRoot, Link: rec.Link,
 		})

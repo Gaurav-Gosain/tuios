@@ -32,6 +32,7 @@ type cpOptions struct {
 	force           bool
 	keepBoth        bool
 	contents        bool
+	mkdir           bool
 	json            bool
 	quiet           bool
 	detach          bool
@@ -63,6 +64,7 @@ func newCpCommand() *cobra.Command {
 	f.BoolVarP(&o.skip, "no-clobber", "n", false, "The same as --conflict skip")
 	f.BoolVarP(&o.force, "force", "f", false, "The same as --conflict replace")
 	f.BoolVarP(&o.keepBoth, "keep-both", "b", false, "The same as --conflict keep-both")
+	f.BoolVar(&o.mkdir, "mkdir", false, "Create missing destination folders. End the path with / to name a folder")
 	f.BoolVar(&o.contents, "contents", false, "Copy what is inside a SRC folder, not the folder itself")
 	addJSONFlag(cmd, &o.json, "Print the copy's events as JSON lines on stdout")
 	f.BoolVarP(&o.quiet, "quiet", "q", false, "Print only errors")
@@ -356,6 +358,9 @@ func runCp(cmd *cobra.Command, args []string, o cpOptions) error {
 			"conflict": "merge",
 			"each":     policy,
 			"place":    place,
+		}
+		if o.mkdir {
+			params["mkdir"] = true
 		}
 		if o.noPerms {
 			params["perms"] = false

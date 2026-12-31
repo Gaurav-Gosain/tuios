@@ -360,7 +360,11 @@
       },
       {
         "name": "place",
-        "description": "auto reads dst as cp does: a folder that is there gets the copy inside it, and anything else is the new name. into needs dst to be a folder that is there. A dst that ends in / with auto is into. contents copies what a folder holds into dst, and a file as auto does."
+        "description": "auto reads dst as cp does: a folder that is there gets the copy inside it, and anything else is the new name. With into, dst must be a folder. Set mkdir to create missing folders. A dst that ends in / with auto is into. contents copies what a folder holds into dst, and a file as auto does."
+      },
+      {
+        "name": "mkdir",
+        "description": "Create missing destination folders before the copy."
       },
       {
         "name": "perms",
