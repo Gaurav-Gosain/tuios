@@ -1124,7 +1124,7 @@ func (m *OS) RenderHelpMenu() (string, overlay.Geometry) {
 
 	width, rows, hints := m.listOverlayLayout(&listOverlay{
 		Title: "Keybindings", Width: helpPanelInnerWidth, MaxVisible: helpVisibleRows,
-		Search: inSearch, Hints: helpHints(inSearch), Tabs: tabs, Subtitle: subtitle,
+		Search: inSearch, Hints: helpHints(inSearch, m.TourHere() != ""), Tabs: tabs, Subtitle: subtitle,
 	})
 	if width < helpCategoryTagWidth {
 		showCategoryTag = false
@@ -1223,7 +1223,7 @@ func helpBindingRow(b HelpBinding, keyColW int, showCategoryTag bool, pal *chrom
 	return line
 }
 
-func helpHints(inSearch bool) []overlay.Hint {
+func helpHints(inSearch, tour bool) []overlay.Hint {
 	if inSearch {
 		return []overlay.Hint{
 			{Key: "type", Label: "filter"},
@@ -1232,12 +1232,15 @@ func helpHints(inSearch bool) []overlay.Hint {
 			{Key: "?", Label: "close"},
 		}
 	}
-	return []overlay.Hint{
+	hints := []overlay.Hint{
 		{Key: "/", Label: "search"},
 		{Key: "←→", Label: "section"},
 		{Key: "↑↓", Label: "scroll"},
-		{Key: "?", Label: "close"},
 	}
+	if tour {
+		hints = append(hints, overlay.Hint{Key: "t", Label: tourHint})
+	}
+	return append(hints, overlay.Hint{Key: "?", Label: "close"})
 }
 
 var agentHelpActions = map[string]bool{

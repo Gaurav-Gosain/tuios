@@ -98,10 +98,11 @@ func helpModalOS(t *testing.T) *app.OS {
 //
 // The table is deliberately wider than the three keys demonstrated on screen: a
 // missing catch-all leaks every binding, so the guard should be against the
-// whole bound set rather than against the examples.
+// whole bound set rather than against the examples. t is not in it, because the
+// help starts the tour with it. TestHelpKeyTStartsTheTour has that key.
 func TestHelpOverlaySwallowsUnhandledKeys(t *testing.T) {
 	keys := []string{
-		"n", "x", "t", "f", "m", "z", "w", "s", "c", "d", "i", ",",
+		"n", "x", "f", "m", "z", "w", "s", "c", "d", "i", ",",
 		"h", "j", "k", "l", "-", "|", ".", "<", ">", "=", "[", "]",
 		"1", "2", "3", "4", "5", "6", "7", "8", "9",
 	}
@@ -118,5 +119,19 @@ func TestHelpOverlaySwallowsUnhandledKeys(t *testing.T) {
 				t.Errorf("%q changed the model with the help overlay open:\n got %+v\nwant %+v", key, got, before)
 			}
 		})
+	}
+}
+
+// TestHelpKeyTStartsTheTour checks that t in the help closes the help and
+// starts the tour, and does not also toggle tiling as it does behind the help.
+func TestHelpKeyTStartsTheTour(t *testing.T) {
+	m := helpModalOS(t)
+	tiling, windows := m.AutoTiling, len(m.Windows)
+	out, _ := HandleWindowManagementModeKey(tea.KeyPressMsg{Code: 't', Text: "t"}, m)
+	if out.ShowHelp || !out.TourOpen() {
+		t.Errorf("help open: %t, tour open: %t", out.ShowHelp, out.TourOpen())
+	}
+	if out.AutoTiling != tiling || len(out.Windows) != windows {
+		t.Errorf("t also changed the windows: tiling %t, %d windows", out.AutoTiling, len(out.Windows))
 	}
 }

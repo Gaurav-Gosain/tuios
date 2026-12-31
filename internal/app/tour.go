@@ -1,8 +1,11 @@
 package app
 
 import (
+	"errors"
 	"image"
+	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -15,21 +18,25 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
+	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/kitlook"
+	"github.com/Gaurav-Gosain/tuios/internal/learn/lessons"
+	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 	"github.com/Gaurav-Gosain/tuios/internal/tour"
 )
 
 type tourState struct {
 	on     bool
-	def    tour.Tour
+	def    *tour.Tour
 	steps  []tour.Step
 	view   kit.Tour
 	frame  *ui.Frame
 	at     int
 	mark   tourMark
-	base   map[string]bool
+	base   [len(tourPages)]bool
 	moving bool
 	typed  bool
+	away   bool
 	wake   time.Time
 }
 
@@ -37,71 +44,131 @@ type tourMark struct {
 	panes     int
 	focus     string
 	workspace int
+	layout    string
 }
 
-type tourPage struct {
-	name  string
-	open  func(m *OS) tea.Cmd
-	is    func(m *OS) bool
-	close func(m *OS)
-}
+var (
+	tourPages = [...]string{"palette", "menu", "help", "files", "agents", "review", "sessions", "copy"}
 
-var tourPages []tourPage
+	tourSet      func(m *OS, page string, open bool) tea.Cmd
+	tourPractice func(m *OS, track string) tea.Cmd
+)
 
 func init() {
-	tourPages = []tourPage{
-		{
-			name: "palette",
-			open: (*OS).OpenCommandPalette,
-			is:   func(m *OS) bool { return m.ShowCommandPalette },
-			close: func(m *OS) {
-				m.CloseCommandPalette()
-			},
-		},
-		{
-			name:  "menu",
-			is:    func(m *OS) bool { return m.PrefixActive },
-			close: func(m *OS) { m.SetMenuState(MenuState{}) },
-		},
-		{
-			name:  "help",
-			open:  func(m *OS) tea.Cmd { m.ShowHelp = true; return nil },
-			is:    func(m *OS) bool { return m.ShowHelp },
-			close: func(m *OS) { m.ShowHelp = false },
-		},
-		{
-			name:  "files",
-			open:  (*OS).OpenFilesView,
-			is:    func(m *OS) bool { return m.explorer.open },
-			close: (*OS).CloseFilesView,
-		},
-		{
-			name:  "agents",
-			open:  func(m *OS) tea.Cmd { m.OpenInbox(""); return nil },
-			is:    func(m *OS) bool { return m.ShowInbox },
-			close: (*OS).CloseInbox,
-		},
+	tourPractice, tourSet = (*OS).practiceTour, (*OS).setTourPage
+}
+
+func (m *OS) tourShown(page string) bool {
+	switch page {
+	case "palette":
+		return m.ShowCommandPalette
+	case "menu":
+		return m.PrefixActive
+	case "help":
+		return m.ShowHelp
+	case "files":
+		return m.explorer.open
+	case "agents":
+		return m.ShowInbox
+	case "review":
+		return m.review.open || m.review.pending
+	case "sessions":
+		return m.GotoPickerOpen()
+	case "copy":
+		return m.GetFocusedWindow().InCopyMode()
 	}
+	return false
+}
+
+func (m *OS) setTourPage(page string, open bool) (cmd tea.Cmd) {
+	switch page {
+	case "palette":
+		if open {
+			return m.OpenCommandPalette()
+		}
+		m.CloseCommandPalette()
+	case "menu":
+		if !open {
+			m.SetMenuState(MenuState{})
+		}
+	case "help":
+		m.ShowHelp = open
+	case "files":
+		if open {
+			return m.OpenFilesView()
+		}
+		m.CloseFilesView()
+	case "agents":
+		if open {
+			m.OpenInbox("")
+		} else {
+			m.CloseInbox()
+		}
+	case "review":
+		if open {
+			cmd, _ = m.ReviewFocusedPane()
+		} else {
+			m.CloseReview()
+		}
+	case "sessions":
+		if open {
+			m.OpenSessionSwitcher()
+		} else {
+			m.CloseGotoPicker()
+		}
+	case "copy":
+		if open {
+			m.EnterCopyModeFocused()
+			break
+		}
+		m.ExitMultiCopyMode()
+		if w := m.GetFocusedWindow(); w.InCopyMode() {
+			w.ExitCopyMode()
+		}
+	case "look":
+		if m.explorer.open && m.explorer.look {
+			return m.FilesToggleLook()
+		}
+	case "scratch":
+		m.leaveScratchView()
+	case "trip":
+		if m.tour.away && m.CurrentWorkspace != m.tour.mark.workspace {
+			m.switchToWorkspace(m.tour.mark.workspace, -1)
+		}
+	}
+	return cmd
 }
 
 // TourOpen reports whether a tour is on the screen.
 func (m *OS) TourOpen() bool { return m.tour.on && m.tour.view.IsOpen() }
 
-// StartTour shows the tour with this id on the screen. It changes nothing but
-// the page the tour needs, and puts that back at the end.
+// TourCommand is the remote command that tuios tour sends. Its argument is the
+// id of the tour.
+const TourCommand = "Tour"
+
+// StartTour shows the tour with this id on the screen, or says why not. It
+// changes nothing but the page the tour needs, and puts that back at the end.
 func (m *OS) StartTour(id string) tea.Cmd {
-	def, ok := tour.Find(id)
-	if !ok {
-		m.ShowNotification("There is no tour with the name "+id+".", "error", m.Settings.NotificationDuration)
-		return nil
+	cmd, err := m.startTour(id)
+	if err != nil {
+		m.ShowNotification(err.Error(), "info", m.Settings.NotificationDuration)
 	}
+	return cmd
+}
+
+func (m *OS) startTour(id string) (tea.Cmd, error) {
+	def := tour.Find(id)
 	view := kit.Tour{ID: hit.Key("tour"), Name: "tour"}
-	if !view.Fits(m.GetRenderWidth(), m.GetRenderHeight()) {
-		m.ShowNotification("The window is too small for a tour. Make it larger and try again.", "info", m.Settings.NotificationDuration)
-		return nil
+	switch {
+	case def == nil:
+		return nil, errors.New("There is no tour with the name " + id + ". Run tuios tour for a list.")
+	case !view.Fits(m.GetRenderWidth(), m.GetRenderHeight()):
+		return nil, errfmt.Errorf("The window is too small for a tour. Make it larger and try again.")
+	case !m.tourIf(def.Needs):
+		return nil, errors.New(tourNeeds[def.Needs])
 	}
 	m.endTour()
-	t := tourState{on: true, def: def, view: view, at: -1, base: map[string]bool{}, moving: true}
+	t := tourState{on: true, def: def, view: view, at: -1, moving: true}
 	for _, s := range def.Steps {
 		if !m.tourIf(s.If) {
 			continue
@@ -111,12 +178,42 @@ func (m *OS) StartTour(id string) tea.Cmd {
 			Title: s.Title, Around: s.Around, Hold: time.Duration(s.HoldMs) * time.Millisecond,
 		})
 	}
-	for _, p := range tourPages {
-		t.base[p.name] = p.is(m)
+	t.view.Steps[0].Note = def.Note
+	if def.Track != "" {
+		last := &t.view.Steps[len(t.view.Steps)-1]
+		last.Action, last.ActionKey = "Practice", "p"
+	}
+	for i, p := range tourPages {
+		t.base[i] = m.tourShown(p)
 	}
 	t.view.Start(time.Now())
 	m.tour = t
-	return m.tourEnter()
+	return m.tourEnter(), nil
+}
+
+func (m *OS) tourRemote(args []string, requestID string) tea.Cmd {
+	var cmd tea.Cmd
+	var err error
+	said, data := "command executed", map[string]any{}
+	if len(args) == 0 {
+		var ids []string
+		for _, t := range m.tours() {
+			ids = append(ids, t.ID)
+		}
+		data["tours"] = strings.Join(ids, " ")
+	} else if cmd, err = m.startTour(args[0]); err != nil {
+		said = err.Error()
+	}
+	if m.DaemonClient != nil && requestID != "" {
+		_ = m.DaemonClient.SendCommandResultWithData(requestID, err == nil, said, data)
+	}
+	return cmd
+}
+
+var tourNeeds = map[string]string{
+	"panes":  "This tour needs a pane. Open one and try again.",
+	"daemon": "This tour needs a tuios session. Type tuios to start one.",
+	"agents": "This tour needs an agent. Start one and try again.",
 }
 
 func (m *OS) tourIf(cond string) bool {
@@ -131,6 +228,10 @@ func (m *OS) tourIf(cond string) bool {
 		return m.AutoTiling
 	case "floating":
 		return !m.AutoTiling
+	case "agents":
+		return m.agentsSeen()
+	case "daemon":
+		return m.IsDaemonSession
 	}
 	return true
 }
@@ -161,6 +262,12 @@ func (m *OS) tourKeys(action string) []string {
 		return []string{config.KeyLabel(m.Settings.LeaderKey)}
 	case "other_pane":
 		return m.tourKeys(m.tourOtherPane())
+	case "this_workspace":
+		return m.tourKeys("workspace_prefix_switch_" + strconv.Itoa(m.CurrentWorkspace))
+	case "other_workspace":
+		return m.tourKeys("workspace_prefix_switch_" + strconv.Itoa(m.tourOtherWorkspace()))
+	case "move_workspace":
+		return m.tourKeys("workspace_prefix_move_" + strconv.Itoa(m.tourOtherWorkspace()))
 	}
 	reg := m.KeybindRegistry
 	if reg == nil {
@@ -177,7 +284,7 @@ func (m *OS) tourKeys(action string) []string {
 			at = 3
 		case strings.HasPrefix(b.Scope, config.ScopePrefix):
 			at = 2
-		case b.Scope != config.ScopeWindowMode:
+		case !slices.Contains(tourScopes, b.Scope):
 			continue
 		}
 		if at > rank {
@@ -189,6 +296,15 @@ func (m *OS) tourKeys(action string) []string {
 		keys[i] = config.KeyLabel(keys[i])
 	}
 	return keys
+}
+
+var tourScopes = []string{config.ScopeWindowMode, config.ScopeCopyMode, config.ScopeFiles, config.ScopeInbox, config.ScopeReview}
+
+func (m *OS) tourOtherWorkspace() int {
+	if m.CurrentWorkspace == 1 {
+		return 2
+	}
+	return 1
 }
 
 func (m *OS) tourOtherPane() string {
@@ -215,7 +331,20 @@ func (m *OS) tourOtherPane() string {
 }
 
 func (m *OS) tourMark() tourMark {
-	return tourMark{panes: len(m.Windows), focus: m.GetFocusedWindowID(), workspace: m.CurrentWorkspace}
+	return tourMark{panes: len(m.Windows), focus: m.GetFocusedWindowID(), workspace: m.CurrentWorkspace, layout: m.tourLayout()}
+}
+
+func (m *OS) tourLayout() string {
+	if !m.AutoTiling {
+		return ""
+	}
+	return m.LayoutModeName()
+}
+
+func (m *OS) tourTrip(away bool) bool {
+	back := m.tour.away && m.CurrentWorkspace == m.tour.mark.workspace
+	m.tour.away = m.tour.away || away
+	return back
 }
 
 func (m *OS) tourDid(wait string) bool {
@@ -228,19 +357,94 @@ func (m *OS) tourDid(wait string) bool {
 		return id != "" && id != was.focus
 	case "menu":
 		return m.PrefixActive && !m.whichKeyRect.Empty()
-	case "palette":
-		return m.ShowCommandPalette
-	case "workspace":
-		return m.CurrentWorkspace != was.workspace
+	case "trip":
+		return m.tourTrip(m.CurrentWorkspace != was.workspace && !m.InScratchView())
+	case "scratch":
+		return m.tourTrip(m.InScratchView())
+	case "layout":
+		return m.tourLayout() != was.layout
+	case "search":
+		w := m.GetFocusedWindow()
+		return w.InCopyMode() && w.CopyMode.State != terminal.CopyModeSearch && w.CopyMode.Search.String() != ""
+	case "select":
+		w := m.GetFocusedWindow()
+		held := w.InCopyMode() && w.CopyMode.State.InVisual()
+		did := m.tour.away && !held
+		m.tour.away = m.tour.away || held
+		return did
+	case "look":
+		return m.explorer.open && m.explorer.look
+	case "two":
+		return m.explorer.open && m.filesTabCur().shown()
 	}
-	return false
+	return m.tourShown(wait)
 }
 
-func (m *OS) tourTarget(name string) kcell.Rect {
+func (m *OS) tourTyping() bool {
+	w := m.GetFocusedWindow()
+	return m.tour.typed || m.ShowCommandPalette || m.ShowLauncher || m.gotoPicker.open || m.prompt.req != nil ||
+		m.FilesViewPrompt() || m.RenameKind != RenameNone || m.filePrompt.Kind != filePromptNone ||
+		m.ShowInbox && m.InboxReplyOpen() || m.review.open && m.ReviewEditing() ||
+		w.InCopyMode() && w.CopyMode.State == terminal.CopyModeSearch
+}
+
+func (m *OS) tourLeave() tea.Cmd {
+	t := &m.tour
+	if t.at < 0 || t.at >= len(t.steps) {
+		return nil
+	}
+	var cmd tea.Cmd
+	switch wait := t.steps[t.at].Wait; wait {
+	case "look", "scratch", "trip":
+		cmd = tourSet(m, wait, false)
+	}
+	t.away = false
+	return cmd
+}
+
+func (m *OS) tourTarget(name string) (_ kcell.Rect, panel bool) {
 	var r image.Rectangle
+	waits := m.tour.view.Steps[m.tour.at].Wait
 	switch {
-	case m.tour.view.Waits() && m.PrefixActive && !m.whichKeyRect.Empty():
+	case waits && m.PrefixActive && !m.whichKeyRect.Empty():
 		r = m.whichKeyRect
+	case waits && m.InScratchView():
+		box, _, _ := m.scratchRegion()
+		r, panel = image.Rect(box.X, box.Y, box.X+box.W, box.Y+box.H), true
+	case name == "panel", waits && m.tour.steps[m.tour.at].Page == "" && len(m.OverlayHits) > 0:
+		panel = true
+		if n := len(m.OverlayHits); n > 0 {
+			h := &m.OverlayHits[n-1]
+			r = image.Rect(h.OriginX, h.OriginY, h.OriginX+h.Geo.Width, h.OriginY+h.Geo.Height)
+		}
+	case strings.HasPrefix(name, "files-"):
+		if m.explorer.open {
+			sd := m.filesCur()
+			r = image.Rect(sd.box.x, sd.box.y, sd.box.x+sd.box.w, sd.box.y+sd.box.h)
+			if name == "files-machine" {
+				r.Max.Y = sd.crumbsY + 2
+			}
+			if b := m.explorer.lookBox; name == "files-look" && m.explorer.look {
+				r = image.Rect(b.x, b.y, b.x+b.w, b.y+b.h)
+			}
+			r.Min.Y--
+		}
+	case strings.HasPrefix(name, "review-"):
+		if m.review.open && m.review.diff != nil {
+			w, _, list, _, rows := m.reviewLayout()
+			r = image.Rect(1, 2, list+3, 4+rows)
+			if name == "review-diff" {
+				r = image.Rect(list+4, 2, w-1, 4+rows)
+			}
+		}
+	case strings.HasPrefix(name, "agents-"):
+		if m.ShowInbox {
+			b := m.Inbox.ck.regionBox[ckRegionList]
+			if talk := m.Inbox.ck.regionBox[ckRegionFocus]; name == "agents-talk" && talk.shown() {
+				b = talk
+			}
+			r = image.Rect(b.x0, b.y0, b.x1, b.y1)
+		}
 	case name == "":
 	case name == "desk":
 		left, top := m.GetLeftMargin(), m.GetTopMargin()
@@ -259,15 +463,23 @@ func (m *OS) tourTarget(name string) kcell.Rect {
 	case name == "menu":
 		r = m.whichKeyRect
 	default:
+		id := map[string]string{"workspaces": "dock/workspaces", "sidebar": "rail"}[name]
 		for _, c := range m.buildHelpComponents() {
-			if c.id == name {
+			if c.id == id {
 				r = c.rect
 				break
 			}
 		}
+		switch {
+		case name != "sidebar":
+		case r.Min.X > 0:
+			r.Min.X++
+		default:
+			r.Max.X--
+		}
 	}
 	r = r.Intersect(image.Rect(0, 0, m.GetRenderWidth(), m.GetRenderHeight()))
-	return kcell.Rect{X: r.Min.X, Y: r.Min.Y, W: r.Dx(), H: r.Dy()}
+	return kcell.Rect{X: r.Min.X, Y: r.Min.Y, W: r.Dx(), H: r.Dy()}, panel
 }
 
 func (m *OS) tourEnter() tea.Cmd {
@@ -275,8 +487,9 @@ func (m *OS) tourEnter() tea.Cmd {
 	if t.at == t.view.At {
 		return nil
 	}
+	left := m.tourLeave()
 	t.at, t.moving, t.typed = t.view.At, true, false
-	cmd := m.tourPage(t.steps[t.at].Page)
+	cmd := batchCmds(left, m.tourPage(t.steps[t.at].Page))
 	t.mark = m.tourMark()
 	text, keys := m.tourText(t.steps[t.at].Text)
 	t.view.Steps[t.at].Text = text
@@ -286,18 +499,15 @@ func (m *OS) tourEnter() tea.Cmd {
 }
 
 func (m *OS) tourPage(want string) tea.Cmd {
-	var cmd tea.Cmd
 	for _, p := range tourPages {
-		if p.name != want && p.is(m) {
-			p.close(m)
+		if p != want && m.tourShown(p) {
+			tourSet(m, p, false)
 		}
 	}
-	for _, p := range tourPages {
-		if p.name == want && !p.is(m) && p.open != nil {
-			cmd = p.open(m)
-		}
+	if want == "" || m.tourShown(want) {
+		return nil
 	}
-	return cmd
+	return tourSet(m, want, true)
 }
 
 func (m *OS) endTour() tea.Cmd {
@@ -305,13 +515,10 @@ func (m *OS) endTour() tea.Cmd {
 	if !t.on || !t.view.IsOpen() {
 		return nil
 	}
-	var cmds []tea.Cmd
-	for _, p := range tourPages {
-		switch is := p.is(m); {
-		case is && !t.base[p.name]:
-			p.close(m)
-		case !is && t.base[p.name] && p.open != nil:
-			cmds = append(cmds, p.open(m))
+	cmds := []tea.Cmd{m.tourLeave()}
+	for i, p := range tourPages {
+		if m.tourShown(p) != t.base[i] {
+			cmds = append(cmds, tourSet(m, p, t.base[i]))
 		}
 	}
 	now := time.Now()
@@ -333,7 +540,12 @@ func (m *OS) tourAct(a ui.Action) (tea.Cmd, bool) {
 	case ui.Dismiss:
 		return m.endTour(), true
 	case ui.Activate:
-		return m.endTour(), true
+		track := m.tour.def.Track
+		cmd := m.endTour()
+		if a.Text != "" {
+			cmd = batchCmds(cmd, tourPractice(m, track))
+		}
+		return cmd, true
 	}
 	return nil, true
 }
@@ -377,10 +589,10 @@ func (m *OS) syncTour() {
 		t.view.Did(time.Now())
 		t.moving = true
 	}
-	if r := m.tourTarget(s.Target); r != t.view.Steps[t.at].Target {
-		t.view.Steps[t.at].Target = r
-		t.moving = true
-	}
+	v := &t.view.Steps[t.at]
+	r, panel := m.tourTarget(s.Target)
+	t.moving = t.moving || r != v.Target || panel != v.Panel
+	v.Target, v.Panel = r, panel
 }
 
 func (m *OS) drawTour(c *frameCanvas, now time.Time) {
@@ -400,7 +612,8 @@ func (m *OS) drawTour(c *frameCanvas, now time.Time) {
 		f.Motion = motion.Full
 	}
 	if t.view.IsOpen() && t.at >= 0 {
-		t.view.Steps[t.at].Target = m.tourTarget(t.steps[t.at].Target)
+		v := &t.view.Steps[t.at]
+		v.Target, v.Panel = m.tourTarget(t.steps[t.at].Target)
 	}
 	f.Begin(now)
 	t.view.Draw(f, kcell.Rect{W: c.W, H: c.H})
@@ -435,7 +648,7 @@ func (m *OS) TourInput(msg tea.Msg) (tea.Cmd, bool) {
 				return nil, false
 			}
 		}
-		if waits && (m.AnyModalKeyOwner() || t.typed) {
+		if waits && m.tourTyping() {
 			t.typed = t.typed && msg.String() != "enter"
 			return nil, false
 		}
@@ -477,12 +690,14 @@ func (m *OS) tourMouse(x, y int, b tea.MouseButton, a ui.MouseAction) (tea.Cmd, 
 	return m.tourAct(m.tour.view.Update(ui.Event{Kind: ui.MouseEvent, Mouse: e}))
 }
 
-func (m *OS) tours() []tour.Tour {
-	all := tour.All()
-	if m.agentsSeen() {
-		return all
+func (m *OS) tours() []*tour.Tour {
+	var out []*tour.Tour
+	for _, t := range tour.All() {
+		if !m.LearnMode && m.tourIf(t.Needs) {
+			out = append(out, t)
+		}
 	}
-	return slices.DeleteFunc(all, func(t tour.Tour) bool { return t.Agents })
+	return out
 }
 
 func (m *OS) tourPaletteItems() []CommandPaletteItem {
@@ -496,4 +711,87 @@ func (m *OS) tourPaletteItems() []CommandPaletteItem {
 		})
 	}
 	return out
+}
+
+const learnURL = "https://tuios.dev/learn?track="
+
+func (m *OS) practiceTour(track string) tea.Cmd {
+	exe, err := os.Executable()
+	if err != nil || m.Client != ClientLocal || !slices.Contains(lessons.Terminal, track) {
+		return m.OpenLink(learnURL + track)
+	}
+	m.tutor = tutorPane{asked: true, was: m.GetFocusedWindowID(), zoomed: m.zoomedWindow() != nil}
+	m.AddWindow("tutor", exe, "tutor", "--has-keys", track)
+	return nil
+}
+
+type tutorPane struct {
+	asked, zoomed bool
+	was, id       string
+}
+
+func (m *OS) syncTutor() {
+	p := &m.tutor
+	switch {
+	case p.asked:
+		if w := m.GetFocusedWindow(); w != nil && w.ID != p.was && m.EnterNest() {
+			p.asked, p.id = false, w.ID
+			if !w.Zoomed {
+				m.ToggleZoom()
+				m.SyncStateToDaemon()
+			}
+		}
+	case p.id != "" && m.windowIndexByID(p.id) < 0:
+		if w := m.zoomedWindow(); w != nil && w == m.GetFocusedWindow() && !p.zoomed {
+			m.ToggleZoom()
+			m.SyncStateToDaemon()
+		}
+		m.tutor = tutorPane{}
+		m.LeaveNest()
+	}
+}
+
+func (m *OS) tourUpkeep() {
+	if m.tutor != (tutorPane{}) {
+		m.syncTutor()
+	}
+	m.syncTour()
+}
+
+// TourKey starts the tour of the Files page and of the review.
+const TourKey = "?"
+
+const tourHint = "show me around"
+
+// TourHere is the id of the tour of the page under the help, or of the section
+// the help shows. It is empty when that has no tour.
+func (m *OS) TourHere() string {
+	id := "start"
+	switch {
+	case m.review.open:
+		id = "review"
+	case m.explorer.open:
+		id = "files"
+	case m.ShowInbox:
+		id = "agents"
+	default:
+		if cats := m.HelpCategories(); m.ShowHelp && m.HelpCategory >= 0 && m.HelpCategory < len(cats) {
+			switch cats[m.HelpCategory].Name {
+			case "Workspaces", "Layout", "Tiling", "BSP":
+				id = "workspaces"
+			case HelpCategoryCopyMode:
+				id = "copy"
+			case HelpCategoryAgents:
+				id = "agents"
+			case HelpCategorySidebar:
+				id = "sessions"
+			}
+		}
+	}
+	for _, t := range m.tours() {
+		if t.ID == id {
+			return id
+		}
+	}
+	return ""
 }

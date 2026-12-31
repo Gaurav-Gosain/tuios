@@ -680,12 +680,7 @@ func (m *OS) drawFilesHints(c *ckCanvas, pal *chromekit.Palette, y, w, top int) 
 	e := &m.explorer
 	e.hints = e.hints[:0]
 	e.hintsY = top + y
-	x := 1
-	for _, h := range m.filesHints() {
-		need := ansi.StringWidth(h.key) + 1 + ansi.StringWidth(h.label)
-		if x+need > w-1 {
-			break
-		}
+	put := func(x int, h filesHint) int {
 		h.x0 = x
 		keyInk, labelInk := pal.AccentBright, pal.FgDim
 		if h.off {
@@ -694,7 +689,21 @@ func (m *OS) drawFilesHints(c *ckCanvas, pal *chromekit.Palette, y, w, top int) 
 		x = c.text(x, y, w-1, ckSeg{t: h.key, fg: keyInk, attrs: ckBold}, ckSeg{t: " " + h.label, fg: labelInk})
 		h.x1 = x
 		e.hints = append(e.hints, h)
-		x += 3
+		return x + 3
+	}
+	end := w - 1
+	if id := m.TourHere(); id != "" && w >= filesLookSplitW {
+		h := filesHint{key: TourKey, label: tourHint, run: func(m *OS) tea.Cmd { return m.StartTour(id) }}
+		end -= len(TourKey) + 1 + len(tourHint)
+		put(end, h)
+		end -= 3
+	}
+	x := 1
+	for _, h := range m.filesHints() {
+		if x+ansi.StringWidth(h.key)+1+ansi.StringWidth(h.label) > end {
+			break
+		}
+		x = put(x, h)
 	}
 }
 

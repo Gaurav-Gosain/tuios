@@ -1105,6 +1105,10 @@
   "tuios trusted-repos remove": {
     "long": "Stop trusting the work folders of a repository.\n\nThe path is any folder of the repository. Without a path, it is the current\nfolder."
   },
+  "tuios tour": {
+    "example": "  # List the tours\n  tuios tour\n\n  # The first five minutes\n  tuios tour start\n\n  # Copy mode and search\n  tuios tour copy",
+    "long": "Show me around: a short tour on your own screen, with your own panes and keys.\n\nThe screen dims and one part stays bright. A small card says what it is.\nPress enter for the next step and esc to end the tour. Some steps wait for\nyou to do the thing they show.\n\nRun it in a pane, or from another terminal while tuios is open. With no\nname, it lists the tours. Use tuios tutor to practise in a pretend tuios."
+  },
   "tuios tutor": {
     "example": "  # Start, or continue where you left off\n  tuios tutor\n\n  # Open one track at once\n  tuios tutor basics\n\n  # List the tracks\n  tuios tutor --list",
     "long": "Learn tuios in a few minutes, by doing it.\n\nThe tutor runs a real tuios with a practice shell. The shell, the files and\nthe agents in it are pretend. Nothing on your computer changes: the tutor\nstarts no program, reads none of your config and does not touch a running\ntuios. It keeps your progress in $XDG_STATE_HOME/tuios/tutor.json.\n\nIn a lesson, F2 opens the menu, F3 shows you the keys and F4 skips a step.\nThe quit keys of tuios open the menu too."

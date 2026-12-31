@@ -46,9 +46,8 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/webshell"
 )
 
-// Tracks are the tracks the tutor offers, in order. A track is listed here
-// once its steps read right in a terminal.
-var Tracks = []string{"basics"}
+// Tracks are the tracks the tutor offers, in order.
+var Tracks = lessons.Terminal
 
 // Options are the tutor's command line.
 type Options struct {
@@ -56,6 +55,9 @@ type Options struct {
 	Track string
 	// ASCII draws the tutor's own glyphs in ASCII.
 	ASCII bool
+	// Keys says that every key already goes to the tutor. It then shows no
+	// help about the tuios around it.
+	Keys bool
 }
 
 // ProgressPath is where the tutor keeps the person's progress.
@@ -114,7 +116,7 @@ func Run(opts Options) error {
 	}
 
 	progressPath := ProgressPath()
-	nested := os.Getenv(envvars.PaneID) != "" || os.Getenv(envvars.WindowID) != "" || os.Getenv(envvars.Session) != ""
+	nested := !opts.Keys && (os.Getenv(envvars.PaneID) != "" || os.Getenv(envvars.WindowID) != "" || os.Getenv(envvars.Session) != "")
 	box, err := enterSandbox()
 	if err != nil {
 		return errfmt.Errorf("make the tutor's temp dir: %w", err)

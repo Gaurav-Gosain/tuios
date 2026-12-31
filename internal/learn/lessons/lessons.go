@@ -46,6 +46,10 @@ const (
 	SurfaceTerminal = "terminal"
 )
 
+// Terminal is the tracks tuios tutor offers, in order. A track is listed here
+// once its steps read right in a terminal.
+var Terminal = []string{"basics"}
+
 // File is every lesson, as tuios.lessons() returns it.
 type File struct {
 	Version int      `json:"version"`

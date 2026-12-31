@@ -380,6 +380,7 @@ type OS struct {
 	msgView                messageViewState
 	relNotes               releaseNotesState
 	tour                   tourState
+	tutor                  tutorPane
 	whichKeyRect           image.Rectangle
 	releaseNotesSeen       string
 	filesMachineHintDone   bool

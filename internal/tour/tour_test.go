@@ -10,7 +10,8 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/tarpack"
 )
 
-// TestArchiveMatchesFiles holds tours.tar.bz2 to tours/. The binary reads the
+// TestArchiveMatchesFiles holds tours.tar.bz2 to tours/ and to the tours next to
+// the release notes. The binary reads the
 // archive, so a tour edited without go generate would ship the old text.
 func TestArchiveMatchesFiles(t *testing.T) {
 	packed, err := tarpack.Unpack(archive)
@@ -21,6 +22,11 @@ func TestArchiveMatchesFiles(t *testing.T) {
 	if err != nil || len(files) == 0 {
 		t.Fatalf("no tours in tours/: %v", err)
 	}
+	news, err := filepath.Glob("../../docs/release-notes/*.tour.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	files = append(files, news...)
 	if len(packed) != len(files) {
 		t.Errorf("the archive holds %d files and the folder %d; run go generate ./internal/tour", len(packed), len(files))
 	}

@@ -53,6 +53,9 @@ func handleFilesViewInput(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 		return o, nil
 	}
 	if act == "" {
+		if id := o.TourHere(); id != "" && msg.String() == app.TourKey {
+			return o, o.StartTour(id)
+		}
 		return o, nil
 	}
 	o.NoteAction(act)

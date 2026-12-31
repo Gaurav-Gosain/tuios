@@ -1,0 +1,42 @@
+{
+  "id": "copy",
+  "title": "Copy and search",
+  "about": "Read back, find a word and copy text",
+  "note": "For long output. It takes one minute.",
+  "order": 3,
+  "track": "pane-tricks",
+  "needs": "panes",
+  "steps": [
+    {
+      "title": "Copy mode",
+      "target": "pane",
+      "wait": "copy",
+      "text": "Press {prefix_selection} to read back in this pane with the keyboard."
+    },
+    {
+      "title": "Move around",
+      "target": "pane",
+      "page": "copy",
+      "text": "The arrow keys move the cursor. Press {copy_mode_half_page_up} to go up half a page."
+    },
+    {
+      "title": "Find a word",
+      "target": "pane",
+      "page": "copy",
+      "wait": "search",
+      "text": "Press {copy_mode_search_forward}, type a word and press `Enter`. Press {copy_mode_search_next} for the next one."
+    },
+    {
+      "title": "Copy text",
+      "target": "pane",
+      "page": "copy",
+      "wait": "select",
+      "text": "Press {copy_mode_select} to start and move to the end. Press {copy_mode_yank} to copy."
+    },
+    {
+      "title": "Or use the mouse",
+      "target": "pane",
+      "text": "Turn the wheel to read back. Drag over text to select it."
+    }
+  ]
+}

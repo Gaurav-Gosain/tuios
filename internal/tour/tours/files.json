@@ -1,0 +1,49 @@
+{
+  "id": "files",
+  "title": "Files on every machine",
+  "about": "The Files page, and copies between machines",
+  "note": "For files here and on other machines. It takes one minute.",
+  "order": 4,
+  "track": "review",
+  "needs": "daemon",
+  "steps": [
+    {
+      "title": "The Files page",
+      "target": "files-side",
+      "page": "files",
+      "text": "This is the folder of the active pane. Press {files_open} to open a folder and {files_parent} to go up."
+    },
+    {
+      "title": "Look at a file",
+      "target": "files-look",
+      "page": "files",
+      "wait": "look",
+      "hold_ms": 2500,
+      "text": "Press {files_quick_look} to look at a file. Press it again to close the look."
+    },
+    {
+      "title": "Open a second side",
+      "target": "files-side",
+      "page": "files",
+      "wait": "two",
+      "text": "Press {files_two_sides} to see two folders side by side."
+    },
+    {
+      "title": "Choose a machine",
+      "target": "files-machine",
+      "page": "files",
+      "text": "Press {files_machine} to show the files of another machine on this side."
+    },
+    {
+      "title": "Copy to the other side",
+      "target": "files-side",
+      "page": "files",
+      "text": "Press {files_copy} to copy the file to the other side. You can also drag it there."
+    },
+    {
+      "title": "Follow a copy",
+      "target": "",
+      "text": "Press {prefix_transfers} to see your copies. A copy goes on when you leave this page."
+    }
+  ]
+}

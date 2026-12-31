@@ -12,7 +12,7 @@ import (
 const groupGettingStarted = "getting-started"
 
 func newTutorCommand() *cobra.Command {
-	var list, reset, ascii bool
+	var list, reset, ascii, keys bool
 	cmd := &cobra.Command{
 		Use:           "tutor [track]",
 		Aliases:       []string{"learn"},
@@ -32,7 +32,7 @@ func newTutorCommand() *cobra.Command {
 				fmt.Println("Tutor progress cleared.")
 				return nil
 			}
-			opts := tutor.Options{ASCII: ascii}
+			opts := tutor.Options{ASCII: ascii, Keys: keys}
 			if len(args) == 1 {
 				opts.Track = args[0]
 			}
@@ -42,5 +42,7 @@ func newTutorCommand() *cobra.Command {
 	cmd.Flags().BoolVar(&list, "list", false, "List the tracks and exit")
 	cmd.Flags().BoolVar(&reset, "reset", false, "Clear your tutor progress and exit")
 	cmd.Flags().BoolVar(&ascii, "ascii-only", false, "Draw the tutor with ASCII characters only")
+	cmd.Flags().BoolVar(&keys, "has-keys", false, "Every key already goes to the tutor")
+	_ = cmd.Flags().MarkHidden("has-keys")
 	return cmd
 }

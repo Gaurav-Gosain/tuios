@@ -89,6 +89,11 @@ func handleHelpOverlayKey(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 	case "right":
 		o.HelpScrollOffset = 0
 		return handleRightKey(msg, o)
+	case "t":
+		if id := o.TourHere(); id != "" && !o.HelpSearchMode {
+			closeHelp(o)
+			return o, o.StartTour(id)
+		}
 	case "/":
 		o.HelpSearchMode = !o.HelpSearchMode
 		o.HelpScrollOffset = 0

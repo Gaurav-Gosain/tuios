@@ -9,6 +9,7 @@ This document provides a complete reference for TUIOS command-line interface.
 - [Usage](#usage)
 - [Commands](#commands)
   - [tuios tutor](#tuios-tutor)
+  - [tuios tour](#tuios-tour)
   - [tuios thanks](#tuios-thanks)
   - [Root Command](#root-command)
   - [Theming](#theming)
@@ -177,6 +178,38 @@ Below 60x16 the tutor asks for a bigger window and keeps your place.
 
 Run inside a tuios pane, the outer tuios takes `ctrl+b`. Press `ctrl+b`
 then `enter` to give every key to the tutor. `F12` gives the keys back.
+
+### `tuios tour`
+
+Show me around: a short tour on your own screen, with your own panes and keys.
+The screen dims and one part stays bright. A small card says what it is.
+
+```bash
+tuios tour                # list the tours
+tuios tour start          # the first five minutes
+tuios tour workspaces     # workspaces, layouts and the scratch pane
+tuios tour copy           # copy mode and search
+tuios tour files          # the Files page and copies between machines
+tuios tour sessions       # sessions and other machines
+tuios tour review         # review and commit
+```
+
+Run it in a pane, or from another terminal while tuios is open.
+`-s, --session` names the session that shows the tour.
+
+| Key | Does |
+|-----|------|
+| `enter` | Go to the next step |
+| `left` | Go back one step |
+| `p` | Practice, on the last step: open the matching tutor track |
+| `esc` | End the tour |
+
+A click on the buttons and the dots works too. Some steps wait for you to do
+the thing they show. A tour changes nothing on its own. At the end it closes the
+pages that it opened.
+
+The palette lists every tour. In the help, press `t` for the tour of that
+section. On the Files page and in the review, press `?`.
 
 ### `tuios thanks`
 

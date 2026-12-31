@@ -1,0 +1,48 @@
+{
+  "id": "workspaces",
+  "title": "Workspaces and layouts",
+  "about": "More screens, other layouts and the scratch pane",
+  "note": "For a screen that gets full. It takes one minute.",
+  "order": 2,
+  "track": "workspaces",
+  "steps": [
+    {
+      "title": "Your workspaces",
+      "target": "workspaces",
+      "around": true,
+      "text": "A workspace is one screen of panes. The dock shows the workspaces you use."
+    },
+    {
+      "title": "Go and come back",
+      "target": "workspaces",
+      "around": true,
+      "wait": "trip",
+      "if": "panes",
+      "text": "Press {other_workspace} to go to another workspace. Then press {this_workspace} to come back."
+    },
+    {
+      "title": "Take a pane with you",
+      "target": "pane",
+      "if": "panes",
+      "text": "Press {move_workspace} to move the active pane to the other workspace. You go with it."
+    },
+    {
+      "title": "Change the layout",
+      "target": "desk",
+      "wait": "layout",
+      "if": "panes",
+      "text": "Press {command_palette}, type `layout` and choose one. Your panes move to their new places."
+    },
+    {
+      "title": "The scrolling layout",
+      "target": "pane",
+      "text": "In the scrolling layout, your panes are in one long row. The screen follows the active pane."
+    },
+    {
+      "title": "The scratch pane",
+      "target": "desk",
+      "wait": "scratch",
+      "text": "Press {toggle_scratch} for a pane that is always near. Press it again to hide it."
+    }
+  ]
+}

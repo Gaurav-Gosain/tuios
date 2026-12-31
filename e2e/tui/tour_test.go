@@ -1,9 +1,12 @@
 package tuie2e
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/Gaurav-Gosain/tuios/internal/testutil"
 	"github.com/Gaurav-Gosain/tuitest"
 )
 
@@ -62,4 +65,182 @@ func TestTourWaitsForTheRealThing(t *testing.T) {
 		s := term.Screen().Text()
 		return strings.Contains(s, "1:2"), s
 	})
+}
+
+// TestTourStepsGoOnWhenDone walks the steps a person does in the other tours,
+// with the keys on the card. Each step goes on by itself. At the end the page,
+// the copy mode and the scratch pane that the tour needed are closed.
+//
+// How this could pass wrongly: Enter would go on too, so no step here gets
+// Enter while it waits, except the Enter that ends a search or runs a row of
+// the palette. Those only count when the search or the layout changed.
+func TestTourStepsGoOnWhenDone(t *testing.T) {
+	type step struct {
+		title string
+		keys  []any
+	}
+	b := tuitest.Ctrl('b')
+	for _, c := range []struct {
+		id    string
+		steps []step
+		last  string
+		gone  string
+	}{
+		{"workspaces", []step{
+			{"Your workspaces", []any{tuitest.Enter}},
+			{"Go and come back", []any{b, "w", "2", b, "w", "1"}},
+			{"Take a pane with you", []any{tuitest.Enter}},
+			{"Change the layout", []any{tuitest.Ctrl('p'), "layout: scrolling", tuitest.Enter}},
+			{"The scrolling layout", []any{tuitest.Enter}},
+			{"The scratch pane", []any{b, "g"}},
+		}, "scratch", " scratch "},
+		{"copy", []step{
+			{"Copy mode", []any{b, "["}},
+			{"Move around", []any{tuitest.Enter}},
+			{"Find a word", []any{"/", "needle", tuitest.Enter}},
+			{"Copy text", []any{"v", tuitest.Left, "y"}},
+		}, "Or use the mouse", "COPY"},
+		{"files", []step{
+			{"The Files page", []any{tuitest.Enter}},
+			{"Look at a file", []any{" "}},
+			{"Open a second side", []any{"\\"}},
+			{"Choose a machine", []any{tuitest.Enter}},
+			{"Copy to the other side", []any{tuitest.Enter}},
+		}, "Follow a copy", "sort name"},
+		{"sessions", []step{
+			{"Your session", []any{tuitest.Enter}},
+			{"See your sessions", []any{b, "S"}},
+			{"Go to a session", []any{tuitest.Enter}},
+			{"Leave and come back", []any{tuitest.Enter}},
+		}, "Add a machine", "Go to"},
+	} {
+		t.Run(c.id, func(t *testing.T) {
+			base := t.TempDir()
+			writeConfig(t, base, "[startup]\ndaemon = true\ntiled = true\n")
+			term := startIn(t, base, startOpts{cols: 120, rows: 34, daemonDefault: true})
+			waitBoot(t, term)
+			newWindow(t, term)
+			sendKeys(t, term, "i", "echo needle", tuitest.Enter)
+			waitText(t, term, "the output of the pane", "needle")
+			mustCLI(t, base, "tour", c.id)
+			for _, s := range c.steps {
+				waitText(t, term, "the step "+s.title, s.title)
+				for _, k := range s.keys {
+					sendKeys(t, term, k)
+					if err := term.WaitStable(uiTimeout); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			waitText(t, term, "what comes after the last action", c.last)
+			sendKeys(t, term, tuitest.Esc)
+			waitGone(t, term, "the tour after esc", "Practice")
+			waitGone(t, term, "what the tour needed", c.gone)
+		})
+	}
+}
+
+// TestTourCommandLeavesAgentsOut lists and starts tours from the shell. The
+// tour of the agents page is on no list until an agent runs.
+func TestTourCommandLeavesAgentsOut(t *testing.T) {
+	base := t.TempDir()
+	writeConfig(t, base, "[startup]\ndaemon = true\ntiled = true\n")
+	if out := mustCLI(t, base, "tour"); !strings.Contains(out, "start ") || strings.Contains(out, "agents ") {
+		t.Fatalf("the list with no session:\n%s", out)
+	}
+	term := startIn(t, base, startOpts{cols: 120, rows: 34, daemonDefault: true})
+	waitBoot(t, term)
+	newWindow(t, term)
+	if out := mustCLI(t, base, "tour"); strings.Contains(out, "agents ") {
+		t.Fatalf("the list with no agent:\n%s", out)
+	}
+	if out, err := tuiosCLI(t, base, "tour", "agents"); err == nil {
+		t.Fatalf("the tour of the agents page started with no agent:\n%s", out)
+	}
+	if out, err := tuiosCLI(t, base, "tour", "nothing"); err == nil || !strings.Contains(out, "Run tuios tour for a list") {
+		t.Fatalf("a wrong name: %v\n%s", err, out)
+	}
+	mustCLI(t, base, "set-agent-state", "working", "-w", "0", "--harness", "claude-code")
+	waitUntil(t, "ASSERTION: the list has the tour of the agents page", uiTimeout, func() (bool, string) {
+		out, _ := tuiosCLI(t, base, "tour")
+		return strings.Contains(out, "agents "), out
+	})
+	mustCLI(t, base, "tour", "agents")
+	waitText(t, term, "the tour of the agents page", "Your agents")
+}
+
+// TestTourOffersThePractice ends a tour with the tutor. The tutor gets every
+// key at once, and the pane before it is as it was when the tutor ends.
+func TestTourOffersThePractice(t *testing.T) {
+	base := t.TempDir()
+	writeConfig(t, base, "[startup]\ndaemon = true\ntiled = true\n")
+	term := startIn(t, base, startOpts{cols: 120, rows: 34, daemonDefault: true})
+	waitBoot(t, term)
+	newWindow(t, term)
+	sendKeys(t, term, tuitest.Ctrl('b'), "?")
+	waitText(t, term, "the help", "show me around")
+	sendKeys(t, term, "t")
+	for _, title := range []string{"This is a pane", "Split it", "Move between panes", "The dock", "The menu"} {
+		waitText(t, term, "the step "+title, title)
+		sendKeys(t, term, tuitest.Right)
+	}
+	waitText(t, term, "the last step", "Find the rest", "Practice")
+	sendKeys(t, term, "p")
+	waitText(t, term, "the first lesson of the tutor", "NEST", "The basics", "Open a window", "F2 menu")
+	sendKeys(t, term, tuitest.Ctrl('b'), "q")
+	waitText(t, term, "the menu of the tutor", "q leave")
+	sendKeys(t, term, "q")
+	waitGone(t, term, "the tutor and its keys", "NEST")
+	waitText(t, term, "the one pane from before", "1:1")
+	if s := term.Screen().Text(); strings.Contains(s, "tutor") {
+		t.Fatalf("the tutor is still on the screen:\n%s", s)
+	}
+}
+
+// TestTourStartsFromThePage starts the tour of a page from that page: with "?",
+// and with a click on the words in the footer. The mouse then works the card,
+// and Skip leaves the page open, because the person opened it.
+func TestTourStartsFromThePage(t *testing.T) {
+	base := t.TempDir()
+	writeConfig(t, base, "[startup]\ndaemon = true\ntiled = true\n")
+	repo := t.TempDir()
+	testutil.Git(t, repo, "init", "-q", "-b", "main")
+	for _, text := range []string{"one\n", "two\n"} {
+		if err := os.WriteFile(filepath.Join(repo, "notes.txt"), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if text == "one\n" {
+			testutil.Git(t, repo, "add", ".")
+			testutil.Git(t, repo, "commit", "-q", "-m", "one")
+		}
+	}
+	term := startIn(t, base, startOpts{cols: 120, rows: 34, daemonDefault: true, dir: repo})
+	waitBoot(t, term)
+	newWindow(t, term)
+
+	sendKeys(t, term, tuitest.Ctrl('b'), "f")
+	waitText(t, term, "the Files page", "sort name", "show me around")
+	clickOnText(t, term, "show me around")
+	waitText(t, term, "the tour of the Files page", "The Files page", "Skip")
+	clickOnText(t, term, "Next")
+	waitText(t, term, "the next step after a click", "Look at a file")
+	clickOnText(t, term, "Back")
+	waitText(t, term, "the step before after a click", "The Files page")
+	clickOnText(t, term, "Skip")
+	waitGone(t, term, "the tour after a click on Skip", "Skip")
+	waitText(t, term, "the page the person opened", "sort name")
+	sendKeys(t, term, "?")
+	waitText(t, term, "the tour after the key", "The Files page", "Skip")
+	sendKeys(t, term, tuitest.Esc)
+	waitGone(t, term, "the tour after esc", "Skip")
+	sendKeys(t, term, tuitest.Esc)
+	waitGone(t, term, "the Files page after esc", "sort name")
+
+	sendKeys(t, term, tuitest.Ctrl('b'), "v")
+	waitText(t, term, "the review page", "show me around")
+	sendKeys(t, term, "?")
+	waitText(t, term, "the tour of the review page", "Skip", "Next")
+	sendKeys(t, term, tuitest.Esc)
+	waitGone(t, term, "the tour of the review page after esc", "Skip")
+	waitText(t, term, "the review page the person opened", "show me around")
 }

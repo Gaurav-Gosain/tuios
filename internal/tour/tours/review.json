@@ -1,0 +1,41 @@
+{
+  "id": "review",
+  "title": "Review and commit",
+  "about": "Read your changes and choose what to commit",
+  "note": "For a folder with git. It takes one minute.",
+  "order": 7,
+  "track": "review",
+  "needs": "panes",
+  "steps": [
+    {
+      "title": "Your changes",
+      "target": "review-files",
+      "page": "review",
+      "text": "These are the changed files in the folder of the active pane."
+    },
+    {
+      "title": "Read a change",
+      "target": "review-diff",
+      "page": "review",
+      "text": "Press {review_next_hunk} for the next change and {review_prev_hunk} for the one before."
+    },
+    {
+      "title": "Choose what to commit",
+      "target": "review-diff",
+      "page": "review",
+      "text": "Press {review_stage_hunk} to add this change to the commit. Press {review_unstage_hunk} to take it out."
+    },
+    {
+      "title": "Write a note",
+      "target": "review-diff",
+      "page": "review",
+      "if": "agents",
+      "text": "Press `c` to write a note on a line. Press `S` to send your notes to the agent."
+    },
+    {
+      "title": "Commit",
+      "target": "pane",
+      "text": "Type `git commit` in your pane. The commit has the changes that you chose."
+    }
+  ]
+}

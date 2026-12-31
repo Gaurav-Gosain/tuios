@@ -5,7 +5,7 @@ package tour
 
 import (
 	_ "embed"
-	"slices"
+	"path"
 	"strings"
 	"sync"
 
@@ -28,12 +28,15 @@ type Tour struct {
 	Order int `json:"order"`
 	// Track is the tuios tutor track that practises the same things.
 	Track string `json:"track"`
-	// Agents marks a tour that shows only to a person who uses agents.
-	Agents bool `json:"agents"`
-	// Version is the release a "what is new" tour is about. Such a tour is
-	// not in the list of tours.
-	Version string `json:"version"`
-	Steps   []Step `json:"steps"`
+	// Note is the quiet line on the first card. It says who the tour is for
+	// and how long it takes.
+	Note string `json:"note"`
+	// Needs names a condition for the tour to be in the list.
+	Needs string `json:"needs"`
+	Steps []Step `json:"steps"`
+	// Version is the release a "what is new" tour is about, from the name of
+	// its file. Such a tour is not in All.
+	Version string `json:"-"`
 }
 
 // Step is one stop. Text is one or two sentences, and {action} in it becomes
@@ -55,52 +58,69 @@ type Step struct {
 	If string `json:"if"`
 }
 
-var load = sync.OnceValue(func() []Tour {
-	files, err := tarpack.Unpack(archive)
-	if err != nil {
-		return nil
-	}
-	return parse(files)
-})
+var (
+	once  sync.Once
+	tours []*Tour
+)
 
-func parse(files map[string][]byte) []Tour {
-	var out []Tour
-	for _, data := range files {
-		var t Tour
-		if jsonx.Unmarshal(data, &t) == nil && len(t.Steps) > 0 {
-			out = append(out, t)
+func load() []*Tour {
+	once.Do(func() {
+		if files, err := tarpack.Unpack(archive); err == nil {
+			tours = parse(files)
+		}
+	})
+	return tours
+}
+
+func parse(files map[string][]byte) []*Tour {
+	var out []*Tour
+	for name, data := range files {
+		t := &Tour{}
+		if jsonx.Unmarshal(data, t) != nil || len(t.Steps) == 0 {
+			continue
+		}
+		if version, ok := strings.CutSuffix(path.Base(name), ".tour.json"); ok {
+			t.Version = version
+		}
+		out = append(out, t)
+		for i := len(out) - 1; i > 0 && out[i].before(out[i-1]); i-- {
+			out[i], out[i-1] = out[i-1], out[i]
 		}
 	}
-	slices.SortFunc(out, func(a, b Tour) int {
-		if a.Order != b.Order {
-			return a.Order - b.Order
-		}
-		return strings.Compare(a.ID, b.ID)
-	})
 	return out
 }
 
-// All is every tour of the list, in order. The caller must not change it.
-func All() []Tour {
-	return slices.DeleteFunc(slices.Clone(load()), func(t Tour) bool { return t.Version != "" })
+func (t *Tour) before(o *Tour) bool {
+	return t.Order < o.Order || t.Order == o.Order && t.ID+t.Version < o.ID+o.Version
 }
 
-// Find is the tour with this id.
-func Find(id string) (Tour, bool) {
+// All is every tour of the list, in order. The caller must not change them.
+func All() []*Tour {
+	var out []*Tour
+	for _, t := range load() {
+		if t.Version == "" {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+// Find is the tour with this id, or nil.
+func Find(id string) *Tour {
 	for _, t := range load() {
 		if t.ID == id {
-			return t, true
+			return t
 		}
 	}
-	return Tour{}, false
+	return nil
 }
 
-// News is the tour of what is new in a release.
-func News(version string) (Tour, bool) {
+// News is the tour of what is new in a release, or nil.
+func News(version string) *Tour {
 	for _, t := range load() {
 		if version != "" && t.Version == version {
-			return t, true
+			return t
 		}
 	}
-	return Tour{}, false
+	return nil
 }

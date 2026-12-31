@@ -1,0 +1,48 @@
+{
+  "id": "agents",
+  "title": "The agents page",
+  "about": "See what your agents do and answer them",
+  "note": "For work with agents. It takes one minute.",
+  "order": 6,
+  "track": "agents",
+  "needs": "agents",
+  "steps": [
+    {
+      "title": "Your agents",
+      "target": "agents-list",
+      "page": "agents",
+      "text": "Each row is one agent. The agents that need you are at the top."
+    },
+    {
+      "title": "What it does",
+      "target": "agents-talk",
+      "around": true,
+      "page": "agents",
+      "text": "This part shows what the chosen agent says and does."
+    },
+    {
+      "title": "Answer it",
+      "target": "agents-talk",
+      "around": true,
+      "page": "agents",
+      "text": "Press {inbox_write}, type your words and press `Enter` to send them."
+    },
+    {
+      "title": "Allow or refuse",
+      "target": "agents-list",
+      "page": "agents",
+      "text": "An agent can ask before it acts. Press {inbox_allow} to allow it or {inbox_reject} to refuse."
+    },
+    {
+      "title": "Go to its pane",
+      "target": "agents-list",
+      "page": "agents",
+      "text": "Press {inbox_go} to go to the pane of the chosen agent."
+    },
+    {
+      "title": "From any screen",
+      "target": "",
+      "text": "Press {prefix_next_attention} to go to the agent that waits longest."
+    }
+  ]
+}

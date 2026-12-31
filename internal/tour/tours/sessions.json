@@ -1,0 +1,40 @@
+{
+  "id": "sessions",
+  "title": "Sessions and machines",
+  "about": "Leave, come back and use other machines",
+  "note": "For work that must not stop. It takes one minute.",
+  "order": 5,
+  "track": "sessions",
+  "needs": "daemon",
+  "steps": [
+    {
+      "title": "Your session",
+      "target": "sidebar",
+      "around": true,
+      "text": "A session keeps your workspaces and panes. It goes on when you close the terminal."
+    },
+    {
+      "title": "See your sessions",
+      "target": "desk",
+      "wait": "sessions",
+      "hold_ms": 1500,
+      "text": "Press {prefix_session_switcher} to open the list of sessions."
+    },
+    {
+      "title": "Go to a session",
+      "target": "panel",
+      "page": "sessions",
+      "text": "Choose a session and press `Enter`. Type a new name to make a new session."
+    },
+    {
+      "title": "Leave and come back",
+      "target": "",
+      "text": "Press {prefix_detach} to leave. Your programs go on. Type `tuios attach` to come back."
+    },
+    {
+      "title": "Add a machine",
+      "target": "",
+      "text": "Press {command_palette} and type `add a machine`. Its sessions then show next to yours."
+    }
+  ]
+}

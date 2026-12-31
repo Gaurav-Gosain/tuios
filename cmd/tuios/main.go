@@ -777,6 +777,7 @@ func newRootCommand() *cobra.Command {
 
 	rootCmd.AddGroup(&cobra.Group{ID: groupGettingStarted, Title: "getting started"})
 	rootCmd.AddCommand(newTutorCommand())
+	rootCmd.AddCommand(newTourCommand())
 	rootCmd.AddCommand(newThanksCommand())
 	rootCmd.AddCommand(newNoticeCommand())
 	rootCmd.AddCommand(newEnvCommand())

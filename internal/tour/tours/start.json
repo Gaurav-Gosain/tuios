@@ -2,6 +2,8 @@
   "id": "start",
   "title": "The first five minutes",
   "about": "Panes, splits, the dock and the menu",
+  "note": "For a first day with tuios. It takes one minute.",
+  "order": 1,
   "track": "basics",
   "steps": [
     {

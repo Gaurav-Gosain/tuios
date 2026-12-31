@@ -1124,7 +1124,7 @@ func (m *OS) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if hide := m.subagentHideCmd(); hide != nil {
 		loading = tea.Batch(loading, hide)
 	}
-	m.syncTour()
+	m.tourUpkeep()
 	motion := m.motionCmd()
 	agents := m.agentsSyncCmd()
 	m.CockpitReplyCheck()
@@ -3075,6 +3075,8 @@ func (m *OS) dispatchMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 					}
 				}
 				return m, batchCmds(cmd, relisten)
+			case TourCommand:
+				return m, batchCmds(m.tourRemote(msg.TapeArgs, msg.RequestID), relisten)
 			case "ShareLook":
 				var name, author string
 				if len(msg.TapeArgs) > 0 {

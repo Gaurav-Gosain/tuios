@@ -209,10 +209,21 @@ func readLocations(r io.Reader, echo io.Writer, out chan<- locate.Hit) error {
 }
 
 func locateCall(client *session.Client, sessionName string, args ...string) (map[string]any, error) {
+	result, err := clientCall(client, sessionName, "Locate", args...)
+	if err != nil {
+		return nil, err
+	}
+	if !result.Success {
+		return nil, errfmt.Errorf("the picker command failed. Check the attached session. %s", result.Message)
+	}
+	return result.Data, nil
+}
+
+func clientCall(client *session.Client, sessionName, command string, args ...string) (*session.CommandResultPayload, error) {
 	requestID := uuid.New().String()
 	msg, err := session.NewMessage(session.MsgExecuteCommand, &session.ExecuteCommandPayload{
 		SessionName: sessionName,
-		CommandType: "Locate",
+		CommandType: command,
 		Args:        args,
 		RequestID:   requestID,
 	})
@@ -230,8 +241,5 @@ func locateCall(client *session.Client, sessionName string, args ...string) (map
 	if err := resp.ParsePayload(&result); err != nil {
 		return nil, err
 	}
-	if !result.Success {
-		return nil, errfmt.Errorf("the picker command failed. Check the attached session. %s", result.Message)
-	}
-	return result.Data, nil
+	return &result, nil
 }

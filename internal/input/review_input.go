@@ -130,6 +130,9 @@ func handleReviewInput(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cmd) {
 		o.ReviewEdge(true)
 		return o, nil
 	}
+	if id := o.TourHere(); id != "" && key == app.TourKey {
+		return o, o.StartTour(id)
+	}
 	if !config.ReviewOwnKey(key) {
 		return o, nil
 	}

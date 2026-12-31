@@ -59,6 +59,7 @@ github.com/Gaurav-Gosain/tuios/internal/worktree
 github.com/Gaurav-Gosain/tuios/internal/risk
 github.com/Gaurav-Gosain/tuios/internal/agenthook
 github.com/Gaurav-Gosain/tuios/internal/tutor
+github.com/Gaurav-Gosain/tuios/internal/tour
 # Screenshot set-up and file naming, the CLI explorers, release lookup, the
 # restart plan, and phone notifications.
 github.com/Gaurav-Gosain/tuios/internal/capture

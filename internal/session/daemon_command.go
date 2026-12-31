@@ -30,6 +30,7 @@ var clientQueryCommands = map[string]bool{
 	"ShareLook":      true,
 	"Locate":         true,
 	"Inspect":        true,
+	"Tour":           true,
 }
 
 func resolveCommandName(name string, args []string) (string, []string, bool) {
