@@ -96,13 +96,18 @@ func printRunJSON(raw json.RawMessage) error {
 	if err := jsonx.Unmarshal(raw, &fields); err != nil {
 		return errfmt.Errorf("failed to parse response: %w", err)
 	}
-	if _, ok := fields["exit_code"]; ok {
-		return printVerbResult(raw, true)
+	code, msg := 1, noExitStatus
+	if n, ok := fields["exit_code"].(float64); ok {
+		if n == 0 {
+			return printVerbResult(raw, true)
+		}
+		code = int(n)
+		msg = fmt.Sprintf("The command exited with status %d. Check the command output.", code)
 	}
 	delete(fields, "type")
-	fields["success"], fields["error"] = false, noExitStatus
+	fields["success"], fields["error"] = false, msg
 	outputJSON(fields)
-	return &statusError{code: 1}
+	return &statusError{code: code}
 }
 
 func printRunResult(out, errs io.Writer, raw json.RawMessage) error {
