@@ -128,8 +128,43 @@ type inputLane struct {
 	sender  *session.InputSender
 	st      transport.Stream
 	opening bool
-	full    bool
 	ended   bool
+
+	waiting  []byte
+	flushing bool
+	full     bool
+}
+
+const (
+	maxWaitingInput = 512 << 10
+	flushInputEvery = 20 * time.Millisecond
+)
+
+func (l *inputLane) sendLocked(data []byte) error {
+	if l.sender == nil {
+		_, err := l.log.Add(data)
+		return err
+	}
+	err := l.sender.Send(data)
+	if err != nil && !errors.Is(err, session.ErrInputFull) {
+		l.sender, err = nil, nil
+	}
+	return err
+}
+
+func (l *inputLane) takeLocked(data []byte) (taken bool) {
+	if l.full {
+		return false
+	}
+	if len(l.waiting) == 0 && l.sendLocked(data) == nil {
+		return true
+	}
+	if len(l.waiting)+len(data) > maxWaitingInput {
+		l.full = true
+		return false
+	}
+	l.waiting = append(l.waiting, data...)
+	return true
 }
 
 func (l *inputLane) end() {
@@ -727,7 +762,9 @@ func (c *Client) lostInput() {
 		message := "The host stopped answering. Reconnecting."
 		for _, lane := range lanes {
 			lane.mu.Lock()
-			if lane.log.DiscardPending() {
+			typed := len(lane.waiting) > 0
+			lane.waiting = nil
+			if lane.log.DiscardPending() || typed {
 				b.checkInput.Store(true)
 				message = "Reconnecting. The host did not confirm your input. Check the pane before you type again."
 			}
@@ -759,32 +796,59 @@ func (b *bridge) input(pane string, data []byte) {
 		b.notice("The host is offline. tuios did not send this input. Wait for the connection before you type again.")
 		return
 	}
-	var err error
-	if lane.sender == nil {
-		_, err = lane.log.Add(data)
-	} else if err = lane.sender.Send(data); err != nil && !errors.Is(err, session.ErrInputFull) {
-		lane.sender, err = nil, nil
-	}
-	full := errors.Is(err, session.ErrInputFull)
-	said := full && !lane.full
-	lane.full = full
-	reopen := lane.sender == nil && !lane.opening && conn != nil
-	if reopen {
-		lane.opening = true
-	}
+	wasFull := lane.full
+	taken := lane.takeLocked(data)
+	b.reopenLocked(conn, pane, lane)
 	seq := lane.log.Last()
-	lane.mu.Unlock()
-	if reopen {
-		go b.openInput(conn, pane, lane)
+	if len(lane.waiting) > 0 {
+		seq++
 	}
-	if said {
+	if (len(lane.waiting) > 0 || lane.full) && !lane.flushing {
+		lane.flushing = true
+		go b.flushInput(pane, lane)
+	}
+	lane.mu.Unlock()
+	if !taken && !wasFull {
 		b.notice("The input queue is full. tuios did not send this input. Check the pane before you type again.")
 		b.c.opts.Logf("trp: too much input of pane %s waits for the server. New input is dropped.", pane)
 	}
-	if full {
+	if !taken {
 		return
 	}
 	b.typed(pane, data, seq)
+}
+
+func (b *bridge) reopenLocked(conn transport.Conn, pane string, lane *inputLane) {
+	if lane.sender == nil && !lane.opening && conn != nil {
+		lane.opening = true
+		go b.openInput(conn, pane, lane)
+	}
+}
+
+func (b *bridge) flushInput(pane string, lane *inputLane) {
+	tick := time.NewTicker(flushInputEvery)
+	defer tick.Stop()
+	for {
+		b.mu.Lock()
+		conn := b.conn
+		b.mu.Unlock()
+		lane.mu.Lock()
+		if len(lane.waiting) > 0 && !lane.ended && lane.sendLocked(lane.waiting) == nil {
+			lane.waiting = nil
+			b.reopenLocked(conn, pane, lane)
+		}
+		if len(lane.waiting) == 0 || lane.ended {
+			lane.waiting, lane.full, lane.flushing = nil, false, false
+			lane.mu.Unlock()
+			return
+		}
+		lane.mu.Unlock()
+		select {
+		case <-tick.C:
+		case <-b.c.ctx.Done():
+			return
+		}
+	}
 }
 
 func (b *bridge) openInput(conn transport.Conn, pane string, lane *inputLane) {

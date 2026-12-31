@@ -347,8 +347,9 @@ var numberedLine = regexp.MustCompile("(?m)^[0-9]+$")
 // loss and 20 ms each way.
 //
 //   - tuios hosts names the relay, and the far shell answers.
-//   - The relay restarts while a person types 60 numbered lines. Each line must
-//     run once and in order: the far shell writes them to a file.
+//   - The relay restarts while a person types 60 numbered lines, more keys than
+//     the client sends without an answer. Each line must run once and in order:
+//     the far shell writes them to a file.
 //   - The relay restarts while a file is copied. The hash of the copy matches.
 //   - The route opens, for the port of tuios server only. The link moves to a
 //     direct connection by itself, and tuios hosts says so.
@@ -382,7 +383,7 @@ func TestTRPRelayBetweenTwoNetworks(t *testing.T) {
 			r.startRelay(r)
 			r.step("the relay runs again after line %d", i)
 		}
-		if err := term.SendKeys(fmt.Sprintf("echo %d >>%s\r", i, typed)); err != nil {
+		if err := term.SendKeys(fmt.Sprintf("echo %d %s>>%s\r", i, strings.Repeat(" ", 100), typed)); err != nil {
 			t.Fatal(err)
 		}
 	}

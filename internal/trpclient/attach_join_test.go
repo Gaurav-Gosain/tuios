@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"strconv"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -119,23 +120,80 @@ func TestLinkNoticeKeepsTheInputWarningForOneResume(t *testing.T) {
 	}
 }
 
-func TestFullInputAfterReconnectWarnsOnce(t *testing.T) {
-	b := newTestBridge(t)
+func fullLane(t *testing.T, b *bridge) *inputLane {
+	t.Helper()
 	b.conn = &countConn{}
 	lane := &inputLane{log: session.NewInputLog(), opening: true}
 	b.inputs["pane"] = lane
 	for {
 		if _, err := lane.log.Add([]byte("x")); errors.Is(err, session.ErrInputFull) {
-			break
+			return lane
 		} else if err != nil {
 			t.Fatal(err)
 		}
 	}
-	lane.log.DiscardPending()
+}
+
+func heldAfter(lane *inputLane, seq uint64) string {
+	var held []byte
+	for _, in := range lane.log.Unacked() {
+		if in.Seq > seq {
+			held = append(held, in.Data...)
+		}
+	}
+	return string(held)
+}
+
+// TestKeysTypedWhileTheServerIsSlowKeepTheirOrder: the client dropped the keys
+// that came while 4096 inputs waited, and took the next ones. The far shell
+// then ran a command with its middle missing.
+func TestKeysTypedWhileTheServerIsSlowKeepTheirOrder(t *testing.T) {
+	b := newTestBridge(t)
+	lane := fullLane(t, b)
 	before := lane.log.Last()
-	b.input("pane", []byte("a"))
-	b.input("pane", []byte("b"))
-	if lane.log.Last() != before || len(b.queue) != 1 || !bytes.Contains(b.queue[0].Data, []byte("did not send")) {
-		t.Fatalf("got %d notices for two rejected keys", len(b.queue))
+	want := ""
+	for i := range 300 {
+		if i == 150 {
+			lane.log.Ack(10)
+		}
+		key := strconv.Itoa(i) + " "
+		want += key
+		b.input("pane", []byte(key))
+	}
+	lane.log.Ack(before)
+	for end := time.Now().Add(5 * time.Second); heldAfter(lane, before) != want; time.Sleep(time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatalf("the server gets %q, want %q", heldAfter(lane, before), want)
+		}
+	}
+	if len(b.queue) != 0 {
+		t.Fatalf("got %d notices for keys that were all sent", len(b.queue))
+	}
+}
+
+func TestInputOverTheLimitWarnsOnceAndLeavesNoHole(t *testing.T) {
+	b := newTestBridge(t)
+	lane := fullLane(t, b)
+	before := lane.log.Last()
+	b.input("pane", []byte("first "))
+	b.input("pane", bytes.Repeat([]byte("p"), maxWaitingInput))
+	b.input("pane", []byte("late"))
+	if len(b.queue) != 1 || !bytes.Contains(b.queue[0].Data, []byte("did not send")) {
+		t.Fatalf("got %d notices for two rejected inputs", len(b.queue))
+	}
+	lane.log.Ack(before)
+	idle := func() bool {
+		lane.mu.Lock()
+		defer lane.mu.Unlock()
+		return !lane.flushing
+	}
+	for end := time.Now().Add(5 * time.Second); !idle(); time.Sleep(time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("the waiting input was never sent")
+		}
+	}
+	b.input("pane", []byte("next"))
+	if got := heldAfter(lane, before); got != "first next" {
+		t.Fatalf("the server gets %q, want the input before the refused one and the input after the queue is free", got)
 	}
 }
