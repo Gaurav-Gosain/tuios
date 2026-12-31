@@ -137,7 +137,7 @@ func (m *OS) ApplyNavigatorDeep(msg NavigatorDeepMsg) {
 	before, had := m.navigatorSelectedKey()
 	nav.deep, nav.deepQuery = msg.Hits, msg.Query
 	nav.deepCancel = nil
-	m.navigatorRestore(before, had)
+	m.navigatorRestore(before, had && nav.list.Cursor > 0)
 	m.MarkAllDirty()
 }
 
