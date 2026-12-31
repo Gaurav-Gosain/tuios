@@ -139,7 +139,7 @@ func excel(text string) ([][]string, error) {
 func firstSheet(read func(string) string) string {
 	id := ""
 	tags(read("xl/workbook.xml"), func(name, attrs, _ string) {
-		if name == "sheet" && id == "" && attr(attrs, "state") == "" {
+		if state := attr(attrs, "state"); name == "sheet" && id == "" && (state == "" || state == "visible") {
 			id = attr(attrs, "r:id")
 		}
 	})

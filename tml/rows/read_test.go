@@ -185,3 +185,14 @@ func FuzzParse(f *testing.F) {
 		}
 	})
 }
+
+func TestExplicitlyVisibleSheet(t *testing.T) {
+	files := map[string]string{
+		"xl/workbook.xml":            `<sheets><sheet state="visible" r:id="rId1"/><sheet r:id="rId2"/></sheets>`,
+		"xl/_rels/workbook.xml.rels": `<Relationship Id="rId1" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Target="worksheets/sheet2.xml"/>`,
+	}
+	got := firstSheet(func(name string) string { return files[name] })
+	if got != "xl/worksheets/sheet1.xml" {
+		t.Fatal(got)
+	}
+}
