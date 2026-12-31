@@ -397,7 +397,7 @@ func (d *Daemon) moveWindowToSession(src, dst *Session, windowID string, workspa
 	srcName, dstName := src.Name(), dst.Name()
 	d.manager.grants.moveWindow(windowID, dstName)
 	d.offerLostAccess(src)
-	d.attention.moveWindow(srcName, dstName, windowID)
+	d.attention.moveWindow(srcName, dstName, windowID, win.Workspace)
 	d.offerLostAccess(dst)
 	d.artifacts.moveWindow(windowID, dst.ID)
 	d.activity.moveWindow(src.ID, dst.ID, windowID)
@@ -591,32 +591,49 @@ func (t *paneGrantTable) moveWindow(windowID, session string) {
 	}
 }
 
-func (a *attentionStore) moveWindow(old, newName, window string) {
+func (a *attentionStore) moveWindow(old, newName, window string, workspace int) {
 	if a == nil || old == newName || window == "" {
 		return
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	follows := func(it *AttentionItem) bool {
+		return it.Host == "" && it.Kind != AttentionMail && it.Session == old && it.Window == window
+	}
+	for i := range a.undo {
+		if it := &a.undo[i].item; follows(it) {
+			it.Session, it.Workspace = newName, workspace
+		}
+	}
 	moved := false
+	for i := range a.pendingWarnings {
+		if it := &a.pendingWarnings[i]; follows(it) {
+			it.Session, it.Workspace = newName, workspace
+			moved = true
+		}
+	}
 	for id, it := range a.items {
-		if it.Session != old || it.Window != window {
+		if !follows(it) {
 			continue
 		}
 		if a.byKey[attentionItemKey(it)] == id {
 			delete(a.byKey, attentionItemKey(it))
 		}
-		it.Session = newName
+		it.Session, it.Workspace = newName, workspace
 		a.byKey[attentionItemKey(it)] = id
+		a.rev++
+		it.Seq = a.rev
+		a.publish(attentionEvent(AttentionUpdated, *it))
 		moved = true
 	}
 	for id, it := range a.snoozed {
-		if it.Session != old || it.Window != window {
+		if !follows(it) {
 			continue
 		}
 		if a.snoozedKey[attentionItemKey(it)] == id {
 			delete(a.snoozedKey, attentionItemKey(it))
 		}
-		it.Session = newName
+		it.Session, it.Workspace = newName, workspace
 		a.snoozedKey[attentionItemKey(it)] = id
 		moved = true
 	}

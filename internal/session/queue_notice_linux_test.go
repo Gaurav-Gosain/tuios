@@ -280,3 +280,15 @@ func TestQueueNoticeImportedLabel(t *testing.T) {
 		a.mu.Unlock()
 	}
 }
+
+func TestDeferredWarningFollowsSessionMove(t *testing.T) {
+	a := adoptQueueNotice(t, attentionMaxItems).attention
+	a.moveWindow("crew", "review", "a", 2)
+	if warnings := a.queueWarnings("review", "a"); len(warnings) != 1 || warnings[0].Workspace != 2 {
+		t.Errorf("Expected a warning in workspace 2 of review. Got %v", warnings)
+	}
+	a.closeSession("crew")
+	if !a.needsQueueWarnings() {
+		t.Fatal("Closing crew removed the warning for review")
+	}
+}
