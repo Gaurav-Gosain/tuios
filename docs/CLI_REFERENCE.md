@@ -7439,6 +7439,7 @@ as `500K` or `5M`. `K`, `M` and `G` are 1024, 1024² and 1024³.
 | `--conflict POLICY` | What to do with a file that is there and differs: `ask`, `skip`, `replace` or `keep-both` |
 | `-n`, `--no-clobber` | The same as `--conflict skip` |
 | `-f`, `--force` | The same as `--conflict replace` |
+| `--mkdir` | Create the missing folders of the destination. End the path with `/` to name a folder |
 | `-b`, `--keep-both` | The same as `--conflict keep-both` |
 | `--no-perms` | Do not copy permission bits |
 | `--no-times` | Do not copy modification times |

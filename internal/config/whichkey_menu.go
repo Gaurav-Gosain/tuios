@@ -253,7 +253,7 @@ func menuSections(prefixType string, st MenuState) []menuSection {
 		sidebarRow,
 		row("prefix_explore", "Focus sidebar"),
 		row("prefix_file_search", "Files"),
-		row("toggle_calm", "Calm mode"),
+		pair("Calm/privacy mode", part("toggle_calm", "Calm mode"), part("toggle_privacy", "Privacy mode")),
 	)
 	return []menuSection{
 		{title: "Workspaces", rows: leaderWorkspaceRows},

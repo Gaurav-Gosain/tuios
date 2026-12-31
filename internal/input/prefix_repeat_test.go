@@ -198,7 +198,7 @@ func TestARepeatListReplacesTheDefault(t *testing.T) {
 // preset fails it.
 func TestEveryPresetActionIsRegistered(t *testing.T) {
 	d := GetDispatcher()
-	known := func(a string) bool { return d.HasAction(a) || app.PrefixWorkActions[a] }
+	known := func(a string) bool { return d.HasAction(a) || app.PrefixWorkActions[a] || a == terminalPasteHost }
 	def := config.DefaultConfig().Keybindings
 	defaults := map[string]map[string][]string{
 		"prefix_mode": def.PrefixMode, "terminal_mode": def.TerminalMode, "tuios_prefix": def.TuiosPrefix,

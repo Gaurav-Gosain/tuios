@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"sync"
+	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
@@ -43,6 +44,8 @@ func newCaller(rw io.ReadWriteCloser) *caller {
 	return &caller{one: make(chan struct{}, 1), rw: rw, br: bufio.NewReaderSize(rw, 8<<10)}
 }
 
+const settleWait = 50 * time.Millisecond
+
 var errCallNotSent = errors.New("federation: the call was not sent")
 
 func (c *caller) call(ctx context.Context, verb string, params any, failed func(error)) (json.RawMessage, error) {
@@ -68,13 +71,19 @@ func (c *caller) call(ctx context.Context, verb string, params any, failed func(
 		c.broken = true
 		if ctx.Err() != nil && errors.Is(err, ctx.Err()) {
 			release = false
+			done := make(chan struct{})
 			go func() {
+				defer close(done)
 				defer func() { <-c.one }()
 				_ = c.rw.Close()
 				if failed != nil {
 					failed(err)
 				}
 			}()
+			select {
+			case <-done:
+			case <-time.After(settleWait):
+			}
 			return raw, err
 		}
 		if failed != nil {

@@ -117,6 +117,7 @@ func TestScrollbarPressOutsideTheDrawnBarReachesTheGuest(t *testing.T) {
 
 	win.CopyMode.ScrollOffset = 0
 	win.ScrollbackOffset = 0
+	win.RecordScrollAnchor()
 	o.GetCanvas(true)
 	if _, ok := o.ScrollbarHit(win); ok {
 		t.Error("the frame that returned the pane to the live tail left a grab behind")
