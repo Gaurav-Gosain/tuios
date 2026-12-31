@@ -3,6 +3,7 @@ package phone_test
 import (
 	"image/color"
 	"math"
+	"runtime"
 	"slices"
 	"testing"
 	"time"
@@ -46,6 +47,15 @@ func openWith(t *testing.T, d device, h phone.Hooks, prep ...func(*phonetest.Bac
 
 func openSet(t *testing.T, d device, h phone.Hooks, set phone.Settings, prep ...func(*phonetest.Backend)) *rig {
 	t.Helper()
+	r := newRig(t, h, set, prep...)
+	r.Tester = ui.NewTesterWith(r.a.View, d.w, d.h, ui.TesterOptions{Dark: true})
+	t.Cleanup(r.Close)
+	r.SetInsets(d.top, d.right, d.bottom, d.left)
+	r.settle()
+	return r
+}
+
+func newRig(t *testing.T, h phone.Hooks, set phone.Settings, prep ...func(*phonetest.Backend)) *rig {
 	b := phonetest.New()
 	for _, fn := range prep {
 		fn(b)
@@ -55,12 +65,39 @@ func openSet(t *testing.T, d device, h phone.Hooks, set phone.Settings, prep ...
 	a := phone.New(b, h, set)
 	f.Moved = a.FilesChanged
 	a.Now = func() time.Time { return phonetest.Now }
-	tt := ui.NewTesterWith(a.View, d.w, d.h, ui.TesterOptions{Dark: true})
+	return &rig{nil, t, a, b, f}
+}
+
+// Keep the window and its fonts across a series of sizes. Remount the app
+// so each case starts with its own navigation, input and backend.
+func testWindow(t *testing.T) func(*testing.T, device, ...func(*phonetest.Backend)) *rig {
+	current := ui.NewSignal[*phone.App](nil)
+	tt := ui.NewTesterWith(func() {
+		ui.DynamicOn(current.Get, func(a *phone.App) {
+			if a != nil {
+				a.View()
+			}
+		})
+	}, aPhone.w, aPhone.h, ui.TesterOptions{Dark: true})
 	t.Cleanup(tt.Close)
-	tt.SetInsets(d.top, d.right, d.bottom, d.left)
-	r := &rig{tt, t, a, b, f}
-	r.settle()
-	return r
+	return func(t *testing.T, d device, prep ...func(*phonetest.Backend)) *rig {
+		r := newRig(t, phone.Hooks{}, phone.Settings{Notifications: true}, prep...)
+		r.Tester = tt
+		tt.Burst(func() {
+			tt.Resize(d.w, d.h)
+			tt.SetInsets(d.top, d.right, d.bottom, d.left)
+			tt.SetPreferences(ui.Preferences{})
+		})
+		current.Set(r.a)
+		t.Cleanup(func() {
+			r.a.SetAway(true)
+			tt.Frame()
+			current.Set(nil)
+			tt.Frame()
+		})
+		r.settle()
+		return r
+	}
 }
 
 func (r *rig) settle() { r.Advance(time.Second) }
@@ -71,7 +108,7 @@ func (r *rig) until(what string, ok func() bool) {
 		if time.Now().After(end) {
 			r.t.Fatalf("%s: %q", what, r.Texts())
 		}
-		time.Sleep(time.Millisecond)
+		runtime.Gosched()
 	}
 }
 
@@ -237,10 +274,11 @@ func showPane(r *rig) {
 }
 
 func onEach(t *testing.T, fn func(t *testing.T, r *rig, d device)) {
+	mount := testWindow(t)
 	for _, d := range devices {
 		for _, sc := range screens {
 			t.Run(d.name+"/"+sc.name, func(t *testing.T) {
-				r := open(t, d)
+				r := mount(t, d)
 				sc.show(r)
 				r.settle()
 				fn(t, r, d)

@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
@@ -119,14 +120,14 @@ func TestAPressStaysWithItsTarget(t *testing.T) {
 				pages[page](r.a)
 				for range 4 {
 					r.settle()
-					time.Sleep(time.Millisecond)
+					synctest.Wait()
 				}
 				if page == "new" {
 					r.write(newField, "Fix it")
 				}
 				return r
 			}
-			t.Run(d.name+"/"+page, func(t *testing.T) {
+			run := func(t *testing.T) {
 				names := start(t).buttons()
 				if len(names) == 0 {
 					t.Fatal("no button shows")
@@ -152,13 +153,13 @@ func TestAPressStaysWithItsTarget(t *testing.T) {
 						r.a.Redraw()
 						for range 3 {
 							r.Advance(20 * time.Millisecond)
-							time.Sleep(time.Millisecond)
+							synctest.Wait()
 						}
 						was := len(b.Acts())
 						r.Release(p)
 						for range 4 {
 							r.Advance(40 * time.Millisecond)
-							time.Sleep(time.Millisecond)
+							synctest.Wait()
 						}
 						for _, act := range b.Acts()[was:] {
 							if !reads.MatchString(act) && (strings.Contains(act, "-next") || who == "machine" && !strings.Contains(act, " devbox")) {
@@ -180,7 +181,8 @@ func TestAPressStaysWithItsTarget(t *testing.T) {
 				if page == "home" {
 					bar = names
 				}
-			})
+			}
+			t.Run(d.name+"/"+page, func(t *testing.T) { synctest.Test(t, run) })
 		}
 	}
 }

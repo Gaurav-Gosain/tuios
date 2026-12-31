@@ -31,7 +31,7 @@
 #   vet           "true" when one changed outside e2e/: vet, golangci-lint
 #                 and govulncheck too. They do not read the e2e module.
 #   lint_libs     library folders to lint, "all", or "none"
-#   unit app_session windows macos sketch_fma pins ghostty
+#   unit app_session mobile windows macos sketch_fma pins ghostty
 #   learn_web clienttests docker nix binary_size mixed_versions spec
 #   trp_python trp_typescript
 #                 "true" or "false", one per job. spec is the Lean models of
@@ -50,7 +50,7 @@ WASM=(./cmd/tuios-wasm/... ./internal/webshell/ ./internal/learn/)
 SELF=$(dirname "$0")
 
 declare -A out=()
-order=(pkgs ghostty_pkgs go vet lint_libs unit app_session windows macos sketch_fma pins lib_alone ghostty learn_web clienttests docker nix binary_size mixed_versions spec trp_python trp_typescript)
+order=(pkgs ghostty_pkgs go vet lint_libs unit app_session mobile windows macos sketch_fma pins lib_alone ghostty learn_web clienttests docker nix binary_size mixed_versions spec trp_python trp_typescript)
 emit() {
 	local k
 	for k in "${order[@]}"; do
@@ -120,6 +120,7 @@ while IFS= read -r p; do
 	# pkg: "must" when the path has to sit in a Go package, "may" when it
 	# counts only if it does, "no" when the rule above said all it changes.
 	pkg=must
+	case $p in cmd/tuios-mobile/* | internal/appui/* | ui/* | loom/* | trp/* | harness/*) f[mobile]=1 ;; esac
 	# The Lean model of the task cards, and the Go code it describes: the
 	# card's move, its types and refusals, the automatic moves, and the
 	# differential test.
@@ -270,6 +271,7 @@ out[vet]=$(tf "${f[vet]:-}")
 rest=$(grep -vE '/internal/(app|session)$' <<<"$pkgs")
 out[unit]=$(tf "${f[go]:-}${f[unit]:-}$rest")
 out[app_session]=$(tf "$(grep -E '/internal/(app|session)$' <<<"$pkgs")")
+out[mobile]=$(tf "${f[mobile]:-}")
 out[windows]=$(tf "$win")
 out[macos]=$(tf "$mac")
 out[sketch_fma]=$(tf "$(grep -E '^tuios.dev/sketch(/|$)' <<<"$pkgs")")
@@ -282,7 +284,7 @@ out[nix]=$(tf "${f[nix]:-}")
 # wire, and the pane snapshot crosses it as vt/snapshot. The job runs when a
 # changed Go file, not a test, is in a package the two build from.
 wire=""
-dirs=$(grep -E '\.go$' <<<"$changed" | grep -v '_test\.go$' | xargs -r -n1 dirname | sort -u | sed 's|^|./|')
+dirs=$(grep -E '\.go$' <<<"$changed" | grep -vE '_test\.go$|^cmd/tuios-mobile/' | xargs -r -n1 dirname | sort -u | sed 's|^|./|')
 if [ -n "$dirs" ]; then
 	mapfile -t changed_dirs <<<"$dirs"
 	chpk=$(go list "${changed_dirs[@]}" 2>/dev/null | sort -u) || everything "go list failed for changed packages"

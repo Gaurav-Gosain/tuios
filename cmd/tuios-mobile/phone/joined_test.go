@@ -10,9 +10,8 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phone"
 )
 
-func joinedTalk(t *testing.T, d device, scale float32, dark bool) *rig {
-	t.Helper()
-	r := open(t, d)
+func joinedTalk(r *rig, scale float32, dark bool) *rig {
+	r.t.Helper()
 	r.SetScale(2)
 	r.SetDark(dark)
 	r.SetPreferences(ui.Preferences{TextScale: scale})
@@ -137,11 +136,12 @@ func joinedPress(t *testing.T, r *rig, d device, mode string) {
 }
 
 func TestJoinedPress(t *testing.T) {
+	mount := testWindow(t)
 	for _, d := range []device{{"land", 874, 402, 0, 62, 21, 62}, {"narrow", 320, 568, 20, 0, 16, 0}, aPhone, aTablet} {
 		for _, scale := range []float32{1, 1.8} {
 			for _, dark := range []bool{true, false} {
 				for _, mode := range []string{"release", "cancel", "short", "short-cancel", "up", "left"} {
-					t.Run(fmt.Sprintf("%s-%g-%t/%s", d.name, scale, dark, mode), func(t *testing.T) { joinedPress(t, joinedTalk(t, d, scale, dark), d, mode) })
+					t.Run(fmt.Sprintf("%s-%g-%t/%s", d.name, scale, dark, mode), func(t *testing.T) { joinedPress(t, joinedTalk(mount(t, d), scale, dark), d, mode) })
 				}
 			}
 		}
@@ -153,7 +153,7 @@ func TestJoinedScroll(t *testing.T) {
 		for _, move := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%g-%t", x, move), func(t *testing.T) {
 				d := device{"land", 874, 402, 0, 62, 21, 62}
-				r := joinedTalk(t, d, 1, true)
+				r := joinedTalk(open(t, d), 1, true)
 				p := r.box("Add a message").Center()
 				r.FingerDown(p)
 				r.FingerUp(p)

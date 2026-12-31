@@ -67,9 +67,10 @@ var farDown = []string{"board add", "picture", "key order", "notifications", "sh
 // long path, a long link and a hash in all texts, no part starts left of the
 // window or ends right of it.
 func TestNothingIsWiderThanTheScreen(t *testing.T) {
+	mount := testWindow(t)
 	for _, sc := range screens {
 		eachSize(t, sc.name, func(t *testing.T, d device, page *phonetest.Page, size func(*rig)) {
-			r := open(t, d, shellAgents)
+			r := mount(t, d, shellAgents)
 			if !slices.Contains(farDown, sc.name) {
 				size(r)
 			}
@@ -108,12 +109,13 @@ func eventTalk() []appui.Entry {
 // TestNoRowIsWiderThanTheScreen is the same for each kind of row of a
 // conversation, with every fold open.
 func TestNoRowIsWiderThanTheScreen(t *testing.T) {
+	mount := testWindow(t)
 	for name, entries := range map[string]func() []appui.Entry{
 		"done": phonetest.DoneTalk, "now": phonetest.NowTalk, "open": phonetest.OpenTalk, "other": phonetest.OtherTalk,
 		"picture": phonetest.PictureTalk, "limit": phonetest.LimitTalk, "events": eventTalk,
 	} {
 		eachSize(t, name, func(t *testing.T, d device, page *phonetest.Page, size func(*rig)) {
-			r := open(t, d, func(b *phonetest.Backend) {
+			r := mount(t, d, func(b *phonetest.Backend) {
 				b.Talks["w4"] = appui.Page{Entries: entries(), Cursor: "c1"}
 				b.Waiting = []phone.Queued{{ID: "q1", Preview: "Commit it.", State: "waiting"}}
 				b.AddCrew(3)
@@ -134,6 +136,7 @@ func TestNoRowIsWiderThanTheScreen(t *testing.T) {
 // TestNoFileIsWiderThanTheScreen is the same for folders and files with names of
 // 300 letters, which hold lines without a place to break.
 func TestNoFileIsWiderThanTheScreen(t *testing.T) {
+	mount := testWindow(t)
 	const web = "/home/me/src/web/"
 	word, all := phonetest.Unbroken[0], strings.Join(phonetest.Unbroken, "\n")
 	prep := func(r *rig) {
@@ -176,7 +179,7 @@ func TestNoFileIsWiderThanTheScreen(t *testing.T) {
 		"transfers": {"More", "Transfers"},
 	} {
 		eachSize(t, title, func(t *testing.T, d device, page *phonetest.Page, size func(*rig)) {
-			r := open(t, d)
+			r := mount(t, d)
 			prep(r)
 			r.walk(steps...)
 			size(r)

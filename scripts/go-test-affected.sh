@@ -57,7 +57,7 @@ while IFS= read -r f; do
 	*) continue ;;
 	esac
 	if git diff -U0 "$base" HEAD -- "$f" | grep -E '^[-+]' | grep -vE '^(\+\+\+|---)' |
-		grep -vE '^[-+][[:space:]]*$' | grep -qv 'tuios\.dev/'; then
+		grep -vE '^[-+][[:space:]]*$' | grep -v 'tuios\.dev/' >/dev/null; then
 		all
 	fi
 done <<<"$changed"
@@ -75,7 +75,9 @@ while IFS= read -r f; do
 	if [ "${f%.go}" != "$f" ] && [ ! -d "$d" ]; then
 		all
 	fi
-	while :; do
+	# The mobile module is outside go.work. Its own job tests it. Still
+	# check below for workspace tests that read one of its files.
+	while [[ $d != cmd/tuios-mobile && $d != cmd/tuios-mobile/* ]]; do
 		if compgen -G "$d/*.go" >/dev/null; then
 			case /${f#"$d"/} in
 			*_test.go | */testdata/*) tdirs[$d]=1 ;;

@@ -52,12 +52,13 @@ func TestABoxKeepsTheFocusAndItsPlace(t *testing.T) {
 		{device{"phone", 393, 852, 59, 0, 34, 0}, 336},
 		{device{"low", 393, 480, 20, 0, 0, 0}, 216},
 	}
+	mount := testWindow(t)
 	tested := 0
 	for _, w := range windows {
 		for _, scale := range []float32{1, 1.3} {
 			for _, sc := range slices.Concat(screens, writing) {
 				t.Run(fmt.Sprint(w.name, "/", scale, "/", sc.name), func(t *testing.T) {
-					r := open(t, w.device)
+					r := mount(t, w.device)
 					r.SetPreferences(ui.Preferences{TextScale: scale})
 					r.settle()
 					sc.show(r)

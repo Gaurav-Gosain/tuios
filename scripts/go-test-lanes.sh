@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# SPLIT="PKG..." [LANES=4] [ONLY=split|rest] [LOG=FILE] go-test-lanes.sh [GO_TEST_FLAG]... -- PATTERN...
+# SPLIT="PKG..." [LANES=4] [ONLY=split|rest|N] [LOG=FILE] go-test-lanes.sh [GO_TEST_FLAG]... -- PATTERN...
 #
 # Runs go test on PATTERN, like `go test GO_TEST_FLAG... PATTERN...`, but
 # splits the tests of each package in SPLIT across LANES processes
 # that run at the same time. Every other package runs in one more go test
 # process beside them. ONLY=split runs only the SPLIT packages, and
-# ONLY=rest only the others, so two CI jobs can share the work.
+# ONLY=rest only the others. ONLY=N selects lane N (starting at zero)
+# of each split package, so a CI matrix can give each lane its own runner.
 #
 # Why: internal/app and internal/session hold no t.Parallel, so each runs its
 # tests one after another for over three minutes, and a CI job waits for the
@@ -39,17 +40,19 @@ here=$(cd "$(dirname "$0")" && pwd)
 lanes=${LANES:-4}
 profile=${LANE_PROFILE:-}
 only=${ONLY:-}
-case $only in
-"" | split | rest) ;;
-*)
-	echo "go-test-lanes.sh: ONLY is split or rest, not $only" >&2
-	exit 2
-	;;
-esac
 if [[ ! $lanes =~ ^[1-9][0-9]*$ ]]; then
 	echo "go-test-lanes.sh: Set LANES to a positive integer." >&2
 	exit 2
 fi
+case $only in
+"" | split | rest) ;;
+*)
+	if [[ ! $only =~ ^(0|[1-9][0-9]*)$ ]] || ((only >= lanes)); then
+		echo "go-test-lanes.sh: Set ONLY to split, rest or a lane from 0 to $((lanes - 1))." >&2
+		exit 2
+	fi
+	;;
+esac
 log=${LOG:-go-test-lanes.log}
 read -r -a split <<<"${SPLIT:?name the packages to split in SPLIT}"
 
@@ -114,7 +117,7 @@ comm -12 "$work/all" "$work/split" >"$work/picked"
 mapfile -t splitpkgs <"$work/picked"
 mapfile -t restpkgs <"$work/rest"
 [ "$only" != rest ] || splitpkgs=()
-[ "$only" != split ] || restpkgs=()
+[[ -z $only || $only == rest ]] || restpkgs=()
 
 # Start long packages first on the unit runner. The ranking is the ten
 # slowest packages in run 51675480609 (37 to 11 s). Keep new packages.
@@ -174,6 +177,7 @@ n=0
 for k in "${!splitpkgs[@]}"; do
 	pkg=${splitpkgs[k]}
 	for ((i = 0; i < lanes; i++)); do
+		[[ -z $only || $only == split || $only == "$i" ]] || continue
 		lane="$work/lane$k.$i"
 		[ -s "$lane" ] || continue
 		if [[ -n $profile ]]; then

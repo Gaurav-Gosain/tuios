@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
@@ -16,6 +17,9 @@ type cardLink struct {
 	link    *dc.Remote
 	plain   bool
 	replies chan error
+	// Remote serves one call at a time. Queue callers on a channel so
+	// synctest can advance the link clock while the other cards wait.
+	turn chan struct{}
 }
 
 func (b *cardLink) Call(m, verb string, params map[string]any, out any) error {
@@ -23,7 +27,9 @@ func (b *cardLink) Call(m, verb string, params map[string]any, out any) error {
 		if b.plain {
 			delete(params, "styled")
 		}
+		b.turn <- struct{}{}
 		err := b.link.Call(verb, params, out)
+		<-b.turn
 		b.replies <- err
 		return err
 	}
@@ -50,12 +56,12 @@ func TestTerminalPreviewTraffic(t *testing.T) {
 	}{
 		{"phone", 393, 852, false, 0}, {"phone-preview", 393, 852, true, 1}, {"tablet", 1376, 1032, false, 4},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
+		test := func(t *testing.T) {
 			measure := func(plain bool) cardCost {
 				link := &fakeDaemon{}
 				remote := dc.NewRemote(link, "test")
 				defer remote.Close()
-				b := &cardLink{phonetest.New(), remote, plain, make(chan error, 8)}
+				b := &cardLink{phonetest.New(), remote, plain, make(chan error, 8), make(chan struct{}, 1)}
 				a := phone.New(b, phone.Hooks{}, phone.Settings{OnlyTerminals: true, PhonePreview: tc.preview})
 				tt := ui.NewTesterWith(a.View, tc.w, tc.h, ui.TesterOptions{Dark: true})
 				defer tt.Close()
@@ -75,13 +81,12 @@ func TestTerminalPreviewTraffic(t *testing.T) {
 							t.Fatalf("tick %d: %+v", tick, link.cost())
 						}
 					}
+					synctest.Wait()
+					tt.Frame()
 					for i := range tc.cards {
 						marker := previewMarker(tick*tc.cards + i + 1)
-						for tries := 0; !tt.HasText(marker); tries++ {
-							if tries >= 50 {
-								t.Fatalf("missing %q: %q", marker, tt.Texts())
-							}
-							tt.Frame()
+						if !tt.HasText(marker) {
+							t.Fatalf("tick %d: missing %q: %q", tick, marker, tt.Texts())
 						}
 					}
 				}
@@ -114,6 +119,7 @@ func TestTerminalPreviewTraffic(t *testing.T) {
 					t.Fatal(plain, styled)
 				}
 			}
-		})
+		}
+		t.Run(tc.name, func(t *testing.T) { synctest.Test(t, test) })
 	}
 }

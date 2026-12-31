@@ -109,6 +109,14 @@ check "app only, ONLY=rest" 0 "$split" ONLY=rest -- ./app
 check "app and rest, ONLY=split" 2 "$split" ONLY=split -- ./app ./other
 check "session only, ONLY=split" 2 "$split" ONLY=split -- ./session
 check "other only, ONLY=split" 0 "$split" ONLY=split -- ./other
+check "first lane without the rest" 1 "$split" ONLY=0 -- ./app ./other
+grep -Fq 'app -test.timeout=10m -test.count=1 -test.short -test.timeout=20m -test.run ^(TestA|TestB)$' "$work/runs" || fail=1
+check "second lane of both packages" 2 "$split" ONLY=1 -- ./...
+[[ $(grep -Fc '^(FuzzC|ExampleD)$' "$work/runs") == 2 ]] || fail=1
+check "lane out of range" error "$split" ONLY=2 -- ./app
+check "failed selected lane" error "$split" ONLY=0 FAIL_LANE=1 -- ./app
+check "driver mode with a numbered lane" 1 "$split" ONLY=1 GOFLAGS=-short -- ./app ./other
+grep -Fq -- '-run ^(TestC|TestD)$ example.test/app' "$work/runs" || fail=1
 check "a SPLIT name that is no package" error 'SPLIT=./app ./nope' -- ./app
 
 check "Go driver flags" 2 "$split" GOFLAGS=-short -- ./app
@@ -134,4 +142,13 @@ awk -v pkg=example.test/internal/session -v profile=native -v total=40 -v lanes=
 	-v prefix="$work/lane" -f "$here/go-test-lanes.awk" "$work/names"
 test "$(wc -l <"$work/lane0")" -lt 20
 cat "$work/lane0" "$work/lane1" | diff - "$work/names"
+# Three adjacent phone tests account for more than one runner. New tests
+# before and after them still run once in their original order.
+seq 1 805 | sed '716cTestNothingIsWiderThanTheScreen
+717cTestNoRowIsWiderThanTheScreen
+718cTestNoFileIsWiderThanTheScreen' >"$work/names"
+awk -v pkg=example.test/phone -v profile=mobile -v total=805 -v lanes=6 \
+	-v prefix="$work/phone" -f "$here/go-test-lanes.awk" "$work/names"
+cat "$work"/phone{0..5} | diff - "$work/names"
+test "$(grep -l 'WiderThanTheScreen' "$work"/phone{0..5} | wc -l)" -ge 2
 exit $fail

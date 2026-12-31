@@ -1,0 +1,55 @@
+name: Mobile tests
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  mobile:
+    name: go test (mobile ${{ matrix.part }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2, 3, 4, 5, rest]
+    env:
+      GOWORK: "off"
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/setup-go
+        with:
+          go-version-file: cmd/tuios-mobile/go.mod
+          cache-id: unit
+
+      - name: Test the phone or the remaining mobile packages
+        working-directory: cmd/tuios-mobile
+        env:
+          PARTS: ${{ strategy.job-total }}
+          ONLY: ${{ matrix.part }}
+          LANE_PROFILE: mobile
+          SPLIT: ./phone
+          HOME: ${{ runner.temp }}/mobile
+          XDG_CONFIG_HOME: ${{ runner.temp }}/mobile/config
+          XDG_DATA_HOME: ${{ runner.temp }}/mobile/data
+          XDG_STATE_HOME: ${{ runner.temp }}/mobile/state
+          XDG_CACHE_HOME: ${{ runner.temp }}/mobile/cache
+          XDG_RUNTIME_DIR: ${{ runner.temp }}/mobile/run
+        run: |
+          install -d -m 700 "$XDG_RUNTIME_DIR"
+          # With go.work off, test the checkout even before the library
+          # pins move. The server fixture also builds the CLI at the root.
+          for lib in ui loom trp harness; do
+            go mod edit -replace="tuios.dev/$lib=../../$lib"
+            if [[ $ONLY == rest ]]; then
+              go -C ../.. mod edit -replace="tuios.dev/$lib=./$lib"
+            fi
+          done
+          timeout=5m
+          if [[ $ONLY == rest ]]; then timeout=15m; fi
+          LANES=$((PARTS - 1)) LOG="$RUNNER_TEMP/mobile.log" \
+            ../../scripts/go-test-lanes.sh -count=1 -timeout "$timeout" -- ./...

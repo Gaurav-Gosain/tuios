@@ -2,6 +2,7 @@ package phone_test
 
 import (
 	"testing"
+	"testing/synctest"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phonetest"
 )
@@ -16,11 +17,13 @@ func TestNoCardAllowsWhatIsNotSeen(t *testing.T) {
 			continue
 		}
 		t.Run(c.String(), func(t *testing.T) {
-			tt := c.Open(true)
-			defer tt.Close()
-			for _, f := range c.Faults(tt, nil) {
-				t.Error(f)
-			}
+			synctest.Test(t, func(t *testing.T) {
+				tt := c.Open(true)
+				defer tt.Close()
+				for _, f := range c.Faults(tt, nil) {
+					t.Error(f)
+				}
+			})
 		})
 	}
 }

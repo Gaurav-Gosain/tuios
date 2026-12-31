@@ -52,6 +52,7 @@ jobs:
       lint_libs: ${{ steps.changes.outputs.lint_libs }}
       unit: ${{ steps.changes.outputs.unit }}
       app_session: ${{ steps.changes.outputs.app_session }}
+      mobile: ${{ steps.changes.outputs.mobile }}
       windows: ${{ steps.changes.outputs.windows }}
       macos: ${{ steps.changes.outputs.macos }}
       sketch_fma: ${{ steps.changes.outputs.sketch_fma }}
@@ -139,6 +140,12 @@ jobs:
       macos: ${{ needs.changes.outputs.macos }}
       sketch_fma: ${{ needs.changes.outputs.sketch_fma }}
 
+  mobile:
+    name: mobile
+    needs: changes
+    if: needs.changes.outputs.mobile == 'true'
+    uses: ./.github/workflows/mobile.yml
+
   suite:
     name: SDKs and mixed versions
     needs: changes
@@ -211,7 +218,7 @@ jobs:
   ci-result:
     name: CI result
     if: ${{ !cancelled() && (github.event.action != 'labeled' || github.event.label.name == 'full-suite') }}
-    needs: [changes, suite, go-test, lint, libraries, binary-size, ghostty-vt, learn-web, clienttests, docker-build, nix-vendor-hash, spec]
+    needs: [changes, suite, go-test, mobile, lint, libraries, binary-size, ghostty-vt, learn-web, clienttests, docker-build, nix-vendor-hash, spec]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

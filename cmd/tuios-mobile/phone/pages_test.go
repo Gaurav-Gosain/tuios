@@ -20,12 +20,13 @@ var anIPhone = device{"iphone", 393, 852, 59, 0, 34, 0}
 // tabs or the keyboard, no path is cut at its end, and no pane has its raw id as
 // its name.
 func TestEveryPageIsInReach(t *testing.T) {
+	mount := testWindow(t)
 	for _, scale := range []float32{1, 1.3} {
 		for _, sc := range screens {
 			t.Run(sc.name, func(t *testing.T) {
 				page, stop := phonetest.WatchPage()
 				defer stop()
-				r := open(t, anIPhone, shellAgents)
+				r := mount(t, anIPhone, shellAgents)
 				r.SetPreferences(ui.Preferences{TextScale: scale})
 				sc.show(r)
 				r.settle()

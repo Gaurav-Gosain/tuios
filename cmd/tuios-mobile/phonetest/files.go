@@ -132,7 +132,7 @@ func said(e files.Entry, rel, git string) files.Entry {
 	return e
 }
 
-func picture() []byte {
+var picture = sync.OnceValue(func() []byte {
 	m := image.NewRGBA(image.Rect(0, 0, 900, 1400))
 	for y := range 1400 {
 		for x := range 900 {
@@ -146,7 +146,7 @@ func picture() []byte {
 	var b bytes.Buffer
 	_ = png.Encode(&b, m)
 	return b.Bytes()
-}
+})
 
 // NewFiles is a project on devbox, a machine that takes files, and build-01,
 // which lets the device see names only.
@@ -171,7 +171,7 @@ func NewFiles() *Files {
 		Views: map[string]files.View{
 			auth + "/token.go":        {Kind: "text", Text: token, Size: 1920, MTime: tok.MTime},
 			web + "/README.md":        {Kind: "text", Text: readme, Size: 6200, MTime: Now.Add(-26 * time.Hour).UnixMilli()},
-			web + "/login-screen.png": {Kind: "image", Image: picture(), Mime: "image/png", Size: 412000, MTime: Now.Add(-time.Hour).UnixMilli()},
+			web + "/login-screen.png": {Kind: "image", Image: bytes.Clone(picture()), Mime: "image/png", Size: 412000, MTime: Now.Add(-time.Hour).UnixMilli()},
 			web + "/go.mod":           {Kind: "text", Text: "module example.com/web\n\ngo 1.26\n", Size: 830},
 			web + "/seed.db":          {Kind: "binary", Size: 2_100_000, MTime: Now.Add(-3 * 24 * time.Hour).UnixMilli()},
 		},
