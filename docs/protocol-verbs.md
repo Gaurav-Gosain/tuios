@@ -197,6 +197,7 @@ It also has more about the verbs that need it.
 - [`resize-window`](#resize-window)
 - [`resolve-pane`](#resolve-pane)
 - [`respond`](#respond)
+- [`restart-window`](#restart-window)
 - [`restore-checkpoint`](#restore-checkpoint)
 - [`restrict-connection`](#restrict-connection)
 - [`restrict-to-grants`](#restrict-to-grants)
@@ -5048,6 +5049,24 @@ Answer the prompt an agent is blocked on, with the keys its harness's manifest d
 
 ```json
 {"id":1,"verb":"respond","params":{"session":"work","window":"a1b2c3d4","action":"approve","prompt_id":"<from peek-prompt>","human_nonce":"<from the attach reply>"}}
+```
+
+### `restart-window`
+
+Replace a window's process with a fresh shell in the window's own working directory while keeping the same window id, workspace and layout slot. A pane that calls it needs the admin grant.
+
+| Param | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `session` | string |  |  | Session name. Omit from a pane for the pane's own session, and from outside every pane for the most recently active one. |
+| `window` | string |  |  | Window id or name. Omit to target the focused window. |
+
+| Result field | Type | Description |
+|---|---|---|
+| `window_id` | string | Id of the window that restarted. |
+| `session` | string | Name of the session that holds the window. |
+
+```json
+{"id":1,"verb":"restart-window","params":{"session":"work","window":"build"}}
 ```
 
 ### `restore-checkpoint`
