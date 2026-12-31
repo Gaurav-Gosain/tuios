@@ -135,9 +135,7 @@ func runDoc(fs *flags, file string, src []byte, noCmd, allow, events, mine, own 
 	if !app.closed {
 		return No
 	}
-	out, _ := json.Marshal(app.value)
-	fmt.Fprintf(sio.Out, "%s\n", out)
-	return OK
+	return sio.writeStatus(json.NewEncoder(sio.Out).Encode(app.value))
 }
 
 func openPage(address string) error {

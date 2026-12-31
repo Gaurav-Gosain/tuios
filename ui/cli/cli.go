@@ -101,3 +101,16 @@ func usage(name string, w io.Writer) {
 	fmt.Fprintf(&b, "\nRun %s COMMAND --help for the flags of a command.\n", name)
 	_, _ = io.WriteString(w, b.String())
 }
+
+func (sio IO) answer(value string) int {
+	_, err := fmt.Fprintln(sio.Out, value)
+	return sio.writeStatus(err)
+}
+
+func (sio IO) writeStatus(err error) int {
+	if err != nil {
+		fmt.Fprintf(sio.Err, "Kit cannot write the answer (%v). Check the output file and try again.\n", err)
+		return No
+	}
+	return OK
+}

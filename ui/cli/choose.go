@@ -84,13 +84,14 @@ func choose(fs *flags, args []string, io IO, filter bool) int {
 		return Cancel
 	}
 	if c.typed != "" {
-		fmt.Fprintln(io.Out, c.typed)
-		return OK
+		return io.answer(c.typed)
 	}
 	n := 0
 	for i, on := range c.chosen {
 		if on {
-			fmt.Fprintln(io.Out, items[i])
+			if code := io.answer(items[i]); code != OK {
+				return code
+			}
 			n++
 		}
 	}

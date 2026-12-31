@@ -97,10 +97,11 @@ func runTable(args []string, sio IO) int {
 	if chosen < 0 {
 		return Cancel
 	}
-	w := csv.NewWriter(sio.Out)
-	_ = w.Write(body[chosen])
-	w.Flush()
-	return OK
+	return sio.answerRow(body[chosen])
+}
+
+func (sio IO) answerRow(row []string) int {
+	return sio.writeStatus(csv.NewWriter(sio.Out).WriteAll([][]string{row}))
 }
 
 func printFrame(sio IO, accent string, h int, draw func(f *ui.Frame)) int {
