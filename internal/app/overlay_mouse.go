@@ -353,6 +353,7 @@ func (m *OS) setOverlayTab(kind string, i int) {
 		m.HelpCategory = i
 		m.HelpScrollOffset = 0
 	case "settings":
+		m.clearSettingsPages()
 		m.settingsSearch = settingsSearchState{}
 		m.SettingsCategory = i
 		m.settingsList.Cursor = 0
