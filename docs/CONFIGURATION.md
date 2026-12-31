@@ -3662,7 +3662,7 @@ that `start-agent --protocol acp` opens asks the agent for:
 
 ```toml
 [agents]
-acp_version = 1   # 1 (default) or 2
+acp_version = 1   # 0 uses the program default (1). Use 2 for the draft.
 ```
 
 Version 2 is a draft of the spec, which asks clients not to ask for it by

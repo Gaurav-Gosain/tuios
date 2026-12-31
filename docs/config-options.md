@@ -11,7 +11,7 @@ The defaults are the ones on Linux. Some defaults are different on macOS.
 
 | Option | Type | Default | Description |
 |---|---|---|---|
-| <a id="agents.acp_version"></a>`agents.acp_version` | int | `0` | The ACP version a pane start-agent --protocol acp opens asks the agent for: 1, or 2, a draft of the spec. An agent that speaks only version 1 still works when 2 is asked for. The daemon reads it when it starts a protocol pane Range: 1 to 2. |
+| <a id="agents.acp_version"></a>`agents.acp_version` | int | `0` | ACP version for panes that start-agent opens with --protocol acp. 0 uses the program default (1). Version 2 is a draft. The pane can still use version 1 if the agent requires it. The daemon reads this setting when it starts the pane. Range: 0 to 2. |
 | <a id="agents.answer_advance"></a>`agents.answer_advance` | bool | `true` | After an answer in the agents view, move the cursor to the next agent that needs you. Off keeps the cursor on the agent you answered. |
 | <a id="agents.ask_wait_seconds"></a>`agents.ask_wait_seconds` | int | `120` | Seconds ask-human waits for your answer when the agent names no timeout. The question stays after the wait. 0 uses 120 Range: 0 to 3600. |
 | <a id="agents.askpass"></a>`agents.askpass` | string | `on` | Whether ssh and git in a pane ask you for a passphrase in the Inbox when they have no terminal, as in an agent's command. A pane whose environment already names an SSH_ASKPASS program keeps it. The daemon reads it when it starts a pane Values: `on`, `off`. |
