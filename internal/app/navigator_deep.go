@@ -2,8 +2,10 @@ package app
 
 import (
 	"context"
+	"maps"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -85,47 +87,56 @@ func (m *OS) navigatorDeepSearch(msg navDeepTickMsg) tea.Cmd {
 	gen := msg.gen
 	return func() tea.Msg {
 		defer cancel()
+		found := make([]map[string]string, len(machines))
+		var wg sync.WaitGroup
+		for i, machine := range machines {
+			wg.Go(func() { found[i] = navDeepOn(ctx, machine, build, q) })
+		}
+		wg.Wait()
 		hits := map[string]string{}
-		for _, machine := range machines {
-			if ctx.Err() != nil {
-				break
-			}
-			var c *session.VerbClient
-			var err error
-			if machine == federation.LocalHostName {
-				c, err = session.DialVerbClientAs(build)
-			} else {
-				c, _, err = session.DialVerbClientThroughHost(machine, build)
-			}
-			if err != nil {
-				continue
-			}
-			raw, err := c.CallWithTimeout("search-panes", map[string]any{
-				"query": q, "per_pane": 1, "max": navDeepMax,
-			}, navCallTimeoutFor(ctx))
-			_ = c.Close()
-			if err != nil {
-				continue
-			}
-			var res struct {
-				Matches []struct {
-					Session string `json:"session"`
-					Window  string `json:"window"`
-					Text    string `json:"text"`
-				} `json:"matches"`
-			}
-			if jsonx.Unmarshal(raw, &res) != nil {
-				continue
-			}
-			for _, mt := range res.Matches {
-				k := navDeepKey(machine, mt.Session, mt.Window)
-				if _, ok := hits[k]; !ok {
-					hits[k] = strings.TrimSpace(mt.Text)
-				}
-			}
+		for _, f := range found {
+			maps.Copy(hits, f)
 		}
 		return NavigatorDeepMsg{Gen: gen, Query: q, Hits: hits}
 	}
+}
+
+func navDeepOn(ctx context.Context, machine, build, q string) map[string]string {
+	var c *session.VerbClient
+	var err error
+	if machine == federation.LocalHostName {
+		c, err = session.DialVerbClientAs(build)
+	} else {
+		c, _, err = session.DialVerbClientThroughHost(machine, build)
+	}
+	if err != nil {
+		return nil
+	}
+	raw, err := c.CallWithTimeout("search-panes", map[string]any{
+		"query": q, "per_pane": 1, "max": navDeepMax,
+	}, navCallTimeoutFor(ctx))
+	_ = c.Close()
+	if err != nil {
+		return nil
+	}
+	var res struct {
+		Matches []struct {
+			Session string `json:"session"`
+			Window  string `json:"window"`
+			Text    string `json:"text"`
+		} `json:"matches"`
+	}
+	if jsonx.Unmarshal(raw, &res) != nil {
+		return nil
+	}
+	hits := map[string]string{}
+	for _, mt := range res.Matches {
+		k := navDeepKey(machine, mt.Session, mt.Window)
+		if _, ok := hits[k]; !ok {
+			hits[k] = strings.TrimSpace(mt.Text)
+		}
+	}
+	return hits
 }
 
 // ApplyNavigatorDeep keeps the answer of the newest deep search.
