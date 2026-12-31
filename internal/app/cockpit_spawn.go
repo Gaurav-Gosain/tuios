@@ -784,7 +784,7 @@ func (s *spawnSheet) editor() *composer.Model {
 // the task, a pasted image path becomes the image, as in a reply.
 func (m *OS) CockpitSpawnPaste(text string) tea.Cmd {
 	s := m.Inbox.ck.spawn
-	if s == nil {
+	if s == nil || s.starting {
 		return nil
 	}
 	ed := s.editor()
@@ -804,7 +804,7 @@ func (m *OS) CockpitSpawnPaste(text string) tea.Cmd {
 // the agent asks "Any machine" again, since the pick depends on it.
 func (m *OS) CockpitSpawnKey(msg tea.KeyPressMsg) tea.Cmd {
 	s := m.Inbox.ck.spawn
-	if s == nil {
+	if s == nil || s.starting && msg.String() != "esc" {
 		return nil
 	}
 	s.spawnStopWait()
@@ -1610,6 +1610,9 @@ func (m *OS) spawnClickAt(s *spawnSheet, x, y int) tea.Cmd {
 			continue
 		}
 		name, arg, _ := strings.Cut(h.action, ":")
+		if s.starting && name != "cancel" && name != "close" {
+			return nil
+		}
 		n, _ := strconv.Atoi(arg)
 		switch name {
 		case "field":
