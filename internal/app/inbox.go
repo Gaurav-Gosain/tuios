@@ -863,7 +863,13 @@ func (m *OS) fireInboxAlerts(ids []string) {
 		for i, it := range items {
 			shown[i] = it.ID
 		}
-		m.showAgentNotification(text, sev, inboxAlertMarkState(items, sev), m.Settings.NotificationDuration,
+		dockText := text
+		if first.Kind == session.AttentionAsk || first.Kind == session.AttentionQuestion {
+			if key := m.pressFor("prefix_inbox", ""); key != "" {
+				dockText = "Inbox " + key + agentAlertSep() + text
+			}
+		}
+		m.showAgentNotification(dockText, sev, inboxAlertMarkState(items, sev), m.Settings.NotificationDuration,
 			NotifTarget{Host: m.itemMachine(first.Host), SessionID: first.Session, WindowID: first.Window, InboxItems: strings.Join(shown, " ")})
 	}
 	var seq []byte
