@@ -48,8 +48,12 @@ func TestCockpitPeekClosesOnAClick(t *testing.T) {
 	waitText(t, term, "two agents asking", "2 need you")
 	time.Sleep(answerSettle)
 	const peek = "1-3 choose"
-	sendKeys(t, term, "j")
-	_ = term.WaitStable(2 * time.Second)
+	if !strings.Contains(ckCursorRow(term.Screen()), "e2e-ask") {
+		sendKeys(t, term, "j")
+	}
+	waitUntil(t, "the cursor on e2e-ask", uiTimeout, func() (bool, string) {
+		return strings.Contains(ckCursorRow(term.Screen()), "e2e-ask"), term.Snapshot()
+	})
 	sendKeys(t, term, " ")
 	waitText(t, term, "the peek on e2e-ask", peek, "Do you want to proceed?")
 	if !strings.Contains(ckCursorRow(term.Screen()), "e2e-ask") {
