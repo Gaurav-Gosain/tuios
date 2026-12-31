@@ -450,7 +450,7 @@ func (a *app) renderToolSheet(which string) {
 					closeSheet()
 				}).Children(func() { ui.Text("Install command") })
 			case "tutor":
-				ui.Text("Practice core navigation shortcuts: Ctrl+B | splits right, Ctrl+B - splits down, Ctrl+Shift+P opens command search.").Style(s.FontSize(13), s.TextColor(theme.Text2))
+				ui.Text("Practice core navigation shortcuts: Ctrl+B | is Split right. Ctrl+B - is Split down. Ctrl+Shift+P opens the command palette.").Style(s.FontSize(13), s.TextColor(theme.Text2))
 			case "theme":
 				ui.Text("Adjust the accent color and appearance for this window.").Style(s.FontSize(13), s.TextColor(theme.Text2))
 				ui.Row().Style(s.Direction(s.Horizontal), s.Wrap(true), s.Gap(6)).Children(func() {

@@ -49,10 +49,10 @@ func dialogCases() []dialogCase {
 	}
 	plain := []string{"Allow", "Deny", "Not now"}
 	return []dialogCase{
-		{"close", "Close session", func(m *OS) {
-			m.closeElsewhere = &closeElsewhere{label: "Close session", question: "Close old-spike?", toll: sessionToll{Panes: 2}}
+		{"close", "Kill session", func(m *OS) {
+			m.closeElsewhere = &closeElsewhere{label: "Kill session", question: "Close old-spike?", toll: sessionToll{Panes: 2}}
 			m.ShowSessionClose = true
-		}, []string{"Cancel", "Close session"}, "Cancel"},
+		}, []string{"Cancel", "Kill session"}, "Cancel"},
 		{"delete", "Delete permanently", confirm(false), []string{"Cancel", "Delete permanently"}, "Cancel"},
 		{"trash", "Move to trash", confirm(true), []string{"Cancel", "Move to trash"}, "Cancel"},
 		{"cancel-copy", "Cancel copy", func(m *OS) { m.openCopyDialog(&copyDialog{kind: copyDialogCancel, row: conflictRow(1)}) }, []string{"Keep copying", "Cancel the copy"}, "Keep copying"},

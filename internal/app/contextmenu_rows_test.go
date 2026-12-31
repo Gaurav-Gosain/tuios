@@ -7,7 +7,7 @@ import (
 )
 
 func legacyPane(m *OS, f menuFact) []ContextMenuItem {
-	closeItem := m.item(glyphClose, "Close pane", "close_window", false)
+	closeItem := m.item(glyphClose, "Close window", "close_window", false)
 	closeItem.Warn = true
 	picker := m.item(glyphColor, "Accent color", "set_accent", !f.has(mfCanAccent))
 	return []ContextMenuItem{
@@ -20,7 +20,7 @@ func legacyPane(m *OS, f menuFact) []ContextMenuItem {
 		m.item(glyphRename, "Rename", "rename_window", false),
 		{Icon: glyphColor, Label: "Accent color", Action: "open_menu:accent", Dim: picker.Dim, children: m.accentMenuItems(picker)},
 		{Icon: glyphMove, Label: "Move to", Action: "open_menu:move_to", Dim: f.has(mfScratch), children: m.moveMenuItems()},
-		m.item(glyphZoom, "Zoom", "toggle_zoom", false),
+		m.item(glyphZoom, "Toggle zoom", "toggle_zoom", false),
 		m.item(glyphCamera, "Screenshot this window", "screenshot_window", false),
 		m.item(glyphMinimize, "Minimize", "minimize_window", f.has(mfScratch)),
 		closeItem,

@@ -60,7 +60,7 @@ func TestContextMenuTitleStripsDecorative(t *testing.T) {
 	m.Windows[0].CustomName = spinnerTitle
 
 	title, _ := m.paneMenu(0)
-	m.ContextMenu = &ContextMenu{Title: title, Items: []ContextMenuItem{{Label: "Close pane"}}}
+	m.ContextMenu = &ContextMenu{Title: title, Items: []ContextMenuItem{{Label: "Close window"}}}
 	content, _ := m.renderContextMenu()
 	out := kitPlain(m, "context-menu", content)
 	if strings.ContainsRune(out, '⠂') {

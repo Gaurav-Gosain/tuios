@@ -24,8 +24,8 @@ func TestRailKillKeyOpensTheCursorRowsMenu(t *testing.T) {
 		wantWarn   string
 	}{
 		{"a session row", sidebarRowSession, CtxTargetDesktop, "Kill session and quit"},
-		{"a terminal row", sidebarRowWindow, CtxTargetPane, "Close pane"},
-		{"an agent row", sidebarRowAgent, CtxTargetPane, "Close pane"},
+		{"a terminal row", sidebarRowWindow, CtxTargetPane, "Close window"},
+		{"an agent row", sidebarRowAgent, CtxTargetPane, "Close window"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			m, tree := sidebarMultiSessionOS(t, 120, 40)

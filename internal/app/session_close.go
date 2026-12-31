@@ -177,13 +177,13 @@ func (m *OS) windowTollLine(i int, toll sessionToll) string {
 
 func (m *OS) windowCloseLabel(i int) string {
 	if i < 0 || i >= len(m.Windows) || m.Windows[i] == nil {
-		return "that pane"
+		return "that window"
 	}
 	w := m.Windows[i]
 	if name := printableTitle(m.getWindowDisplayName(w)); name != "" {
-		return "pane '" + name + "'"
+		return "window '" + name + "'"
 	}
-	return "pane " + shortID(w.ID)
+	return "window " + shortID(w.ID)
 }
 
 func (m *OS) sessionCloseTarget() string {

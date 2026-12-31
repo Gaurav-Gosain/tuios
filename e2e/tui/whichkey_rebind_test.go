@@ -169,7 +169,7 @@ func TestWhichKeyRowsAreTheKeysThatRun(t *testing.T) {
 	}
 
 	sendKeys(t, term, tuitest.Ctrl('b'), "t")
-	waitScreen(t, term, "the window menu never drew", "New window", "Toggle tiling mode")
+	waitScreen(t, term, "the window menu never drew", "New window", "Toggle tiling")
 	s := term.Screen()
 	if got := whichKeyKeyOf(s, "New window"); got != "y" {
 		t.Fatalf("the new window row shows key %q, want y\n%s", got, term.Snapshot())
@@ -188,7 +188,7 @@ func TestWhichKeyRowsAreTheKeysThatRun(t *testing.T) {
 		sendKeys(t, term, tuitest.Ctrl('b'), "t")
 		waitScreen(t, term, "the window menu never drew", "New window")
 		sendKeys(t, term, key)
-		waitGone(t, term, "the which-key menu", "Toggle tiling mode")
+		waitGone(t, term, "the which-key menu", "Toggle tiling")
 		if err := term.WaitStable(uiTimeout); err != nil {
 			t.Fatalf("the screen never settled: %v", err)
 		}

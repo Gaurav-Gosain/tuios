@@ -25,7 +25,7 @@ func (r *Router) groups(menu string) []config.KeybindingGroup {
 		return config.MenuKeybindingGroups(&r.cfg.Keybindings, name)
 	}
 	var out []config.KeybindingGroup
-	for _, g := range config.PrefixMenuGroups(r.reg, menu, config.MenuState{Daemon: true, Minimized: -1}) {
+	for _, g := range config.PrefixMenuGroups(r.reg, menu, config.MenuState{Daemon: true, Minimized: -1, Handles: r.Handles}) {
 		g.Bindings = slices.DeleteFunc(slices.Clone(g.Bindings), func(b config.Keybinding) bool { return !r.Handles(b.Action) })
 		if len(g.Bindings) == 0 {
 			continue

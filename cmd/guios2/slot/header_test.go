@@ -110,7 +110,7 @@ func TestCloseAsksOnlyWhenProgramRuns(t *testing.T) {
 	}, 600, 120)
 	t.Cleanup(ttIdle.Close)
 	ttIdle.Frame()
-	if err := ttIdle.Click("Close pane"); err != nil {
+	if err := ttIdle.Click("Close window"); err != nil {
 		t.Fatalf("click close idle: %v", err)
 	}
 	ttIdle.Frame()
@@ -126,20 +126,20 @@ func TestCloseAsksOnlyWhenProgramRuns(t *testing.T) {
 	}, 600, 300)
 	t.Cleanup(ttBusy.Close)
 	ttBusy.Frame()
-	if _, ok := ttBusy.Find("Close pane"); ok {
+	if _, ok := ttBusy.Find("Close window"); ok {
 		t.Fatal("a single pane shows Close before hover")
 	}
 	if err := ttBusy.Hover("Tests"); err != nil {
 		t.Fatal(err)
 	}
-	if err := ttBusy.Click("Close pane"); err != nil {
+	if err := ttBusy.Click("Close window"); err != nil {
 		t.Fatalf("click close busy: %v", err)
 	}
 	ttBusy.MoveTo(ui.Point{X: 300, Y: 150})
 	if len(spy.closed) != 1 {
 		t.Fatalf("busy pane closed without asking: %v", spy.closed)
 	}
-	if !ttBusy.HasText("watch is running in this pane.") {
+	if !ttBusy.HasText("watch is running in this window.") {
 		t.Fatalf("expected close confirmation dialog, got texts: %q", ttBusy.Texts())
 	}
 }

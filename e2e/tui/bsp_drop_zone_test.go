@@ -608,7 +608,7 @@ func TestARightClickCancelsADrag(t *testing.T) {
 	if cornerAt(s, d.held.X, d.held.Y) || !cornerAt(s, p.c.X, p.c.Y) {
 		t.Fatalf("after the right click C is not back in its slot %+v\n%s", p.c, term.Snapshot())
 	}
-	if strings.Contains(s.Text(), "Close pane") {
+	if strings.Contains(s.Text(), "Close window") {
 		t.Fatalf("the right click mid-drag opened the pane menu\n%s", term.Snapshot())
 	}
 	got := d.drop(t, base)

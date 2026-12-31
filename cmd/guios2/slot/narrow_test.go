@@ -5,7 +5,6 @@ import (
 
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
-	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/layout"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/store"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
@@ -26,7 +25,7 @@ func TestCompactHeaderKeepsZoom(t *testing.T) {
 		if !tt.HasText("Shell") {
 			t.Fatal("the title is missing without hover")
 		}
-		for _, label := range []string{"Zoom", locales.PaneClose()} {
+		for _, label := range []string{"Toggle zoom", "Close window"} {
 			if _, ok := tt.Find(label); ok {
 				t.Fatalf("%s visible without hover", label)
 			}
@@ -36,7 +35,7 @@ func TestCompactHeaderKeepsZoom(t *testing.T) {
 		t.Helper()
 		checkTitle()
 		tt.MoveTo(ui.Point{X: 12, Y: 10})
-		for _, label := range []string{"Zoom", locales.PaneClose()} {
+		for _, label := range []string{"Toggle zoom", "Close window"} {
 			b, ok := tt.Find(label)
 			if !ok || b.X < 0 || b.X+b.W > box.Peek().W || b.Y < 0 || b.Y+b.H > layout.ThinHeader || b.W < 20 || b.H < 20 {
 				t.Fatalf("%s outside thin header: %v", label, b)
@@ -47,14 +46,14 @@ func TestCompactHeaderKeepsZoom(t *testing.T) {
 	if tt.HasText("Shell") {
 		t.Fatal("the title did not give way to the controls")
 	}
-	if err := tt.Click("Zoom"); err != nil {
+	if err := tt.Click("Toggle zoom"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
 	if st.Session("s").Zoomed.Peek() != "a" {
 		t.Fatal("the compact button did not zoom the pane")
 	}
-	if err := tt.Click(locales.PaneShowAll()); err != nil {
+	if err := tt.Click("Toggle zoom"); err != nil {
 		t.Fatal(err)
 	}
 	tt.MoveTo(ui.Point{X: 20, Y: 50})
@@ -68,7 +67,7 @@ func TestCompactHeaderKeepsZoom(t *testing.T) {
 	box.Set(layout.Rect{W: 350, H: 140})
 	tt.Frame()
 	hover()
-	if err := tt.Click(locales.PaneClose()); err != nil {
+	if err := tt.Click("Close window"); err != nil {
 		t.Fatal(err)
 	}
 	if len(spy.closed) != 1 || spy.closed[0] != "a" {

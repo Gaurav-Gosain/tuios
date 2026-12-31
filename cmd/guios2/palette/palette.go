@@ -474,13 +474,14 @@ func (sp *spec) rank(items []*Item, query string) []row {
 	return rows
 }
 
-func firstOn(rows []row) string {
+func firstOn(rows []row, query string) string {
 	first := ""
+	typed := strings.TrimSpace(query) != ""
 	for _, r := range rows {
 		if r.it == nil || r.it.Off {
 			continue
 		}
-		if !r.it.Current {
+		if typed || !r.it.Current {
 			return r.it.Key
 		}
 		if first == "" {
@@ -599,7 +600,7 @@ func (p *Palette) fileResults(sp *spec, find func(string) ([]*Item, string)) *ui
 					rows := sp.rank(items, "")
 					status.Set(note)
 					result.Set(rows)
-					p.Chosen.Set(firstOn(rows))
+					p.Chosen.Set(firstOn(rows, query))
 				})
 			}()
 		})
@@ -659,19 +660,12 @@ func (p *Palette) body() {
 	} else {
 		rows = ui.NewMemoFunc(func() []row { return sp.rank(items, p.Query.Get()) }, nil)
 	}
-	ui.Watch(func() string { return p.Query.Get() }, func(string, string) {
-		choice := firstOn(rows.Peek())
-		if sp.preview {
-			q := strings.TrimSpace(p.Query.Peek())
-			for _, r := range rows.Peek() {
-				if it := r.it; it != nil && !it.Off && (it.Kind == KindSession || it.Kind == KindPane) && strings.EqualFold(it.Title, q) {
-					choice = it.Key
-					break
-				}
-			}
-		}
-		p.Chosen.Set(choice)
+	ui.Watch(func() string { return p.Query.Get() }, func(query, _ string) {
+		p.Chosen.Set(firstOn(rows.Peek(), query))
 		p.Closing.Set("")
+		if p.list != nil {
+			p.list.ScrollTo(0, s.Start)
+		}
 	})
 	chosen := ui.NewSelector[string](p.Chosen)
 	ui.Row().Style(search).Children(func() {
@@ -754,18 +748,14 @@ func (p *Palette) body() {
 				})
 			}
 			el.Children(func() {
-				ui.Box().Style(s.Width(18), s.Height(18), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-					if ic := commandIcon(it); ic != nil {
-						ui.Icon(ic).Style(s.Width(16), s.Height(16), s.TextColor(func() s.Color {
-							if chosen.Is(it.Key) {
-								return theme.AccentText()
-							}
-							return theme.Text3()
-						}))
-					} else if c := statusColor(it.Status); c != nil && !it.NoDot {
-						ui.Box().Style(dot, s.Background(c))
+				status := func() {
+					if c := statusColor(it.Status); c != nil && !it.NoDot {
+						ui.Box().Style(dot, s.Background(c), s.NoShrink(true))
 					}
-				})
+				}
+				if !sp.commands {
+					ui.Box().Style(s.Width(18), s.Height(18), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center)).Children(status)
+				}
 				ui.Spans(func() []ui.Span {
 					var m fuzzy.Matcher
 					q := p.Query.Get()
@@ -783,6 +773,9 @@ func (p *Palette) body() {
 					ui.Text(it.Detail).Style(detail)
 				}
 				ui.Box().Style(s.Grow(1))
+				if sp.commands {
+					status()
+				}
 				if it.close != nil || it.Current || it.Trail != "" {
 					p.trail(it)
 				}

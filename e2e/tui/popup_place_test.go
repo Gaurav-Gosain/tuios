@@ -129,7 +129,7 @@ items = ["new_window", "toggle_tiling"]
 
 	toolsX, toolsY, _ := dockCellFind(s, "My tools")
 	leftClick(t, term, toolsX+2, toolsY)
-	waitMenu(t, term, "submenu", "My tools", "New window", "Toggle tiling mode")
+	waitMenu(t, term, "submenu", "My tools", "New window", "Toggle tiling")
 	if err := term.WaitStable(uiTimeout); err != nil {
 		t.Fatalf("the screen never settled: %v", err)
 	}
@@ -138,8 +138,8 @@ items = ["new_window", "toggle_tiling"]
 	assertNoLineOverflow(t, s, cols, "submenu")
 	if beside {
 		nx, ny, found := dockCellFind(s, "New window")
-		tx, ty, toggle := dockCellFind(s, "Toggle tiling mode")
-		if !found || !toggle || nx+len("New window") > x0 || tx+len("Toggle tiling mode") > x0 || ny != toolsY || ty != ny+1 {
+		tx, ty, toggle := dockCellFind(s, "Toggle tiling")
+		if !found || !toggle || nx+len("New window") > x0 || tx+len("Toggle tiling") > x0 || ny != toolsY || ty != ny+1 {
 			t.Fatalf("the submenu did not open to the left at the selected row\n%s", term.Snapshot())
 		}
 		if !screenHas(s, "Desktop", "Command palette") {
@@ -149,7 +149,7 @@ items = ["new_window", "toggle_tiling"]
 		if screenHas(s, "Command palette") {
 			t.Fatalf("the parent menu is still drawn under the submenu\n%s", term.Snapshot())
 		}
-		sx0, sy0, sx1, _, ok := panelBox(s, "Toggle tiling mode")
+		sx0, sy0, sx1, _, ok := panelBox(s, "Toggle tiling")
 		if !ok || sx1-1 != px || sy0 != py {
 			t.Fatalf("the submenu is at %d..%d from row %d, want its last column on the pointer column %d and its top on row %d\n%s",
 				sx0, sx1-1, sy0, px, py, term.Snapshot())
@@ -158,7 +158,7 @@ items = ["new_window", "toggle_tiling"]
 	if err := term.SendKeys(tuitest.Left); err != nil {
 		t.Fatal(err)
 	}
-	waitMenuGone(t, term, "Toggle tiling mode", "after Left")
+	waitMenuGone(t, term, "Toggle tiling", "after Left")
 	waitMenu(t, term, "parent", "Command palette", "My tools")
 	if x, y, ok := dockCellFind(term.Screen(), "My tools"); !ok || x != toolsX || y != toolsY {
 		t.Fatalf("Left moved the parent row\n%s", term.Snapshot())

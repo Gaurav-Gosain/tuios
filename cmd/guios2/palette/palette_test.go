@@ -153,6 +153,31 @@ func TestOpensWithSessionsPanesAndCommands(t *testing.T) {
 	}
 }
 
+func TestTheFirstResultIsMarkedAndInView(t *testing.T) {
+	r := setup(t)
+	r.search(t, "")
+	r.tt.Key(0, ui.KeyPageDown)
+	r.tt.Key(0, ui.KeyPageDown)
+	r.tt.Frame()
+	if first, _ := r.pal.list.Visible(); first == 0 {
+		t.Fatal("the list did not scroll")
+	}
+	for _, q := range []string{"w", "window", "session", "session 0", "layout", ""} {
+		r.tt.Key(0, ui.KeyPageDown)
+		r.tt.Key(0, ui.KeyPageDown)
+		r.pal.Query.Set(q)
+		r.tt.Advance(time.Second)
+		r.tt.Frame()
+		want := r.pal.Results(q)[0].Key
+		if got := r.pal.Chosen.Peek(); got != want {
+			t.Errorf("%q marks %q, not the first result %q", q, got, want)
+		}
+		if first, _ := r.pal.list.Visible(); first != 0 {
+			t.Errorf("%q leaves the list at row %d, so the marked row is out of view", q, first)
+		}
+	}
+}
+
 func TestEnterSelectsASession(t *testing.T) {
 	r := setup(t)
 	r.search(t, "session 7")

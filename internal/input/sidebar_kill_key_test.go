@@ -30,7 +30,7 @@ func TestRailKillKeyOnATerminalRowShowsThatPanesMenu(t *testing.T) {
 	o, _ = HandleKeyPress(press("x"), o)
 
 	frame := o.View().Content
-	if !strings.Contains(frame, "Close pane") {
+	if !strings.Contains(frame, "Close window") {
 		t.Error("x on a terminal row drew no pane menu")
 	}
 	if strings.Contains(frame, "Kill session") {

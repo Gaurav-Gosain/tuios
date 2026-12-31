@@ -42,12 +42,12 @@ func (m *OS) sessionCloseLabel() string {
 		return m.closeElsewhere.label
 	}
 	if m.SessionCloseWindow != "" {
-		return "Close pane"
+		return "Close window"
 	}
 	if m.SessionCloseWorkspace != 0 {
 		return "Close " + m.workspaceWord()
 	}
-	return "Close session"
+	return "Kill session"
 }
 
 // OpenWorkspaceClose raises the confirmation for the workspace the user meant:

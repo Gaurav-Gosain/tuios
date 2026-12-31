@@ -71,7 +71,7 @@ func TestALeftPressDuringAResizeCancelsTheResize(t *testing.T) {
 
 	mouseRelease(t, term, tx, ty, tuitest.MouseRight, 0)
 	stayTrue(t, "the right release opens no menu and moves nothing", time.Second, func() (bool, string) {
-		if strings.Contains(term.Screen().Text(), "Close pane") {
+		if strings.Contains(term.Screen().Text(), "Close window") {
 			return false, "the pane menu is open\n" + term.Snapshot()
 		}
 		return board()

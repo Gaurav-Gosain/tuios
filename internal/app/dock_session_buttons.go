@@ -51,7 +51,7 @@ func dockSessionControlsFit(renderWidth int) bool {
 
 const (
 	dockSessionLeaveLabel = "Leave running"
-	dockSessionCloseLabel = "Close session"
+	dockSessionCloseLabel = "Kill session"
 	dockSessionNewLabel   = "New session"
 	dockSessionAgentLabel = "Agents view"
 )

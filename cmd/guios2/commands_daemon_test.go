@@ -50,7 +50,7 @@ func TestCommandsRunInTheDaemon(t *testing.T) {
 	}
 
 	p.tt.RightClickAt(ui.Point{X: 420, Y: 80})
-	want := []string{"Copy selection", "Paste", "-", "Split right", "Split down", "-", "Rename", "Accent color", "Move to", "Zoom", "Screenshot this window", "Minimize", "Close pane"}
+	want := []string{"Copy selection", "Paste", "-", "Split right", "Split down", "-", "Rename", "Accent color", "Move to", "Toggle zoom", "Screenshot this window", "Minimize", "Close window"}
 	if got := p.tt.Menu(); !slices.Equal(got, want) {
 		t.Errorf("the pane menu has %q, want %q", got, want)
 	}

@@ -216,7 +216,7 @@ func TestTuiosWindowCloseConfirms(t *testing.T) {
 	if !m.ShowSessionClose || m.SessionCloseWindow != w.ID {
 		t.Fatalf("a close link skipped the confirmation: shown=%v window=%q", m.ShowSessionClose, m.SessionCloseWindow)
 	}
-	if q := m.sessionCloseQuestion(); q != "Close pane 'build watcher'?" {
+	if q := m.sessionCloseQuestion(); q != "Close window 'build watcher'?" {
 		t.Errorf("confirmation question was %q", q)
 	}
 	if len(m.Windows) != 1 {

@@ -282,7 +282,7 @@ func (sb *Sidebar) closeDialog() {
 	}
 	ui.Show(open.Get, func() {
 		ui.AlertDialog(open, title, message,
-			ui.AlertButton{Label: locales.ActionCloseSession(), Destructive: true, OnClick: func() { sb.st.CloseSession(sb.closing.Peek()) }},
+			ui.AlertButton{Label: "Kill session", Destructive: true, OnClick: func() { sb.st.CloseSession(sb.closing.Peek()) }},
 			ui.AlertButton{Label: locales.CommonCancel()},
 		)
 	})

@@ -623,7 +623,7 @@ func TestMenuCopiesADragSelection(t *testing.T) {
 	from := len(clipboardWrites(out))
 
 	shiftRightClick(t, term, col+2, row)
-	waitMenu(t, term, "pane with a selection", "Copy selection", "Close pane")
+	waitMenu(t, term, "pane with a selection", "Copy selection", "Close window")
 
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
 		return strings.Contains(markedRow(s), "Copy selection")

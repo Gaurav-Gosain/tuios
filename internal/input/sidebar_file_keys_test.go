@@ -143,7 +143,7 @@ func TestTheKillKeyStillWorksOnAPaneRow(t *testing.T) {
 		t.Fatal("the rail drew no terminal row")
 	}
 	o, _ = HandleKeyPress(press("x"), o)
-	if frame := o.View().Content; !strings.Contains(frame, "Close pane") {
+	if frame := o.View().Content; !strings.Contains(frame, "Close window") {
 		t.Errorf("x on a terminal row no longer opens that pane's menu:\n%s", frame)
 	}
 }

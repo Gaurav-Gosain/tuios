@@ -79,7 +79,7 @@ func (m *OS) applyReloadedConfig(cfg *config.UserConfig, byPerson bool) tea.Cmd 
 
 // CommandPaletteItem represents a single command in the command palette.
 type CommandPaletteItem struct {
-	Name string // Display name: "Split horizontal"
+	Name string // Display name: "Split down"
 	// Shortcut is the row's right-hand meta slot, in muted ink. For a command it
 	// is the key that runs it ("prefix+v"); for a row whose consequence is
 	// heavier than the palette's usual jump it is that consequence in words

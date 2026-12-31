@@ -76,11 +76,7 @@ var catalog = sync.OnceValue(func() []Entry {
 		for j := range table {
 			c := &table[j]
 			_, left := Left[c.ID]
-			also := c.Also
-			if c.Label != "" {
-				also = strings.TrimSpace(also + " " + c.Label)
-			}
-			rows = append(rows, Entry{ID: cmp.Or(c.Menu, c.ID), Action: c.Action, Title: c.Name, Also: also, Hint: c.Hint,
+			rows = append(rows, Entry{ID: cmp.Or(c.Menu, c.ID), Action: c.Action, Title: c.Name, Also: c.Also, Hint: c.Hint,
 				Group: c.Group, Danger: c.Ends, Desktop: i == 1, Hidden: left || c.MenuOnly, command: c})
 		}
 	}

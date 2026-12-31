@@ -382,7 +382,7 @@ func groundSteps() []groundStep {
 			close: []any{tuitest.Esc, tuitest.Esc}},
 		{name: "which-key", fresh: true, titled: true, keys: []any{tuitest.Ctrl('b')}, want: []string{"prefix", "Focus pane"},
 			close: []any{tuitest.Esc}, check: descriptionsAligned},
-		{name: "context-menu", fresh: true, want: []string{"Close pane"}, close: []any{tuitest.Esc},
+		{name: "context-menu", fresh: true, want: []string{"Close window"}, close: []any{tuitest.Esc},
 			do: func(t *testing.T, term *tuitest.Terminal) {
 				mousePress(t, term, 20, 10, tuitest.MouseRight, 0)
 				mouseRelease(t, term, 20, 10, tuitest.MouseRight, 0)
@@ -488,7 +488,7 @@ func descriptionsAligned(t *testing.T, s tuitest.Screen) {
 		}
 		return len([]rune(s.Line(y)[:strings.Index(s.Line(y), text)]))
 	}
-	if a, b := col("Create"), col("Focus pane"); a < 0 || a != b {
+	if a, b := col("Rename window"), col("Focus pane"); a < 0 || a != b {
 		t.Errorf("which-key descriptions start at columns %d and %d\n%s", a, b, s.Text())
 	}
 }

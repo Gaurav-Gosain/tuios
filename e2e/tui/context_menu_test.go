@@ -45,7 +45,7 @@ func waitMenuGone(t *testing.T, term *tuitest.Terminal, marker, what string) {
 //
 // The assertions are on rows that are unique to one target, so a menu that
 // opened on the wrong thing fails rather than passing on a shared row like
-// "Close pane".
+// "Close window".
 func TestContextMenuTargets(t *testing.T) {
 	term, _ := start(t, startOpts{})
 	waitBoot(t, term)
@@ -138,11 +138,11 @@ func TestContextMenuArrowsSkipDimmedRows(t *testing.T) {
 	enableTiling(t, term)
 
 	shiftRightClick(t, term, 20, 10)
-	waitMenu(t, term, "pane", "Copy selection", "Split right", "Zoom")
+	waitMenu(t, term, "pane", "Copy selection", "Split right", "Toggle zoom")
 
 	lap := []string{
-		"Split right", "Split down", "Rename", "Accent color", "Move to", "Zoom", "Screenshot this window",
-		"Minimize", "Close pane",
+		"Split right", "Split down", "Rename", "Accent color", "Move to", "Toggle zoom", "Screenshot this window",
+		"Minimize", "Close window",
 		"Split right",
 	}
 	for i, want := range lap {
@@ -242,22 +242,22 @@ func TestPlainRightClickOpensMenuAndRightDragResizes(t *testing.T) {
 
 	mousePress(t, term, 20, 10, tuitest.MouseRight, 0)
 	mouseRelease(t, term, 20, 10, tuitest.MouseRight, 0)
-	if err := term.WaitForText("Close pane", uiTimeout); err != nil {
+	if err := term.WaitForText("Close window", uiTimeout); err != nil {
 		t.Fatalf("a plain right-click did not open the pane menu: %v\n%s", err, term.Snapshot())
 	}
 	if err := term.SendKeys(tuitest.Esc); err != nil {
 		t.Fatalf("esc: %v", err)
 	}
-	waitMenuGone(t, term, "Close pane", "after esc on the plain right-click menu")
+	waitMenuGone(t, term, "Close window", "after esc on the plain right-click menu")
 
 	mouseClick(t, term, 20, 10, tuitest.MouseRight, tuitest.ModCtrl)
-	if err := term.WaitForText("Close pane", uiTimeout); err != nil {
+	if err := term.WaitForText("Close window", uiTimeout); err != nil {
 		t.Fatalf("ctrl+right-click did not open the pane menu: %v\n%s", err, term.Snapshot())
 	}
 	if err := term.SendKeys(tuitest.Esc); err != nil {
 		t.Fatalf("esc: %v", err)
 	}
-	waitMenuGone(t, term, "Close pane", "after esc on the ctrl+right-click menu")
+	waitMenuGone(t, term, "Close window", "after esc on the ctrl+right-click menu")
 
 	noMenuAfter := func(what string) {
 		t.Helper()
@@ -267,7 +267,7 @@ func TestPlainRightClickOpensMenuAndRightDragResizes(t *testing.T) {
 		}
 		if err := term.WaitFor(func(s tuitest.Screen) bool {
 			return countWindows(s) == before+1
-		}, uiTimeout); err != nil || strings.Contains(term.Screen().Text(), "Close pane") {
+		}, uiTimeout); err != nil || strings.Contains(term.Screen().Text(), "Close window") {
 			copiesFrame(t, term, "right-drag-menu-failed")
 			t.Fatalf("ASSERTION: %s opened a context menu; a drag is a resize: %v\n%s", what, err, term.Snapshot())
 		}
@@ -315,7 +315,7 @@ func TestPlainRightClickOpensMenuOverAMouseApp(t *testing.T) {
 	}, uiTimeout); err != nil {
 		t.Fatalf("ASSERTION: in terminal mode the right-click did not reach the program tracking the mouse: %v\n%s", err, term.Snapshot())
 	}
-	if strings.Contains(term.Screen().Text(), "Close pane") {
+	if strings.Contains(term.Screen().Text(), "Close window") {
 		t.Fatalf("ASSERTION: in terminal mode a right-click over a program tracking the mouse opened the pane menu\n%s", term.Snapshot())
 	}
 	reports := len(sgrRightPressReport.FindAllString(term.Screen().Text(), -1))
@@ -323,14 +323,14 @@ func TestPlainRightClickOpensMenuOverAMouseApp(t *testing.T) {
 	leaveTerminalMode(t, term)
 	mousePress(t, term, 20, 10, tuitest.MouseRight, 0)
 	mouseRelease(t, term, 20, 10, tuitest.MouseRight, 0)
-	if err := term.WaitForText("Close pane", uiTimeout); err != nil {
+	if err := term.WaitForText("Close window", uiTimeout); err != nil {
 		t.Fatalf("ASSERTION: in window-management mode a plain right-click over a program tracking the mouse opened no pane menu: %v\n%s", err, term.Snapshot())
 	}
 	saveArtifact(t, term, artifactDir(t), "window-mode-menu")
 	if err := term.SendKeys(tuitest.Esc); err != nil {
 		t.Fatalf("esc: %v", err)
 	}
-	waitMenuGone(t, term, "Close pane", "after esc on the window-mode menu")
+	waitMenuGone(t, term, "Close window", "after esc on the window-mode menu")
 	if got := len(sgrRightPressReport.FindAllString(term.Screen().Text(), -1)); got != reports {
 		t.Fatalf("ASSERTION: the window-mode right-click reached the program (%d reports, %d before)\n%s", got, reports, term.Snapshot())
 	}
@@ -398,7 +398,7 @@ func TestContextMenuDrawsOverZoomedPane(t *testing.T) {
 	}
 
 	shiftRightClick(t, term, 20, 10)
-	waitMenu(t, term, "over a zoomed pane", "Close pane", "Zoom")
+	waitMenu(t, term, "over a zoomed pane", "Close window", "Toggle zoom")
 	alive(t, term, "after opening a menu over a zoomed pane")
 }
 
@@ -542,7 +542,7 @@ func TestContextMenuCascadesAndSplitsThePane(t *testing.T) {
 			waitWindowCount(t, term, 1, "before the split")
 			enableTiling(t, term)
 			shiftRightClick(t, term, 18, 8)
-			waitMenu(t, term, "pane", "Split right", "Split down", "Rename", "Accent color", "Move to", "Zoom")
+			waitMenu(t, term, "pane", "Split right", "Split down", "Rename", "Accent color", "Move to", "Toggle zoom")
 			s := term.Screen()
 			for label, key := range map[string]string{"Split right": "|", "Split down": "-"} {
 				_, y, ok := dockCellFind(s, label)

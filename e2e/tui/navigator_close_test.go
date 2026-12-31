@@ -117,7 +117,7 @@ func TestNavigatorActionsComeBack(t *testing.T) {
 	back("cancel")
 
 	sendKeys(t, term, ".")
-	waitScreen(t, term, "the menu did not open", "Go to", "Rename", "Session color", "Close session")
+	waitScreen(t, term, "the menu did not open", "Go to", "Rename", "Session color", "Kill session")
 	saveArtifact(t, term, dir, "menu-session")
 	sendKeys(t, term, tuitest.Esc)
 	waitGone(t, term, "Session color", "Session color")
@@ -134,7 +134,7 @@ func TestNavigatorActionsComeBack(t *testing.T) {
 	sendKeys(t, term, "G")
 	waitScreen(t, term, "the cursor is not on logs", "builds › 1")
 	sendKeys(t, term, ".")
-	waitScreen(t, term, "the menu of a pane did not open", "Mark to move", "Close pane")
+	waitScreen(t, term, "the menu of a pane did not open", "Mark to move", "Close window")
 	saveArtifact(t, term, dir, "menu-pane")
 	sendKeys(t, term, tuitest.Esc)
 	waitGone(t, term, "Mark to move", "Mark to move")
@@ -144,7 +144,7 @@ func TestNavigatorActionsComeBack(t *testing.T) {
 	}
 
 	sendKeys(t, term, ".", "x")
-	waitScreen(t, term, "x in the menu asked nothing", "Close pane 'errors' in builds?")
+	waitScreen(t, term, "x in the menu asked nothing", "Close window 'errors' in builds?")
 	saveArtifact(t, term, dir, "close-pane-elsewhere")
 	dialogReady(t)
 	sendKeys(t, term, tuitest.Down, tuitest.Enter)

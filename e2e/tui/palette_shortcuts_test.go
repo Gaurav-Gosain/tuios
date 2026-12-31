@@ -153,7 +153,7 @@ func TestPaletteFindsWindowActionsByTmuxWords(t *testing.T) {
 	}{
 		{"new pane", []string{"New window"}},
 		{"close pane", []string{"Close window"}},
-		{"split pane", []string{"Split horizontal", "Split vertical"}},
+		{"split pane", []string{"Split down", "Split right"}},
 	}
 	for _, tc := range cases {
 		sendKeys(t, term, tuitest.Ctrl('p'))

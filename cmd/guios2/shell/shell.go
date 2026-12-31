@@ -11,6 +11,7 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/store"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/theme"
+	"github.com/Gaurav-Gosain/tuios/internal/commands"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
 )
 
@@ -375,7 +376,7 @@ func (sh *Shell) topBar() {
 			compactActions := func() bool { return win.Get().Width > 0 && win.Get().Width < 760 }
 			ui.Show(func() bool { return cur.Get() != nil }, func() {
 				ui.Row().Style(s.Direction(s.Horizontal), s.Gap(4), s.Align(s.Center), s.NoShrink(true)).Children(func() {
-					ui.ButtonBase().Style(topBtn, s.TextColor(theme.Text2)).KeepFocus().Label("Split right").Tooltip("Split right").
+					ui.ButtonBase().Style(topBtn, s.TextColor(theme.Text2)).KeepFocus().Label(commands.Name("split_vertical")).Tooltip(commands.Name("split_vertical")).
 						OnClick(func() {
 							if s := cur.Peek(); s != nil {
 								st.Split(s.ID, s.Focus.Peek(), "right")
@@ -383,9 +384,9 @@ func (sh *Shell) topBar() {
 						}).
 						Children(func() {
 							ui.Icon(splitActionIcon).Style(topBtnIc)
-							ui.Text("Split right").Style(s.SingleLine(true)).Hidden(compactActions)
+							ui.Text(commands.Name("split_vertical")).Style(s.SingleLine(true)).Hidden(compactActions)
 						})
-					ui.ButtonBase().Style(topBtn, s.TextColor(theme.Text2)).KeepFocus().Label("Split down").Tooltip("Split down").
+					ui.ButtonBase().Style(topBtn, s.TextColor(theme.Text2)).KeepFocus().Label(commands.Name("split_horizontal")).Tooltip(commands.Name("split_horizontal")).
 						OnClick(func() {
 							if s := cur.Peek(); s != nil {
 								st.Split(s.ID, s.Focus.Peek(), "down")
@@ -393,9 +394,9 @@ func (sh *Shell) topBar() {
 						}).
 						Children(func() {
 							ui.Icon(splitDownIcon).Style(topBtnIc)
-							ui.Text("Split down").Style(s.SingleLine(true)).Hidden(compactActions)
+							ui.Text(commands.Name("split_horizontal")).Style(s.SingleLine(true)).Hidden(compactActions)
 						})
-					ui.ButtonBase().Style(topBtn, s.TextColor(theme.Text2)).Label("Equalize splits").Tooltip("Equalize splits").
+					ui.ButtonBase().Style(topBtn, s.TextColor(theme.Text2)).Label(commands.Name("equalize_splits")).Tooltip(commands.Name("equalize_splits")).
 						OnClick(func() {
 							if s := cur.Peek(); s != nil {
 								st.Arrange(proto.ArrangeParams{Session: s.ID, Op: "equalize"})

@@ -94,10 +94,10 @@ var (
 		{action: "rename_window", icon: glyphRename, label: "Rename"},
 		{action: "set_accent", icon: glyphColor, label: "Accent color", group: "accent", dim: rowCond{none: mfCanAccent}},
 		{action: config.OpenMenuPrefix + "move_to", icon: glyphMove, label: "Move to", group: "move_to", dim: rowCond{all: mfScratch}},
-		{action: "toggle_zoom", icon: glyphZoom, label: "Zoom"},
+		{action: "toggle_zoom", icon: glyphZoom, label: "Toggle zoom"},
 		{action: "screenshot_window", icon: glyphCamera, label: "Screenshot this window"},
 		{action: "minimize_window", icon: glyphMinimize, label: "Minimize", dim: rowCond{all: mfScratch}},
-		{action: "close_window", icon: glyphClose, label: "Close pane", warn: true},
+		{action: "close_window", icon: glyphClose, label: "Close window", warn: true},
 	}
 	menuSelectionRows = []menuRow{
 		{action: "copy_selection", icon: glyphCopy, label: "Copy selection"},

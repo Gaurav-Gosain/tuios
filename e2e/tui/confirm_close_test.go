@@ -8,7 +8,7 @@ import (
 	"github.com/Gaurav-Gosain/tuitest"
 )
 
-const closeQuestion = "Close pane '"
+const closeQuestion = "Close window '"
 
 func busyPanes(t *testing.T, config string) *tuitest.Terminal {
 	t.Helper()
@@ -71,7 +71,7 @@ func noDialogFor(t *testing.T, term *tuitest.Terminal, d time.Duration, what str
 // TestConfirmCloseAsksForABusyPane is issue 1669. With
 // appearance.confirm_close = "busy", x on a pane that runs something besides
 // its shell asks first, in the dialog a close link opens. esc keeps the pane,
-// and the Close pane row closes it. A pane at its shell prompt closes at once.
+// and the Close window row closes it. A pane at its shell prompt closes at once.
 func TestConfirmCloseAsksForABusyPane(t *testing.T) {
 	term := busyPanes(t, "[appearance]\nconfirm_close = \"busy\"\n")
 
@@ -116,7 +116,7 @@ func TestConfirmCloseAsksForABusyPane(t *testing.T) {
 	}
 	dialogReady(t)
 	sendKeys(t, term, tuitest.Down, tuitest.Enter)
-	waitWindowCount(t, term, 1, "the Close pane row closes it")
+	waitWindowCount(t, term, 1, "the Close window row closes it")
 
 	sendKeys(t, term, "x")
 	noDialogFor(t, term, 500*time.Millisecond, "x on a pane at its prompt")
@@ -138,7 +138,7 @@ func TestConfirmCloseAlwaysAsks(t *testing.T) {
 	}
 	dialogReady(t)
 	sendKeys(t, term, tuitest.Down, tuitest.Enter)
-	waitWindowCount(t, term, 0, "the Close pane row closes it")
+	waitWindowCount(t, term, 0, "the Close window row closes it")
 }
 
 // TestCloseDoesNotAskByDefault keeps today's behaviour: with no

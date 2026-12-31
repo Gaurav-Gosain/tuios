@@ -471,7 +471,7 @@ func (sh *Handlers) closeSession(s *store.Session, ask bool) {
 		sh.d.Ask(dialog.Ask{
 			Icon:  dialog.IconTrash,
 			Title: locales.ConfirmCloseTitle(s.Name.Peek()), Detail: locales.ConfirmCloseSessionDetail(s.Data.Peek().Process),
-			Action: locales.ActionCloseSession(), Destroy: true,
+			Action: "Kill session", Destroy: true,
 			Run: func() { sh.d.Store.CloseSession(id) },
 		})
 		return

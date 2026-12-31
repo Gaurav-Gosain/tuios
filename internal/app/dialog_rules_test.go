@@ -140,7 +140,7 @@ func ruleCases() []ruleCase {
 			d.Update(cmd())
 		}, send: func(d *dialogKeysOS) { d.jumpAsk.busy = true }},
 		{name: "close session", person: true, kind: dialogKindSessionClose, open: func(d *dialogKeysOS) {
-			d.closeElsewhere = &closeElsewhere{label: "Close session", question: "Close old-spike?", toll: sessionToll{Panes: 2}, run: func() tea.Cmd { return nil }}
+			d.closeElsewhere = &closeElsewhere{label: "Kill session", question: "Close old-spike?", toll: sessionToll{Panes: 2}, run: func() tea.Cmd { return nil }}
 			d.ShowSessionClose = true
 		}},
 		{name: "restart, reading", person: true, kind: overlayKindRestart, open: restart(restartReading)},

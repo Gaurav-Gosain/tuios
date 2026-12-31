@@ -64,7 +64,7 @@ func TestSidebarCloseOffersWorktreeDelete(t *testing.T) {
 	if err := term.SendKeys(tuitest.Ctrl('b'), "X"); err != nil {
 		t.Fatalf("open the attached session's close dialog: %v", err)
 	}
-	if err := term.WaitForText("Close session", uiTimeout); err != nil {
+	if err := term.WaitForText("Kill session", uiTimeout); err != nil {
 		t.Fatalf("the plain session's close dialog never opened: %v\n%s", err, term.Snapshot())
 	}
 	if text := term.Screen().Text(); strings.Contains(text, "Delete worktree") {

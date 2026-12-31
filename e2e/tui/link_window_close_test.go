@@ -69,7 +69,7 @@ func TestCtrlClickCloseLinkConfirms(t *testing.T) {
 
 	col, row := mustFind(t, term, "see the docs")
 	mouseClick(t, term, col+10, row, tuitest.MouseLeft, tuitest.ModCtrl)
-	if err := term.WaitForText("Close pane", uiTimeout); err != nil {
+	if err := term.WaitForText("Close window", uiTimeout); err != nil {
 		t.Fatalf("the close link raised no confirmation:\n%s", term.Snapshot())
 	}
 
@@ -79,10 +79,10 @@ func TestCtrlClickCloseLinkConfirms(t *testing.T) {
 	}
 
 	mouseClick(t, term, col+10, row, tuitest.MouseLeft, tuitest.ModCtrl)
-	if err := term.WaitForText("Close pane", uiTimeout); err != nil {
+	if err := term.WaitForText("Close window", uiTimeout); err != nil {
 		t.Fatalf("the second close link raised no confirmation:\n%s", term.Snapshot())
 	}
-	dialogCol, dialogRow := findRowLast(t, term, "   Close pane")
+	dialogCol, dialogRow := findRowLast(t, term, "   Close window")
 	mouseClick(t, term, dialogCol, dialogRow, tuitest.MouseLeft, 0)
 	if err := term.WaitStable(uiTimeout); err != nil {
 		t.Fatalf("the screen never settled after the confirmed close: %v\n%s", err, term.Snapshot())
@@ -115,7 +115,7 @@ func TestShortCloseLinkRefused(t *testing.T) {
 	if err := term.WaitStable(uiTimeout); err != nil {
 		t.Fatalf("the screen never settled: %v\n%s", err, term.Snapshot())
 	}
-	if strings.Contains(term.Snapshot(), "Close pane") {
+	if strings.Contains(term.Snapshot(), "Close window") {
 		t.Error("a short-id close link raised the confirmation")
 	}
 	if !strings.Contains(term.Snapshot(), "victim-pane") {

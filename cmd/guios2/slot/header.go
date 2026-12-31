@@ -13,6 +13,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/layout"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/store"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/theme"
+	"github.com/Gaurav-Gosain/tuios/internal/commands"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
 )
 
@@ -244,7 +245,7 @@ func fullHeader(p Pane, multi ui.Reader[bool]) {
 			ui.Show(exited.Get, func() {
 				ui.Text(func() string { return locales.PaneExited(strconv.Itoa(sigGet(p.Data).ExitCode)) }).Style(exitedText)
 				ui.Show(func() bool { return !multi.Get() && !hovered.Get() }, func() {
-					paneButton(closeIcon, locales.PaneClose(), func() { p.Store.ClosePane(p.ID) }, button)
+					paneButton(closeIcon, commands.Name("close_window"), func() { p.Store.ClosePane(p.ID) }, button)
 				})
 			})
 		})
@@ -366,22 +367,22 @@ func paneButtons(p Pane, multi, hovered ui.Reader[bool], thin bool) {
 				return
 			}
 			ui.Show(showSplit, func() {
-				add(splitRightIcon, locales.ActionSplitRight(), func() { p.Store.Split(sess, id, "right") })
+				add(splitRightIcon, commands.Name("split_vertical"), func() { p.Store.Split(sess, id, "right") })
 			})
 			ui.Show(multi.Get, func() {
 				ui.Dynamic(func() {
 					if sigGet(p.Session.Zoomed) == id {
-						add(unzoomIcon, "Show all panes", func() { p.Store.Zoom(sess, id) })
+						add(unzoomIcon, commands.Name("prefix_fullscreen"), func() { p.Store.Zoom(sess, id) })
 						return
 					}
-					add(zoomIcon, "Zoom", func() { p.Store.Zoom(sess, id) })
+					add(zoomIcon, commands.Name("prefix_fullscreen"), func() { p.Store.Zoom(sess, id) })
 				})
 			})
 			ui.Show(canClose, func() {
 				ui.Show(func() bool { return !thin && multi.Get() }, func() {
 					ui.Box().Style(closeSep, s.Background(theme.Line))
 				})
-				add(closeIcon, locales.PaneClose(), requestClose)
+				add(closeIcon, commands.Name("close_window"), requestClose)
 			})
 		})
 		ui.Show(confirmClose.Get, func() {
@@ -392,9 +393,9 @@ func paneButtons(p Pane, multi, hovered ui.Reader[bool], thin bool) {
 					if proc == "" {
 						proc = sigGet(p.Title)
 					}
-					return proc + " is running in this pane."
+					return proc + " is running in this window."
 				},
-				ui.AlertButton{Label: locales.PaneClose(), Destructive: true, OnClick: func() { p.Store.ClosePane(id) }},
+				ui.AlertButton{Label: commands.Name("close_window"), Destructive: true, OnClick: func() { p.Store.ClosePane(id) }},
 				ui.AlertButton{Label: locales.CommonCancel()},
 			)
 		})

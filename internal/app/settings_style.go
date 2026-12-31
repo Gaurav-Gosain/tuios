@@ -147,7 +147,7 @@ func (m *OS) stylePreviewMenu(inner int) string {
 		{Icon: glyphZoom, Label: "Zoom", Hint: "z"},
 		{Icon: glyphRename, Label: "Rename", Hint: "r", Dim: true},
 		{Sep: true},
-		{Icon: glyphClose, Label: "Close pane", Hint: "x", Warn: true},
+		{Icon: glyphClose, Label: "Close window", Hint: "x", Warn: true},
 	}
 	lines := make([]string, 0, len(items))
 	for i, it := range items {
@@ -190,7 +190,7 @@ func (m *OS) stylePreviewDialog(inner int) string {
 	pal := m.overlayUI()
 	lines := []string{overlay.Text(pal.Surface, pal.FgDim, "The shell in this pane stops.")}
 	hints := []overlay.Hint{{Key: overlay.EnterGlyph, Label: "close"}, {Key: "esc", Label: "cancel"}}
-	content, _ := m.kitLinesPanel("style-dialog", "Close pane?", inner, lines, hints, "")
+	content, _ := m.kitLinesPanel("style-dialog", "Close window?", inner, lines, hints, "")
 	return content
 }
 

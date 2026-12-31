@@ -22,6 +22,9 @@ type MenuState struct {
 	// Minimized is the number of minimized windows the restore row counts,
 	// or -1 to leave the count out.
 	Minimized int
+	// Handles reports whether the client runs an action. A row keeps only
+	// the keys of the actions that it runs. Nil runs every action.
+	Handles func(action string) bool
 }
 
 type menuPart struct{ action, desc string }
@@ -58,7 +61,7 @@ var workspaceMenuRows = []menuRow{
 }
 
 var minimizeMenuRows = []menuRow{
-	{parts: []menuPart{{"minimize_prefix_focused", "Minimize focused window"}}, desc: "Minimize focused window"},
+	{parts: []menuPart{{"minimize_prefix_focused", "Minimize window"}}, desc: "Minimize window"},
 	{parts: []menuPart{{"minimize_prefix_restore_1", "Restore window"}, {"minimize_prefix_restore_2", "Restore window"}, {"minimize_prefix_restore_3", "Restore window"}, {"minimize_prefix_restore_4", "Restore window"}, {"minimize_prefix_restore_5", "Restore window"}, {"minimize_prefix_restore_6", "Restore window"}, {"minimize_prefix_restore_7", "Restore window"}, {"minimize_prefix_restore_8", "Restore window"}, {"minimize_prefix_restore_9", "Restore window"}}, desc: "Restore window", numbered: true},
 	{parts: []menuPart{{"restore_all", "Restore all"}}, desc: "Restore all"},
 	{parts: []menuPart{{"minimize_prefix_focus_only", "Focus only"}}, desc: "Focus only"},
@@ -71,8 +74,8 @@ var windowMenuRows = []menuRow{
 	{parts: []menuPart{{"window_prefix_rename", "Rename window"}}, desc: "Rename window"},
 	{parts: []menuPart{{"prefix_next_window", "Next window"}}, desc: "Next window"},
 	{parts: []menuPart{{"prefix_prev_window", "Previous window"}}, desc: "Previous window"},
-	{parts: []menuPart{{"toggle_tiling", "Toggle tiling mode"}}, desc: "Toggle tiling mode"},
-	{parts: []menuPart{{"window_prefix_float", "Float or tile the pane"}}, desc: "Float or tile the pane"},
+	{parts: []menuPart{{"toggle_tiling", "Toggle tiling"}}, desc: "Toggle tiling"},
+	{parts: []menuPart{{"window_prefix_float", "Toggle floating"}}, desc: "Toggle floating"},
 	{parts: []menuPart{{"split_vertical", "Split right"}}, desc: "Split right"},
 	{parts: []menuPart{{"split_horizontal", "Split down"}}, desc: "Split down"},
 	{parts: []menuPart{{"prefix_fullscreen", "Toggle zoom"}}, desc: "Toggle zoom"},
@@ -88,15 +91,15 @@ var windowMenuRows = []menuRow{
 }
 
 var debugMenuRows = []menuRow{
-	{parts: []menuPart{{"debug_prefix_logs", "Toggle log viewer"}}, desc: "Toggle log viewer"},
+	{parts: []menuPart{{"debug_prefix_logs", "Show logs"}}, desc: "Show logs"},
 	{parts: []menuPart{{"debug_prefix_cache", "Toggle cache statistics"}}, desc: "Toggle cache statistics"},
-	{parts: []menuPart{{"debug_prefix_showkeys", "Toggle showkeys overlay"}}, desc: "Toggle showkeys overlay"},
+	{parts: []menuPart{{"debug_prefix_showkeys", "Toggle show keys"}}, desc: "Toggle show keys"},
 	{parts: []menuPart{{"debug_prefix_animations", "Toggle animations"}}, desc: "Toggle animations"},
 	{parts: []menuPart{{"prefix_cancel", "Cancel"}}, desc: "Cancel"},
 }
 
 var tapeMenuRows = []menuRow{
-	{parts: []menuPart{{"toggle_tape_manager", "Open tape manager"}}, desc: "Open tape manager"},
+	{parts: []menuPart{{"toggle_tape_manager", "Open the tape manager"}}, desc: "Open the tape manager"},
 	{parts: []menuPart{{"tape_prefix_review", "Review project tape"}}, desc: "Review project tape"},
 	{parts: []menuPart{{"tape_prefix_record", "Start recording"}}, desc: "Start recording"},
 	{parts: []menuPart{{"tape_prefix_stop", "Stop recording"}}, desc: "Stop recording"},
@@ -111,10 +114,10 @@ var layoutMenuRows = []menuRow{
 	{parts: []menuPart{{"snap_corner_1", "Snap window to a corner"}, {"snap_corner_2", "Snap window to a corner"}, {"snap_corner_3", "Snap window to a corner"}, {"snap_corner_4", "Snap window to a corner"}}, desc: "Snap window to a corner", numbered: true},
 	{parts: []menuPart{{"resize_width_50", "Resize focused window width (%)"}, {"resize_width_60", "Resize focused window width (%)"}, {"resize_width_70", "Resize focused window width (%)"}, {"resize_width_80", "Resize focused window width (%)"}, {"resize_width_90", "Resize focused window width (%)"}}, desc: "Resize focused window width (%)", numbered: true},
 	{parts: []menuPart{{"resize_height_50", "Resize focused window height (%)"}, {"resize_height_60", "Resize focused window height (%)"}, {"resize_height_70", "Resize focused window height (%)"}, {"resize_height_80", "Resize focused window height (%)"}, {"resize_height_90", "Resize focused window height (%)"}}, desc: "Resize focused window height (%)", numbered: true},
-	{parts: []menuPart{{"cycle_master_position", "Move master to next side"}}, desc: "Move master to next side"},
-	{parts: []menuPart{{"swap_with_master", "Swap with master"}}, desc: "Swap with master"},
-	{parts: []menuPart{{"focus_master", "Focus master"}}, desc: "Focus master"},
-	{parts: []menuPart{{"add_master", "Add master"}, {"remove_master", "Remove master"}}, desc: "Add/remove master"},
+	{parts: []menuPart{{"cycle_master_position", "Cycle master position"}}, desc: "Cycle master position"},
+	{parts: []menuPart{{"swap_with_master", "Swap with master pane"}}, desc: "Swap with master pane"},
+	{parts: []menuPart{{"focus_master", "Focus master pane"}}, desc: "Focus master pane"},
+	{parts: []menuPart{{"add_master", "Add a master pane"}, {"remove_master", "Remove a master pane"}}, desc: "Add/remove a master pane"},
 	{parts: []menuPart{{"prefix_cancel", "Cancel"}}, desc: "Cancel"},
 }
 
@@ -129,7 +132,7 @@ var leaderWorkspaceRows = []menuRow{
 }
 
 var leaderWindowRows = []menuRow{
-	{parts: []menuPart{{"new_window", "Create window"}}, desc: "Create window"},
+	{parts: []menuPart{{"new_window", "New window"}}, desc: "New window"},
 	{parts: []menuPart{{"close_window", "Close window"}}, desc: "Close window"},
 	{parts: []menuPart{{"prefix_rename_window", "Rename window"}}, desc: "Rename window"},
 	{parts: []menuPart{{"prefix_next_window", "Next window"}, {"prefix_prev_window", "Previous window"}}, desc: "Next/prev window"},
@@ -141,12 +144,12 @@ var leaderWindowRows = []menuRow{
 var leaderPaneRows = []menuRow{
 	{parts: []menuPart{{"terminal_focus_left", "Focus pane left"}, {"focus_up", "Focus pane up"}, {"focus_down", "Focus pane down"}, {"terminal_focus_right", "Focus pane right"}}, desc: "Focus pane"},
 	{parts: []menuPart{{"prefix_toggle_tiling", "Toggle tiling"}}, desc: "Toggle tiling"},
-	{parts: []menuPart{{"split_horizontal", "Split below"}}, desc: "Split below"},
+	{parts: []menuPart{{"split_horizontal", "Split down"}}, desc: "Split down"},
 	{parts: []menuPart{{"split_vertical", "Split right"}}, desc: "Split right"},
 	{parts: []menuPart{{"rotate_split", "Rotate split"}}, desc: "Rotate split"},
 	{parts: []menuPart{{"equalize_splits", "Equalize splits"}}, desc: "Equalize splits"},
 	{parts: []menuPart{{"hints", "Hints"}, {"display_panes", "Pane labels"}, {"pick_path", "Pick a path"}}, desc: "Hints, labels, paths"},
-	{parts: []menuPart{{"last_pane", "Last pane"}}, desc: "Last pane"},
+	{parts: []menuPart{{"last_pane", "Last window"}}, desc: "Last window"},
 	{parts: []menuPart{{"mark_pane", "Mark pane"}}, desc: "Mark pane"},
 	{parts: []menuPart{{"resize_pane_left_5", "Resize pane left"}, {"resize_pane_up_5", "Resize pane up"}, {"resize_pane_down_5", "Resize pane down"}, {"resize_pane_right_5", "Resize pane right"}}, desc: "Resize pane"},
 	{parts: []menuPart{{"cycle_layout", "Next layout"}}, desc: "Next layout"},
@@ -158,8 +161,8 @@ var leaderSessionRows = []menuRow{
 	{parts: []menuPart{{"prefix_workspace_switcher", "Workspaces"}, {"set_note", "Session note"}}, desc: "Workspaces/session note"},
 	{parts: []menuPart{{"choose_tree", "Find a pane"}}, desc: "Find a pane"},
 	{parts: []menuPart{{"goto_picker", "Go to anything"}, {"prefix_new_task", "New task"}}, desc: "Go to anything/new task"},
-	{parts: []menuPart{{"prefix_close_session", "Close session"}}, desc: "Close session"},
-	{parts: []menuPart{{"toggle_scratch", "Scratch session"}}, desc: "Scratch session"},
+	{parts: []menuPart{{"prefix_close_session", "Kill session"}}, desc: "Kill session"},
+	{parts: []menuPart{{"toggle_scratch", "Scratch terminal"}}, desc: "Scratch terminal"},
 	{parts: []menuPart{{"last_session", "Last session"}}, desc: "Last session"},
 	{parts: []menuPart{{"rename_session", "Rename session"}}, desc: "Rename session"},
 }
@@ -176,12 +179,12 @@ var leaderMenuRows = []menuRow{
 
 var leaderToolRows = []menuRow{
 	{parts: []menuPart{{"command_palette", "Command palette"}}, desc: "Command palette"},
-	{parts: []menuPart{{"command_line", "Command line"}}, desc: "Command line"},
+	{parts: []menuPart{{"command_line", "Run a tuios command"}}, desc: "Run a tuios command"},
 	{parts: []menuPart{{"reload_config", "Reload config"}}, desc: "Reload config"},
 	{parts: []menuPart{{"send_prefix", "Send the leader"}}, desc: "Send the leader"},
-	{parts: []menuPart{{"launcher", "Launcher"}}, desc: "Launcher"},
+	{parts: []menuPart{{"launcher", "Run a program"}}, desc: "Run a program"},
 	{parts: []menuPart{{"open_settings", "Settings"}}, desc: "Settings"},
-	{parts: []menuPart{{"prefix_keybinds", "Keybindings"}}, desc: "Keybindings"},
+	{parts: []menuPart{{"prefix_keybinds", "Keybind manager"}}, desc: "Keybind manager"},
 	{parts: []menuPart{{"prefix_screenshot", "Screenshot"}}, desc: "Screenshot"},
 	{parts: []menuPart{{ActionCopyLastOutput, "Copy last output"}}, desc: "Copy last output"},
 	{parts: []menuPart{{"prefix_transfers", "Copies"}}, desc: "Copies"},
@@ -332,6 +335,9 @@ func PrefixMenuGroups(r *KeybindRegistry, prefixType string, st MenuState) []Key
 			for _, p := range mr.parts {
 				listed[p.action] = true
 			}
+			if mr = mr.handled(st.Handles); len(mr.parts) == 0 {
+				continue
+			}
 			g.Bindings = append(g.Bindings, mr.build(live)...)
 		}
 		if len(g.Bindings) > 0 {
@@ -363,6 +369,29 @@ func PrefixMenuGroups(r *KeybindRegistry, prefixType string, st MenuState) []Key
 		}
 	}
 	return groups
+}
+
+func (mr menuRow) handled(handles func(string) bool) menuRow {
+	if handles == nil {
+		return mr
+	}
+	parts := slices.DeleteFunc(slices.Clone(mr.parts), func(p menuPart) bool { return !handles(p.action) })
+	if len(parts) == len(mr.parts) || mr.numbered {
+		if len(parts) == 0 {
+			mr.parts = nil
+		}
+		return mr
+	}
+	mr.parts = parts
+	names := make([]string, len(parts))
+	for i, p := range parts {
+		names[i] = p.desc
+		if i > 0 {
+			names[i] = strings.ToLower(p.desc[:1]) + p.desc[1:]
+		}
+	}
+	mr.desc = strings.Join(names, "/")
+	return mr
 }
 
 func (mr menuRow) build(live *liveScope) []Keybinding {

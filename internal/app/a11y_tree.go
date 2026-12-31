@@ -31,7 +31,7 @@ var a11yPanelNames = map[string]string{
 	"navigator":    "Panes",
 	"themepicker":  "Themes",
 	"quit":         "Quit",
-	"sessionclose": "Close session",
+	"sessionclose": "Kill session",
 	"keybinds":     "Keys",
 	"layout":       "Layouts",
 	"goto":         "Go to",

@@ -117,6 +117,14 @@ var index = sync.OnceValue(func() map[string]*Command {
 // nil for none.
 func Lookup(id string) *Command { return index()[id] }
 
+// Name returns the name of the command with an id, and "" for none.
+func Name(id string) string {
+	if c := Lookup(id); c != nil {
+		return c.Name
+	}
+	return ""
+}
+
 // Rows is a list that Rank and Order read by position.
 type Rows struct {
 	Len   int

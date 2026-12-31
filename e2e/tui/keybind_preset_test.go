@@ -145,7 +145,7 @@ func TestScreenPresetLeaderTwiceAndSend(t *testing.T) {
 func TestZellijPresetOpensModes(t *testing.T) {
 	term, base := lockedSession(t, "zellijkeys", "\n[keybindings]\npreset = \"zellij\"\n")
 	waitForSettledGeometryIn(t, base, "zellijkeys", 1)
-	for _, tc := range []struct{ key, title string }{{"t", "Switch to workspace"}, {"p", "Toggle tiling mode"}} {
+	for _, tc := range []struct{ key, title string }{{"t", "Switch to workspace"}, {"p", "Toggle tiling"}} {
 		if err := term.SendKeys(tuitest.Ctrl('g'), tc.key); err != nil {
 			t.Fatalf("press ctrl+g %s: %v", tc.key, err)
 		}

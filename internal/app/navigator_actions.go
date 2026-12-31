@@ -92,7 +92,7 @@ func (m *OS) navigatorMenuAt(x, y int) {
 	what := "session"
 	switch r.Kind {
 	case navRowPane:
-		cm.Title, what = s.paneName(&s.Panes[r.Pane]), "pane"
+		cm.Title, what = s.paneName(&s.Panes[r.Pane]), "window"
 	case navRowWorkspace:
 		what = m.workspaceWord()
 		cm.Title = m.WorkspaceWordTitle() + " " + m.navWorkspaceName(s, r.Workspace)
@@ -120,7 +120,11 @@ func (m *OS) navigatorMenuAt(x, y int) {
 	if m.navigator.mark != nil {
 		cm.Items = append(cm.Items, row(glyphPaste, "Move the marked row here", navActionMove, "p"))
 	}
-	closing := row(glyphClose, "Close "+what, navActionClose, "x")
+	label := "Close " + what
+	if r.Kind == navRowSession {
+		label = "Kill session"
+	}
+	closing := row(glyphClose, label, navActionClose, "x")
 	closing.Warn = true
 	cm.Items = append(cm.Items, separator(), closing)
 	cm.home()
@@ -277,8 +281,8 @@ func (m *OS) navigatorClosePlan(r navRow, s *navSession) *closeElsewhere {
 				c.line = name + " is running " + navPaneCommand(s, p) + "."
 			}
 		}
-		c.label = "Close pane"
-		c.question = "Close pane '" + name + "' in " + in + "?"
+		c.label = "Close window"
+		c.question = "Close window '" + name + "' in " + in + "?"
 		verb, params["window"], done = "close-window", p.ID, "Closed "+name+" in "+in+"."
 		expect, who = sawAgent(p.Harness), name
 		if p.Harness != "" && (p.AgentState == "idle" || p.AgentState == "done") {
@@ -300,7 +304,7 @@ func (m *OS) navigatorClosePlan(r navRow, s *navSession) *closeElsewhere {
 		}
 		c.toll.Scratch = s.Scratch
 		c.toll.Panes += s.Scratch
-		c.label = "Close session"
+		c.label = "Kill session"
 		c.question = "Close " + in + "?"
 		done = "Closed " + in + "."
 	}

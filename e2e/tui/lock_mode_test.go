@@ -252,7 +252,7 @@ func TestLockModeHeldLeaderMenuTakesOnlyRepeatKeys(t *testing.T) {
 	}, uiTimeout); err != nil {
 		t.Fatalf("ASSERTION: the held leader menu's hint does not list its repeat keys and esc: %v\n%s", err, term.Snapshot())
 	}
-	if text := term.Screen().Text(); strings.Contains(text, "Close window") || strings.Contains(text, "Create window") {
+	if text := term.Screen().Text(); strings.Contains(text, "Close window") || strings.Contains(text, "New window") {
 		t.Fatalf("ASSERTION: the held leader menu's hint lists keys it refuses\n%s", term.Snapshot())
 	}
 	railShot(t, term, "held-hint")
