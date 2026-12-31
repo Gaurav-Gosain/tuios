@@ -489,12 +489,34 @@ func (c *Client) worktreeBase(p proto.CreateParams) (string, error) {
 }
 
 func (c *Client) create(p proto.CreateParams) (proto.Session, error) {
+	name, id, err := c.createIdentity(p)
+	if err != nil {
+		return proto.Session{}, err
+	}
+	return c.sessionNamed(name, id)
+}
+
+// CreateID returns the daemon's session ID without waiting for the next full snapshot.
+func (c *Client) CreateID(p proto.CreateParams) (string, error) {
+	name, id, err := c.createIdentity(p)
+	if err != nil {
+		return "", err
+	}
+	c.kickState()
+	if id == "" {
+		s, err := c.sessionNamed(name, id)
+		return s.ID, err
+	}
+	return id, nil
+}
+
+func (c *Client) createIdentity(p proto.CreateParams) (string, string, error) {
 	params := map[string]any{"window": true}
 	verb := "new-session"
 	if p.Worktree != "" {
 		base, err := c.worktreeBase(p)
 		if err != nil {
-			return proto.Session{}, err
+			return "", "", err
 		}
 		verb = "new-worktree"
 		params = map[string]any{"repo": p.Dir, "branch": p.Worktree, "base": base}
@@ -517,7 +539,7 @@ func (c *Client) create(p proto.CreateParams) (proto.Session, error) {
 	}
 	raw, err := c.verb(verb, params)
 	if err != nil {
-		return proto.Session{}, err
+		return "", "", err
 	}
 	var res struct {
 		Name string `json:"session"`
@@ -527,7 +549,7 @@ func (c *Client) create(p proto.CreateParams) (proto.Session, error) {
 	if space := c.spaceOf(p.Project); space != "" && space != defaultProject {
 		_, _ = c.verb("set-session-space", map[string]any{"session": res.Name, "space": space})
 	}
-	return c.sessionNamed(res.Name, res.ID)
+	return res.Name, res.ID, nil
 }
 
 func (c *Client) split(p proto.CreateParams) (proto.Session, error) {

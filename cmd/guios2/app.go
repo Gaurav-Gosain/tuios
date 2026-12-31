@@ -189,6 +189,7 @@ func newApp(opts appOptions) *app {
 	}
 	a.notify = notify
 	a.st.Post = post
+	a.st.Notify = notify
 	a.quit = quit
 	a.tools = newParityTools()
 	a.forwardsPanel = hosts.NewForwardsPanel(a.hm, post, notify)
@@ -418,6 +419,7 @@ func newApp(opts appOptions) *app {
 		}
 		return true
 	}
+	a.st.ForgetPane = a.panes.Forget
 	a.panes.Gone = func(id string) bool { return a.st.Pane(id) == nil }
 	a.router.Handle(func(act keys.Action) {
 		sess := a.st.Session(a.st.Selected.Peek())
@@ -970,6 +972,10 @@ func (a *app) openMode(which string) {
 }
 
 func (a *app) showMode(which string, agent *agents.Row) {
+	if a.ch != nil {
+		a.ch.palette.Open.Set(false)
+		a.ch.gotoP.Open.Set(false)
+	}
 	if which == "" {
 		a.closeToolOverlays()
 	}

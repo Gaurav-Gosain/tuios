@@ -38,6 +38,11 @@ type stageKey struct {
 func stage(st *store.Store, size func() ui.Size, start func(), labels func() bool, lineHeight func() float32) {
 	var prev stageKey
 	ui.Box().Style(stageHost).Children(func() {
+		ui.Show(func() bool { return st.OpeningSession.Get() != "" }, func() {
+			ui.Row().Style(s.Position(s.Absolute), s.Top(12), s.Left(24), s.ZIndex(1200), s.Background(theme.Raised), s.BorderColor(theme.Line2), s.BorderWidth(1), s.Radius(8), s.Padding(9, 14), s.MaxWidth(s.Percent(85)), theme.MotionRevealStyle()).Children(func() {
+				ui.Text(func() string { return "Opening " + st.OpeningSession.Get() + "…" }).Style(s.FontSize(13), s.SingleLine(true), s.Ellipsis("…"), s.TextColor(theme.Text))
+			})
+		})
 		ui.DynamicOn(func() stageKey {
 			id := st.Selected.Get()
 			sess := st.Session(id)
@@ -145,61 +150,67 @@ func sessionStage(st *store.Store, sess *store.Session, size func() ui.Size, ani
 			previewing = false
 			delete(initialPanes, id)
 		})
-		ui.Show(func() bool { return res.Get().Preview.W > 0 }, func() {
-			ui.Column().Style(paneBox, s.Background(theme.Pane), s.BorderWidth(1.5), s.BorderColor(theme.FocusLine), s.TextColor(theme.Text3),
-				s.Left(func() float32 { return res.Get().Preview.X }), s.Top(func() float32 { return res.Get().Preview.Y }),
-				s.Width(func() float32 { return res.Get().Preview.W }), s.Height(func() float32 { return res.Get().Preview.H }),
-				s.FontSize(12), s.ZIndex(999)).Children(func() {
-				title := "shell"
-				if pending := sess.PendingSplit.Peek(); pending != nil {
-					if target := st.Pane(pending.Split); target != nil {
-						src := target.Data.Peek()
-						d := proto.Pane{Dir: src.WorkDir()}
-						if pending.Dir != "" {
-							d.Dir = pending.Dir
+		type overlays struct{ preview, page, master bool }
+		ui.DynamicOn(func() overlays {
+			r := res.Get()
+			return overlays{r.Preview.W > 0, r.PageSize > 0, r.Master != nil}
+		}, func(show overlays) {
+			if show.preview {
+				ui.Column().Style(paneBox, s.Background(theme.Pane), s.BorderWidth(1.5), s.BorderColor(theme.FocusLine), s.TextColor(theme.Text3),
+					s.Left(func() float32 { return res.Get().Preview.X }), s.Top(func() float32 { return res.Get().Preview.Y }),
+					s.Width(func() float32 { return res.Get().Preview.W }), s.Height(func() float32 { return res.Get().Preview.H }),
+					s.FontSize(12), s.ZIndex(999)).Children(func() {
+					title := "shell"
+					if pending := sess.PendingSplit.Peek(); pending != nil {
+						if target := st.Pane(pending.Split); target != nil {
+							src := target.Data.Peek()
+							d := proto.Pane{Dir: src.WorkDir()}
+							if pending.Dir != "" {
+								d.Dir = pending.Dir
+							}
+							title = d.PaneName()
 						}
-						title = d.PaneName()
 					}
-				}
-				slot.Header(slot.Pane{Pane: &store.Pane{Title: ui.NewSignal(title)}, Session: sess, Store: st, Focused: ui.NewSignal(true), Rect: ui.NewMemo(func() layout.Rect { return res.Get().Preview })})
-				ui.Text("Opening the pane.").Style(s.Margin(14))
-			})
-		})
-		ui.Show(func() bool { return res.Get().PageSize > 0 }, func() {
-			ui.Row().Style(s.Position(s.Absolute), s.Bottom(0), s.Left(0), s.Right(0), s.Height(layout.PageBar), s.Justify(s.Center), s.Align(s.Center), s.Gap(12), s.FontSize(13), s.TextColor(theme.Text2)).Children(func() {
-				button := func(name string, delta int) {
-					ui.ButtonBase().Style(s.Padding(5, 10), s.Radius(6), s.Background(theme.Pane), s.TextColor(theme.AccentText)).Label(name).OnClick(func() {
-						r, ids := res.Peek(), sess.Panes.Peek()
-						if len(ids) == 0 || r.PageSize == 0 {
-							return
-						}
-						i := r.First + delta*r.PageSize
-						if i < 0 {
-							i = (len(ids) - 1) / r.PageSize * r.PageSize
-						}
-						if i >= len(ids) {
-							i = 0
-						}
-						st.FocusPane(sess.ID, ids[i])
-					}).Children(func() { ui.Text(name) })
-				}
-				button("Previous", -1)
-				ui.Text(func() string {
-					r := res.Get()
-					total := len(sess.Panes.Get())
-					if r.Preview.W > 0 {
-						total++
-					}
-					return fmt.Sprintf("Panes %d–%d of %d", r.First+1, r.First+len(r.Order), total)
+					slot.Header(slot.Pane{Pane: &store.Pane{Title: ui.NewSignal(title)}, Session: sess, Store: st, Focused: ui.NewSignal(true), Rect: ui.NewMemo(func() layout.Rect { return res.Get().Preview })})
+					ui.Text("Opening the pane.").Style(s.Margin(14))
 				})
-				button("Next", 1)
-			})
+			}
+			if show.page {
+				ui.Row().Style(s.Position(s.Absolute), s.Bottom(0), s.Left(0), s.Right(0), s.Height(layout.PageBar), s.Justify(s.Center), s.Align(s.Center), s.Gap(12), s.FontSize(13), s.TextColor(theme.Text2)).Children(func() {
+					button := func(name string, delta int) {
+						ui.ButtonBase().Style(s.Padding(5, 10), s.Radius(6), s.Background(theme.Pane), s.TextColor(theme.AccentText)).Label(name).OnClick(func() {
+							r, ids := res.Peek(), sess.Panes.Peek()
+							if len(ids) == 0 || r.PageSize == 0 {
+								return
+							}
+							i := r.First + delta*r.PageSize
+							if i < 0 {
+								i = (len(ids) - 1) / r.PageSize * r.PageSize
+							}
+							if i >= len(ids) {
+								i = 0
+							}
+							st.FocusPane(sess.ID, ids[i])
+						}).Children(func() { ui.Text(name) })
+					}
+					button("Previous", -1)
+					ui.Text(func() string {
+						r := res.Get()
+						total := len(sess.Panes.Get())
+						if r.Preview.W > 0 {
+							total++
+						}
+						return fmt.Sprintf("Panes %d–%d of %d", r.First+1, r.First+len(r.Order), total)
+					})
+					button("Next", 1)
+				})
+			}
+			if show.master {
+				masterBar(st, sess, res)
+			}
 		})
 		ui.For(paths, func(p string) string { return p }, func(path string) {
 			splitBar(st, sess, path, res)
-		})
-		ui.Show(func() bool { return res.Get().Master != nil }, func() {
-			masterBar(st, sess, res)
 		})
 	})
 }
@@ -279,12 +290,7 @@ func paneSlot(st *store.Store, sess *store.Session, id string, res *ui.Memo[layo
 		s.Height(func() float32 { return rect.Get().H }),
 		s.ZIndex(z.Get),
 		s.Background(theme.Pane),
-		s.BorderWidth(func() float32 {
-			if focused.Get() {
-				return 1.5
-			}
-			return 1
-		}),
+		s.BorderWidth(1.5),
 		s.BorderColor(func() s.Color {
 			if focused.Get() {
 				return theme.FocusLine()

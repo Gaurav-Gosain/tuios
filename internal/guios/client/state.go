@@ -71,7 +71,8 @@ type stateKeeper struct {
 	lastCmd     map[string]string
 	closing     map[string]bool
 
-	kick chan struct{}
+	kick       chan struct{}
+	afterState []func(error)
 }
 
 func newStateKeeper(c *Client) *stateKeeper {
@@ -526,6 +527,21 @@ func (k *stateKeeper) watch() {
 	}
 }
 
+// GoSynced completes a change after the subscription publishes a snapshot
+// whose first read started after the command returned.
+func (c *Client) GoSynced(method string, params any, done func(error)) {
+	c.Go(method, params, func(err error) {
+		if err != nil {
+			done(err)
+			return
+		}
+		c.st.mu.Lock()
+		c.st.afterState = append(c.st.afterState, done)
+		c.st.mu.Unlock()
+		c.kickState()
+	})
+}
+
 func (k *stateKeeper) emitter() {
 	for {
 		select {
@@ -538,8 +554,16 @@ func (k *stateKeeper) emitter() {
 		case <-k.kick:
 		default:
 		}
-		if st, err := k.build(); err == nil {
+		k.mu.Lock()
+		callbacks := k.afterState
+		k.afterState = nil
+		k.mu.Unlock()
+		st, err := k.build()
+		if err == nil {
 			k.c.emit(proto.Message{Event: "state", State: st})
+		}
+		for _, done := range callbacks {
+			done(err)
 		}
 	}
 }

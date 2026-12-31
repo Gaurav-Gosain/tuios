@@ -14,8 +14,7 @@ func (st *Store) Rename(id, name string, done func(error)) {
 	if s == nil || name == "" || name == s.Name.Peek() {
 		return
 	}
-	s.Name.Set(name)
-	st.sendTo(id, "rename", proto.RenameParams{ID: id, Name: name}, done)
+	st.change(id, "rename", proto.RenameParams{ID: id, Name: name}, done)
 }
 
 // CloseSession ends the session id and its panes. When the stage shows
@@ -24,10 +23,10 @@ func (st *Store) CloseSession(id string) {
 	if st.sessions[id] == nil {
 		return
 	}
+	next := ""
 	if st.Selected.Peek() == id {
 		ids := st.Sessions.Peek()
 		i := slices.Index(ids, id)
-		next := ""
 		switch {
 		case i >= 0 && i+1 < len(ids):
 			next = ids[i+1]
@@ -38,7 +37,25 @@ func (st *Store) CloseSession(id string) {
 			st.Select(next)
 		}
 	}
-	st.sendTo(id, "close", proto.CloseParams{ID: id}, nil)
+	post := st.Post
+	st.sendTo(id, "close", proto.CloseParams{ID: id}, func(err error) {
+		if err == nil {
+			return
+		}
+		restore := func() {
+			if next != "" && st.Selected.Peek() == next {
+				st.Select(id)
+			}
+			if st.Notify != nil {
+				st.Notify(err.Error())
+			}
+		}
+		if post != nil {
+			post(restore)
+		} else {
+			restore()
+		}
+	})
 }
 
 // RestartSession starts an ended session's program again.
@@ -65,23 +82,14 @@ func (st *Store) NewSession(after string) {
 		d := s.Data.Peek()
 		p.Project, p.After, p.Cols, p.Rows = d.Project, after, d.Cols, d.Rows
 	}
-	st.sendThen("create", p, nil)
+	st.CreateSession(p, nil)
 }
 
 // RenameWorkspace names the workspace n of a session. An empty name
 // clears it, so the workspace shows its number. done hears the answer
 // and may be nil.
 func (st *Store) RenameWorkspace(session string, n int, name string, done func(error)) {
-	if s := st.sessions[session]; s != nil {
-		ws := slices.Clone(s.Workspaces.Peek())
-		for i := range ws {
-			if ws[i].N == n {
-				ws[i].Name = name
-			}
-		}
-		s.Workspaces.Set(ws)
-	}
-	st.sendTo(session, "workspace.rename", proto.NameWorkspaceParams{Session: session, Workspace: n, Name: name}, done)
+	st.change(session, "workspace.rename", proto.NameWorkspaceParams{Session: session, Workspace: n, Name: name}, done)
 }
 
 // RestorePane brings a minimized pane back to its session's layout.
@@ -89,11 +97,65 @@ func (st *Store) RestorePane(session, pane string) {
 	st.Arrange(proto.ArrangeParams{Session: session, Op: "restore", Pane: pane})
 }
 
-// CreateSession asks the daemon for a new session. The stage shows the
-// first session the daemon reports after it.
+type sessionRequest struct {
+	id    string
+	input *splitInput
+}
+
+// CreateSession selects the session identified by the creation reply.
 func (st *Store) CreateSession(p proto.CreateParams, done func(error)) {
-	st.ExpectNew()
-	st.sendThen("create", p, done)
+	cl, ok := st.cmd.(interface {
+		CreateID(proto.CreateParams) (string, error)
+	})
+	post := st.Post
+	if !ok || post == nil {
+		st.ExpectNew()
+		st.sendThen("create", p, done)
+		return
+	}
+	q := &sessionRequest{input: &splitInput{session: st.Selected.Peek()}}
+	st.request = q
+	st.opening = q.input
+	name := p.Name
+	if name == "" {
+		name = "New session"
+	}
+	st.OpeningSession.Set(name)
+	go func() {
+		id, err := cl.CreateID(p)
+		post(func() {
+			if st.request != q {
+				return
+			}
+			if err != nil || id == "" {
+				st.cancelCreate()
+				if done == nil && st.Notify != nil {
+					msg := "The daemon did not return a session. Try again."
+					if err != nil {
+						msg = err.Error()
+					}
+					st.Notify(msg)
+				}
+				return
+			}
+			q.id = id
+			st.showCreated(st.Sessions.Peek())
+		})
+		if done != nil {
+			done(err)
+		}
+	}()
+}
+
+func (st *Store) cancelCreate() {
+	if st.request == nil {
+		return
+	}
+	if st.opening == st.request.input {
+		st.opening = nil
+	}
+	st.request = nil
+	st.OpeningSession.Set("")
 }
 
 // ExpectNew has the stage show the next session the daemon reports, as
@@ -110,6 +172,19 @@ func (st *Store) ExpectNew() {
 func (st *Store) Commander() Commander { return st.cmd }
 
 func (st *Store) showCreated(ids []string) {
+	if q := st.request; q != nil {
+		if s := st.sessions[q.id]; s != nil && s.Host == "" && s.Focus.Peek() != "" {
+			active := st.opening == q.input
+			st.cancelCreate()
+			st.Select(q.id)
+			if active && len(q.input.keys) > 0 && len(s.Panes.Peek()) == 1 {
+				q.input.session, q.input.target = q.id, s.Focus.Peek()
+				st.opening = q.input
+				st.FlushSplit(q.input.target)
+			}
+		}
+		return
+	}
 	if st.creating == nil {
 		return
 	}

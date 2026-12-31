@@ -13,6 +13,7 @@ func (st *Store) Select(id string) {
 		return
 	}
 	if st.Selected.Peek() != id {
+		st.cancelCreate()
 		st.opening = nil
 	}
 	st.WaitingHost.Set("")
@@ -47,22 +48,22 @@ func (st *Store) FocusPane(session, pane string) {
 		s.Focus.Set(pane)
 		st.savePlace()
 	}
-	st.sendTo(session, "focus", proto.FocusParams{Session: session, Pane: pane}, nil)
+	st.change(session, "focus", proto.FocusParams{Session: session, Pane: pane}, nil)
 }
 
 // Zoom has the pane fill the stage, or its tile again when it does.
 func (st *Store) Zoom(session, pane string) {
-	st.sendTo(session, "zoom", proto.FocusParams{Session: session, Pane: pane}, nil)
+	st.change(session, "zoom", proto.FocusParams{Session: session, Pane: pane}, nil)
 }
 
 // ShowWorkspace shows the workspace n of a session.
 func (st *Store) ShowWorkspace(session string, n int) {
-	st.sendTo(session, "workspace", proto.WorkspaceParams{Session: session, Workspace: n}, nil)
+	st.change(session, "workspace", proto.WorkspaceParams{Session: session, Workspace: n}, nil)
 }
 
 // Arrange runs a layout op of the daemon (proto.ArrangeParams names them).
 func (st *Store) Arrange(p proto.ArrangeParams) {
-	st.sendTo(p.Session, "arrange", p, nil)
+	st.change(p.Session, "arrange", p, nil)
 }
 
 // DragSplit moves the split at path of a session's tree to ratio while a
@@ -183,7 +184,11 @@ func (st *Store) ClosePane(pane string) {
 			URL:   d.URL,
 		}
 	}
-	st.sendTo(pane, "pane.close", proto.IDParams{ID: pane}, nil)
+	if p := st.panes[pane]; p != nil {
+		st.change(p.Session, "pane.close", proto.IDParams{ID: pane}, nil)
+	} else {
+		st.sendTo(pane, "pane.close", proto.IDParams{ID: pane}, nil)
+	}
 }
 
 // LastClosedPane returns the most recently closed pane parameters for session.
@@ -204,11 +209,6 @@ func (st *Store) ClearLastClosedPane(session string) {
 func (st *Store) SwapPanes(session, pane, target string) {
 	if pane == "" || target == "" || pane == target {
 		return
-	}
-	if s := st.sessions[session]; s != nil {
-		if l := s.Layout.Peek(); l != nil {
-			s.Layout.Set(l.Swap(pane, target))
-		}
 	}
 	st.Arrange(proto.ArrangeParams{Session: session, Op: "swap", Pane: pane, Target: target})
 }
@@ -356,12 +356,12 @@ func (st *Store) SetBuffer(session, text string) {
 
 // MovePane moves a pane of a session to the workspace n.
 func (st *Store) MovePane(session, pane string, n int) {
-	st.sendTo(session, "workspace", proto.WorkspaceParams{Session: session, Pane: pane, Workspace: n}, nil)
+	st.change(session, "workspace", proto.WorkspaceParams{Session: session, Pane: pane, Workspace: n}, nil)
 }
 
 // MovePaneAndFollow moves the pane and selects its destination workspace.
 func (st *Store) MovePaneAndFollow(session, pane string, n int) {
-	st.sendTo(session, "workspace", proto.WorkspaceParams{Session: session, Pane: pane, Workspace: n, Follow: true}, nil)
+	st.change(session, "workspace", proto.WorkspaceParams{Session: session, Pane: pane, Workspace: n, Follow: true}, nil)
 }
 
 // SetPage tells the daemon the page a browser pane shows.

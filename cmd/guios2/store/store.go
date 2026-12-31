@@ -63,28 +63,33 @@ type Store struct {
 	// canonical agent-state source when set.
 	ResolvePaneStatus func(paneID string) (proto.Status, bool)
 
-	Post        func(func())
-	Deliver     func(string, []byte) bool
-	opening     *splitInput
-	cmd         Commander
-	hostCmd     map[string]Commander
-	hostStates  map[string]*proto.State
-	hostOrder   []string
-	sessions    map[string]*Session
-	panes       map[string]*Pane
-	paneAccents map[string]string
-	listeners   []func(proto.Message)
-	dragging    map[string]bool
-	draggingSig *ui.Signal[string]
-	lastClosed  map[string]proto.CreateParams
-	viewSent    *string
-	chose       bool
-	creating    map[string]bool
+	Notify         func(string)
+	ForgetPane     func(string)
+	Post           func(func())
+	Deliver        func(string, []byte) bool
+	opening        *splitInput
+	cmd            Commander
+	hostCmd        map[string]Commander
+	hostStates     map[string]*proto.State
+	hostOrder      []string
+	sessions       map[string]*Session
+	panes          map[string]*Pane
+	paneAccents    map[string]string
+	listeners      []func(proto.Message)
+	dragging       map[string]bool
+	draggingSig    *ui.Signal[string]
+	lastClosed     map[string]proto.CreateParams
+	viewSent       *string
+	chose          bool
+	creating       map[string]bool
+	OpeningSession *ui.Signal[string]
+	request        *sessionRequest
 }
 
 // Session is a session's record.
 type Session struct {
-	ID string
+	pending []*change
+	ID      string
 	// Host is the remote machine name, or "" for the local daemon.
 	Host    string
 	Offline *ui.Signal[bool]
@@ -145,6 +150,7 @@ type Pane struct {
 // nil until the app connects: see SetCommander.
 func New(cmd Commander) *Store {
 	return &Store{
+		OpeningSession: ui.NewSignal(""),
 		Sessions:       ui.NewSignalFunc[[]string](nil, slices.Equal),
 		Selected:       ui.NewSignal(""),
 		WaitingHost:    ui.NewSignal(""),
@@ -203,6 +209,16 @@ func (st *Store) IsDragging(session string) bool {
 // SetCommander sets where commands go, as the app connects or connects
 // again. Call it on the main thread.
 func (st *Store) SetCommander(cmd Commander) {
+	if cmd == nil {
+		st.cancelCreate()
+		for _, s := range st.sessions {
+			if s.Host == "" && len(s.pending) > 0 {
+				s.pending = nil
+				d := s.Data.Peek()
+				st.display(s, &d)
+			}
+		}
+	}
 	st.cmd = cmd
 	st.viewSent = nil
 	if cmd != nil {
@@ -301,6 +317,9 @@ func (st *Store) RemoveHost(host string) {
 	for _, s := range st.sessions {
 		if s.Host == host {
 			st.cancelInput(s.ID)
+			s.pending = nil
+			d := s.Data.Peek()
+			st.display(s, &d)
 			s.Offline.Set(true)
 			s.PendingSplit.Set(nil)
 		}
@@ -339,24 +358,23 @@ func (st *Store) applyMerged() {
 				st.sessions[ss.ID] = rec
 			}
 			rec.Host = host
-			for j := range ss.Panes {
-				p := &ss.Panes[j]
-				seen[p.ID] = true
-				stillInSession[p.ID] = true
-				pr := st.panes[p.ID]
-				if pr == nil {
-					pr = newPane(p.ID, ss.ID)
-					if acc := st.paneAccents[p.ID]; acc != "" {
-						pr.Accent.Set(acc)
+			for _, group := range [][]proto.Pane{ss.Panes, ss.Others} {
+				for j := range group {
+					p := &group[j]
+					seen[p.ID] = true
+					stillInSession[p.ID] = true
+					pr := st.panes[p.ID]
+					if pr == nil {
+						pr = newPane(p.ID, ss.ID)
+						if acc := st.paneAccents[p.ID]; acc != "" {
+							pr.Accent.Set(acc)
+						}
+						st.panes[p.ID] = pr
 					}
-					st.panes[p.ID] = pr
+					pr.Session = ss.ID
+					pr.Host = host
+					applyPane(pr, p)
 				}
-				pr.Session = ss.ID
-				pr.Host = host
-				applyPane(pr, p)
-			}
-			for j := range ss.Others {
-				stillInSession[ss.Others[j].ID] = true
 			}
 			for j := range ss.Minimized {
 				stillInSession[ss.Minimized[j].ID] = true
@@ -386,6 +404,9 @@ func (st *Store) applyMerged() {
 				}
 			}
 			delete(st.panes, id)
+			if st.ForgetPane != nil {
+				st.ForgetPane(id)
+			}
 		}
 	}
 	st.Sessions.Set(ids)
@@ -462,6 +483,13 @@ func newPane(id, session string) *Pane {
 }
 
 func (st *Store) applySession(r *Session, s *proto.Session) {
+	r.Data.Set(*s)
+	if len(r.pending) == 0 {
+		st.display(r, s)
+	}
+}
+
+func (st *Store) display(r *Session, s *proto.Session) {
 	r.Name.Set(s.DisplayName(st.nameSource))
 	r.Project.Set(s.Project)
 	r.Accent.Set(s.Accent)
@@ -504,7 +532,6 @@ func (st *Store) applySession(r *Session, s *proto.Session) {
 	r.LayoutMode.Set(s.LayoutMode)
 	r.Workspace.Set(s.Workspace)
 	r.Workspaces.Set(s.Workspaces)
-	r.Data.Set(*s)
 }
 
 func applyPane(r *Pane, p *proto.Pane) {
