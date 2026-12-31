@@ -241,7 +241,8 @@ func (a *App) messageRow(t *talk, x *attached, draft *ui.Signal[string], hint fu
 		}
 		return 20
 	}
-	row(s.Align(s.End), s.Justify(s.End), s.Wrap(stacked), s.GapX(4), s.MinHeight(64), s.Padding(8), s.PaddingLeft(left)).Children(func() {
+	row(s.Align(s.End), s.Justify(s.End), s.Wrap(stacked), s.GapX(4), s.When(stacked, s.GapX(8)), s.MinHeight(64), s.Padding(8), s.PaddingLeft(left),
+		s.When(func() bool { return a.narrowComposer(t) }, s.PaddingRight(4))).Children(func() {
 		ui.Show(func() bool { return !stacked() }, add)
 		field := ui.TextAreaBase(draft)
 		bounds := field.Size()
@@ -303,7 +304,7 @@ func (a *App) messageRow(t *talk, x *attached, draft *ui.Signal[string], hint fu
 				field.Focus()
 			}
 		})
-		ui.Show(stacked, func() { add(); ui.Box().Style(s.Grow(1)) })
+		ui.Show(stacked, func() { row(s.Grow(1)).Children(add) })
 		if a.Hooks.Pick != nil {
 			ui.Show(func() bool {
 				width := t.page().Width
@@ -333,7 +334,7 @@ func (a *App) messageRow(t *talk, x *attached, draft *ui.Signal[string], hint fu
 			on := func() bool { return ready() }
 			to := func() string { a.on(); return "To " + a.nameAt(t.r) + " on " + t.r.Machine }
 			gap := func() float32 {
-				if works.Get() {
+				if works.Get() && !stacked() {
 					return 4
 				}
 				return 0
