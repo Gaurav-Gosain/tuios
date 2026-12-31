@@ -25,6 +25,8 @@ on:
           separated, "all" or "none". Empty lints all of them.
         type: string
         default: all
+  schedule:
+    - cron: "43 3 * * *"
   workflow_dispatch:
 
 permissions:
@@ -42,6 +44,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: ${{ github.event_name == 'push' && 50 || 1 }}
 
       - name: Read the tool versions
         id: tools
@@ -50,6 +54,7 @@ jobs:
       - uses: ./.github/actions/setup-go
         with:
           go-version-file: go.mod
+          # The lint archive includes GOLANGCI_LINT_CACHE and Go build data.
           cache-id: lint
 
       - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
@@ -65,6 +70,7 @@ jobs:
 
       - name: Lint the root and selected libraries
         env:
+          LINT_BEFORE: ${{ github.event.before }}
           LINT_LIBS: ${{ inputs.lint_libs }}
         run: scripts/ci-lint.sh
 
@@ -76,7 +82,7 @@ jobs:
   sanity:
     # Run the short analysis after lint, including when lint failed or skipped.
     needs: golangci
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && (github.event_name != 'schedule' || inputs.vet != '') }}
     name: govulncheck, BOM, goimports, gopls and modernizers
     # Small checks that each took longer to set up than to run, in one job:
     #
@@ -162,7 +168,7 @@ jobs:
   cross-vet:
     name: go vet (${{ matrix.goos }})
     # They do not wait for golangci-lint, so a slow lint does not end the run.
-    if: inputs.vet != 'false'
+    if: inputs.vet != 'false' && (github.event_name != 'schedule' || inputs.vet != '')
     strategy:
       fail-fast: false
       matrix:

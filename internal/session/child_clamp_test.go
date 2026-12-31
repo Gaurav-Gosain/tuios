@@ -24,7 +24,7 @@ func TestAChildNeverHoldsGrantsItsParentLacks(t *testing.T) {
 	d, sp, a1, _, _ := scopeFixture(t)
 	setStrict(d, "read", "write", "fan", "respond")
 	admin := GrantAdmin
-	if !d.manager.grants.set(a1, &admin) {
+	if !d.giveRights(a1, &admin) {
 		t.Fatal("pane a1 is not in the grant table")
 	}
 	d.setApprovalPeer(func(cs *connState) (bool, string) {

@@ -9,7 +9,7 @@
 // core every agent in a pane reads. Each other file in skills/tuios is a topic,
 // printed by `tuios --skill <topic>`, and the core's last section lists them.
 //
-// The files go into the binary as one gzipped tar, skills/tuios.tar.gz, about
+// The files go into the binary as one compressed tar, skills/tuios.tar.bz2, about
 // a third of their size. It is unpacked once, the first time a
 // skill is read, so only `tuios --skill` pays for it. Run `go generate
 // ./skills` after editing a file under skills/tuios. TestArchiveMatchesFiles
@@ -17,12 +17,12 @@
 package skills
 
 //go:generate go run gentml.go
-//go:generate go run ../internal/tarpack/gen.go -flat tuios.tar.gz tuios/*.md
+//go:generate go run ../internal/tarpack/gen.go -flat tuios.tar.bz2 tuios/*.md
 
 import (
 	"archive/tar"
 	"bytes"
-	"compress/gzip"
+	"compress/bzip2"
 	_ "embed"
 	"fmt"
 	"io"
@@ -32,15 +32,11 @@ import (
 	"sync"
 )
 
-//go:embed tuios.tar.gz
+//go:embed tuios.tar.bz2
 var archive []byte
 
 var load = sync.OnceValues(func() (string, []Topic) {
-	zr, err := gzip.NewReader(bytes.NewReader(archive))
-	if err != nil {
-		panic(fmt.Sprintf("skills: embedded archive: %v", err))
-	}
-	tr := tar.NewReader(zr)
+	tr := tar.NewReader(bzip2.NewReader(bytes.NewReader(archive)))
 	var core string
 	var out []Topic
 	for {

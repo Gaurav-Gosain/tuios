@@ -11,7 +11,7 @@ func TestARefusedClientReadsWholeSentences(t *testing.T) {
 	d, sp, _, _, worker := scopeFixture(t)
 	agentCaller(t, d, "b", worker)
 	limits := agentChildGrants
-	d.manager.grants.set(worker, &limits)
+	d.giveRights(worker, &limits)
 	d.setApprovalPeer(func(*connState) (bool, string) { return true, worker })
 	for typ, payload := range map[MessageType]any{
 		MsgAttach:         &AttachPayload{SessionName: "b", Width: 80, Height: 24},

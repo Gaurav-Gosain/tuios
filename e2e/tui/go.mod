@@ -21,8 +21,8 @@ require (
 	golang.org/x/exp v0.0.0-20260908205506-85c1c2202aba
 	golang.org/x/sys v0.51.0
 	golang.org/x/term v0.49.0
-	tuios.dev/shot v0.2.2-0.20261223234508-0917a41cf2a6
-	tuios.dev/trp v0.0.0-20261231065159-6b2fde4ba3c0
+	tuios.dev/shot v0.2.2-0.20261231123644-5890ac8cb3b8
+	tuios.dev/trp v0.0.0-20261231122954-000c4841580d
 	tuios.dev/vt v0.3.4-0.20261231135055-84c92b4984c6
 )
 
@@ -77,7 +77,7 @@ require (
 	tuios.dev/plot v0.2.3-0.20261227004708-8739b3d31c81 // indirect
 	tuios.dev/progresume v0.0.0-20261209141111-0b9fab40e3c8 // indirect
 	tuios.dev/progstatus v0.1.2-0.20261209150411-4c6e83d4d0de // indirect
-	tuios.dev/sketch v0.4.1-0.20261227071120-6b77e8ce70c6 // indirect
+	tuios.dev/sketch v0.4.1-0.20261231123644-5890ac8cb3b8 // indirect
 	tuios.dev/swatch v0.1.2-0.20261216104609-f5652c27b97b // indirect
 	tuios.dev/tml v0.1.2-0.20261231135055-84c92b4984c6 // indirect
 	tuios.dev/ui v0.0.0-20261231135055-84c92b4984c6 // indirect

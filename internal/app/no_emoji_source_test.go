@@ -31,7 +31,6 @@ var emojiSourceAllowed = map[string]string{
 	"internal/webshell/agent.go":         "imitates another program's screen",
 	"internal/config/keynormalizer.go":   "macOS Option-key character map",
 	"internal/guios/proto/proto.go":      "matches marks agent CLIs draw",
-	"internal/app/file_icons_gen.go":     "matches the extension of Mojo files",
 }
 
 var emojiSourceRoots = []string{"internal", "cmd", "vt", "harness"}

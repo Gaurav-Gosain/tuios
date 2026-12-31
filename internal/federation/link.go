@@ -973,7 +973,10 @@ func (l *link) replaceControlStream(failed *caller) bool {
 	return true
 }
 
-const maxControlFailures = 3
+const (
+	maxControlFailures = 3
+	lossSilent         = "The host stopped answering. tuios is connecting again."
+)
 
 func (l *link) controlStreamFailed(failed *caller) {
 	l.mu.Lock()
@@ -999,6 +1002,9 @@ func (l *link) controlStreamFailed(failed *caller) {
 	}
 	l.mu.Lock()
 	l.ctrl = nil
+	if down != nil {
+		l.lossNote = lossSilent
+	}
 	l.mu.Unlock()
 	if down != nil {
 		l.set(StatusUnreachable, "The host stopped answering.", "")

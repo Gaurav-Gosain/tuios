@@ -16,7 +16,7 @@ require (
 	golang.org/x/net v0.65.0
 	tailscale.com v1.106.4
 	tuios.dev/progstatus v0.1.2-0.20261209150411-4c6e83d4d0de
-	tuios.dev/trp v0.0.0-20261231065159-6b2fde4ba3c0
+	tuios.dev/trp v0.0.0-20261231122954-000c4841580d
 	tuios.dev/ui v0.0.0-20261231135055-84c92b4984c6
 	tuios.dev/vt v0.3.4-0.20261231135055-84c92b4984c6
 )
@@ -156,7 +156,7 @@ require (
 	tuios.dev/harness v0.0.0-20261231135055-84c92b4984c6 // indirect
 	tuios.dev/plot v0.2.3-0.20261227004708-8739b3d31c81 // indirect
 	tuios.dev/progresume v0.0.0-20261209141111-0b9fab40e3c8 // indirect
-	tuios.dev/shot v0.2.2-0.20261223234508-0917a41cf2a6 // indirect
+	tuios.dev/shot v0.2.2-0.20261231123644-5890ac8cb3b8 // indirect
 	tuios.dev/swatch v0.1.2-0.20261216104609-f5652c27b97b // indirect
 	tuios.dev/tml v0.1.2-0.20261231135055-84c92b4984c6 // indirect
 )

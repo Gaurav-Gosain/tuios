@@ -22,9 +22,9 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/tarpack"
 )
 
-//go:generate go run ../tarpack/gen.go -map ../../integrations assets assets.tar.gz assets ../../integrations/rex/tuios.lua ../../integrations/omarchy/tuios.agents
+//go:generate go run ../tarpack/gen.go -map ../../integrations assets assets.tar.bz2 assets ../../integrations/rex/tuios.lua ../../integrations/omarchy/tuios.agents
 
-//go:embed assets.tar.gz
+//go:embed assets.tar.bz2
 var assetArchive []byte
 
 var assets = sync.OnceValue(func() map[string][]byte {

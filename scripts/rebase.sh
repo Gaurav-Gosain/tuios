@@ -21,11 +21,11 @@ set -euo pipefail
 # and nothing for any other path. A case, not an array: macOS ships bash 3.2.
 generator() {
 	case $1 in
-	skills/tuios.tar.gz) echo ./skills ;;
-	internal/session/verbdocs.tar.gz) echo ./internal/session ;;
-	internal/learn/lessons/lessons.tar.gz) echo ./internal/learn/lessons ;;
-	internal/integration/assets.tar.gz) echo ./internal/integration ;;
-	harness/manifests.tar.gz) echo ./harness ;;
+	skills/tuios.tar.bz2) echo ./skills ;;
+	internal/session/verbdocs.tar.bz2) echo ./internal/session ;;
+	internal/learn/lessons/lessons.tar.bz2) echo ./internal/learn/lessons ;;
+	internal/integration/assets.tar.bz2) echo ./internal/integration ;;
+	harness/manifests.tar.bz2) echo ./harness ;;
 	internal/releasenotes/notes.md.gz) echo ./internal/releasenotes ;;
 	esac
 }

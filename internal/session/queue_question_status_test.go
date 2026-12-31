@@ -127,7 +127,7 @@ func TestExpectQuestionAfterWorking(t *testing.T) {
 					if sender == "revoked" {
 						g, reason = 0, asksSender
 					}
-					d.manager.grants.set(w.ID, &g)
+					d.giveRights(w.ID, &g)
 					break
 				}
 				if head.Origin.Kind != "pane" {

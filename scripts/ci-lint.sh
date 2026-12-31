@@ -5,12 +5,13 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 modules=(progstatus vt swatch shot tml plot loom sketch acp harness progresume trp glint cell cellstr ui nitpick)
 
+changes=()
 lint() (
 	cd "$1" || exit 1
 	shift
 	golangci-lint config path || exit 1
 	golangci-lint config verify || exit 1
-	golangci-lint run "$@"
+	golangci-lint run "${changes[@]}" "$@"
 )
 
 # Compare the action's original commands with the parallel commands in two
@@ -45,6 +46,21 @@ fi
 # Keep a single library worker beside the root on large runners. Reserve
 # at least 8 GiB for the root, the Go compiler and the OS.
 selected=${LINT_LIBS:-all}
+# A revision filter limits reported issues. The linter can still analyze
+# the entire package graph. Never filter a change to the analysis itself.
+if [[ ${GITHUB_EVENT_NAME:-} == push && ${GITHUB_REF:-} == refs/heads/main ]]; then
+	base=${LINT_BEFORE:-}
+	if [[ $base =~ ^[0-9a-f]{40}$ ]] && git merge-base --is-ancestor "$base" HEAD &&
+		git diff --quiet --no-renames "$base" HEAD -- .github scripts '.golangci*' '**/.golangci*' \
+			go.mod go.sum '**/go.mod' '**/go.sum' go.work go.work.sum; then
+		changes=("--new-from-rev=$base")
+		echo "Report new findings since $base."
+	else
+		selected=all
+		echo "Run all lint checks."
+	fi
+fi
+
 libraries() {
 	local dir rc=0
 	for dir in "${modules[@]}"; do

@@ -1,9 +1,9 @@
 //go:build ignore
 
-// gen.go packs files into a gzipped tar archive. Run it from a package's
-// go:generate line:
+// gen.go packs files into a compressed tar archive (.tar.gz or .tar.bz2). Run
+// it from a package's go:generate line:
 //
-//	go run ../tarpack/gen.go [-map FROM TO | -flat] OUT.tar.gz PATH...
+//	go run ../tarpack/gen.go [-map FROM TO | -flat] OUT.tar.bz2 PATH...
 //
 // A path may be a pattern such as *.json. A folder adds every file under it.
 // Names are relative to the current folder and use forward slashes.
@@ -20,6 +20,7 @@ import (
 	"io/fs"
 	"log"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -35,7 +36,7 @@ func main() {
 		from, to, args = args[1], args[2], args[3:]
 	}
 	if len(args) < 2 {
-		log.Fatal("usage: gen.go [-map FROM TO | -flat] OUT.tar.gz PATH...")
+		log.Fatal("usage: gen.go [-map FROM TO | -flat] OUT.tar.{gz,bz2} PATH...")
 	}
 	type file struct{ name, path string }
 	var files []file
@@ -74,12 +75,8 @@ func main() {
 	}
 	slices.SortFunc(files, func(a, b file) int { return strings.Compare(a.name, b.name) })
 
-	var buf bytes.Buffer
-	zw, err := gzip.NewWriterLevel(&buf, gzip.BestCompression)
-	if err != nil {
-		log.Fatal(err)
-	}
-	tw := tar.NewWriter(zw)
+	var rawTar bytes.Buffer
+	tw := tar.NewWriter(&rawTar)
 	for i, f := range files {
 		if i > 0 && files[i-1].name == f.name && filepath.Clean(files[i-1].path) != filepath.Clean(f.path) {
 			log.Fatalf("duplicate archive path %q", f.name)
@@ -105,10 +102,31 @@ func main() {
 	if err := tw.Close(); err != nil {
 		log.Fatal(err)
 	}
-	if err := zw.Close(); err != nil {
-		log.Fatal(err)
+
+	var out []byte
+	if strings.HasSuffix(args[0], ".bz2") {
+		cmd := exec.Command("bzip2", "-9", "-c")
+		cmd.Stdin = &rawTar
+		var err error
+		out, err = cmd.Output()
+		if err != nil {
+			log.Fatal(err)
+		}
+	} else {
+		var buf bytes.Buffer
+		zw, err := gzip.NewWriterLevel(&buf, gzip.BestCompression)
+		if err != nil {
+			log.Fatal(err)
+		}
+		if _, err := zw.Write(rawTar.Bytes()); err != nil {
+			log.Fatal(err)
+		}
+		if err := zw.Close(); err != nil {
+			log.Fatal(err)
+		}
+		out = buf.Bytes()
 	}
-	if err := os.WriteFile(args[0], buf.Bytes(), 0o644); err != nil {
+	if err := os.WriteFile(args[0], out, 0o644); err != nil {
 		log.Fatal(err)
 	}
 }

@@ -40,7 +40,7 @@ runs:
         # package it imports changed. So a build cache is of the Go files, and
         # each push to main that changes one writes a new one. The last job of
         # ci.yml deletes the older ones.
-        files=$(git -C "$GITHUB_WORKSPACE" ls-files -s -- '*.go' '*go.mod' '*go.sum' go.work go.work.sum .golangci.yml scripts/tool-versions.env | sha256sum)
+        files=$(git -C "$GITHUB_WORKSPACE" ls-files -s -- '*.go' '*go.mod' '*go.sum' go.work go.work.sum scripts/go-test-lanes.sh .golangci.yml scripts/tool-versions.env | sha256sum)
         build_epoch=$version-${files:0:16}
         echo "version=$version" >> "$GITHUB_OUTPUT"
         echo "epoch=$epoch" >> "$GITHUB_OUTPUT"

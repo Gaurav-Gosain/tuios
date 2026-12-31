@@ -2,6 +2,7 @@ package lint
 
 import (
 	"bytes"
+	"compress/bzip2"
 	"compress/gzip"
 	"io"
 	"os"
@@ -93,10 +94,15 @@ func checkArchives(t *testing.T, pkg, gen string) {
 	if out, err := run.CombinedOutput(); err != nil {
 		t.Fatalf("run %s: %v\n%s", gen, err, out)
 	}
-	made, err := filepath.Glob(filepath.Join(work, "*.gz"))
+	madeGz, err := filepath.Glob(filepath.Join(work, "*.gz"))
 	if err != nil {
 		t.Fatal(err)
 	}
+	madeBz, err := filepath.Glob(filepath.Join(work, "*.bz2"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	made := append(madeGz, madeBz...)
 	if len(made) == 0 {
 		t.Fatalf("%s wrote no archive in the folder it runs in", gen)
 	}
@@ -115,11 +121,17 @@ func unpack(t *testing.T, path string) []byte {
 		t.Fatal(err)
 	}
 	defer func() { _ = f.Close() }()
-	zr, err := gzip.NewReader(f)
-	if err != nil {
-		t.Fatalf("%s: %v", path, err)
+	var r io.Reader
+	if strings.HasSuffix(path, ".bz2") {
+		r = bzip2.NewReader(f)
+	} else {
+		zr, err := gzip.NewReader(f)
+		if err != nil {
+			t.Fatalf("%s: %v", path, err)
+		}
+		r = zr
 	}
-	data, err := io.ReadAll(zr)
+	data, err := io.ReadAll(r)
 	if err != nil {
 		t.Fatalf("%s: %v", path, err)
 	}

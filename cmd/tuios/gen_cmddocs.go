@@ -4,10 +4,10 @@ package main
 
 import (
 	"bytes"
-	"compress/gzip"
 	"encoding/json"
 	"log"
 	"os"
+	"os/exec"
 	"slices"
 	"strings"
 )
@@ -44,18 +44,13 @@ func main() {
 		flat.WriteString(d.Example)
 	}
 
-	var buf bytes.Buffer
-	zw, err := gzip.NewWriterLevel(&buf, gzip.BestCompression)
+	cmd := exec.Command("bzip2", "-9", "-c")
+	cmd.Stdin = &flat
+	out, err := cmd.Output()
 	if err != nil {
 		log.Fatal(err)
 	}
-	if _, err := zw.Write(flat.Bytes()); err != nil {
-		log.Fatal(err)
-	}
-	if err := zw.Close(); err != nil {
-		log.Fatal(err)
-	}
-	if err := os.WriteFile("cmddocs.bin.gz", buf.Bytes(), 0o644); err != nil {
+	if err := os.WriteFile("cmddocs.bin.bz2", out, 0o644); err != nil {
 		log.Fatal(err)
 	}
 }

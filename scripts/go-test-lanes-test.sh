@@ -99,6 +99,29 @@ check() {
 
 split='SPLIT=./app ./session'
 # Two lanes for each picked split package, one more for the rest.
+# Pin the test to a simulated reviewed tree so a later edit can safely
+# disable reuse in CI without failing the lane test itself.
+cat >"$work/bin/git" <<'FAKE'
+#!/usr/bin/env bash
+case $1 in
+rev-parse) echo "$TEST_TREE" ;;
+status) echo "${TEST_STATUS:-}" ;;
+*) exit 1 ;;
+esac
+FAKE
+chmod +x "$work/bin/git"
+pure=github.com/Gaurav-Gosain/tuios/internal/fnv
+other=github.com/Gaurav-Gosain/tuios/internal/session
+tree=$(sed -n 's/^[[:space:]]*\[fnv\]=//p' "$here/go-test-lanes.sh")
+native=(LANE_PROFILE=native ONLY=rest SPLIT=./app)
+check reviewed 2 "${native[@]}" CACHE_PURE=true TEST_TREE="$tree" -- "$pure" "$other"
+grep -q "^-buildvcs=false .* $pure$" "$work/runs"
+grep -q "^-count=1 .* $other$" "$work/runs"
+for change in TEST_TREE=changed TEST_STATUS=dirty CACHE_PURE=false; do
+	check fresh 1 "${native[@]}" CACHE_PURE=true TEST_TREE="$tree" "$change" -- "$pure"
+	grep -q "^-count=1 .* $pure$" "$work/runs"
+done
+
 check "app only" 2 "$split" -- ./app
 check "session only" 2 "$split" -- ./session
 check "both" 4 "$split" -- ./app ./session
@@ -150,9 +173,12 @@ for profile in native ghostty; do
 done
 # Three adjacent phone tests account for more than one runner. New tests
 # before and after them still run once in their original order.
-seq 1 805 | sed '716cTestNothingIsWiderThanTheScreen
-717cTestNoRowIsWiderThanTheScreen
-718cTestNoFileIsWiderThanTheScreen' >"$work/names"
+seq 1 805 | sed '716c\
+TestNothingIsWiderThanTheScreen
+717c\
+TestNoRowIsWiderThanTheScreen
+718c\
+TestNoFileIsWiderThanTheScreen' >"$work/names"
 awk -v pkg=example.test/phone -v profile=mobile -v total=805 -v lanes=6 \
 	-v prefix="$work/phone" -f "$here/go-test-lanes.awk" "$work/names"
 cat "$work"/phone{0..5} | diff - "$work/names"

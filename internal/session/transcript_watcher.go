@@ -71,7 +71,7 @@ type TranscriptWatcher struct {
 // every join falls back to the output-driven read. Nothing about the daemon
 // requires this to succeed.
 func NewTranscriptWatcher() (*TranscriptWatcher, error) {
-	w, err := fsnotify.NewWatcher()
+	w, err := newFileWatcher()
 	if err != nil {
 		return nil, err
 	}

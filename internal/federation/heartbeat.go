@@ -226,7 +226,7 @@ func (l *link) heartbeat(ctx context.Context, m linkStreams, closed <-chan struc
 			return
 		default:
 		}
-		reason := "The host stopped answering. tuios is connecting again."
+		reason := lossSilent
 		if woke {
 			reason = "The computer woke from sleep and the host did not answer. tuios is connecting again."
 		}

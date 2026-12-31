@@ -554,7 +554,7 @@ func TestAnAgentResumesNothingWiderThanItself(t *testing.T) {
 	}
 	e := newEndedCrew(t)
 	all := GrantAdmin | GrantRespond
-	e.d.manager.grants.set(e.lead, &all)
+	e.d.giveRights(e.lead, &all)
 	e.d.setApprovalPeer(func(cs *connState) (bool, string) { return cs.peerPID != os.Getpid(), e.lead })
 	ids := map[string]string{
 		"bypass":  e.start("bypass", "claude", true, "--permission-mode", "bypassPermissions"),
@@ -600,7 +600,7 @@ func TestADetachedAgentResumesAsAnAgent(t *testing.T) {
 		if w.ID != e.lead {
 			shell = w.ID
 		}
-		e.d.manager.grants.set(w.ID, &all)
+		e.d.giveRights(w.ID, &all)
 	}
 	id := e.start("unknown", "claude", true, "--permission-mode", "plan", "--deny-net")
 	e.end("unknown", "kill")
@@ -631,7 +631,7 @@ func TestResumeAllKeepsTheRightsOfTheCaller(t *testing.T) {
 	}
 	e := newEndedCrew(t)
 	all := GrantAdmin | GrantRespond
-	e.d.manager.grants.set(e.lead, &all)
+	e.d.giveRights(e.lead, &all)
 	e.start("bypass", "claude", true, "--permission-mode", "bypassPermissions")
 	e.start("plan", "claude", true, "--permission-mode", "plan")
 	e.start("unknown", "claude", true, "--permission-mode", "plan", "--deny-net")
@@ -778,7 +778,7 @@ func TestAnAgentReadsAboutMemoryBeforeItStartsMore(t *testing.T) {
 	}
 	e := newEndedCrew(t)
 	all := GrantAdmin | GrantRespond
-	e.d.manager.grants.set(e.lead, &all)
+	e.d.giveRights(e.lead, &all)
 	e.d.setApprovalPeer(func(cs *connState) (bool, string) { return cs.peerPID != os.Getpid(), e.lead })
 	setMemory(t, 1<<30, 64<<30)
 	start := func(more map[string]any) map[string]any {

@@ -1,10 +1,12 @@
-# Checks the Lean models in spec/: the task card lifecycle (spec/tasks) and
-# the pane grants and verb scopes (spec/grants). The job builds each model,
+# Checks the Lean models in spec/: the task card lifecycle (spec/tasks), the
+# pane grants and verb scopes (spec/grants), and the places of the TRP door
+# (spec/gate). The job builds each model,
 # which checks its proofs, and runs its differential test. The task test runs
 # random move streams through the model and through
 # internal/session/task_move.go. The grants test runs random states and calls
 # through the model and through the checks in internal/session that decide
-# which pane may call which verb. Each fails on the first difference.
+# which pane may call which verb. The gate test runs random pools through the
+# model and trp/transport/gate.go. Each fails on the first difference.
 name: spec
 
 # ci.yml calls this workflow for a change to spec/ or to the Go code the model
@@ -63,7 +65,9 @@ jobs:
       # Lake rebuilds what changed, so a restored build checks only the
       # changed proofs.
       - name: The toolchains of the models are the same
-        run: cmp spec/tasks/lean-toolchain spec/grants/lean-toolchain
+        run: |
+          cmp spec/tasks/lean-toolchain spec/grants/lean-toolchain
+          cmp spec/tasks/lean-toolchain spec/gate/lean-toolchain
 
       - name: Cache the model builds
         id: models
@@ -72,6 +76,7 @@ jobs:
           path: |
             spec/tasks/.lake
             spec/grants/.lake
+            spec/gate/.lake
           key: lake-${{ runner.os }}-${{ hashFiles('spec/*/lean-toolchain') }}
 
       - name: Build the task model and check the proofs
@@ -81,6 +86,14 @@ jobs:
       - name: Build the grants model and check the proofs
         working-directory: spec/grants
         run: lake build
+
+      - name: Build the gate model and check the proofs
+        working-directory: spec/gate
+        run: lake build
+
+      - name: Compare the gate model with the Go code
+        working-directory: trp
+        run: go test -tags spec -count=1 -run TestGateMatchesLeanModel -v ./transport/
 
       - name: Compare the models with the Go code
         run: go test -tags spec -count=1 -run 'TestTaskMoveMatchesLeanModel|TestGrantsMatchLeanModel' -v ./internal/session/
@@ -96,6 +109,7 @@ jobs:
           path: |
             spec/tasks/.lake
             spec/grants/.lake
+            spec/gate/.lake
           key: ${{ steps.models.outputs.cache-primary-key }}
 
 

@@ -7,7 +7,6 @@
 package editor
 
 import (
-	"embed"
 	"image"
 	"slices"
 	"strings"
@@ -241,9 +240,6 @@ func (e *Editor) Source() []byte {
 // Done reports whether the person asked to leave.
 func (e *Editor) Done() bool { return e.quit }
 
-//go:embed ideas/*.tml
-var ideaFiles embed.FS
-
 type idea struct{ name, about, short, file string }
 
 var ideas = []idea{
@@ -256,7 +252,7 @@ var ideas = []idea{
 }
 
 func (e *Editor) start(i int) {
-	src, err := ideaFiles.ReadFile("ideas/" + ideas[i].file + ".tml")
+	src, err := readEditorAsset("ideas/" + ideas[i].file + ".tml")
 	if err == nil {
 		err = e.load(src)
 	}

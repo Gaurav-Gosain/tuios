@@ -40,7 +40,7 @@ func double2(h *uitest.Host, x, y int) {
 
 func idea2(t testing.TB, name string) []byte {
 	t.Helper()
-	b, err := ideaFiles.ReadFile("ideas/" + name + ".tml")
+	b, err := readEditorAsset("ideas/" + name + ".tml")
 	if err != nil {
 		t.Fatal(err)
 	}

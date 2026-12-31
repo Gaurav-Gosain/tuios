@@ -174,7 +174,7 @@ func TestCrewWatchLosesAccess(t *testing.T) {
 	d, sp, a, _, _ := mailFixture(t, "read")
 	c := dialVerb(t, sp)
 	result(t, callP(c, t, "crew-map", map[string]any{"session": "a", "watch": true}))
-	d.manager.grants.set(a, new(Grants))
+	d.giveRights(a, new(Grants))
 	if got := readStreamEvent(t, c); got["type"] != EventSubscriptionEnded || got["reason"] != EndedAccess {
 		t.Fatal(got)
 	}

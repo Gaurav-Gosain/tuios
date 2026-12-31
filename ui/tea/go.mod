@@ -5,8 +5,8 @@ go 1.26.0
 require (
 	charm.land/bubbletea/v2 v2.4.1
 	github.com/charmbracelet/ultraviolet v0.0.0-20261204153200-39a299002c94
-	tuios.dev/cell v0.0.0-20261219035021-a480e31e40e1
-	tuios.dev/ui v0.0.0-20261223072053-9c285fa48b34
+	tuios.dev/cell v0.0.0-20261227004701-6d7de5cafb67
+	tuios.dev/ui v0.0.0-20261231131023-bba9f93d0e1e
 )
 
 require (
@@ -25,5 +25,5 @@ require (
 	github.com/xo/terminfo v1.0.0 // indirect
 	golang.org/x/sync v0.22.0 // indirect
 	golang.org/x/sys v0.47.0 // indirect
-	tuios.dev/cellstr v0.0.0-20261217073141-d654d7cc452b // indirect
+	tuios.dev/cellstr v0.0.0-20261226165542-ce209b3bd081 // indirect
 )

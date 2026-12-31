@@ -64,21 +64,19 @@ jobs:
                 "$RUNNER_TEMP/pw/node_modules/.bin/playwright-core" install --with-deps chromium
               fi
 
-      - name: Smoke test in headless Chromium
+      - name: Run both browser smoke tests
         run: |
           chrome=${CHROME_BIN:-/usr/bin/google-chrome}
           [ -x "$chrome" ] && export CHROMIUM=$chrome
-          PLAYWRIGHT_CORE="$RUNNER_TEMP/pw/node_modules/playwright-core/index.mjs" \
-            node cmd/tuios-wasm/smoke.mjs learn-web "$RUNNER_TEMP/smoke.png"
-
-      # The basics track, every step by show me through the lesson engine,
-      # with a frame per step.
-      - name: Lesson smoke test in headless Chromium
-        run: |
-          chrome=${CHROME_BIN:-/usr/bin/google-chrome}
-          [ -x "$chrome" ] && export CHROMIUM=$chrome
-          PLAYWRIGHT_CORE="$RUNNER_TEMP/pw/node_modules/playwright-core/index.mjs" \
-            node cmd/tuios-wasm/smoke-lessons.mjs learn-web "$RUNNER_TEMP/lesson-frames" basics
+          export PLAYWRIGHT_CORE="$RUNNER_TEMP/pw/node_modules/playwright-core/index.mjs"
+          node cmd/tuios-wasm/smoke.mjs learn-web "$RUNNER_TEMP/smoke.png" &
+          smoke=$!
+          node cmd/tuios-wasm/smoke-lessons.mjs learn-web "$RUNNER_TEMP/lesson-frames" basics &
+          lessons=$!
+          rc=0
+          wait "$smoke" || rc=1
+          wait "$lessons" || rc=1
+          exit "$rc"
 
       # Key latency, frame time and size, against perf-budget.json. The
       # runner has no GPU, so this also checks that the page draws with

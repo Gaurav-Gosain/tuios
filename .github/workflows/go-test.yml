@@ -12,6 +12,9 @@ name: Go unit tests
 on:
   workflow_call:
     inputs:
+      sweep:
+        type: boolean
+        default: false
       pkgs:
         description: The import paths to test, space separated, "all" or "none".
         type: string
@@ -46,7 +49,7 @@ permissions:
 jobs:
   build:
     name: Build and check modules
-    if: github.event_name != 'schedule' && inputs.unit != 'false'
+    if: (github.event_name != 'schedule' || inputs.sweep) && inputs.unit != 'false'
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
@@ -100,6 +103,11 @@ jobs:
       - name: Build
         run: go build ./... ./progstatus/... ./vt/... ./swatch/... ./shot/... ./tml/... ./plot/... ./loom/... ./sketch/... ./acp/... ./harness/... ./nitpick/... ./progresume/... ./trp/... ./glint/... ./cell/... ./cellstr/... ./ui/...
 
+      # The daemon and the client on a virtual clock. Three runs try more orders of
+      # the events that fall on the same instant.
+      - name: Test on a virtual clock
+        run: go test -tags sim -count=3 ./internal/simworld/
+
       - name: Example tapes validate
         # Every example under examples/ is held to the parser the release
         # ships. A tape the parser grew stricter about fails here, in the
@@ -121,7 +129,7 @@ jobs:
 
   unit:
     name: go test ./...
-    if: github.event_name != 'schedule' && inputs.unit != 'false'
+    if: (github.event_name != 'schedule' || inputs.sweep) && inputs.unit != 'false'
     runs-on: ubuntu-latest
     # Measured on a developer machine: internal/testutil 252 s, internal/app
     # 231 s, everything else under 35 s, about ten minutes if nothing runs in
@@ -131,6 +139,9 @@ jobs:
     # job timeout only prints that the job was killed.
     timeout-minutes: 30
 
+    env:
+      # Full-suite and standalone runs always execute the tests.
+      CACHE_PURE: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'full-suite')) }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -198,7 +209,8 @@ jobs:
         run: |
           set -o pipefail
           # shellcheck disable=SC2046
-          go test -count=1 -timeout 20m -skip '^TestTheSuiteWritesNothingOutsideItsOwnTree$' $(cat "$RUNNER_TEMP/rest.txt")
+          LANE_PROFILE=native SPLIT="./internal/app ./internal/session" ONLY=rest LOG="$RUNNER_TEMP/unit.log" \
+            scripts/go-test-lanes.sh -count=1 -timeout 20m -skip '^TestTheSuiteWritesNothingOutsideItsOwnTree$' -- $(cat "$RUNNER_TEMP/rest.txt")
 
       - name: Test
         if: steps.affected.outputs.pkgs == 'all'
@@ -224,9 +236,8 @@ jobs:
         # out is a job somebody switches off. The race build runs nightly
         # instead, where the wall time costs nobody a review.
         #
-        # -count=1 because the test cache replays a pass across a change the
-        # cache key does not see, which is how a mutation sweep can come back
-        # green on code that no longer exists.
+        # Only reviewed packages with in-memory tests can reuse a pass.
+        # Keep -count=1 for the guards and every external input.
         run: |
           set -o pipefail
           # Warm builds mostly wait for tests. Keep the default compiler
@@ -261,7 +272,7 @@ jobs:
       fail-fast: false
       matrix:
         pkg: [session, app]
-    if: github.event_name != 'schedule' && inputs.app_session != 'false'
+    if: (github.event_name != 'schedule' || inputs.sweep) && inputs.app_session != 'false'
     runs-on: ubuntu-latest
     # Each package links once. Keep adjacent tests in order and weight
     # the lanes by elapsed time on GitHub (scripts/go-test-lanes.awk).
@@ -331,7 +342,7 @@ jobs:
     # The changes job of ci.yml runs it when a package below can be affected
     # on Windows (GOOS=windows).
     # It takes over four minutes, so it starts in the first wave.
-    if: github.event_name != 'schedule' && inputs.windows != 'false'
+    if: (github.event_name != 'schedule' || inputs.sweep) && inputs.windows != 'false'
     runs-on: windows-latest
     # The packages whose Windows code runs only on Windows: the herdr link
     # (hardlink, copy and a running link), the PATHEXT lookup and the job
@@ -504,7 +515,7 @@ jobs:
     # Reserve the first wave for the long Linux jobs. This is only an
     # ordering dependency. A skipped or failed build still allows the test.
     needs: build
-    if: ${{ !cancelled() && github.event_name != 'schedule' && inputs.macos != 'false' }}
+    if: ${{ !cancelled() && (github.event_name != 'schedule' || inputs.sweep) && inputs.macos != 'false' }}
     runs-on: macos-latest
     # The opencode reader proves that a socket belongs to this user from the
     # sysctl net.inet.tcp.pcblist_n, which only a real macOS kernel fills.
@@ -544,7 +555,7 @@ jobs:
     name: sketch goldens (${{ matrix.name }})
     # Let the shard plan release its work before the shorter goldens.
     needs: unit
-    if: ${{ !cancelled() && github.event_name != 'schedule' && inputs.sketch_fma != 'false' }}
+    if: ${{ !cancelled() && (github.event_name != 'schedule' || inputs.sweep) && inputs.sketch_fma != 'false' }}
     # tuios.dev/sketch promises pele's SVG byte for byte. The Go spec lets the
     # compiler fuse x*y+z into one FMA, which rounds once where JavaScript
     # rounds twice. arm64 fuses, and so does amd64 at GOAMD64=v3. The sketch
@@ -579,7 +590,7 @@ jobs:
 
   race:
     name: go test -race ./...
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    if: (github.event_name == 'schedule' && !inputs.sweep) || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     # The detector costs about ten times the wall time on internal/app. This is
     # a backstop, not a budget to fill.

@@ -2,7 +2,6 @@ package editor
 
 import (
 	"context"
-	_ "embed"
 	"errors"
 	"strconv"
 	"strings"
@@ -23,9 +22,6 @@ type Helper struct {
 	// the drawing. It must return soon after ctx ends.
 	Ask func(ctx context.Context, text string) (string, error)
 }
-
-//go:embed wish.txt
-var wishGuide string
 
 const (
 	outsideAsk = "This change is for a file, a program or a web address. Do that part yourself."
@@ -170,7 +166,7 @@ func grant(ctx context.Context, base edit.Doc, words string, ask func(context.Co
 	if err != nil {
 		return base, "", err
 	}
-	text := wishGuide + "\nThe page:\n" + string(sent.Source()) + "\n\nThe person says:\n" + words + "\n"
+	text := string(loadAssets()["wish.txt"]) + "\nThe page:\n" + string(sent.Source()) + "\n\nThe person says:\n" + words + "\n"
 	answer, err := ask(ctx, text)
 	if err != nil {
 		return base, "", err

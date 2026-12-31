@@ -304,6 +304,9 @@ func choose(root, base, head, mapFile string, m *testMap, testNames []string) *s
 	}
 	hit := map[int]bool{}
 	for f := range bodyFuncs {
+		if len(m.testsOf(f)) == 0 {
+			return everything(fmt.Sprintf("the map has no coverage for %s:%s", f.file, f.name))
+		}
 		for _, t := range m.testsOf(f) {
 			hit[t] = true
 		}

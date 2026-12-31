@@ -151,7 +151,7 @@ func TestAPaneGetsWhatItsOpenerHoldsAtItsBirth(t *testing.T) {
 	}
 	left, started := GrantRead, 0
 	for verb, params := range openVerbs(repo, worker, "late") {
-		d.manager.grants.set(worker, nil)
+		d.giveRights(worker, nil)
 		before, n := allWindows(d), coming()
 		d.birthMu.Lock()
 		ended := make(chan *verbError, 1)
@@ -188,7 +188,7 @@ func TestAPaneGetsWhatItsOpenerHoldsAtItsBirth(t *testing.T) {
 		t.Errorf("only %d verbs made a pane", started)
 	}
 
-	d.manager.grants.set(worker, nil)
+	d.giveRights(worker, nil)
 	before, n, far := len(allWindows(d)), coming(), t.TempDir()
 	d.birthMu.Lock()
 	ended := make(chan *verbError, 1)
@@ -209,7 +209,7 @@ func TestAPaneGetsWhatItsOpenerHoldsAtItsBirth(t *testing.T) {
 func TestNoVerbOpensAPaneOutsideTheFolder(t *testing.T) {
 	d, _, worker, repo := birthFixture(t)
 	limits := agentChildGrants
-	d.manager.grants.set(worker, &limits)
+	d.giveRights(worker, &limits)
 	refused := func(what, verb string, params map[string]any, want string) {
 		t.Helper()
 		before := len(allWindows(d))
@@ -241,7 +241,7 @@ func TestNoVerbOpensAPaneOutsideTheFolder(t *testing.T) {
 func TestAPaneThatCallsAtOnceIsKnown(t *testing.T) {
 	d, sp, worker, _ := birthFixture(t)
 	limits := agentChildGrants
-	d.manager.grants.set(worker, &limits)
+	d.giveRights(worker, &limits)
 	start := func(limit int32) (child string, res map[string]any) {
 		answered := make(chan map[string]any, 1)
 		d.agentMaxDepth.Store(limit)

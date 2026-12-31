@@ -4,10 +4,10 @@ package main
 
 import (
 	"bytes"
-	"compress/gzip"
 	"encoding/json"
 	"log"
 	"os"
+	"os/exec"
 )
 
 func main() {
@@ -19,18 +19,13 @@ func main() {
 	if err := json.Compact(&compact, raw); err != nil {
 		log.Fatal(err)
 	}
-	var buf bytes.Buffer
-	zw, err := gzip.NewWriterLevel(&buf, gzip.BestCompression)
+	cmd := exec.Command("bzip2", "-9", "-c")
+	cmd.Stdin = &compact
+	out, err := cmd.Output()
 	if err != nil {
 		log.Fatal(err)
 	}
-	if _, err := zw.Write(compact.Bytes()); err != nil {
-		log.Fatal(err)
-	}
-	if err := zw.Close(); err != nil {
-		log.Fatal(err)
-	}
-	if err := os.WriteFile("options_specs.json.gz", buf.Bytes(), 0o644); err != nil {
+	if err := os.WriteFile("options_specs.json.bz2", out, 0o644); err != nil {
 		log.Fatal(err)
 	}
 }

@@ -114,7 +114,7 @@ func TestReadAgentHasTheRightsOfCapturePane(t *testing.T) {
 	}
 	d.setApprovalPeer(func(*connState) (bool, string) { return true, a1 })
 	for _, g := range []Grants{0, GrantRead, GrantWrite, GrantFan, GrantRead | GrantFan, GrantAdmin} {
-		d.manager.grants.set(a1, &g)
+		d.giveRights(a1, &g)
 		same("a pane with "+g.String(), func(verb string, p map[string]any) map[string]any { return callP(dialVerb(t, sp), t, verb, p) })
 	}
 	c := dialVerb(t, sp)

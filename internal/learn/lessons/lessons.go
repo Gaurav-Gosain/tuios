@@ -31,9 +31,9 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/tarpack"
 )
 
-//go:generate go run ../../tarpack/gen.go lessons.tar.gz tracks.json tracks
+//go:generate go run ../../tarpack/gen.go lessons.tar.bz2 tracks.json tracks
 
-//go:embed lessons.tar.gz
+//go:embed lessons.tar.bz2
 var archive []byte
 
 // Version is the format of the lesson files. A change a reader of an older
@@ -252,11 +252,11 @@ func JSON() ([]byte, error) {
 func build() (*File, []byte, error) {
 	files, err := tarpack.Unpack(archive)
 	if err != nil {
-		return nil, nil, errfmt.Errorf("lessons.tar.gz: %w", err)
+		return nil, nil, errfmt.Errorf("lessons.tar.bz2: %w", err)
 	}
 	raw, ok := files["tracks.json"]
 	if !ok {
-		return nil, nil, errors.New("lessons.tar.gz: no tracks.json")
+		return nil, nil, errors.New("lessons.tar.bz2: no tracks.json")
 	}
 	var idx index
 	if err := jsonx.Unmarshal(raw, &idx); err != nil {
@@ -269,7 +269,7 @@ func build() (*File, []byte, error) {
 	for _, id := range idx.Tracks {
 		b, ok := files["tracks/"+id+".json"]
 		if !ok {
-			return nil, nil, errfmt.Errorf("track %s: not in lessons.tar.gz", id)
+			return nil, nil, errfmt.Errorf("track %s: not in lessons.tar.bz2", id)
 		}
 		parts = append(parts, b)
 	}

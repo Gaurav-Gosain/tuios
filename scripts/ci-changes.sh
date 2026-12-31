@@ -9,10 +9,7 @@
 #   - $CHANGES_BASE when set (a local run, or the replay of an old change);
 #   - on a pull_request event, HEAD^1, because the checkout is the merge of
 #     the head into the base;
-#   - on a push, $CHANGES_BEFORE (github.event.before), but only for the eight
-#     jobs that a push to main filters by path: ghostty, learn_web,
-#     clienttests, docker, nix, spec, trp_python and trp_typescript. Every
-#     other job runs in full on main;
+#   - on main, $CHANGES_BEFORE (github.event.before) after a green sweep;
 #   - every other event runs everything, and so does CHANGES_FULL=true (a
 #     pull request with the full-suite label, or a push to a land/* branch).
 #
@@ -67,11 +64,8 @@ everything() {
 	emit
 }
 
-[ "${CHANGES_FULL:-}" != true ] || everything "the full-suite label or a land/* branch"
+[ "${CHANGES_FULL:-}" != true ] || everything "the workflow requested a full run"
 
-# The jobs a push to main runs only on a path match. spec also runs nightly.
-pathgated=(ghostty learn_web clienttests docker nix spec trp_python trp_typescript)
-push=false
 base=${CHANGES_BASE:-}
 if [ -z "$base" ]; then
 	case ${GITHUB_EVENT_NAME:-} in
@@ -80,9 +74,8 @@ if [ -z "$base" ]; then
 		base=HEAD^1
 		;;
 	push)
-		push=true
 		base=${CHANGES_BEFORE:-}
-		if [ -z "$base" ] || [ -z "${base//0/}" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+		if [[ ! $base =~ ^[0-9a-f]{40}$ ]] || ! git merge-base --is-ancestor "$base" HEAD 2>/dev/null; then
 			everything "a push whose previous commit is not in the checkout"
 		fi
 		;;
@@ -91,7 +84,7 @@ if [ -z "$base" ]; then
 fi
 
 changed=$(git diff --no-renames --name-only "$base" HEAD) || everything "git diff failed"
-if [ -z "$changed" ] && ! $push; then
+if [ -z "$changed" ]; then
 	for k in "${order[@]}"; do out[$k]=false; done
 	out[pkgs]=none out[ghostty_pkgs]=none out[lint_libs]=none out[lib_alone]='[]'
 	emit
@@ -125,6 +118,8 @@ while IFS= read -r p; do
 	# card's move, its types and refusals, the automatic moves, and the
 	# differential test.
 	case $p in internal/session/task_move.go | internal/session/task.go | internal/session/task_auto.go | internal/session/task_move_spec_test.go) f[spec]=1 ;; esac
+	# The Lean model of the places of the TRP door, and the Go code it describes.
+	case $p in trp/transport/gate.go | trp/transport/gate_spec_test.go) f[spec]=1 ;; esac
 	# The Lean model of the pane grants and verb scopes, and the Go code it
 	# describes. spec/grants/go-files.sh derives the list from what the
 	# differential test reaches, and the spec job checks it is current.
@@ -320,38 +315,8 @@ out[lib_alone]="[$(
 )]"
 out[pins]=$(tf "${f[pins]:-}")
 
-# Report what the graph would omit before the unconditional main selection.
-# This is advisory only. Keep checks of generated files, external tools,
-# multiple target platforms and the full nightly suite independent of it.
-if $push && [[ -n ${GITHUB_STEP_SUMMARY:-} ]]; then
-	candidates=()
-	for target in windows macos sketch_fma; do
-		if [[ ${out[$target]} == false ]]; then candidates+=("$target"); fi
-	done
-	for target in app session; do
-		if ! grep -qE "/internal/$target$" <<<"$pkgs"; then candidates+=("internal/$target"); fi
-	done
-	if [[ ${out[unit]} == false ]]; then candidates+=(unit); fi
-	if [[ ${out[lib_alone]} == '[]' ]]; then candidates+=("standalone libraries"); fi
-	{
-		echo "### Checks with no affected packages in the import graph"
-		echo
-		echo "The push still runs these checks."
-		if ((${#candidates[@]})); then
-			printf -- '- %s\n' "${candidates[@]}"
-		else
-			echo "The graph found no candidates."
-		fi
-	} >>"$GITHUB_STEP_SUMMARY"
-fi
-
-# A push to main runs every job but the ones that filter by path there.
-if $push; then
-	for k in "${order[@]}"; do
-		case " ${pathgated[*]} " in *" $k "*) continue ;; esac
-		out[$k]=true
-	done
-	out[pkgs]=all out[lint_libs]=all out[lib_alone]='["vt","sketch","small"]'
-	[ "${out[ghostty]}" = false ] || out[ghostty_pkgs]=all
+# Keep the main Ghostty job complete unless its workflow selects a tier.
+if [[ ${GITHUB_EVENT_NAME:-} == push && ${out[ghostty]} == true ]]; then
+	out[ghostty_pkgs]=all
 fi
 emit

@@ -36,10 +36,11 @@ func TestFileIconsMatchDevicons(t *testing.T) {
 	for _, name := range []string{"", ".", "..", "Makefile", "abc.", "unknown", "main.go", "résumé.GO", "a.b.c", "missing/random"} {
 		check(name)
 	}
-	for key := range readFileIcons(fileNames) {
+	loadFileIconTables()
+	for key := range iconsByName {
 		check(key)
 	}
-	for ext := range readFileIcons(fileExtensions) {
+	for ext := range iconsByExtension {
 		check(ext)
 		check("." + ext)
 		check("example." + ext)

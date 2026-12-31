@@ -1483,6 +1483,12 @@ func (d *Daemon) afterStart(delay time.Duration, fn func()) {
 }
 
 func (d *Daemon) serve() {
+	d.serveWorld()
+	go d.handleSignals()
+	d.goTracked(d.memoryMonitor)
+}
+
+func (d *Daemon) serveWorld() {
 	if d.federation != nil {
 		d.loadHostSwitches()
 		d.federation.Start(d.ctx)
@@ -1502,13 +1508,11 @@ func (d *Daemon) serve() {
 	d.resumeRexBridge()
 	d.resumeRexDirectory()
 
-	go d.handleSignals()
 	d.startAccepting()
 	d.goTracked(d.cleanupLoop)
 	d.goTracked(d.stallMonitor)
 	d.goTracked(d.silentMonitor)
 	d.goTracked(d.agentMonitor)
-	d.goTracked(d.memoryMonitor)
 	d.goTracked(d.listingNotifier)
 }
 
@@ -2445,6 +2449,10 @@ func (d *Daemon) foregroundResolver(sess *Session) func(ptyID string) (foregroun
 		d.wakes.detectProbes.Add(1)
 		if info, running, remote := pty.remoteForeground(); remote {
 			return info, running
+		}
+		if g, ok := pty.pty.(ptyspawn.Guest); ok {
+			exe, argv, running := g.GuestProgram()
+			return guestForeground(exe, argv), running
 		}
 		shellPID := pty.ShellPID()
 		info, running := foregroundProcess(shellPID)

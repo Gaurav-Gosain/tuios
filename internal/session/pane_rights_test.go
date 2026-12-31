@@ -213,7 +213,7 @@ func TestNoVerbGivesMoreThanAnyParentHolds(t *testing.T) {
 	t.Cleanup(func() { windowSpawnedHook = nil })
 	d.setApprovalPeer(as(worker, "person"))
 	for verb, b := range birthVerbs(repo, worker, "late", fanned) {
-		d.manager.grants.set(worker, nil)
+		d.giveRights(worker, nil)
 		windowSpawnedHook = func(*PTY) {
 			windowSpawnedHook = nil
 			cs := &connState{clientID: "person", done: make(chan struct{})}
@@ -354,8 +354,8 @@ func TestEveryParentCounts(t *testing.T) {
 	}
 	for name, less := range map[string]string{"creator": worker, "lead": other} {
 		reset := func() {
-			d.manager.grants.set(worker, nil)
-			d.manager.grants.set(other, nil)
+			d.giveRights(worker, nil)
+			d.giveRights(other, nil)
 		}
 		reset()
 		set(less, "read")
@@ -463,7 +463,7 @@ func TestACardGivesAnAgentWhatItsWriterHolds(t *testing.T) {
 			t.Errorf("the pane %q of the person holds %v at depth %d", w.CustomName, w.Grants, w.ChainDepth)
 		}
 	}
-	d.manager.grants.set(worker, &limits)
+	d.giveRights(worker, &limits)
 	d.setApprovalPeer(as(worker, "tuios dispatch"))
 	made := add("by a pane", false)
 	if !slices.ContainsFunc(slices.Collect(maps.Values(made)), func(w WindowState) bool { return w.AgentLaunch != nil }) {

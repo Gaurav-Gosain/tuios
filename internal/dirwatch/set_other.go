@@ -1,4 +1,4 @@
-//go:build !linux
+//go:build sim || !linux
 
 package dirwatch
 

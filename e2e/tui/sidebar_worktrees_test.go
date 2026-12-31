@@ -324,8 +324,11 @@ switch_session_3 = ["alt+shift+z"]
 		return railCellColumn(term.Screen(), glyph), railLineWith(term.Screen(), glyph)
 	}
 	const focusMark = "▎"
-	if line := railLineWith(term.Screen(), "mainsess"); strings.Contains(term.Screen().Line(line), focusMark) {
-		t.Errorf("the open row wears the attached session's mark\n%s", term.Snapshot())
+	if err := term.WaitFor(func(s tuitest.Screen) bool {
+		line := railLineWith(s, "mainsess")
+		return line >= 0 && !strings.Contains(s.Line(line), focusMark)
+	}, uiTimeout); err != nil {
+		t.Errorf("the open row wears the attached session's mark: %v\n%s", err, term.Snapshot())
 	}
 	col, row := foldMark("▾")
 	mouseClick(t, term, col, row, tuitest.MouseLeft, 0)

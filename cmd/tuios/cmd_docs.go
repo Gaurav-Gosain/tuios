@@ -2,7 +2,7 @@ package main
 
 import (
 	"bytes"
-	"compress/gzip"
+	"compress/bzip2"
 	_ "embed"
 	"io"
 	"sync"
@@ -13,7 +13,7 @@ import (
 
 //go:generate go run ./gen_cmddocs.go
 
-//go:embed cmddocs.bin.gz
+//go:embed cmddocs.bin.bz2
 var cmdDocsArchive []byte
 
 type cmdDocText struct {
@@ -30,12 +30,7 @@ var (
 func loadCmdDocsRaw() []byte {
 	cmdDocsOnce.Do(func() {
 		cmdDocsDecoded.Store(true)
-		zr, err := gzip.NewReader(bytes.NewReader(cmdDocsArchive))
-		if err != nil {
-			return
-		}
-		defer zr.Close()
-		raw, err := io.ReadAll(zr)
+		raw, err := io.ReadAll(bzip2.NewReader(bytes.NewReader(cmdDocsArchive)))
 		if err == nil {
 			cmdDocsRaw = raw
 		}

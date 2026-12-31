@@ -22,6 +22,9 @@ func TestRewrite(t *testing.T) {
 		{"defer x.mu.Unlock(); defer y.mu.Unlock()", "unlock := x.mu.Unlock; defer unlock(); unlock2 := y.mu.Unlock; defer unlock2()"},
 		{"defer x.Close()", "close_1 := x.Close; defer close_1()"},
 		{"defer a.Close(); defer b.close()", "close_1 := a.Close; defer close_1(); close_2 := b.close; defer close_2()"},
+		{"defer func() { _ = x.Close() }()", "lit_close_1 := x.Close; defer lit_close_1()"},
+		{"defer func() { _ = a.Close() }(); defer func() { _ = b.close() }()", "lit_close_1 := a.Close; defer lit_close_1(); lit_close_2 := b.close; defer lit_close_2()"},
+		{"defer x.Done()", "defer_1 := x.Done; defer defer_1()"},
 	} {
 		testRewrite(t, tt.in, tt.want)
 	}
@@ -33,6 +36,8 @@ func TestRewrite(t *testing.T) {
 		"unlock := x.mu.Unlock; defer x.mu.Unlock()", "defer x.mu.Unlock(); unlock()",
 		"defer tick.Stop(); go func(){ stop_tick() }()", "if x := other; ok { defer x.mu.Unlock() }",
 		"f := func(x T) { defer x.mu.Unlock() }; f(x)",
+		"defer func() { _ = x.Close() }(); x = y",
+		"defer func() { if x != nil { _ = x.Close() } }()",
 	} {
 		testRewrite(t, body, body)
 	}
@@ -72,7 +77,7 @@ func main() {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !bytes.Contains(read(t, filepath.Join(out, "cmd", "tuios", "main.go")), []byte("defer unlock()")) {
+	if !bytes.Contains(read(t, filepath.Join(out, "cmd", "tuios", "main.go.src")), []byte("defer unlock()")) {
 		t.Fatal("missing rewrite")
 	}
 	bin := filepath.Join(root, "panic.exe")
@@ -124,12 +129,19 @@ func TestTreeRoundTrip(t *testing.T) {
 	if err := json.Unmarshal(first, &overlay); err != nil || len(overlay.Replace) == 0 {
 		t.Fatalf("invalid or empty overlay: %v", err)
 	}
-	undo := regexp.MustCompile(`(unlock\d*|stop_[\pL\pN_]+|close_\d+) := ([\pL\pN_.]+\.(?:R?Unlock(?:IO)?|Stop|Close|close)); defer (unlock\d*|stop_[\pL\pN_]+|close_\d+)\(\)`)
+	const methPat = `([\pL\pN_.]+\.(?:R?Unlock(?:IO)?|Stop|Close|close|Done|Recover|leave|remove|cockpitTouch|reviewMoved|bump))`
+	const varPat = `(?:unlock\d*|stop_[\pL\pN_]+|close_\d+|defer_\d+)`
+	undoLit := regexp.MustCompile(`lit_` + varPat + ` := ` + methPat + `; defer lit_` + varPat + `\(\)`)
+	undoCall := regexp.MustCompile(`call_` + varPat + ` := ` + methPat + `; defer call_` + varPat + `\(\)`)
+	undoDirect := regexp.MustCompile(varPat + ` := ` + methPat + `; defer ` + varPat + `\(\)`)
 	firstCopies := make(map[string][]byte)
 	for src, dst := range overlay.Replace {
 		old, new := read(t, src), read(t, dst)
 		firstCopies[dst] = new
-		if bytes.Equal(old, new) || !bytes.Equal(old, undo.ReplaceAll(new, []byte("defer $2()"))) {
+		rev := undoLit.ReplaceAll(new, []byte("defer func() { _ = $1() }()"))
+		rev = undoCall.ReplaceAll(rev, []byte("defer func() { $1() }()"))
+		rev = undoDirect.ReplaceAll(rev, []byte("defer $1()"))
+		if bytes.Equal(old, new) || !bytes.Equal(old, rev) {
 			t.Fatalf("%s did not round-trip", src)
 		}
 		if strings.HasSuffix(src, "_test.go") {
@@ -252,7 +264,7 @@ func main() {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rewritten := read(t, filepath.Join(outDir, "cmd", "tuios", "main.go"))
+	rewritten := read(t, filepath.Join(outDir, "cmd", "tuios", "main.go.src"))
 	if !bytes.Contains(rewritten, []byte("close_1 := a.Close; defer close_1()")) {
 		t.Fatalf("missing close_1 rewrite:\n%s", rewritten)
 	}

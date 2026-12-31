@@ -8,6 +8,11 @@ name: End-to-end TUI regressions
 # run, and every push after that runs them. The other workflows still run on a
 # draft. A skipped shard shows as "skipping", never as "pass".
 on:
+  workflow_call:
+    inputs:
+      sweep:
+        type: boolean
+        default: false
   push:
     # A push to a land/* branch runs the whole suite, as the full-suite label
     # does on a pull request. The push to main after it finds that run.
@@ -24,8 +29,7 @@ on:
   # on every frame path and backend (see "Choose the frame paths").
   merge_group:
     types: [checks_requested]
-  # Every night, main runs the string frame path and the sim backend. The
-  # real cells shards skip when main's head already passed them.
+  # Always run every path at night to check the selections on main.
   schedule:
     - cron: "23 2 * * *"
   workflow_dispatch:
@@ -44,7 +48,7 @@ concurrency:
   # its own and is never cancelled or replaced while it waits. So does a run
   # for a label other than full-suite, so it cancels nothing. A land/* branch's
   # group is its ref too.
-  group: ${{ github.workflow }}-${{ (github.event_name == 'pull_request' && !(github.event.action == 'labeled' && github.event.label.name != 'full-suite') || github.event_name == 'push' && startsWith(github.ref, 'refs/heads/land/')) && github.ref || github.run_id }}
+  group: e2e-${{ github.workflow }}-${{ (github.event_name == 'pull_request' && !(github.event.action == 'labeled' && github.event.label.name != 'full-suite') || github.event_name == 'push' && startsWith(github.ref, 'refs/heads/land/')) && github.ref || github.run_id }}
   cancel-in-progress: true
 
 # The shard count, the lanes in each shard, and the time each lane may take.
@@ -73,7 +77,7 @@ jobs:
   # it. When it finds none, or the API fails, the shards run in full.
   tested:
     name: e2e-tui already tested
-    if: github.event_name == 'push' && !startsWith(github.ref, 'refs/heads/land/') || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.skip_if_tested)
+    if: github.event_name == 'push' && !startsWith(github.ref, 'refs/heads/land/') || (github.event_name == 'workflow_dispatch' && inputs.skip_if_tested)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -96,7 +100,7 @@ jobs:
           if [ -n "$url" ]; then
             echo "This commit passed every shard in an earlier run: $url" | tee -a "$GITHUB_STEP_SUMMARY"
           else
-            echo "No earlier run passed every shard on this commit. The shards run in full." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "No earlier run passed every shard on this commit. The shard plan selects the tests." | tee -a "$GITHUB_STEP_SUMMARY"
           fi
 
   shard-plan:
@@ -119,7 +123,7 @@ jobs:
         with:
           # A pull request checks out the merge of its head into the base, so
           # HEAD^1 is the base and HEAD^1..HEAD is exactly the change.
-          fetch-depth: 2
+          fetch-depth: ${{ github.ref == 'refs/heads/main' && github.event_name == 'push' && 256 || 2 }}
 
       # The same cache as the shards: this job builds what they used to.
       - uses: ./.github/actions/setup-go
@@ -134,6 +138,7 @@ jobs:
         env:
           TUIOS_E2E: "1"
           GH_TOKEN: ${{ github.token }}
+          E2E_BEFORE: ${{ github.event.before }}
           E2E_SELECT_ALL: ${{ runner.temp }}/all.txt
           # The full-suite label, and a push to a land/* branch, run every test.
           E2E_SELECT_FULL: ${{ contains(github.event.pull_request.labels.*.name, 'full-suite') || startsWith(github.ref, 'refs/heads/land/') }}
@@ -162,7 +167,7 @@ jobs:
         id: frames
         run: |
           set -euo pipefail
-          full=true
+          full=${{ !inputs.sweep }}
           case $GITHUB_EVENT_NAME in
           pull_request | push) full=false ;;
           esac
@@ -245,6 +250,11 @@ jobs:
               echo "::error title=Shard plan::The lanes do not hold each selected test once. In two lanes or more: $(uniq -d "$RUNNER_TEMP/packed.txt" | wc -l). In no lane: $(comm -23 "$RUNNER_TEMP/want.txt" <(sort -u "$RUNNER_TEMP/packed.txt") | wc -l)."
               exit 1
             fi
+          fi
+          if [ "$mode" != all ]; then
+            comm -23 <(sort -u "$RUNNER_TEMP/all.txt") <(sort -u "$RUNNER_TEMP/selected.txt") > "$RUNNER_TEMP/skipped.txt"
+            echo "Skipped tests on $GITHUB_SHA"
+            cat "$RUNNER_TEMP/skipped.txt"
           fi
           echo "::notice title=e2e-tui selection::mode=$mode"
           mapfile -t shards < "$RUNNER_TEMP/shards.txt"

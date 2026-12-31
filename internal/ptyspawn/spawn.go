@@ -57,6 +57,14 @@ var StartProcess = func(p xpty.Pty, cmd *exec.Cmd) error {
 // leaves it nil.
 var NewGuestPty func(width, height int) (xpty.Pty, error)
 
+// Guest is a pane whose program is Go code in this process and no child
+// process. GuestExit blocks until the program ends and returns its exit code.
+// GuestProgram is its path and argv, and whether it still runs.
+type Guest interface {
+	GuestExit() int
+	GuestProgram() (exe string, argv []string, running bool)
+}
+
 // GuestDir, when set, says whether a folder a pane asks to start in exists.
 // The browser build sets it with NewGuestPty, because its panes start in the
 // fake shell's folders, which are not on any disk. Production code on a real

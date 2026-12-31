@@ -3,6 +3,8 @@ package session
 import (
 	"bytes"
 	"encoding/json"
+	"strings"
+	"sync"
 
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 )
@@ -17,71 +19,101 @@ const (
 	tokRefused
 )
 
-const (
-	tI = tokInert
-	tS = tokSession
-	tD = tokSessionID
-	tP = tokPane
-	tX = tokRefused
+const tokenVerbSpec = `hello:client=I,version=I,protocol=I,term=I,color_term=I
+list-verbs:verb=I
+list-keys:
+trp-pin:
+unsubscribe:
+session-info:session=S
+list-windows:session=S,rail=I,foreground=I
+get-window:session=S,window=P
+list-workspaces:session=S
+layout-tree:session=S,workspace=I
+capture-pane:session=S,window=P,source=I,styled=I,scrollback=I,ansi=I,resolved=I,palette=I,lines=I,commands=I,start=I,end=I,unwrap=I,trim=I
+get-agent-state:session=S,window=P
+crew-map:session=S,all_sessions=X,watch=I
+list-agents:session=S,all=I,all_sessions=X,select=X
+agent-activity:session=S,window=P,since=I,since_seq=I,limit=I,recap=I
+pane-history:session=S,window=P,before=I,count=I
+peek-prompt:session=S,window=P
+read-agent:session=S,window=P,list=I,turn=I,earlier=I,answer_to=I,wait=I,timeout=I
+explain-agent-screen:session=S,window=P,harness=I,lines=I
+command-history:session=S,window=P,limit=I,query=I
+get-note:session=S,window=P
+read-agent-messages:session=S,to=P,unread=I,notices=I,peek=I,thread=I,limit=I,archive=I
+subscribe:session=S,window=P,types=I,queue=I,after_seq=I,boot_id=I,hosts=X
+stream-pane:session=S,session_id=D,window=P,from_seq=I,boot_id=I,lease_cols=I,lease_rows=I,fit=I,yield=I,repaint_on_resize=I,row_ids=I,images=I,cell_width=I,cell_height=I,viewer=I
+report-viewer:session=S,window=P,viewer=I
+wait-for:condition=I,session=S,window=P,any_session=X,pattern=I,source=I,new=I,idle=I,until=I,thread=I,command_seq=I,command_id=I,timeout=I,select=X,under=X,every=I,name=X,pid=X,path=X,conditions=X,after=X
+list-tasks:session=S,stage=I,holder=P,open=I,project=X,hosts=X,all_sessions=X
+get-task:session=S,id=I
+send-text:session=S,window=P,text=I,paste=I,submit=I,wait=I,allow_blocked=I,expect=I
+send-keys:session=S,window=P,keys=I,literal=I,raw=I,repeat=I,allow_blocked=I,expect=I
+steer-agent:session=S,window=P,text=I,queued_id=X,human_nonce=X,expect=I
+stop-turn:session=S,window=P
+queue-prompt:replace_id=X,original=X,check_images=I,session=S,window=P,text=I,parts=I,human_nonce=I,from=P,client_id=I,expect=I,host=X
+ask-agent:session=S,window=P,from=P,from_host=X,text=I,ready_timeout=I,settle=I,timeout=I,lines=I,force=I,allow_blocked=I,stall_timeout=I,select=X,confirm=X
+run:session=S,window=P,command=I,args=I,timeout=I,lines=I
+respond:session=S,window=P,action=I,value=I,prompt_id=I,human_nonce=I,timeout=I,risk_ack=I,expect=I
+clear-history:session=S,window=P,screen=I
+set-note:session=S,window=P,note=I
+cancel-queued:session=S,window=P,id=I,all=I,if_no_question=I,expect=I,human_nonce=I,host=X
+send-agent-message:delivery_id=X,session=S,to=P,from=P,from_host=X,subject=I,text=I,parts=I,reply_to=I,attachments=X,human_nonce=I,host=X,select=X,confirm=X`
+
+var (
+	tokenVerbParamsOnce sync.Once
+	tokenVerbParamsMap  map[string]map[string]tokenParam
 )
 
-var tokenVerbParams = map[string]map[string]tokenParam{
-	"hello":           {"client": tI, "version": tI, "protocol": tI, "term": tI, "color_term": tI},
-	"list-verbs":      {"verb": tI},
-	"list-keys":       {},
-	"trp-pin":         {},
-	"unsubscribe":     {},
-	"session-info":    {"session": tS},
-	"list-windows":    {"session": tS, "rail": tI, "foreground": tI},
-	"get-window":      {"session": tS, "window": tP},
-	"list-workspaces": {"session": tS},
-	"layout-tree":     {"session": tS, "workspace": tI},
-	"capture-pane": {"session": tS, "window": tP, "source": tI, "styled": tI, "scrollback": tI, "ansi": tI, "resolved": tI,
-		"palette": tI, "lines": tI, "commands": tI, "start": tI, "end": tI, "unwrap": tI, "trim": tI},
-	"get-agent-state":      {"session": tS, "window": tP},
-	"crew-map":             {"session": tS, "all_sessions": tX, "watch": tI},
-	"list-agents":          {"session": tS, "all": tI, "all_sessions": tX, "select": tX},
-	"agent-activity":       {"session": tS, "window": tP, "since": tI, "since_seq": tI, "limit": tI, "recap": tI},
-	"pane-history":         {"session": tS, "window": tP, "before": tI, "count": tI},
-	"peek-prompt":          {"session": tS, "window": tP},
-	"read-agent":           {"session": tS, "window": tP, "list": tI, "turn": tI, "earlier": tI, "answer_to": tI, "wait": tI, "timeout": tI},
-	"explain-agent-screen": {"session": tS, "window": tP, "harness": tI, "lines": tI},
-	"command-history":      {"session": tS, "window": tP, "limit": tI, "query": tI},
-	"get-note":             {"session": tS, "window": tP},
-	"read-agent-messages": {"session": tS, "to": tP, "unread": tI, "notices": tI, "peek": tI, "thread": tI, "limit": tI,
-		"archive": tI},
-	"subscribe": {"session": tS, "window": tP, "types": tI, "queue": tI, "after_seq": tI, "boot_id": tI, "hosts": tX},
-	"stream-pane": {"session": tS, "session_id": tD, "window": tP, "from_seq": tI, "boot_id": tI, "lease_cols": tI,
-		"lease_rows": tI, "fit": tI, "yield": tI, "repaint_on_resize": tI, "row_ids": tI, "images": tI, "cell_width": tI,
-		"cell_height": tI, "viewer": tI},
-	"report-viewer": {"session": tS, "window": tP, "viewer": tI},
-	"wait-for": {"condition": tI, "session": tS, "window": tP, "any_session": tX, "pattern": tI, "source": tI, "new": tI,
-		"idle": tI, "until": tI, "thread": tI, "command_seq": tI, "command_id": tI, "timeout": tI, "select": tX, "under": tX, "every": tI,
-		"name": tX, "pid": tX, "path": tX, "conditions": tX, "after": tX},
-	"list-tasks": {"session": tS, "stage": tI, "holder": tP, "open": tI, "project": tX, "hosts": tX, "all_sessions": tX},
-	"get-task":   {"session": tS, "id": tI},
-	"send-text":  {"session": tS, "window": tP, "text": tI, "paste": tI, "submit": tI, "wait": tI, "allow_blocked": tI, "expect": tI},
-	"send-keys": {"session": tS, "window": tP, "keys": tI, "literal": tI, "raw": tI, "repeat": tI,
-		"allow_blocked": tI, "expect": tI},
-	"steer-agent": {"session": tS, "window": tP, "text": tI, "queued_id": tX, "human_nonce": tX, "expect": tI},
-	"stop-turn":   {"session": tS, "window": tP},
-	"queue-prompt": {"replace_id": tX, "original": tX, "check_images": tI, "session": tS, "window": tP, "text": tI, "parts": tI, "human_nonce": tI, "from": tP, "client_id": tI,
-		"expect": tI, "host": tX},
-	"ask-agent": {"session": tS, "window": tP, "from": tP, "from_host": tX, "text": tI, "ready_timeout": tI, "settle": tI,
-		"timeout": tI, "lines": tI, "force": tI, "allow_blocked": tI, "stall_timeout": tI, "select": tX, "confirm": tX},
-	"run": {"session": tS, "window": tP, "command": tI, "args": tI, "timeout": tI, "lines": tI},
-	"respond": {"session": tS, "window": tP, "action": tI, "value": tI, "prompt_id": tI, "human_nonce": tI,
-		"timeout": tI, "risk_ack": tI, "expect": tI},
-	"clear-history": {"session": tS, "window": tP, "screen": tI},
-	"set-note":      {"session": tS, "window": tP, "note": tI},
-	"cancel-queued": {"session": tS, "window": tP, "id": tI, "all": tI, "if_no_question": tI, "expect": tI, "human_nonce": tI, "host": tX},
-	"send-agent-message": {"delivery_id": tX, "session": tS, "to": tP, "from": tP, "from_host": tX, "subject": tI, "text": tI, "parts": tI,
-		"reply_to": tI, "attachments": tX, "human_nonce": tI, "host": tX, "select": tX, "confirm": tX},
+func tokenVerbParams() map[string]map[string]tokenParam {
+	tokenVerbParamsOnce.Do(func() {
+		m := make(map[string]map[string]tokenParam, 40)
+		for rem := tokenVerbSpec; ; {
+			line, nextRem, more := strings.Cut(rem, "\n")
+			verb, rest, ok := strings.Cut(line, ":")
+			if ok {
+				roles := map[string]tokenParam{}
+				if rest != "" {
+					for itemRem := rest; ; {
+						item, nextItem, moreItems := strings.Cut(itemRem, ",")
+						k, code, ok := strings.Cut(item, "=")
+						if ok && len(code) == 1 {
+							var role tokenParam
+							switch code[0] {
+							case 'I':
+								role = tokInert
+							case 'S':
+								role = tokSession
+							case 'D':
+								role = tokSessionID
+							case 'P':
+								role = tokPane
+							case 'X':
+								role = tokRefused
+							}
+							roles[k] = role
+						}
+						if !moreItems {
+							break
+						}
+						itemRem = nextItem
+					}
+				}
+				m[verb] = roles
+			}
+			if !more {
+				break
+			}
+			rem = nextRem
+		}
+		tokenVerbParamsMap = m
+	})
+	return tokenVerbParamsMap
 }
 
 func (d *Daemon) holdTokenParams(verb string, pa *paneAuth, params json.RawMessage) *verbError {
 	deny := func(why string) *verbError { return d.grantForbidden(verb, pa, why) }
-	roles, ok := tokenVerbParams[verb]
+	roles, ok := tokenVerbParams()[verb]
 	if !ok {
 		return deny("an agent token without the admin grant cannot call " + verb)
 	}

@@ -32,7 +32,7 @@ func generate(root, out string) (string, error) {
 		if err != nil {
 			return err
 		}
-		if d.IsDir() && d.Name() == "testdata" {
+		if d.IsDir() && (d.Name() == "testdata" || d.Name() == "node_modules") {
 			return filepath.SkipDir
 		}
 		if !d.Type().IsRegular() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
@@ -50,11 +50,15 @@ func generate(root, out string) (string, error) {
 		if err != nil {
 			return err
 		}
-		replace[path] = filepath.Join(out, rel)
+		replace[path] = filepath.Join(out, rel+".src")
 		return write(replace[path], dst)
 	}
-	for _, dir := range []string{"cmd/tuios", "internal", "pkg"} {
-		if err := filepath.WalkDir(filepath.Join(root, dir), visit); err != nil {
+	for _, dir := range []string{"cmd/tuios", "internal", "pkg", "trp", "vt", "loom", "sketch", "ui", "harness", "shot", "skills", "glint", "plot"} {
+		p := filepath.Join(root, dir)
+		if _, err := os.Stat(p); os.IsNotExist(err) {
+			continue
+		}
+		if err := filepath.WalkDir(p, visit); err != nil {
 			return "", err
 		}
 	}
@@ -88,8 +92,47 @@ func write(path string, data []byte) error {
 	return os.Rename(f.Name(), path)
 }
 
+func deferredFuncLitSelector(call *ast.CallExpr) (*ast.SelectorExpr, bool) {
+	fl, ok := call.Fun.(*ast.FuncLit)
+	if !ok || len(call.Args) != 0 || fl.Body == nil || len(fl.Body.List) != 1 {
+		return nil, false
+	}
+	if fl.Type.Params != nil && len(fl.Type.Params.List) != 0 {
+		return nil, false
+	}
+	if fl.Type.Results != nil && len(fl.Type.Results.List) != 0 {
+		return nil, false
+	}
+	var inner *ast.CallExpr
+	switch stmt := fl.Body.List[0].(type) {
+	case *ast.AssignStmt:
+		if stmt.Tok != token.ASSIGN || len(stmt.Lhs) != 1 || len(stmt.Rhs) != 1 {
+			return nil, false
+		}
+		if id, ok := stmt.Lhs[0].(*ast.Ident); !ok || id.Name != "_" {
+			return nil, false
+		}
+		inner, ok = stmt.Rhs[0].(*ast.CallExpr)
+		if !ok {
+			return nil, false
+		}
+	case *ast.ExprStmt:
+		inner, ok = stmt.X.(*ast.CallExpr)
+		if !ok {
+			return nil, false
+		}
+	default:
+		return nil, false
+	}
+	if len(inner.Args) != 0 {
+		return nil, false
+	}
+	sel, ok := inner.Fun.(*ast.SelectorExpr)
+	return sel, ok
+}
+
 func rewrite(path string, src []byte) ([]byte, error) {
-	if !bytes.Contains(src, []byte("defer ")) || (!bytes.Contains(src, []byte("Unlock")) && !bytes.Contains(src, []byte(".Stop()")) && !bytes.Contains(src, []byte(".Close()")) && !bytes.Contains(src, []byte(".close()"))) {
+	if !bytes.Contains(src, []byte("defer ")) {
 		return src, nil
 	}
 	fs := token.NewFileSet()
@@ -106,47 +149,79 @@ func rewrite(path string, src []byte) ([]byte, error) {
 		}
 		locks := 0
 		closes := 0
+		others := 0
 		var used map[string]bool
 		var defs map[string]int
+		var mutated map[string]bool
 		ast.Inspect(fn.Body, func(n ast.Node) bool {
 			switch s := n.(type) {
 			case *ast.ForStmt, *ast.RangeStmt, *ast.LabeledStmt:
 				return false
 			case *ast.DeferStmt:
-				sel, ok := s.Call.Fun.(*ast.SelectorExpr)
-				if !ok || len(s.Call.Args) != 0 {
+				var sel *ast.SelectorExpr
+				fromLit := false
+				if direct, ok := s.Call.Fun.(*ast.SelectorExpr); ok && len(s.Call.Args) == 0 {
+					sel = direct
+				} else if litSel, ok := deferredFuncLitSelector(s.Call); ok {
+					sel = litSel
+					fromLit = true
+				} else {
 					return true
 				}
 				id, method := selector(sel)
 				name := "unlock"
+				kind := 0
 				switch sel.Sel.Name {
 				case "Unlock", "RUnlock", "UnlockIO", "RUnlockIO":
 					if locks != 0 {
 						name = fmt.Sprintf("unlock%d", locks+1)
 					}
+					kind = 1
 				case "Stop":
 					name = "stop_" + id
+					kind = 2
 				case "Close", "close":
 					name = fmt.Sprintf("close_%d", closes+1)
+					kind = 3
+				case "Done", "Recover", "leave", "remove", "cockpitTouch", "reviewMoved", "bump":
+					name = fmt.Sprintf("defer_%d", others+1)
+					kind = 4
 				default:
 					return true
 				}
 				if used == nil {
-					used, defs = names(fn)
+					used, defs, mutated = names(fn)
 				}
 				if id == "" || used == nil || defs[id] > 1 || used[name] {
 					return true
 				}
-				start, end := fs.File(s.Pos()).Offset(s.Pos()), fs.File(s.End()).Offset(s.End())
-				if string(src[start:end]) != "defer "+method+"()" {
+				if fromLit && mutated[id] {
 					return true
 				}
-				switch sel.Sel.Name {
-				case "Close", "close":
-					closes++
-				case "Stop":
-				default:
+				start, end := fs.File(s.Pos()).Offset(s.Pos()), fs.File(s.End()).Offset(s.End())
+				raw := string(src[start:end])
+				if fromLit {
+					switch raw {
+					case "defer func() { _ = " + method + "() }()":
+						name = "lit_" + name
+					case "defer func() { " + method + "() }()":
+						name = "call_" + name
+					default:
+						return true
+					}
+					if used[name] {
+						return true
+					}
+				} else if raw != "defer "+method+"()" {
+					return true
+				}
+				switch kind {
+				case 1:
 					locks++
+				case 3:
+					closes++
+				case 4:
+					others++
 				}
 				used[name] = true
 				buf.Write(src[last:start])
@@ -174,9 +249,20 @@ func selector(e ast.Expr) (root, text string) {
 	return "", ""
 }
 
-func names(fn *ast.FuncDecl) (map[string]bool, map[string]int) {
+func rootIdent(e ast.Expr) string {
+	switch x := e.(type) {
+	case *ast.Ident:
+		return x.Name
+	case *ast.SelectorExpr:
+		return rootIdent(x.X)
+	}
+	return ""
+}
+
+func names(fn *ast.FuncDecl) (map[string]bool, map[string]int, map[string]bool) {
 	used := make(map[string]bool)
 	defs := make(map[string]int)
+	mutated := make(map[string]bool)
 	declare := func(x ast.Expr) {
 		if id, ok := x.(*ast.Ident); ok {
 			defs[id.Name]++
@@ -201,17 +287,40 @@ func names(fn *ast.FuncDecl) (map[string]bool, map[string]int) {
 				for _, x := range s.Lhs {
 					declare(x)
 				}
+			} else {
+				for _, x := range s.Lhs {
+					if r := rootIdent(x); r != "" {
+						mutated[r] = true
+					}
+				}
+			}
+		case *ast.IncDecStmt:
+			if r := rootIdent(s.X); r != "" {
+				mutated[r] = true
+			}
+		case *ast.UnaryExpr:
+			if s.Op == token.AND {
+				if r := rootIdent(s.X); r != "" {
+					mutated[r] = true
+				}
 			}
 		case *ast.RangeStmt:
 			if s.Tok == token.DEFINE {
 				declare(s.Key)
 				declare(s.Value)
+			} else {
+				if r := rootIdent(s.Key); r != "" {
+					mutated[r] = true
+				}
+				if r := rootIdent(s.Value); r != "" {
+					mutated[r] = true
+				}
 			}
 		case *ast.BranchStmt:
 			if s.Tok == token.GOTO {
-				return nil, nil
+				return nil, nil, nil
 			}
 		}
 	}
-	return used, defs
+	return used, defs, mutated
 }

@@ -1,6 +1,9 @@
 package app
 
 import (
+	"bytes"
+	"compress/gzip"
+	"io"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -52,11 +55,25 @@ func readFileIcons(table string) map[string]fileIcon {
 	return icons
 }
 
-func fileIconFor(name string, dir bool) fileIcon {
+func loadFileIconTables() {
 	iconTablesOnce.Do(func() {
-		iconsByName = readFileIcons(fileNames)
-		iconsByExtension = readFileIcons(fileExtensions)
+		zr, err := gzip.NewReader(bytes.NewReader(fileIconsArchive))
+		if err != nil {
+			panic("app: file icons archive: " + err.Error())
+		}
+		defer zr.Close()
+		raw, err := io.ReadAll(zr)
+		if err != nil {
+			panic("app: file icons archive: " + err.Error())
+		}
+		names, exts, _ := strings.Cut(string(raw), "\x00")
+		iconsByName = readFileIcons(names)
+		iconsByExtension = readFileIcons(exts)
 	})
+}
+
+func fileIconFor(name string, dir bool) fileIcon {
+	loadFileIconTables()
 	if icon, ok := iconsByName[name]; ok {
 		return fileIconFit(icon)
 	}

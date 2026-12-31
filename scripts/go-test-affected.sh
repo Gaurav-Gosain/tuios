@@ -9,8 +9,7 @@
 #
 # The change is BASE to HEAD, with BASE from $AFFECTED_BASE. Without it, on a
 # pull_request event, the checkout is the merge of the head into the base,
-# so BASE is HEAD^1. Every other event prints "all": main, the nightly and
-# a manual run test every package.
+# so BASE is HEAD^1. Other events without an explicit base print "all".
 #
 # A file changes the package of the nearest folder above it that holds Go
 # files, so testdata and embedded files count for their package. A file that

@@ -1,6 +1,7 @@
 package session
 
 import (
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -319,6 +320,13 @@ type foregroundInfo struct {
 	group    func(yield func(foregroundInfo) bool)
 	hint     func() string
 	shellPID int
+}
+
+func guestForeground(exe string, argv []string) foregroundInfo {
+	if len(argv) == 0 {
+		return foregroundInfo{}
+	}
+	return foregroundInfo{comm: filepath.Base(argv[0]), argv: argv, exe: exe, pid: 1, shellPID: 1}
 }
 
 func (i foregroundInfo) proc() harness.ProcInfo {

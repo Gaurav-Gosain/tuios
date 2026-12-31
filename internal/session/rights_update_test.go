@@ -110,10 +110,10 @@ func TestAnUpdateTakesNothingFromPanesThatRun(t *testing.T) {
 			setGrantsAsPerson(t, d, worker, "read", "write")
 			sess := d.manager.GetSession("a")
 			sess.saveGrants(plain, nil, "", false)
-			d.manager.grants.set(plain, nil)
+			d.giveRights(plain, nil)
 			more := GrantRead | GrantWrite | GrantRespond
 			sess.saveGrants(given, &more, "", false)
-			d.manager.grants.set(given, &more)
+			d.giveRights(given, &more)
 
 			update(t, d, "a")
 			wantHeld(t, d, "the agent on the default", plain, GrantAdmin)

@@ -212,7 +212,7 @@ func TestOnlyThePersonTrustsARepository(t *testing.T) {
 	f := newTrustFixture(t)
 	sess, a, _ := twoWindowSession(t, f.d, "crew")
 	all := GrantAdmin | GrantRespond
-	f.d.manager.grants.set(a, &all)
+	f.d.giveRights(a, &all)
 	calls := []map[string]any{
 		{"action": "add", "repo": f.repo},
 		{"action": "add", "session": sess.Name(), "window": a},

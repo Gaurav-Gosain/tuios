@@ -396,16 +396,24 @@ differential:
     {{ NICE }} {{ TASKSET }} go test -tags differential ./vt/ -run TestDifferential -v
 
 # Needs the Lean toolchain: elan in ~/.elan/bin (spec/tasks/README.md).
-# Check the Lean models of the task cards and the pane grants, and compare them with the Go code
+# Check the Lean models of the task cards, the pane grants and the TRP door, and compare them with the Go code
 [group('test')]
 spec *args:
     #!/usr/bin/env bash
     set -euo pipefail
-    for model in tasks grants; do
+    for model in tasks grants gate; do
         (cd {{ quote(root / "spec") }}/"$model" && PATH="$HOME/.elan/bin:$PATH" {{ NICE }} {{ TASKSET }} lake build)
     done
     cd {{ quote(root) }}
     {{ NICE }} {{ TASKSET }} go test -tags spec -count=1 -run 'TestTaskMoveMatchesLeanModel|TestGrantsMatchLeanModel' ./internal/session/ "$@"
+    cd trp
+    {{ NICE }} {{ TASKSET }} go test -tags spec -count=1 -run TestGateMatchesLeanModel ./transport/
+
+# Example: just sim -run TestASilentLinkIsFound -count=20
+# Run the simulations: a real daemon and clients in memory, on a virtual clock
+[group('test')]
+sim *args:
+    {{ NICE }} {{ TASKSET }} go test -tags sim -count=1 ./internal/simworld/ {{ args }}
 
 # Example: just fuzz FuzzEmulatorScript 10m
 # Run one fuzz target

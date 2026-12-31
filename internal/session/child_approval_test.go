@@ -23,7 +23,7 @@ import (
 func TestNoPaneAnswersAChildAgentsApproval(t *testing.T) {
 	d, sp, a1, a2, b1 := scopeFixture(t)
 	all := GrantAdmin | GrantRespond
-	if !d.manager.grants.set(a1, &all) {
+	if !d.giveRights(a1, &all) {
 		t.Fatalf("pane %s is not in the grant table", a1)
 	}
 	var asPane atomic.Bool
