@@ -408,7 +408,7 @@ func (m *OS) drawFilesRows(c *ckCanvas, pal *chromekit.Palette, s *filesSide, b 
 		en := s.Entries[idx]
 		ry := y + i
 		drawn++
-		st := sidebarRowState{Cursor: at == s.cursor && keys}
+		st := sidebarRowState{Cursor: at == s.cursor && keys, Focused: keys}
 		switch {
 		case st.Cursor:
 			c.fill(b.x, ry, b.w, 1, ckColor(pal.RowSel))
