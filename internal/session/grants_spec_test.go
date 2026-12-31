@@ -163,7 +163,7 @@ func newGrantUniverse(t *testing.T) *gsUniverse {
 			u.pane = append(u.pane, w.ID)
 			u.ids[sym] = w.ID
 			u.names[w.ID] = sym
-			if !d.manager.grants.set(w.ID, nil) {
+			if !d.giveRights(w.ID, nil) {
 				t.Fatalf("window %s has no entry in the grant table", w.ID)
 			}
 		}
@@ -239,7 +239,7 @@ func (u *gsUniverse) apply(t *testing.T, s gsState) {
 
 func (u *gsUniverse) applyGrants(t *testing.T, s gsState) {
 	for _, p := range s.Panes {
-		if !u.d.manager.grants.set(u.real(p.ID), gsGrantBits(p.Grants)) {
+		if !u.d.giveRights(u.real(p.ID), gsGrantBits(p.Grants)) {
 			t.Fatalf("window %s has no entry in the grant table", p.ID)
 		}
 	}

@@ -46,6 +46,12 @@ func startTestDaemonWith(t testing.TB, cfg *DaemonConfig) (*Daemon, string) {
 	return d, sp
 }
 
+func (d *Daemon) giveRights(window string, g *Grants) bool {
+	d.birthMu.Lock()
+	defer d.birthMu.Unlock()
+	return d.manager.grants.set(window, g)
+}
+
 func (d *Daemon) setApprovalPeer(place peerPlacer) {
 	if place == nil {
 		d.approvalPeer.Store(nil)

@@ -26,7 +26,7 @@ func newAccessFixture(t *testing.T, setup ...func(*Daemon)) *accessFixture {
 
 func (f *accessFixture) hold(window string, g Grants) {
 	f.t.Helper()
-	if !f.d.manager.grants.set(window, &g) {
+	if !f.d.giveRights(window, &g) {
 		f.t.Fatal("the pane has no process to hold grants")
 	}
 }

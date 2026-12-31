@@ -137,12 +137,12 @@ func TestWaitAnyChecksEachCondition(t *testing.T) {
 func TestWaitAnyRevokedWhileQuiet(t *testing.T) {
 	d, sp, caller, target, _ := scopeFixture(t)
 	d.setApprovalPeer(func(*connState) (bool, string) { return true, caller })
-	d.manager.grants.set(caller, new(GrantRead))
+	d.giveRights(caller, new(GrantRead))
 	c := dialVerb(t, sp)
 	before := waitSubscriptions(d)
 	c.send(t, fmt.Sprintf(`{"id":1,"verb":"wait-for","params":{"condition":"any","conditions":[{"condition":"window-output","window":%q,"pattern":"FIRST_MARK"},{"condition":"window-output","window":%q,"pattern":"SECOND_MARK"}],"timeout":10000}}`, target, target))
 	waitForSubscribers(t, d, before+2)
-	d.manager.grants.set(caller, new(Grants))
+	d.giveRights(caller, new(Grants))
 	mustRefuse(t, c.readResp(t), ErrVerbForbidden, "quiet wait")
 	waitFor(t, "subscriptions removed", func() bool {
 		return waitSubscriptions(d) == before

@@ -19,7 +19,6 @@ const (
 	tokRefused
 )
 
-
 const tokenVerbSpec = `hello:client=I,version=I,protocol=I,term=I,color_term=I
 list-verbs:verb=I
 list-keys:

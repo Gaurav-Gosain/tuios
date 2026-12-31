@@ -64,8 +64,8 @@ func TestAWaitChecksTheAccessOfAPaneAgain(t *testing.T) {
 	}
 	id, answer := answeringAgent(t, d, sp, sess, a2)
 	d.setApprovalPeer(func(*connState) (bool, string) { return true, a1 })
-	d.manager.grants.set(w3.ID, new(Grants))
-	give := func(g Grants) { d.manager.grants.set(a1, &g) }
+	d.giveRights(w3.ID, new(Grants))
+	give := func(g Grants) { d.giveRights(a1, &g) }
 	typeAfter := func() { _, _ = sess.GetPTY(w3.PTYID).Write([]byte("echo " + afterCut + "\r")) }
 	for _, tc := range []struct {
 		verb   string
@@ -113,8 +113,8 @@ func TestAWaitKeepsItsResultWhenOnlyTheTargetChanged(t *testing.T) {
 	sess := d.manager.GetSession("a")
 	d.setApprovalPeer(func(*connState) (bool, string) { return true, a1 })
 	g := GrantRead | GrantWrite
-	d.manager.grants.set(a1, &g)
-	d.manager.grants.set(a2, new(Grants))
+	d.giveRights(a1, &g)
+	d.giveRights(a2, new(Grants))
 	resp := waitThrough(t, dialVerb(t, sp), "ask-agent", map[string]any{"window": a2, "text": "sleep 2; echo reply_text", "settle": 1500, "timeout": 15000}, func() {
 		if err := sess.SetDaemonWindowAgentState(a2, AgentStateNeedsInput, "allow it?"); err != nil {
 			t.Error(err)
@@ -177,7 +177,7 @@ func TestAVerbThatRanLongChecksTheLinkPolicyAgain(t *testing.T) {
 func TestAWaitKeepsItsResultWhenTheSessionIsRenamed(t *testing.T) {
 	d, sp, a1, a2, _ := scopeFixture(t)
 	d.setApprovalPeer(func(*connState) (bool, string) { return true, a1 })
-	d.manager.grants.set(a1, new(GrantRead))
+	d.giveRights(a1, new(GrantRead))
 	sess := d.manager.GetSession("a")
 	w, _ := findWindowState(sess.GetState(), a2)
 	resp := waitThrough(t, dialVerb(t, sp), "wait-for", map[string]any{"condition": "window-output", "session": "a", "window": a2, "pattern": "after_rename", "timeout": 15000}, func() {
@@ -208,7 +208,7 @@ func TestAWaitChecksTheReachAgain(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			d, sp, a1, a2, _ := scopeFixture(t)
 			d.setApprovalPeer(func(*connState) (bool, string) { return true, a1 })
-			d.manager.grants.set(a1, &tc.held)
+			d.giveRights(a1, &tc.held)
 			c := dialVerb(t, sp)
 			if tc.own {
 				restrict(t, c, map[string]any{"scope": "own"})
@@ -238,7 +238,7 @@ func TestAWaitChecksTheReachAgain(t *testing.T) {
 func TestAShortVerbChecksOnce(t *testing.T) {
 	d, _, a1, _, _ := scopeFixture(t)
 	d.setApprovalPeer(func(*connState) (bool, string) { return true, a1 })
-	d.manager.grants.set(a1, new(Grants))
+	d.giveRights(a1, new(Grants))
 	d.settle()
 	cs := &connState{}
 	a := d.admission("capture-pane")
@@ -250,7 +250,7 @@ func TestAShortVerbChecksOnce(t *testing.T) {
 	if d.accessTaken(cs, late) == nil {
 		t.Error("a verb that ran for two seconds was not checked again")
 	}
-	d.manager.grants.set(a1, new(Grants))
+	d.giveRights(a1, new(Grants))
 	if d.accessTaken(cs, a) == nil {
 		t.Error("the rights changed, and the verb was not checked again")
 	}
@@ -264,7 +264,7 @@ func TestAWaitChecksACallerThatHeldEveryRight(t *testing.T) {
 			d, sp, a1, a2, _ := scopeFixture(t)
 			d.setApprovalPeer(func(*connState) (bool, string) { return true, a1 })
 			if !byDefault {
-				d.manager.grants.set(a1, new(GrantAdmin))
+				d.giveRights(a1, new(GrantAdmin))
 			}
 			sess := d.manager.GetSession("a")
 			w, _ := findWindowState(sess.GetState(), a2)
@@ -274,7 +274,7 @@ func TestAWaitChecksACallerThatHeldEveryRight(t *testing.T) {
 				d.setApprovalPeer(func(*connState) (bool, string) { return false, "" })
 				result(t, callP(dialVerb(t, sp), t, "move-window", map[string]any{"session": "a", "window": a2, "to_session": "b"}))
 				d.setApprovalPeer(func(*connState) (bool, string) { return true, a1 })
-				d.manager.grants.set(a1, new(GrantRead))
+				d.giveRights(a1, new(GrantRead))
 				_, _ = pty.Write([]byte("echo " + afterCut + "\r"))
 			}))
 		})
@@ -288,7 +288,7 @@ func TestAnAnswerThatWasGivenIsReported(t *testing.T) {
 	f := newLeadFixture(t, "claude-code", "tool")
 	id := f.promptID()
 	result(t, f.hand(id))
-	f.d.manager.grants.set(f.lead, new(GrantRead|GrantWrite))
+	f.d.giveRights(f.lead, new(GrantRead|GrantWrite))
 	stop, done := make(chan struct{}), make(chan struct{})
 	go func() {
 		defer close(done)
@@ -297,7 +297,7 @@ func TestAnAnswerThatWasGivenIsReported(t *testing.T) {
 			case <-stop:
 				return
 			case <-time.After(5 * time.Millisecond):
-				f.d.manager.grants.set("some-other-pane", new(GrantRead))
+				f.d.giveRights("some-other-pane", new(GrantRead))
 			}
 		}
 	}()

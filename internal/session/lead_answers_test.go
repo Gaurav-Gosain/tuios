@@ -31,7 +31,7 @@ func newLeadFixture(t *testing.T, harnessID, mode string, setup ...func(*Daemon)
 	f.blockedAgent = startBlockedAgent(t, d, sp, "crew", harnessID, mode)
 	f.lead = f.other
 	all := GrantAdmin | GrantRespond
-	d.manager.grants.set(f.lead, &all)
+	d.giveRights(f.lead, &all)
 	f.linkChild(f.window, f.lead)
 	return f
 }
@@ -118,7 +118,7 @@ func TestOnlyThePersonLetsALeadAnswer(t *testing.T) {
 	f := newLeadFixture(t, "codex", "trust")
 	id := f.promptID()
 	for _, g := range []Grants{GrantRead | GrantWrite, GrantAdmin, GrantAdmin | GrantRespond} {
-		f.d.manager.grants.set(f.lead, &g)
+		f.d.giveRights(f.lead, &g)
 		f.refused("an answer with the setting off and "+g.String(), f.answer(f.lead, "approve", id), ErrVerbForbidden,
 			"child agent", "tuios set-lead-answers -s crew -w "+shortWindowID(f.lead)+" --allow startup")
 	}
@@ -160,13 +160,13 @@ func TestALeadAnswersOnlyForItsOwnChildren(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		f.d.manager.grants.set(w.ID, &all)
+		f.d.giveRights(w.ID, &all)
 		return w.ID
 	}
 	sibling, top := add("sibling"), add("top")
 	f.linkChild(sibling, f.lead)
 	f.linkChild(f.lead, top)
-	f.d.manager.grants.set(f.window, &all)
+	f.d.giveRights(f.window, &all)
 	f.let("startup", "tools")
 	id := f.promptID()
 
@@ -230,7 +230,7 @@ func TestALeadAnswersOnlyAPromptItHasRead(t *testing.T) {
 	}
 
 	few := GrantRead | GrantWrite
-	f.d.manager.grants.set(f.lead, &few)
+	f.d.giveRights(f.lead, &few)
 	res := result(t, f.answer(f.lead, "approve", id))
 	if res["by_pane"] != f.lead {
 		t.Errorf("by_pane is %v, want the lead", res["by_pane"])
@@ -350,12 +350,12 @@ func TestOneRuleSaysWhoTheParentIs(t *testing.T) {
 func TestAParentWithFewGrantsAnswersAQuestion(t *testing.T) {
 	f := newLeadFixture(t, "claude-code", "question")
 	few := agentChildGrants
-	f.d.manager.grants.set(f.lead, &few)
+	f.d.giveRights(f.lead, &few)
 	w, err := f.sess.AddDaemonWindow("sibling", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.d.manager.grants.set(w.ID, &few)
+	f.d.giveRights(w.ID, &few)
 	f.linkChild(w.ID, f.lead)
 	ask := func(caller string) map[string]any {
 		return f.as(caller, "respond", map[string]any{"session": "crew", "window": f.window, "action": "choose", "value": "1"})

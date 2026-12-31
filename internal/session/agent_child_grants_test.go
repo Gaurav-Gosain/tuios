@@ -122,7 +122,7 @@ func TestALimitedAgentMailsItsLead(t *testing.T) {
 	ref := PaneRef{Session: "a", Window: lead}
 	d.manager.GetSession("b").setAgentParent(worker, &agentParent{ref: ref, link: AgentLink{Root: ref, Depth: 1}})
 	limits := agentChildGrants
-	d.manager.grants.set(worker, &limits)
+	d.giveRights(worker, &limits)
 	d.manager.GetSession("b").saveGrants(worker, &limits, "", false)
 	d.setApprovalPeer(func(*connState) (bool, string) { return true, worker })
 	c := dialVerb(t, sp)
@@ -188,7 +188,7 @@ func TestAWorkerOpensAPaneThatIsHeldLikeItself(t *testing.T) {
 	sess := d.manager.GetSession("b")
 	ref := PaneRef{Session: "a", Window: lead}
 	sess.setAgentParent(worker, &agentParent{ref: ref, link: AgentLink{Root: ref, Depth: 1}, chainDepth: 1})
-	d.manager.grants.set(worker, &limits)
+	d.giveRights(worker, &limits)
 	sess.saveGrants(worker, &limits, "", false)
 	d.access.mu.Lock()
 	d.access.records = append(d.access.records, &accessRecord{ID: "extra", State: AccessAllowed, Kind: AccessPane, Access: "files", Scope: AccessAlways, Window: worker})
@@ -229,13 +229,13 @@ func TestAWorkerOpensAPaneThatIsHeldLikeItself(t *testing.T) {
 	}
 	wantForbidden(t, "a split", callP(dialVerb(t, sp), t, "split-window", map[string]any{"direction": "vertical"}))
 	person := GrantRead | GrantWrite | GrantFan
-	d.manager.grants.set(worker, &person)
+	d.giveRights(worker, &person)
 	wantForbidden(t, "a pane that the person limited", open(worker, map[string]any{}))
-	d.manager.grants.set(worker, &limits)
+	d.giveRights(worker, &limits)
 	setStrict(d, "read", "write", "fan")
 	wantForbidden(t, "a pane under the strict list", open(worker, map[string]any{}))
 	d.manager.SetPanePermissions(config.PermissionsConfig{}.Resolve())
-	d.manager.grants.set(lead, &limits)
+	d.giveRights(lead, &limits)
 	wantForbidden(t, "a pane that no agent started", open(lead, map[string]any{}))
 
 	saved := sess.ResurrectionState()
@@ -257,7 +257,7 @@ func TestEveryRefusalNamesTheSourceOfTheGrants(t *testing.T) {
 	ref := PaneRef{Session: "a", Window: lead}
 	d.manager.GetSession("b").setAgentParent(worker, &agentParent{ref: ref, link: AgentLink{Root: ref, Depth: 1}})
 	limits := agentChildGrants
-	d.manager.grants.set(worker, &limits)
+	d.giveRights(worker, &limits)
 	d.manager.GetSession("b").saveGrants(worker, &limits, "", false)
 	d.setApprovalPeer(func(*connState) (bool, string) { return true, worker })
 	c := dialVerb(t, sp)
@@ -331,7 +331,7 @@ func TestARefusalSaysWhereEachGrantCameFrom(t *testing.T) {
 	})
 	says("a lead on another machine", held+", which it got when an agent on box started it.", "")
 	d.manager.SetPanePermissions(config.ResolvedPermissions{Strict: true, Grants: []string{"read"}})
-	d.manager.grants.set(worker, nil)
+	d.giveRights(worker, nil)
 	d.manager.grants.setExtra(worker, []paneExtra{{grants: GrantFiles}})
 	says("the strict default", "read, the default of [agents.permissions]. The person also allowed files on request", "read,files")
 }

@@ -398,7 +398,7 @@ func wantHeld(t *testing.T, d *Daemon, when, id string, want Grants) {
 // child below loses them too.
 func TestAClosedPaneStillHoldsItsChildrenDown(t *testing.T) {
 	d, top, _, _, _ := rightsFixture(t)
-	d.manager.grants.set(top, nil)
+	d.giveRights(top, nil)
 	middle := opens(t, d, top, "a")
 	child := opens(t, d, middle, "kids")
 	setGrantsAsPerson(t, d, middle, "read", "write", "mail")
@@ -427,7 +427,7 @@ func TestAClosedPaneStillHoldsItsChildrenDown(t *testing.T) {
 // above the rail pane.
 func TestAPaneThatDoesNotComeBackCountsAsClosed(t *testing.T) {
 	d, top, _, repo, fanned := rightsFixture(t)
-	d.manager.grants.set(top, nil)
+	d.giveRights(top, nil)
 	opens(t, d, top, "kids")
 	params := birthVerbs(repo, top, "rail", fanned)["rail-pane"].params
 	params["session"] = "kids"
@@ -463,7 +463,7 @@ func TestALimitForAgentsReachesTheOnesThatRun(t *testing.T) {
 		d.proposeLimits(l, true)
 	}
 	mode("open")
-	d.manager.grants.set(worker, nil)
+	d.giveRights(worker, nil)
 	agentCaller(t, d, "a", worker)
 	d.setApprovalPeer(as(worker, "person"))
 	out, verr := callHandler(d, "start-agent", map[string]any{"session": "a", "agent": "sleep 600", "no_wait": true})
@@ -642,7 +642,7 @@ func TestALinkCountsAfterARestart(t *testing.T) {
 // a restart. The agent of the card starts with what is left.
 func TestACardFollowsItsWriter(t *testing.T) {
 	d, top, _, _, _ := rightsFixture(t)
-	d.manager.grants.set(top, nil)
+	d.giveRights(top, nil)
 	writer := opens(t, d, top, "writers")
 	card := func(title string) *TaskState {
 		t.Helper()
@@ -712,7 +712,7 @@ func TestACardFollowsItsWriter(t *testing.T) {
 // comes back. The child still loses what the pane above loses after that.
 func TestARestoreIsNotReadHalfWay(t *testing.T) {
 	d, top, _, _, _ := rightsFixture(t)
-	d.manager.grants.set(top, nil)
+	d.giveRights(top, nil)
 	middle := opens(t, d, top, "a")
 	child := opens(t, d, middle, "kids")
 	closePane(t, d, middle)
@@ -794,7 +794,7 @@ func TestAClosedOpenerCountsForAChildThatSleeps(t *testing.T) {
 	for _, how := range []string{"later", "after a restart", "after a restart that read the saved sessions", "after a crash at the close"} {
 		t.Run(how, func(t *testing.T) {
 			d, top, _, _, _ := rightsFixture(t)
-			d.manager.grants.set(top, nil)
+			d.giveRights(top, nil)
 			middle := opens(t, d, top, "a")
 			child := opens(t, d, middle, "kids")
 			saved := d.manager.GetSession("kids").ResurrectionState()
@@ -856,7 +856,7 @@ func TestTheRightsOfAClosedPaneGoWithItsChildren(t *testing.T) {
 func closedPaneGoes(t *testing.T, stillEnds bool) {
 	t.Helper()
 	d, top, _, _, _ := rightsFixture(t)
-	d.manager.grants.set(top, nil)
+	d.giveRights(top, nil)
 	middle := opens(t, d, top, "mid")
 	child := opens(t, d, middle, "kids")
 	states := map[string]*SessionState{}
@@ -920,7 +920,7 @@ func closedPaneGoes(t *testing.T, stillEnds bool) {
 // saves it.
 func TestALimitIsOnTheDiskBeforeTheAnswer(t *testing.T) {
 	d, top, _, _, _ := rightsFixture(t)
-	d.manager.grants.set(top, nil)
+	d.giveRights(top, nil)
 	middle := opens(t, d, top, "a")
 	child := opens(t, d, middle, "kids")
 	below := opens(t, d, child, "far")
@@ -984,7 +984,7 @@ func TestALimitIsOnTheDiskBeforeTheAnswer(t *testing.T) {
 // The daemon dies, and the saved session of the child is still the old one.
 func TestACrashAfterTheCloseBringsNothingBack(t *testing.T) {
 	d, top, _, _, _ := rightsFixture(t)
-	d.manager.grants.set(top, nil)
+	d.giveRights(top, nil)
 	middle := opens(t, d, top, "a")
 	child := opens(t, d, middle, "kids")
 	old := d.manager.GetSession("kids").ResurrectionState()
@@ -1024,7 +1024,7 @@ func TestTheSmallerOfTheSavedAndTheRunningGrantsCounts(t *testing.T) {
 		runs  *Grants
 	}{{[]string{"read"}, nil}, {[]string{"read"}, new(GrantRead | GrantWrite)}, {[]string{"read", "write"}, new(GrantRead)}} {
 		d, top, _, _, _ := rightsFixture(t)
-		d.manager.grants.set(top, nil)
+		d.giveRights(top, nil)
 		child := opens(t, d, top, "kids")
 		saved := d.manager.GetSession("kids").ResurrectionState()
 		for i := range saved.Windows {

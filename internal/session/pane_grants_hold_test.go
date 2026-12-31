@@ -133,7 +133,7 @@ func TestAnUnreadableCallerIsHeldToTheStrictDefault(t *testing.T) {
 	}
 	d.manager.SetPanePermissions(config.ResolvedPermissions{})
 	g := GrantRead
-	d.manager.grants.set(a1, &g)
+	d.giveRights(a1, &g)
 	if _, verr := d.checkGrants(&connState{clientID: "gone3", peerPID: deadPID(t)}, "kill-session", json.RawMessage(`{"session":"b"}`)); verr == nil {
 		t.Error("kill-session from a caller that cannot be read was passed under open")
 	}

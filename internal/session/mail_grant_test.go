@@ -147,7 +147,7 @@ func TestMailGrantWakesWithTheFixedLineOnly(t *testing.T) {
 
 	target.AgentState = AgentStateIdle
 	g := GrantRead | GrantWrite
-	d.manager.grants.set(a1, &g)
+	d.giveRights(a1, &g)
 	if why := d.queueOriginRefusal(&queueEntry{origin: origin, mailWake: true}, sess, target); why == "" {
 		t.Error("a mail wake into another session passed without the mail grant")
 	}

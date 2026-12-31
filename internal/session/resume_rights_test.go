@@ -42,7 +42,7 @@ func TestAnAgentInANewPaneHasTheRightsOfItsOldPane(t *testing.T) {
 			changePane(func(w *WindowState) {
 				w.OpenedBy, w.Grants, w.GrantsBy = lead, grantNamesPtr(tc.given), tc.by
 			})
-			e.d.manager.grants.set(id, tc.given)
+			e.d.giveRights(id, tc.given)
 			e.d.settle()
 			was, explicit := e.d.manager.grants.effective(id)
 			e.write(pty, "echo ran; ")
@@ -62,7 +62,7 @@ func TestAnAgentInANewPaneHasTheRightsOfItsOldPane(t *testing.T) {
 			if tc.by == grantsByPerson {
 				return
 			}
-			e.d.manager.grants.set(lead, new(Grants))
+			e.d.giveRights(lead, new(Grants))
 			e.d.settle()
 			if now, _ := e.d.manager.grants.effective(fresh); now&^GrantUI != 0 {
 				t.Errorf("the pane that started the agent lost its rights, and the agent still holds %v", now)

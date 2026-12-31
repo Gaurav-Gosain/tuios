@@ -168,7 +168,7 @@ func bornGrants(t *testing.T, d *Daemon, verb string, out any, verr *verbError) 
 // child of an agent what start-agent gives it, here and over a link.
 func TestAWorktreeWithAnAgentIsAnAgentStart(t *testing.T) {
 	d, _, lead, repo := birthFixture(t)
-	d.manager.grants.set(lead, nil)
+	d.giveRights(lead, nil)
 	agentCaller(t, d, "a", lead)
 	params := func(branch string) map[string]any {
 		return map[string]any{"repo": repo, "branch": branch, "command": []string{"sleep", "600"}}
@@ -242,7 +242,7 @@ func TestALinkedRepositoryCountsWhereItIs(t *testing.T) {
 	}
 	agentCaller(t, d, "a", worker)
 	limits := agentChildGrants
-	d.manager.grants.set(worker, &limits)
+	d.giveRights(worker, &limits)
 	for _, dir := range []string{trap, jjTrap, jjStore} {
 		for verb, params := range map[string]map[string]any{
 			"fan":          {"repo": dir, "name": "out", "count": 1, "agent": "sleep 600", "prompt": "x"},
@@ -269,7 +269,7 @@ func TestALinkedRepositoryCountsWhereItIs(t *testing.T) {
 func TestARepositoryReplacedDuringTheCallStartsNoPane(t *testing.T) {
 	d, _, worker, repo := birthFixture(t)
 	limits := agentChildGrants
-	d.manager.grants.set(worker, &limits)
+	d.giveRights(worker, &limits)
 	far, git, kept := testutil.GitRepo(t), filepath.Join(repo, ".git"), filepath.Join(repo, "kept")
 	cs := &connState{clientID: "swap", done: make(chan struct{}), peerPID: os.Getpid()}
 	at, verr := d.boundRepo(cs, "fan", repo)
@@ -311,7 +311,7 @@ func TestARepositoryReplacedDuringTheCallStartsNoPane(t *testing.T) {
 func TestTheHerdrSocketHoldsTheSameLimits(t *testing.T) {
 	d, sp, worker, repo := birthFixture(t)
 	limits := agentChildGrants
-	d.manager.grants.set(worker, &limits)
+	d.giveRights(worker, &limits)
 	agentCaller(t, d, "a", worker)
 	lead := PaneRef{Session: "a", Window: d.manager.GetSession("a").GetState().Windows[1].ID}
 	d.manager.GetSession("a").setAgentParent(worker, &agentParent{ref: lead, link: AgentLink{Root: lead, Depth: 1}, chainDepth: 1})
@@ -342,7 +342,7 @@ func TestTheHerdrSocketHoldsTheSameLimits(t *testing.T) {
 func TestAPlaceForWorktreesFromTheFileWaits(t *testing.T) {
 	d, _, worker, repo := birthFixture(t)
 	limits := agentChildGrants
-	d.manager.grants.set(worker, &limits)
+	d.giveRights(worker, &limits)
 	far := t.TempDir()
 	reloadFile(t, d, "[worktree]\npath = \""+filepath.Join(far, "{{ branch | slug }}")+"\"\n")
 	if _, verr := callHandler(d, "fan", map[string]any{"repo": repo, "name": "in", "count": 1, "agent": "sleep 600", "prompt": "x"}); verr != nil {
@@ -435,7 +435,7 @@ func TestLessForAPaneIsLessForItsChildren(t *testing.T) {
 		}
 	}
 
-	d.manager.grants.set(worker, nil)
+	d.giveRights(worker, nil)
 	late := open(worker)
 	reloadFile(t, d, "[agents.permissions]\nmode = \"strict\"\ngrants = [\"read\"]\n")
 	if held, _ := d.manager.grants.effective(late); held != GrantRead {
@@ -475,7 +475,7 @@ func TestAChildBornInTheMomentOfTheChangeHoldsNoMore(t *testing.T) {
 	}
 	none("between the birth and the record", id)
 	for range 10 {
-		d.manager.grants.set(worker, nil)
+		d.giveRights(worker, nil)
 		taken := make(chan struct{})
 		go func() { defer close(taken); take() }()
 		id, verr := open()

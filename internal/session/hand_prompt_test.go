@@ -40,7 +40,7 @@ func TestOnlyThePersonHandsOverAPrompt(t *testing.T) {
 	id := f.promptID()
 	p := map[string]any{"session": "crew", "window": f.window, "prompt_id": id}
 	for _, g := range []Grants{GrantRead | GrantWrite, GrantAdmin | GrantRespond} {
-		f.d.manager.grants.set(f.lead, &g)
+		f.d.giveRights(f.lead, &g)
 		f.refused("the lead", f.as(f.lead, "let-lead-answer", p), ErrVerbForbidden, "for the person")
 		f.refused("the child", f.as(f.window, "let-lead-answer", p), ErrVerbForbidden, "for the person")
 	}
@@ -169,7 +169,7 @@ func TestOnlyTheLeadThatStartedItGetsThePrompt(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		f.d.manager.grants.set(w.ID, &all)
+		f.d.giveRights(w.ID, &all)
 		others[name] = w.ID
 	}
 	f.linkChild(others["sibling"], f.lead)

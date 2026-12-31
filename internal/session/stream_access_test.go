@@ -40,10 +40,10 @@ func TestAStreamEndsWhenItsCallerMayNotReadAnyMore(t *testing.T) {
 		t.Run(map[bool]string{false: "with an event", true: "with no event"}[quiet], func(t *testing.T) {
 			d, sp, a1, a2, _ := scopeFixture(t)
 			d.setApprovalPeer(func(*connState) (bool, string) { return true, a1 })
-			d.manager.grants.set(a1, new(GrantRead))
+			d.giveRights(a1, new(GrantRead))
 			c := dialVerb(t, sp)
 			openStream(t, c, map[string]any{"types": []string{EventAgentMessage}})
-			d.manager.grants.set(a1, new(Grants))
+			d.giveRights(a1, new(Grants))
 			if !quiet {
 				message(d, a2)
 			}
@@ -80,14 +80,14 @@ func TestAStreamEndsWhenItsCallerMayNotReadAnyMore(t *testing.T) {
 func TestAStreamLosesOnlyWhatItsCallerLost(t *testing.T) {
 	d, sp, a1, a2, b1 := scopeFixture(t)
 	d.setApprovalPeer(func(*connState) (bool, string) { return true, a1 })
-	d.manager.grants.set(a1, new(GrantAdmin))
+	d.giveRights(a1, new(GrantAdmin))
 	c := dialVerb(t, sp)
 	openStream(t, c, map[string]any{"types": []string{EventAgentMessage}, "hosts": true})
 	d.events.publish(streamEvent{Type: EventAgentMessage, Session: "b", Window: b1, Title: "before"})
 	if ev := readEvent(t, c); ev["title"] != "before" {
 		t.Fatalf("setup: the stream wrote %v", ev)
 	}
-	d.manager.grants.set(a1, new(GrantRead))
+	d.giveRights(a1, new(GrantRead))
 	d.events.publish(streamEvent{Type: EventAgentMessage, Session: "b", Window: b1, Title: afterCut})
 	d.events.publish(streamEvent{Type: EventAgentMessage, Session: "a", Window: a2, Title: "own"})
 	if ev := readEvent(t, c); ev["title"] != "own" {
@@ -101,7 +101,7 @@ func TestAStreamOfThePersonGoesOn(t *testing.T) {
 	d, sp, a1, _, b1 := scopeFixture(t)
 	c := dialVerb(t, sp)
 	openStream(t, c, map[string]any{"types": []string{EventAgentMessage}})
-	d.manager.grants.set(a1, new(Grants))
+	d.giveRights(a1, new(Grants))
 	d.events.publish(streamEvent{Type: EventAgentMessage, Session: "b", Window: b1, Title: "still here"})
 	if ev := readEvent(t, c); ev["title"] != "still here" {
 		t.Errorf("the stream of the person wrote %v", ev)
@@ -132,7 +132,7 @@ func TestAStreamChecksOnlyAfterAChange(t *testing.T) {
 func TestAHerdrStreamEndsWhenItsCallerMayNotReadAnyMore(t *testing.T) {
 	d, sp, a1, _, _ := scopeFixture(t)
 	d.setApprovalPeer(func(*connState) (bool, string) { return true, a1 })
-	d.manager.grants.set(a1, new(GrantRead))
+	d.giveRights(a1, new(GrantRead))
 	conn, err := net.Dial("unix", HerdrSocketPath(sp))
 	if err != nil {
 		t.Fatal(err)
@@ -145,7 +145,7 @@ func TestAHerdrStreamEndsWhenItsCallerMayNotReadAnyMore(t *testing.T) {
 	if ack, _ := r.ReadString('\n'); !strings.Contains(ack, "subscription_started") {
 		t.Fatalf("setup: events.subscribe answered %s", ack)
 	}
-	d.manager.grants.set(a1, new(Grants))
+	d.giveRights(a1, new(Grants))
 	line, _ := r.ReadString('\n')
 	if !strings.Contains(line, "forbidden") || !strings.Contains(line, "this event stream ended") {
 		t.Errorf("the stream wrote %q, want its end with the reason", line)

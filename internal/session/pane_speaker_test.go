@@ -105,7 +105,7 @@ func TestAConnectionLosesItsPaneWithItsProcess(t *testing.T) {
 	d, _, a1, _, b1 := scopeFixture(t)
 	setStrict(d, "read")
 	admin := Grants(GrantAdmin)
-	d.manager.grants.set(b1, &admin)
+	d.giveRights(b1, &admin)
 	for _, first := range []string{"", "pane-grants", "restrict-connection"} {
 		for _, verb := range []string{"pane-grants", "restrict-connection"} {
 			where := "first " + first + ", then " + verb
@@ -176,7 +176,7 @@ func TestThePaneVariableProvesNoPane(t *testing.T) {
 	d, _, _, a2, b1 := scopeFixture(t)
 	setStrict(d, "read")
 	admin, none := Grants(GrantAdmin), Grants(0)
-	d.manager.grants.set(b1, &admin)
+	d.giveRights(b1, &admin)
 	cs := connOfPID(d, detachedProcess(t, envvars.PaneID+"="+b1))
 	if fromPane, window := d.peerPane(cs).pane(); !fromPane || window != "" {
 		t.Errorf("ASSERTION: TUIOS_PANE_ID alone speaks for %q (from a pane: %v)", window, fromPane)
@@ -198,7 +198,7 @@ func TestThePaneVariableProvesNoPane(t *testing.T) {
 		t.Errorf("a process with the token of pane b speaks for %q", window)
 	}
 
-	d.manager.grants.set(a2, &none)
+	d.giveRights(a2, &none)
 	if pa := d.paneAuthority(connOfPID(d, detachedProcess(t, envvars.PaneID+"="+a2))); pa == nil || pa.grants != 0 {
 		t.Errorf("ASSERTION: a process that left a pane with no grants holds %+v, want none", pa)
 	}
@@ -301,7 +301,7 @@ func TestNoVerbTakesACallerInDoubtForAPane(t *testing.T) {
 	d, _, a1, _, b1 := scopeFixture(t)
 	setStrict(d, "none")
 	admin := Grants(GrantAdmin)
-	d.manager.grants.set(b1, &admin)
+	d.giveRights(b1, &admin)
 
 	switched := connOfPID(d, sleepInPane(t, d, "a", a1))
 	endPeer(t, d, switched)
@@ -414,7 +414,7 @@ func TestAClosedPaneLeavesNoRights(t *testing.T) {
 			setStrict(d, tc.strict...)
 		}
 		none := Grants(0)
-		d.manager.grants.set(a1, &none)
+		d.giveRights(a1, &none)
 		cs := connOfPID(d, sleepInPane(t, d, "a", a1))
 		if tc.how == "exit" {
 			runInPane(t, d, d.manager.GetSession("a"), a1, "exit")
@@ -499,7 +499,7 @@ func TestTheEnvironmentPlacesAProcessOutsideThePanesTree(t *testing.T) {
 	skipWithoutPeerPID(t)
 	d, sp, a1, a2, b1 := scopeFixture(t)
 	read := Grants(GrantRead)
-	d.manager.grants.set(a2, &read)
+	d.giveRights(a2, &read)
 	env := []string{envvars.PaneID + "=" + a2, envvars.PaneToken + "=" + d.manager.PaneToken(a2), envvars.Socket + "=" + sp}
 	if by := d.peerPane(connOfPID(d, detachedProcess(t, env...))); by.window != a2 || by.via != "token" {
 		t.Errorf("ASSERTION: a process with the token of pane a2 is %+v", by)
@@ -784,7 +784,7 @@ func TestACallerWithoutAPidKeepsTheDefault(t *testing.T) {
 		t.Error("ASSERTION: a caller that may be in a pane acts as the person")
 	}
 	none := Grants(0)
-	d.manager.grants.set(a1, &none)
+	d.giveRights(a1, &none)
 	if verr := presentToken(d, cs, "pane-grants", a1); verr != nil {
 		t.Fatal(verr)
 	}
@@ -806,7 +806,7 @@ func TestACallerInSomePaneHoldsWhatEveryPaneHolds(t *testing.T) {
 			t.Errorf("ASSERTION: %s: a caller in some pane holds %v, want %v", when, got, want)
 		}
 	}
-	give := func(window string, g Grants) { d.manager.grants.set(window, &g) }
+	give := func(window string, g Grants) { d.giveRights(window, &g) }
 	capture := map[string]any{"session": "a", "window": a1}
 	holds("no pane is limited", GrantAdmin)
 	give(b1, GrantAdmin|GrantRespond)

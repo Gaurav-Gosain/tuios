@@ -72,7 +72,7 @@ func TestAPaneWithoutTheTargetsGrantsCannotCdIt(t *testing.T) {
 	if verr != nil {
 		t.Fatal(verr)
 	}
-	if !d.manager.grants.set(a2, &more) {
+	if !d.giveRights(a2, &more) {
 		t.Fatal("could not give the target more grants")
 	}
 	sess := d.manager.GetSession("a")
