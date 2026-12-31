@@ -106,8 +106,13 @@ func (a *App) tabsShown() []Tab {
 func (a *App) chooseMode() {
 	a.warmFonts()
 	a.scroll(false, func() {
-		column(s.Width(s.Fill), s.MaxWidth(520), s.AlignSelf(s.Center), s.PaddingTop(a.stepTop(24)), s.Gap(12)).Children(func() {
-			a.lead(fixed("Welcome to tuios"), fixed("Choose how to work on your machine."))
+		column(s.Width(s.Fill), s.MaxWidth(520), s.AlignSelf(s.Center), s.PaddingTop(a.stepTop(24)), s.Gap(12), s.When(func() bool { return a.scale() >= hugeText }, s.PaddingTop(0))).Children(func() {
+			compact := func() bool { return fewLetters(a.width()-2*margin, a.scale()) && a.scale() >= hugeText }
+			ui.Show(compact, func() {
+				txt("Welcome to tuios", font.Header, tone.Text).Role(ui.RoleHeading)
+			}, func() {
+				a.lead(fixed("Welcome to tuios"), fixed("Choose how to work on your machine."))
+			})
 			choice := func(name, words, icon string, only bool) {
 				tap(name, func() {
 					a.feel(FeelStep)
@@ -121,7 +126,12 @@ func (a *App) chooseMode() {
 					})
 					column(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(4)).Children(func() {
 						txt(name, font.Name, tone.Text)
-						txt(words, font.Line, tone.Text2)
+						txt(func() string {
+							if compact() && !only {
+								return "Answer agents."
+							}
+							return words
+						}, font.Line, tone.Text2)
 					})
 					Icon("chevron-right", 18, tone.Text3)
 				})
