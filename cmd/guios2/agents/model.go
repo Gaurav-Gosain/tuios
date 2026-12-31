@@ -1137,7 +1137,8 @@ func (c *Controller) FindAgentForSession(host, session string) (Row, bool) {
 
 // SendReply sends the composer text to the selected agent on its machine.
 func (c *Controller) SendReply(done func(error)) {
-	text := strings.TrimSpace(c.ReplyText.Peek())
+	draft := c.ReplyText.Peek()
+	text := strings.TrimSpace(draft)
 	atts := c.Attachments.Peek()
 	if text == "" && len(atts) == 0 {
 		return
@@ -1161,13 +1162,16 @@ func (c *Controller) SendReply(done func(error)) {
 	}
 	c.mu.Lock()
 	mc := c.machines[row.Host]
-	if mc == nil {
-		mc = c.machines[""]
-	}
 	c.mu.Unlock()
 	if mc == nil {
+		err := errors.New("The machine is offline. Reconnect before you send the reply.")
+		c.replyResult(row, draft, atts, err)
+		if done != nil {
+			done(err)
+		}
 		return
 	}
+	c.StatusText.Set("")
 	c.ReplyText.Set("")
 	c.Attachments.Set(nil)
 	c.AttachOpen.Set(false)
@@ -1183,19 +1187,31 @@ func (c *Controller) SendReply(done func(error)) {
 		}
 		c.post(func() {
 			c.Sending.Set(false)
-			if err != nil {
-				c.StatusText.Set(err.Error())
-				if c.Notify != nil {
-					c.Notify(err.Error())
-				}
-			} else if c.Notify != nil {
-				c.Notify("Sent reply to " + row.Name + ".")
-			}
+			c.replyResult(row, draft, atts, err)
 			if done != nil {
 				done(err)
 			}
 		})
 	}()
+}
+
+func (c *Controller) replyResult(row Row, draft string, attachments []string, err error) {
+	msg := "Queued reply for " + row.Name + "."
+	if err != nil {
+		msg = err.Error()
+	}
+	selected := c.Selected.Peek() == row.Key
+	if selected {
+		c.StatusErr.Set(err != nil)
+		c.StatusText.Set(msg)
+		if err != nil && c.ReplyText.Peek() == "" && len(c.Attachments.Peek()) == 0 {
+			c.ReplyText.Set(draft)
+			c.Attachments.Set(attachments)
+		}
+	}
+	if c.Notify != nil && !(selected && c.Open.Peek() && c.ViewMode.Peek() == "list" && c.ActiveTab.Peek() == "conversation") {
+		c.Notify(msg)
+	}
 }
 
 // FilteredItems groups the controller's rows by appui.Group after applying
