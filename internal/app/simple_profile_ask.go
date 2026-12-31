@@ -52,7 +52,11 @@ func (m *OS) turnOnSimple() tea.Cmd {
 }
 
 func (m *OS) handleSimpleOverrides(msg simpleOverridesMsg) tea.Cmd {
-	if msg.err != nil || len(msg.overrides) == 0 {
+	if msg.err != nil {
+		m.ShowNotification("tuios cannot check your settings. Check the config file and try again. "+msg.err.Error(), "error", m.Settings.NotificationErrorDuration)
+		return nil
+	}
+	if len(msg.overrides) == 0 {
 		return m.writeProfile(config.ProfileSimple, nil, "")
 	}
 	m.dialogKeys.asked = msg.press
