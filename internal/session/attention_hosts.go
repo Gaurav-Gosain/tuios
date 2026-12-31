@@ -213,12 +213,27 @@ func (a *attentionStore) hideHostLocked(id string) {
 	a.closeHostLocked(id, AttentionClosedDismissed)
 }
 
+func (a *attentionStore) markHiddenHostLocked(host string, stale bool, seenAt int64) {
+	for id, it := range a.hostMutedItems {
+		if it.Host == host && it.Stale != stale {
+			it.Stale, it.SeenAt = stale, seenAt
+			a.hostMutedItems[id] = it
+		}
+	}
+	for _, it := range a.hostSnoozed {
+		if it.Host == host && it.Stale != stale {
+			it.Stale, it.SeenAt = stale, seenAt
+		}
+	}
+}
+
 func (a *attentionStore) hostStale(host string, seenAt int64) {
 	if a == nil {
 		return
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	a.markHiddenHostLocked(host, true, seenAt)
 	for _, id := range a.hostIDsLocked(host) {
 		cur := a.hostItems[id]
 		if cur.Stale {
@@ -237,6 +252,7 @@ func (a *attentionStore) hostFresh(host string) {
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	a.markHiddenHostLocked(host, false, 0)
 	for _, id := range a.hostIDsLocked(host) {
 		cur := a.hostItems[id]
 		if !cur.Stale {
