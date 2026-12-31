@@ -23,6 +23,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -92,7 +93,10 @@ func (a *App) program() {
 		a.t.Fatal(err)
 	}
 	cmd := exec.Command(a.path)
-	cmd.Env = append(append(os.Environ(), "HOME="+a.dir), a.env...)
+	cmd.Env = append(os.Environ(), "HOME="+a.dir,
+		"XDG_CONFIG_HOME="+filepath.Join(a.dir, ".config"),
+		"XDG_CACHE_HOME="+filepath.Join(a.dir, ".cache"))
+	cmd.Env = append(cmd.Env, a.env...)
 	cmd.Stdout, cmd.Stderr = log, log
 	if err := cmd.Start(); err != nil {
 		a.t.Fatal(err)
@@ -237,7 +241,11 @@ func (a *App) Files() string {
 	if a.device != "" {
 		home = strings.TrimSpace(string(a.simctl("get_app_container", a.device, a.id, "data")))
 	}
-	found, _ := filepath.Glob(filepath.Join(home, "Library", "Application Support", "*"))
+	root := filepath.Join(home, "Library", "Application Support")
+	if a.device == "" && runtime.GOOS == "linux" {
+		root = filepath.Join(home, ".config")
+	}
+	found, _ := filepath.Glob(filepath.Join(root, "*"))
 	name := strings.TrimSuffix(filepath.Base(a.path), ".app")
 	if i := slices.IndexFunc(found, func(f string) bool { return filepath.Base(f) == name }); i >= 0 {
 		return found[i]
