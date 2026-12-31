@@ -432,6 +432,15 @@ func (p *reflowPlan) locate(row, col int) (int, int) {
 	return r, max(at-p.rowOff[r], 0)
 }
 
+func remapPositions(positions []uv.Position, from, taken, width int, locate func(int, int) (int, int)) {
+	for i, p := range positions {
+		if p.Y >= from && p.Y < from+taken {
+			row, col := locate(p.Y-from, p.X)
+			positions[i] = uv.Position{X: min(col, width-1), Y: from + row}
+		}
+	}
+}
+
 func reflowRowAt(lineRow, rowOff []int, line, at int) int {
 	a, b := lineRow[line], lineRow[line+1]
 	i, found := slices.BinarySearch(rowOff[a:b], at)
@@ -497,7 +506,7 @@ func historyRows(sb *Scrollback, from, end, extra int, tab *cellTables, sc *refl
 
 const reflowHistoryCap = 4
 
-func (s *screen) reflow(width, height int, bottom bool, phantom *bool, prompt int, marks *SemanticMarkerList, wantRemap bool) (remap func(abs int) int) {
+func (s *screen) reflow(width, height int, bottom bool, phantom *bool, prompt int, marks *SemanticMarkerList, wantRemap bool, positions []uv.Position) (remap func(abs int) int) {
 	sb := s.scrollback
 	n0 := sb.Len()
 	h0 := s.buf.Height()
@@ -556,7 +565,7 @@ func (s *screen) reflow(width, height int, bottom bool, phantom *bool, prompt in
 	rows, src, ok := take(from)
 	if !ok {
 		s.buf.compactTables()
-		return s.reflowUV(width, height, bottom, phantom, prompt, marks, wantRemap)
+		return s.reflowUV(width, height, bottom, phantom, prompt, marks, wantRemap, positions)
 	}
 	total := countRows(&src)
 
@@ -577,7 +586,7 @@ func (s *screen) reflow(width, height int, bottom bool, phantom *bool, prompt in
 			r, ok := historyRows(sb, lf, end, 0, tab, cnt, &cntChunk)
 			if !ok {
 				s.buf.compactTables()
-				return s.reflowUV(width, height, bottom, phantom, prompt, marks, wantRemap)
+				return s.reflowUV(width, height, bottom, phantom, prompt, marks, wantRemap, positions)
 			}
 			cnt.rows = r
 			csrc := joinRows(r, cnt)
@@ -589,7 +598,7 @@ func (s *screen) reflow(width, height int, bottom bool, phantom *bool, prompt in
 			rows, src, ok = take(from)
 			if !ok {
 				s.buf.compactTables()
-				return s.reflowUV(width, height, bottom, phantom, prompt, marks, wantRemap)
+				return s.reflowUV(width, height, bottom, phantom, prompt, marks, wantRemap, positions)
 			}
 			total = countRows(&src)
 		}
@@ -622,6 +631,7 @@ func (s *screen) reflow(width, height int, bottom bool, phantom *bool, prompt in
 	taken := len(rows)
 	savR, savC := p.locate(screenRow+s.saved.Y, s.saved.X)
 	marks.remapFrom(from, taken, width, p.locate)
+	remapPositions(positions, from, taken, width, p.locate)
 	if wantRemap {
 		n1, n2, n3, n4 := len(p.src.rowLine), len(p.src.rowStart), len(p.lineRow), len(p.rowOff)
 		flat := make([]int, n1+n2+n3+n4)

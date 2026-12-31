@@ -454,6 +454,12 @@ func (t *GhosttyTerminal) Close() error {
 
 // Resize changes the terminal dimensions.
 func (t *GhosttyTerminal) Resize(width, height int) {
+	t.ResizeWithPositions(width, height, nil)
+}
+
+// ResizeWithPositions follows cells across a resize. Rows count from the
+// oldest history row. A negative row means the reference was lost.
+func (t *GhosttyTerminal) ResizeWithPositions(width, height int, positions []uv.Position) {
 	if width <= 0 {
 		width = 1
 	}
@@ -471,6 +477,12 @@ func (t *GhosttyTerminal) Resize(width, height int) {
 	}
 	t.flushRestoreLocked()
 	marks, refs := t.trackMarksLocked()
+	cells := make([]*gh.TrackedGridRef, len(positions))
+	for i, p := range positions {
+		if p.X >= 0 && p.X < t.width && p.Y >= 0 {
+			cells[i], _ = t.term.TrackGridRef(gh.Point{Tag: gh.PointTagScreen, X: uint16(p.X), Y: uint32(t.historyStart + p.Y)})
+		}
+	}
 	main := (t.mainSbLen > 0 || t.historyStart > 0) && !t.activeAltLiveLocked()
 	t.releaseAnchorLocked()
 	if main {
@@ -493,6 +505,19 @@ func (t *GhosttyTerminal) Resize(width, height int) {
 		t.updateHistoryLocked()
 	}
 	t.placeMarksLocked(marks, refs)
+	for i, ref := range cells {
+		positions[i].Y = -1
+		if ref != nil {
+			p, err := ref.Point(gh.PointTagScreen)
+			ref.Close()
+			if err == nil {
+				if int(p.X) == width-1 && ghosttySpacerHead(t.term, p) {
+					p.X, p.Y = 0, p.Y+1
+				}
+				positions[i] = uv.Position{X: int(p.X), Y: int(p.Y) - t.historyStart}
+			}
+		}
+	}
 	t.bufs[0].Resize(width, height)
 	if t.bufs[1] != nil {
 		t.bufs[1].Resize(width, height)
