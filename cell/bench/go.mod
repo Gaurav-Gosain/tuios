@@ -9,7 +9,7 @@ require (
 	github.com/charmbracelet/x/ansi v0.11.10
 	tuios.dev/cell v0.0.0
 	tuios.dev/cellstr v0.0.0
-	tuios.dev/vt v0.3.4-0.20261231135055-84c92b4984c6
+	tuios.dev/vt v0.3.4-0.20261231145504-c5093e6a9dd3
 )
 
 require (
