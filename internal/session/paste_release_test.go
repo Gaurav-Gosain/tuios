@@ -40,3 +40,34 @@ func TestPasteAckReleasesDataBeforeTimeout(t *testing.T) {
 		}
 	})
 }
+
+func TestQueuedPasteReleasesDataWhileNextPasteWaits(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c := NewTUIClient()
+		local, remote := net.Pipe()
+		c.conn = local
+		defer c.Close()
+		defer remote.Close()
+		c.inputHolds = map[string]*inputHold{"pane": {queue: [][]byte{make([]byte, 1<<20), make([]byte, 1<<20), {'x'}}}}
+		ref := weak.Make(&c.inputHolds["pane"].queue[0][0])
+		go c.settlePaste(&pasteRecord{ptyID: "pane"})
+		for i := range 2 {
+			if _, err := ReadMessage(remote); err != nil {
+				t.Fatal(err)
+			}
+			ping, err := ReadMessage(remote)
+			if err != nil {
+				t.Fatal(err)
+			}
+			synctest.Wait()
+			if i == 0 && !c.takePasteReply(&Message{Type: MsgPong, ReqID: ping.ReqID}) {
+				t.Fatal("The client did not accept the reply.")
+			}
+		}
+		runtime.GC()
+		if ref.Value() != nil {
+			t.Error("The queue still holds the first paste.")
+		}
+		runtime.KeepAlive(c)
+	})
+}

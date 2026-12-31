@@ -252,6 +252,7 @@ func (c *TUIClient) releaseHoldLocked(ptyID string) {
 				go c.handleDisconnect(err)
 				return
 			}
+			hold.queue[0] = nil
 			hold.queue = hold.queue[1:]
 			return
 		}
@@ -260,6 +261,7 @@ func (c *TUIClient) releaseHoldLocked(ptyID string) {
 			go c.handleDisconnect(err)
 			return
 		}
+		hold.queue[0] = nil
 		hold.queue = hold.queue[1:]
 	}
 	delete(c.inputHolds, ptyID)
