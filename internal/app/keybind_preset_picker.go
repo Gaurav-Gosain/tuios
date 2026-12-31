@@ -175,7 +175,7 @@ type presetSuggestion struct {
 	preset, leader, label string
 }
 
-var tmuxPrefixLine = lazyre.New(`(?m)^[ \t]*set(?:-option)?[ \t]+(?:-\w+[ \t]+)*prefix[ \t]+['"]?(?:C-|\^)([A-Za-z]|[Ss]pace)['"]?(?:[ \t]|$)`)
+var tmuxPrefixLine = lazyre.New(`(?m)^[ \t]*set(?:-option)?[ \t]+(?:-\w+[ \t]+)*prefix[ \t]+['"]?(?:C-|\^)([A-Za-z]|[Ss]pace)['"]?(?:[ \t]|\r?$)`)
 
 const tmuxConfLimit = 64 << 10
 
