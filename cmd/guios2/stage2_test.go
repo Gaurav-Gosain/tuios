@@ -361,8 +361,10 @@ func TestStage2RealDaemonEndToEndAndRenders(t *testing.T) {
 		LocalName: "This Mac",
 		MonoFont:  "JetBrainsMono Nerd Font Mono",
 		OnOpenInPane: func(host, p string) error {
-			openedInPane = append(openedInPane, host+":"+p)
-			st.Split("Rillmap", wShell, "right")
+			post(func() {
+				openedInPane = append(openedInPane, host+":"+p)
+				st.Split("Rillmap", wShell, "right")
+			})
 			return nil
 		},
 		OnCopy: func(from, src, to string) {
@@ -541,7 +543,7 @@ func TestStage2RealDaemonEndToEndAndRenders(t *testing.T) {
 		t.Fatalf("click Open in pane: %v", err)
 	}
 	stageWaitUntil(t, tt, 4*time.Second, "Open in pane confirmed", func() bool {
-		return len(openedInPane) > 0 && tt.HasText("Opened large.log in a pane.")
+		return len(openedInPane) == 1 && tt.HasText("Opened large.log in a pane.")
 	})
 
 	fromRect, ok1 := tt.Find("README.md")
