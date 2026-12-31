@@ -123,7 +123,7 @@ func (s Store) unpack(a asset, r io.Reader) error {
 		return closeErr
 	}
 	if n != a.size || fmt.Sprintf("%x", packed.Sum(nil)) != a.compressed || fmt.Sprintf("%x", h.Sum(nil)) != a.digest {
-		return errors.New("The speech file failed verification. Download it again.")
+		return errors.New("The speech file failed verification. Download it again.") //nolint:staticcheck // the phone shows this sentence
 	}
 	return os.Rename(f.Name(), s.path(a))
 }

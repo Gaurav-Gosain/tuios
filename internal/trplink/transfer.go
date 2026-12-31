@@ -128,7 +128,7 @@ func sendOpen(ctx context.Context, st transport.Stream, id uint64, f *os.File, p
 		return Result{}, errfmt.Errorf("%s is not a regular file. TRP version 1 copies one file at a time", path)
 	}
 	if scoped && !ownedAlone(info) {
-		return Result{}, errors.New("Choose a regular file without hard links")
+		return Result{}, errors.New("choose a regular file without hard links")
 	}
 	res := Result{Size: info.Size()}
 	key, err := fileKey(f, info)
@@ -500,7 +500,7 @@ func publishCopy(part, target string) (string, error) {
 		}
 		return path, os.Remove(part)
 	}
-	return "", errors.New("Too many files have this name. Choose another name")
+	return "", errors.New("too many files have this name. Choose another name")
 }
 
 const endWait = 5 * time.Second

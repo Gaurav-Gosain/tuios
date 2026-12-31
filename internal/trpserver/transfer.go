@@ -46,7 +46,7 @@ func (cs *clientSession) receiveFile(lc *linkConn, _ uint64, st transport.Stream
 			return trplink.TargetPath(o.Path, o.Name, homeDir())
 		}
 		if filepath.Base(o.Name) != o.Name || !filepath.IsLocal(o.Name) || o.Name == "." {
-			return "", errors.New("Choose a file name.")
+			return "", errors.New("choose a file name")
 		}
 		var err error
 		parent, dest, err = cs.tokenFolder(o.Path, o.Name)
@@ -54,7 +54,7 @@ func (cs *clientSession) receiveFile(lc *linkConn, _ uint64, st transport.Stream
 			return "", err
 		}
 		if _, err := parent.Lstat(filepath.Base(dest)); !errors.Is(err, os.ErrNotExist) {
-			return "", errors.New("This file exists or is unavailable. Choose another name")
+			return "", errors.New("this file exists or is unavailable. Choose another name")
 		}
 		stage, err = os.MkdirTemp(filepath.Dir(cs.s.tokens.Path), "incoming-")
 		if err != nil {
@@ -75,7 +75,7 @@ func (cs *clientSession) receiveFile(lc *linkConn, _ uint64, st transport.Stream
 		}
 		b, err := now.Stat(".")
 		if err != nil || again != dest || !os.SameFile(a, b) {
-			return errors.New("The folder changed. Start the copy again.")
+			return errors.New("the folder changed. Start the copy again")
 		}
 		root, err := os.OpenRoot(filepath.Dir(src))
 		if err != nil {
@@ -184,7 +184,7 @@ func (cs *clientSession) sendFile(lc *linkConn, v *msg.Verb) *msg.VerbResult {
 func (cs *clientSession) tokenFolder(path, name string) (*os.Root, string, error) {
 	rec, err := cs.s.tokens.Live(cs.token.id, time.Now())
 	if err != nil || !rec.Has(trptoken.StreamTransfer) {
-		return nil, "", errors.New("This token cannot transfer files. Select a live transfer token.")
+		return nil, "", errors.New("this token cannot transfer files. Select a live transfer token")
 	}
 	roots, err := trptoken.FileFolders(rec.FilesRoots)
 	if err != nil {
@@ -237,5 +237,5 @@ func (cs *clientSession) tokenFolder(path, name string) (*os.Root, string, error
 		parent, _, err := pathroot.OpenParent(root, full)
 		return parent, filepath.Join(anchor, full), err
 	}
-	return nil, "", errors.New("This path is outside the token folders. Choose " + roots[0] + ".")
+	return nil, "", errors.New("this path is outside the token folders. Choose " + roots[0])
 }

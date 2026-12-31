@@ -179,7 +179,7 @@ func Validate(spec Spec) (Spec, error) {
 		}
 		spec.FilesRoots = roots
 	} else if len(spec.FilesRoots) > 0 {
-		return spec, errors.New("Folders need the transfer stream. Select transfer.")
+		return spec, errors.New("folders need the transfer stream. Select transfer")
 	}
 	ports, err := validPorts(spec.Ports, slices.Contains(streams, StreamForward), admin)
 	if err != nil {
@@ -499,7 +499,7 @@ func FileFolders(in []string) ([]string, error) {
 	for _, v := range in {
 		v = strings.TrimSpace(v)
 		if !(v == "~" || strings.HasPrefix(v, "~/") || filepath.IsAbs(v)) || strings.IndexFunc(v, unicode.IsControl) >= 0 || slices.Contains(strings.Split(filepath.ToSlash(v), "/"), "..") {
-			return nil, errors.New("Use a full folder path or start it with ~/ and omit ..")
+			return nil, errors.New("use a full folder path without .., or start it with ~/")
 		}
 		if !slices.Contains(out, v) {
 			out = append(out, v)
@@ -527,5 +527,5 @@ func (s *Store) SetFolders(id string, folders []string, now time.Time) (Record, 
 			return next[i], s.save(next)
 		}
 	}
-	return Record{}, errors.New("This token cannot transfer files. Select a live token with the transfer stream.")
+	return Record{}, errors.New("this token cannot transfer files. Select a live token with the transfer stream")
 }
