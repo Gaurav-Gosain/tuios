@@ -2,6 +2,8 @@ package config
 
 import (
 	"fmt"
+	"maps"
+	"math"
 	"reflect"
 	"slices"
 	"strings"
@@ -464,7 +466,23 @@ func editFile(data []byte, changes []configChange) (out []byte, want map[string]
 	}
 	out = e.bytes()
 	got, perr := parseLayer(out)
-	return out, want, perr == nil && reflect.DeepEqual(got, want), nil
+	return out, want, perr == nil && sameTOMLValue(got, want), nil
+}
+
+func sameTOMLValue(a, b any) bool {
+	switch x := a.(type) {
+	case map[string]any:
+		y, ok := b.(map[string]any)
+		return ok && (x == nil) == (y == nil) && maps.EqualFunc(x, y, sameTOMLValue)
+	case []any:
+		y, ok := b.([]any)
+		return ok && (x == nil) == (y == nil) && slices.EqualFunc(x, y, sameTOMLValue)
+	case float64:
+		y, ok := b.(float64)
+		return ok && (x == y || math.IsNaN(x) && math.IsNaN(y))
+	default:
+		return reflect.DeepEqual(a, b)
+	}
 }
 
 func shadowEntry(m map[string]any, path []string) {
