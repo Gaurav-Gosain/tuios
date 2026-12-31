@@ -8,6 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
+	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 )
 
@@ -399,7 +400,9 @@ func (m *OS) applyConfigCmd() tea.Cmd {
 	saves := m.settingsSaves
 	return func() tea.Msg {
 		if saves != nil {
-			saves.flush()
+			if err := saves.flush(); err != nil {
+				return ConfigAppliedMsg{Err: errfmt.Errorf("TUIOS could not save the settings. Fix the error and save again. %w", err)}
+			}
 		}
 		raw, err := call("apply-config", nil, configApplyTimeout)
 		if err != nil {

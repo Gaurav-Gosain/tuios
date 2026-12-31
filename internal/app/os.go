@@ -1894,7 +1894,7 @@ func (m *OS) Cleanup() {
 	}
 	m.flushSessionOrders(time.Second)
 	if m.settingsSaves != nil {
-		m.settingsSaves.flush()
+		_ = m.settingsSaves.flush()
 	}
 
 	m.stopSidebarSessions()
