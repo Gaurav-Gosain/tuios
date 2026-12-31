@@ -83,13 +83,13 @@ func TestCaptureKillsAHungShell(t *testing.T) {
 	pid := strings.TrimSpace(string(data))
 	alive := func() bool {
 		stat, err := os.ReadFile("/proc/" + pid + "/stat")
-		return err == nil && !strings.Contains(string(stat), ") Z")
+		return err == nil && !strings.Contains(string(stat), ") Z") && !strings.Contains(string(stat), ") X")
 	}
-	for deadline := time.Now().Add(2 * time.Second); alive() && time.Now().Before(deadline); {
+	for deadline := time.Now().Add(2 * time.Second); alive(); {
+		if time.Now().After(deadline) {
+			t.Fatalf("the child %s of the hung shell is still alive", pid)
+		}
 		time.Sleep(20 * time.Millisecond)
-	}
-	if alive() {
-		t.Fatalf("the child %s of the hung shell is still alive", pid)
 	}
 }
 

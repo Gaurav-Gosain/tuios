@@ -74,6 +74,27 @@ func echoTo(m *OS, s string) {
 	w.HasNewOutput.Store(true)
 }
 
+// lateAnswer puts the client where the wait for the pane's answer is over and
+// the next frame is not due yet.
+func lateAnswer(m *OS) {
+	m.frameRate.replyUntil = time.Time{}
+	m.frameRate.lastAnswered = time.Time{}
+	m.frameRate.lastCompose = time.Now()
+}
+
+// drawDue gives the client the message of the timer that it armed for output
+// that came too soon after a frame, as the program loop does.
+func drawDue(t *testing.T, m *OS) {
+	t.Helper()
+	for deadline := time.Now().Add(10 * time.Second); m.frameRate.dueArmed; {
+		if time.Now().After(deadline) {
+			t.Fatal("the output never became due")
+		}
+		m.Update(frameDueMsg{})
+		keyFrame(m)
+	}
+}
+
 func pressKey(m *OS, code rune) {
 	m.Update(tea.KeyPressMsg{Code: code, Text: string(code)})
 	keyFrame(m)
@@ -140,8 +161,8 @@ func TestPaneKeyDrawsWithoutAnAnswer(t *testing.T) {
 }
 
 // TestHeldKeyFramesEndTheSame types at random into a client that holds the
-// frame of a pane key and into one that does not, with answers, silent keys,
-// keys that change the client and other messages between, and compares every
+// frame of a pane key and into one that does not, with answers, late answers,
+// silent keys, keys that change the client and other messages between, and compares every
 // cell each time the wait is over.
 func TestHeldKeyFramesEndTheSame(t *testing.T) {
 	report := t.TempDir() + "/frame-check.log"
@@ -171,8 +192,12 @@ func TestHeldKeyFramesEndTheSame(t *testing.T) {
 			both(func(m *OS) { m.MarkAllDirty(); m.Update(tea.FocusMsg{}); keyFrame(m) })
 		default:
 			s := fmt.Sprintf("\x1b[%d;%dH%c", 1+r.IntN(20), 1+r.IntN(60), 'a'+rune(r.IntN(26)))
+			late := r.IntN(4) == 0
 			both(func(m *OS) {
 				pressKey(m, 'a')
+				if late {
+					lateAnswer(m)
+				}
 				echoTo(m, s)
 				m.Update(PTYDataMsg{})
 				keyFrame(m)
@@ -183,6 +208,7 @@ func TestHeldKeyFramesEndTheSame(t *testing.T) {
 			m.Update(keyFrameDueMsg{})
 			keyFrame(m)
 		}
+		both(func(m *OS) { drawDue(t, m) })
 		sameShown(t, fmt.Sprintf("step %d", i), m, want)
 		if b, err := os.ReadFile(report); err == nil && len(b) > 0 {
 			t.Fatalf("step %d: %s", i, b)
