@@ -292,7 +292,7 @@ func (d *Daemon) verbPipePane(cs *connState, params json.RawMessage) (any, *verb
 			return nil, verr
 		}
 		pp.fsys, pp.file = fsys, fsys.confine(p.Out)
-		f, err := openPart(fsys, pp.file)
+		f, err := openPartMode(fsys, pp.file, p.Log)
 		if err != nil {
 			fsys.Close()
 			return nil, fileError("pipe-pane", p.Out, err)
@@ -346,7 +346,7 @@ func paneLogName(session string, win WindowState, now time.Time) string {
 		}
 		return cmp.Or(s, "pane")
 	}
-	return clean(session) + "-" + clean(name) + "-" + now.Format("20060102-150405") + ".log"
+	return clean(session) + "-" + clean(name) + "-" + now.Format("20060102-150405.000000000") + ".log"
 }
 
 func (pp *panePipe) startCommand() *verbError {
