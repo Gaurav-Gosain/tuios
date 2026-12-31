@@ -398,6 +398,19 @@ func (m *OS) yankMultiCopy(panes []MultiCopyPane, skipped int, pipe *config.Copy
 	return m.writeMultiCopy(mc.Format, panes, skipped, pipe)
 }
 
+func (m *OS) AppendMultiCopy(panes []MultiCopyPane, reads map[int]CopySource, line bool) tea.Cmd {
+	format := m.MultiCopy.Format
+	add := func(panes []MultiCopyPane) tea.Cmd {
+		return m.AppendToNewestBuffer(vt.StripSixelMarkers(FormatMultiCopy(format, panes)), line)
+	}
+	if len(reads) == 0 {
+		return add(panes)
+	}
+	r := multiCopyRead(panes, reads, add)
+	r.Keys = true
+	return m.ReadCopy(r)
+}
+
 func (m *OS) flashMultiCopy(panes []MultiCopyPane) {
 	var flash []*terminal.Window
 	for _, p := range panes {
