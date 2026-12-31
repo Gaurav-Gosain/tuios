@@ -17,10 +17,17 @@ import org.json.JSONObject
 import java.io.File
 
 class PromptMediaPlugin : MyGoPlugin {
+    private val microphone = MicrophoneWatch()
     private val reader = AnswerReader()
 
     override fun call(method: String, args: JSONObject, reply: PluginReply) {
         when (method) {
+            "micRetry" -> reply.success(PluginHost.activity?.shouldShowRequestPermissionRationale(android.Manifest.permission.RECORD_AUDIO) == true)
+            "watchMic" -> reply.success(microphone.start())
+            "unwatchMic" -> {
+                microphone.stop()
+                reply.success(null)
+            }
             "read" -> reader.read(args.getString("text"), reply)
             "stopReading" -> {
                 reader.stop()

@@ -1087,8 +1087,8 @@ func (a *App) plusOfNew() plusBox {
 }
 
 func (a *App) askVoice() {
-	if a.Hooks.Speech != nil && !a.Settings().VoicePack {
-		a.voiceOptions(a.hear)
+	if a.Hooks.Speech != nil && !a.voiceReady() {
+		a.voiceOptions()
 		return
 	}
 	if a.Hooks.Speech != nil || a.form.kept.Voice {

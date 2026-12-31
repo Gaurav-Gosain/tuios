@@ -75,9 +75,9 @@ func (a *App) deviceSettings() {
 		card(func() {
 			a.voiceChoices()
 			toggle("Spoken line breaks", "Say “new line” in English to start a line.", setting(a, func(x Settings) bool { return x.SpokenLines }, func(x *Settings, v bool) { x.SpokenLines = v }))
-			toggle("Send when I finish", "This sends the entire message with attachments. Check any corrections before you send.", setting(a, func(x Settings) bool { return x.SendVoice }, func(x *Settings, v bool) { x.SendVoice = v }))
 			toggle("Show the read aloud button", "Tap Play below an answer to hear it.", setting(a, func(x Settings) bool { return x.ReadAnswers }, func(x *Settings, v bool) { x.ReadAnswers = v }))
-			button("Speech options", lookPlain, func() { a.voiceOptions(nil) })
+			button("Speech options", lookPlain, a.voiceOptions)
+			a.speechLicenses()
 		})
 	}
 	section("This device", "")

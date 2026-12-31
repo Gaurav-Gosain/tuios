@@ -19,7 +19,7 @@ type Text struct{ Settled, Open string }
 
 func (t Text) String() string { return t.Settled + t.Open }
 
-var ErrUnavailable = errors.New("Offline speech is unavailable. Use device speech instead.")
+var ErrUnavailable = errors.New("Offline speech is unavailable. Type your message.")
 
 type word struct {
 	Text string

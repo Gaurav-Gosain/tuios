@@ -3,6 +3,7 @@ package phone
 import (
 	"context"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
@@ -12,42 +13,41 @@ import (
 
 // Speech supplies the offline engine and an audio source.
 type Speech struct {
-	ProjectNames func(machine, dir string) []string
-	Read         func(string) error
-	Install      func(context.Context) error
-	Open         func(string) (voice.Stream, error)
-	Listen       func(context.Context, voice.Stream, func(voiceui.Frame)) (voice.Text, error)
+	Access   func(context.Context, bool) MicAccess
+	Settings func() error
+	Read     func(string) error
+	Install  func(context.Context, func(int64, int64)) error
+	Open     func(string) (voice.Stream, error)
+	Listen   func(context.Context, voice.Stream, func(voiceui.Frame)) (voice.Text, error)
 }
 
 type speechState struct {
-	review      *ui.Signal[*voiceReview]
-	reviewOpen  *ui.Signal[bool]
-	reading     *ui.Signal[bool]
-	options     *ui.Signal[bool]
-	fallback    func()
-	downloading bool
-	issue       string
-	active      *voiceRun
+	review     *ui.Signal[*voiceReview]
+	reviewOpen *ui.Signal[bool]
+	reading    *ui.Signal[bool]
+	options    *ui.Signal[bool]
+	access     MicAccess
+	checking   bool
+	progress   int
+	download   context.CancelFunc
+	interrupt  atomic.Pointer[context.CancelFunc]
+	closing    bool
+	issue      string
+	active     *voiceRun
 }
 
 type voiceRun struct {
-	draft                    *ui.Signal[string]
-	name                     string
-	value                    *ui.Signal[voiceui.Frame]
-	stop                     context.CancelFunc
-	done                     func(string)
-	send                     func() bool
-	held, finishing, publish bool
+	draft           *ui.Signal[string]
+	name            string
+	value           *ui.Signal[voiceui.Frame]
+	stop            context.CancelFunc
+	done            func(string)
+	held, finishing bool
 }
 
 func (a *App) voiceChoices() {
 	choose("Language", "", setting(a, func(x Settings) int { return x.VoiceLanguage }, func(x *Settings, i int) { x.VoiceLanguage = i }), "English", "Русский", "Українська")
 	choose("Display", "", setting(a, func(x Settings) int { return x.VoiceDesign }, func(x *Settings, i int) { x.VoiceDesign = i }), voiceui.Names[:]...)
-}
-
-func (a *App) voiceOptions(fallback func()) {
-	a.speech.fallback = fallback
-	a.speech.options.Set(true)
 }
 
 func (a *App) voiceLayer() {
@@ -57,39 +57,24 @@ func (a *App) voiceLayer() {
 	st := &a.speech
 	st.options = ui.NewSignal(false)
 	a.correctionSheet()
-	a.sheet(st.options, "Dictation", .94, func() {
-		txt("Offline dictation never saves audio or sends it off this device.", font.Line, tone.Text)
-		a.voiceChoices()
-		txt(func() string {
-			a.on()
-			if st.downloading {
-				return "Downloading speech files…"
-			}
-			if st.issue != "" {
-				return st.issue
-			}
-			if a.Settings().VoicePack {
-				return "Offline dictation is ready."
-			}
-			return "All three languages use one download (35.4 MB)."
-		}, font.Line, tone.Text2)
-		ui.Show(func() bool { a.on(); return !st.downloading && !a.Settings().VoicePack }, func() {
-			button("Download 35.4 MB", lookPlain, a.downloadVoice)
-		})
-		ui.Show(func() bool { a.on(); return st.fallback != nil }, func() {
-			txt("The device speech service can send audio to its servers.", font.Small, tone.Text2)
-			button("Use device speech", lookPlain, func() {
-				fallback := st.fallback
-				st.options.Set(false)
-				if fallback != nil {
-					fallback()
-				}
-			})
-		})
-		show := ui.NewSignal(false)
-		button("Speech licenses", lookPlain, func() { show.Set(!show.Peek()) })
-		ui.Show(show.Get, func() { txt(voice.Licenses(), font.Small, tone.Text2) })
+	a.setupSheet()
+	size := ui.Current().Size()
+	ui.Watch(size.Get, func(now, was ui.Size) {
+		if was.Width > 0 && now != was {
+			a.finishVoice(st.active)
+		}
 	})
+	ui.Watch(a.keyboardUp, func(up, was bool) {
+		if up && !was {
+			a.finishVoice(st.active)
+		}
+	})
+	ui.Watch(a.away.Get, func(away, was bool) {
+		if !away && was {
+			a.checkMic(false)
+		}
+	})
+	a.checkMic(false)
 	ui.DynamicOn(func() *voiceRun { a.on(); return st.active }, func(run *voiceRun) {
 		if run == nil {
 			return
@@ -97,37 +82,17 @@ func (a *App) voiceLayer() {
 		ui.Overlay(func() {
 			ui.Shortcut(0, ui.KeyBack, a.cancelVoice)
 			ui.Shortcut(0, ui.KeyEscape, a.cancelVoice)
-			v := voiceui.Screen{Recipient: run.name, Design: a.Settings().VoiceDesign, Value: run.value, Cancel: a.cancelVoice, Stop: func() { a.finishVoice(run, false) }}
-			if run.send != nil {
-				v.Send = func() { a.finishVoice(run, true) }
-			}
+			v := voiceui.Screen{Recipient: run.name, Design: a.Settings().VoiceDesign, Value: run.value, Cancel: a.cancelVoice, Stop: func() { a.finishVoice(run) }}
+
 			v.View()
 		})
 	})
-	ui.OnCleanup(a.cancelVoice)
-}
-
-func (a *App) downloadVoice() {
-	st := &a.speech
-	if st.downloading {
-		return
-	}
-	a.change(func() { st.downloading = true; st.issue = "" })
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
-		defer cancel()
-		err := a.Hooks.Speech.Install(ctx)
-		a.later(func() {
-			a.change(func() { st.downloading = false })
-			if err != nil {
-				a.change(func() { st.issue = "The download failed. Check the connection and try again." })
-				return
-			}
-			a.setSettings(func(s *Settings) { s.VoicePack = true })
-			st.options.Set(false)
-			a.say("Offline dictation is ready. Tap the microphone to start.", nil)
-		})
-	}()
+	ui.OnCleanup(func() {
+		if st.download != nil {
+			st.download()
+		}
+		a.finishVoice(st.active)
+	})
 }
 
 func (a *App) cancelVoice() {
@@ -142,41 +107,47 @@ func (a *App) cancelVoice() {
 	}
 }
 
-func (a *App) finishVoice(run *voiceRun, publish bool) {
+func (a *App) finishVoice(run *voiceRun) {
 	if run == nil || run != a.speech.active || run.finishing {
 		return
 	}
 	run.finishing = true
-	run.publish = publish && run.send != nil
+
 	f := run.value.Peek()
 	f.Stage = voiceui.Finishing
 	run.value.Set(f)
 	run.stop()
 }
 
-func (a *App) startVoice(t *talk, name string, held bool, done func(string), send func() bool) *voiceRun {
-	if a.speech.active != nil {
+func (a *App) startVoice(t *talk, name string, held bool, done func(string)) *voiceRun {
+	if a.speech.active != nil || a.speech.closing || a.away.Peek() {
 		return nil
 	}
+	ui.Current().Blur()
 	a.stopReading()
 	ctx, stop := context.WithTimeout(context.Background(), 2*time.Minute)
-	run := &voiceRun{name: name, held: held, done: done, send: send, stop: stop, value: ui.NewSignal(voiceui.Frame{Held: held})}
-	a.change(func() { a.speech.active = run })
+	run := &voiceRun{name: name, held: held, done: done, stop: stop, value: ui.NewSignal(voiceui.Frame{Held: held})}
+	a.speech.interrupt.Store(&stop)
+	a.change(func() { a.speech.active = run; a.speech.closing = true })
 	language := [...]string{"en", "ru", "uk"}[max(0, min(2, a.Settings().VoiceLanguage))]
 	service := a.Hooks.Speech
-	var names func() voice.Vocabulary
+	var names []string
 	punctuation := a.Settings().SpokenLines
 	if language == "en" && t != nil {
 		run.draft = a.draft(talkDraft + t.r.key())
-		names = a.recordingNames(t)
+		names = a.localNames(t)
 	}
 	go func() {
 		defer stop()
 		stream, err := service.Open(language)
-		var result voice.Text
+		missing := err != nil
+		var result, last voice.Text
 		if err == nil {
-			defer stream.Close()
+
 			result, err = service.Listen(ctx, stream, func(f voiceui.Frame) {
+				if f.Text.String() != "" {
+					last = f.Text
+				}
 				a.soon(func() {
 					if run != a.speech.active || run.finishing {
 						return
@@ -185,50 +156,49 @@ func (a *App) startVoice(t *talk, name string, held bool, done func(string), sen
 					run.value.Set(f)
 				})
 			})
+			stream.Close()
+		}
+		if strings.TrimSpace(result.String()) == "" {
+			result = last
 		}
 		words := strings.TrimSpace(result.String())
 		var parts []voice.Part
 		if names != nil && err == nil {
-			parts = names().Correct(words, punctuation)
+			parts = voice.NewVocabulary(names...).Correct(words, punctuation)
 		}
 		a.soon(func() {
+			a.speech.interrupt.CompareAndSwap(&stop, nil)
+			a.change(func() { a.speech.closing = false })
 			if run != a.speech.active {
 				return
 			}
-			if err != nil {
+			if missing {
 				a.cancelVoice()
 				a.setSettings(func(s *Settings) { s.VoicePack = false })
-				a.change(func() { a.speech.issue = "Offline dictation stopped. Check microphone access or use device speech." })
-				a.say("Offline dictation stopped. Tap the microphone for options.", nil)
+				a.speech.issue = "The speech files did not load. Download them again."
+				a.voiceOptions()
 				return
 			}
-			f := run.value.Peek()
-			f.Text = result
-			f.Stage = voiceui.Finishing
-			run.value.Set(f)
-			if a.reviewWords(run, parts) {
+			if err != nil {
+				a.checkMic(false)
+				a.say("The microphone stopped. Check access and try again.", nil)
+			}
+			if !a.away.Peek() && a.reviewWords(run, parts) {
 				a.cancelVoice()
 				return
 			}
 			run.done(words)
 			run.done = nil
-			if words != "" && run.publish && run.send() {
-				f.Stage = voiceui.Sent
-				run.value.Set(f)
-				a.after(950*time.Millisecond, func() {
-					if run == a.speech.active {
-						a.cancelVoice()
-					}
-				})
-			} else {
-				a.cancelVoice()
+			a.cancelVoice()
+			if a.away.Peek() && a.draftsOff != nil {
+				a.flushDrafts(draftRetry)
 			}
 		})
 	}()
 	return run
 }
 
-func (a *App) mic(t *talk, x *attached, send func()) {
+func (a *App) mic(t *talk, x *attached) {
 	r := t.r
 	if a.Hooks.Speech == nil {
 		roundIcon("mic", "Speak", func() { a.speakTo(r) }).Disabled(func() bool { a.on(); return x.busy != "" })
@@ -239,23 +209,14 @@ func (a *App) mic(t *talk, x *attached, send func()) {
 	var origin ui.Point
 	var pressed bool
 	begin := func(held bool) *voiceRun {
-		if x.busy != "" || a.speech.active != nil {
+		if x.busy != "" || a.speech.active != nil || a.speech.closing || a.away.Peek() {
 			return nil
 		}
-		if !a.Settings().VoicePack {
-			a.voiceOptions(func() { a.deviceTo(r) })
+		if !a.voiceReady() {
+			a.voiceOptions()
 			return nil
 		}
-		draft := a.draft(talkDraft + r.key())
-		seq := a.navSeq.Load()
-		submit := func() bool {
-			if seq != a.navSeq.Load() || a.away.Peek() {
-				return false
-			}
-			send()
-			return draft.Peek() == ""
-		}
-		return a.startVoice(t, a.nameAt(r), held, a.addVoice(r), submit)
+		return a.startVoice(t, a.nameAt(r), held, a.addVoice(r))
 	}
 	c := ui.Current()
 	roundIcon("mic", "Speak", func() {
@@ -283,14 +244,19 @@ func (a *App) mic(t *talk, x *attached, send func()) {
 				return
 			}
 			dx, dy := origin.X-e.Window.X, origin.Y-e.Window.Y
-			if e.Kind == ui.PointerCancel || dx*dx+dy*dy >= 76*76 {
+			if e.Kind == ui.PointerCancel {
+				a.finishVoice(run)
+				run = nil
+				return
+			}
+			if dx*dx+dy*dy >= 76*76 {
 				a.cancelVoice()
 				run = nil
 				return
 			}
 			if e.Kind == ui.PointerRelease {
 				if c.Now().Sub(start) >= 300*time.Millisecond {
-					a.finishVoice(run, a.Settings().SendVoice)
+					a.finishVoice(run)
 				} else {
 					run.held = false
 					f := run.value.Peek()
@@ -304,11 +270,11 @@ func (a *App) mic(t *talk, x *attached, send func()) {
 }
 
 func (a *App) dictateField(done func(string)) {
-	if a.Hooks.Speech == nil || !a.Settings().VoicePack {
+	if a.Hooks.Speech == nil {
 		a.dictate(done)
 		return
 	}
-	if a.startVoice(nil, "Dictation", false, done, nil) == nil {
+	if !a.voiceReady() || a.startVoice(nil, "Dictation", false, done) == nil {
 		done("")
 	}
 }

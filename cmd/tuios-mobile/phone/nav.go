@@ -86,6 +86,7 @@ func (a *App) peekTop() (Route, bool) {
 }
 
 func (a *App) beginNavigation() uint64 {
+	a.finishVoice(a.speech.active)
 	turn := a.navSeq.Add(1)
 	if a.note.Peek().answer {
 		a.note.Set(notice{})

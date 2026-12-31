@@ -37,15 +37,15 @@ func TestVoiceControls(t *testing.T) {
 			for _, size := range [][2]float32{{320, 568}, {800, 1100}, {1024, 600}} {
 				f := Frame{Stage: Listening, Text: voice.Text{Settled: "Run tests.", Open: " Then check the diff."}}
 				hit := 0
-				v := Screen{Recipient: "Atlas", Design: i, Value: ui.NewSignal(f), Stop: func() { hit++ }, Cancel: func() {}, Send: func() {}}
+				v := Screen{Recipient: "Atlas", Design: i, Value: ui.NewSignal(f), Stop: func() { hit++ }, Cancel: func() {}}
 				tt := ui.NewTesterWith(v.View, size[0], size[1], ui.TesterOptions{Dark: dark, ReduceMotion: true})
-				for _, name := range []string{"Cancel", "Finish dictation", "Send message"} {
+				for _, name := range []string{"Cancel", "Finish dictation"} {
 					b, ok := tt.AccessByRole(ui.RoleButton, name)
 					if !ok || b.Bounds.W < 48 || b.Bounds.H < 48 {
 						t.Fatalf("Missing %s: %+v", name, b)
 					}
 				}
-				tt.ClickAt(ui.Point{X: size[0] / 2, Y: size[1] - 67})
+				tt.ClickAt(ui.Point{X: size[0] / 2, Y: size[1] - 54})
 				if hit != 1 {
 					t.Errorf("Stop missed at %v", size)
 				}

@@ -33,7 +33,7 @@ func main() {
 	check(err)
 	defer engine.Close()
 	f := voiceui.Frame{Stage: voiceui.Listening}
-	v := voiceui.Screen{Design: design, Recipient: "Atlas", Send: func() {}, Value: ui.NewSignal(f)}
+	v := voiceui.Screen{Design: design, Recipient: "Atlas", Value: ui.NewSignal(f)}
 	tt := ui.NewTesterWith(v.View, 360, 780, ui.TesterOptions{Dark: design == 0, Now: time.Unix(1, 0)})
 	tt.SetScale(3)
 	index := 0
@@ -51,9 +51,6 @@ func main() {
 		if frame == 481 {
 			f.Text, err = engine.Finish()
 			check(err)
-		}
-		if frame == 510 {
-			f.Stage = voiceui.Sent
 		}
 		v.Value.Set(f)
 		tt.Advance(time.Second/60 - 16*time.Millisecond)

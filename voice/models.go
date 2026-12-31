@@ -53,11 +53,30 @@ func (s Store) Open(language string) (Stream, error) {
 
 // Install fetches missing or damaged files. The language pack covers en, ru and uk.
 func (s Store) Install(ctx context.Context) error {
+	return s.Download(ctx, nil)
+}
+
+// Download reports compressed bytes received, including files already installed.
+func (s Store) Download(ctx context.Context, progress func(int64, int64)) error {
+	var received, total int64
+	for _, a := range files {
+		total += a.packed
+	}
+	report := func(n int64) {
+		received += n
+		if progress != nil {
+			progress(received, total)
+		}
+	}
 	if err := os.MkdirAll(string(s), 0700); err != nil {
 		return err
 	}
 	for _, a := range files {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		if s.valid(a) {
+			report(a.packed)
 			continue
 		}
 		req, err := http.NewRequestWithContext(ctx, "GET", base+a.file+".gz", nil)
@@ -73,7 +92,7 @@ func (s Store) Install(ctx context.Context) error {
 			res.Body.Close()
 			return fmt.Errorf("model download returned %d", res.StatusCode)
 		}
-		err = s.unpack(a, res.Body)
+		err = s.unpack(a, io.TeeReader(res.Body, byteCounter(report)))
 		res.Body.Close()
 		if err != nil {
 			return err
@@ -107,4 +126,11 @@ func (s Store) unpack(a asset, r io.Reader) error {
 		return errors.New("The speech file failed verification. Download it again.")
 	}
 	return os.Rename(f.Name(), s.path(a))
+}
+
+type byteCounter func(int64)
+
+func (count byteCounter) Write(b []byte) (int, error) {
+	count(int64(len(b)))
+	return len(b), nil
 }

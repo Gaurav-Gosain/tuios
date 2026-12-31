@@ -307,7 +307,7 @@ func (a *App) messageRow(t *talk, x *attached, draft *ui.Signal[string], hint fu
 		if a.Hooks.Pick != nil {
 			ui.Show(func() bool {
 				width := t.page().Width
-				if a.wide() && a.Hooks.Dictate != nil {
+				if (a.wide() || a.Hooks.Speech != nil) && a.Hooks.Dictate != nil {
 					width -= 52
 				}
 				return width >= 390 && a.scale() < largeText && some() && len(x.pics) == 0
@@ -320,8 +320,8 @@ func (a *App) messageRow(t *talk, x *attached, draft *ui.Signal[string], hint fu
 			})
 		}
 		if a.Hooks.Dictate != nil {
-			ui.Show(func() bool { return stacked() || a.wide() || !some() }, func() {
-				a.mic(t, x, send)
+			ui.Show(func() bool { return a.Hooks.Speech != nil || stacked() || a.wide() || !some() }, func() {
+				a.mic(t, x)
 			})
 		}
 		ui.Show(works.Get, func() { a.stopButton(t, some) })

@@ -14,7 +14,7 @@ type testSpeech struct{ voice.Stream }
 func (testSpeech) Close() {}
 
 func TestOfflineDictation(t *testing.T) {
-	for _, mode := range []string{"hold", "tap", "cancel", "background", "send", "auto", "setup"} {
+	for _, mode := range []string{"hold", "tap", "cancel", "background", "send", "rotation", "keyboard", "setup"} {
 		t.Run(mode, func(t *testing.T) {
 			h := Hooks{Dictate: func() (string, error) { t.Error("Unexpected device speech"); return "", nil }, Speech: &Speech{
 				Open: func(string) (voice.Stream, error) { return testSpeech{}, nil },
@@ -25,7 +25,7 @@ func TestOfflineDictation(t *testing.T) {
 				},
 			}}
 			r := newTalk(t, 1, 390, 844, h)
-			r.a.setSettings(func(s *Settings) { s.VoicePack = mode != "setup"; s.SendVoice = mode == "auto" })
+			r.a.setSettings(func(s *Settings) { s.VoicePack = mode != "setup" })
 			r.a.start(TabHome, readerAt)
 			r.until("conversation", func() bool { return r.HasText(lineOf(1)) })
 			r.settle()
@@ -37,7 +37,7 @@ func TestOfflineDictation(t *testing.T) {
 			if mode == "setup" {
 				r.ClickAt(at)
 				r.settle()
-				for _, name := range []string{"Use device speech", "Download 35.4 MB", "English", "Tilly"} {
+				for _, name := range []string{"Download 35.4 MB", "Done"} {
 					if _, ok := r.Find(name); !ok {
 						t.Errorf("Missing %s", name)
 					}
@@ -54,7 +54,11 @@ func TestOfflineDictation(t *testing.T) {
 			case "tap":
 				r.tap("Finish dictation")
 			case "send":
-				r.tap("Send message")
+				r.tap("Finish dictation")
+			case "rotation":
+				r.Resize(844, 390)
+			case "keyboard":
+				r.SetInsets(0, 0, 300, 0)
 			case "cancel":
 				at.X -= 120
 				r.FingerMove(at)
@@ -67,15 +71,21 @@ func TestOfflineDictation(t *testing.T) {
 			r.until("closed microphone", func() bool { return r.a.speech.active == nil })
 			r.settle()
 			text := r.a.draft(talkDraft + readerAt.key()).Peek()
-			if mode == "tap" || mode == "hold" {
+			if mode != "cancel" {
 				if text != "Run checks" {
 					t.Fatalf("Got %q", text)
 				}
 			} else if text != "" {
 				t.Fatalf("Unexpected draft %q", text)
 			}
-			if mode == "send" || mode == "auto" {
-				r.until("sent", func() bool { return r.b.called("queue Run checks") })
+			if r.b.called("queue Run checks") {
+				t.Fatal("Sent before confirmation")
+			}
+			if mode == "send" {
+				r.a.draft(talkDraft + readerAt.key()).Set("Run edited checks")
+				r.settle()
+				r.tap("Send")
+				r.until("sent", func() bool { return r.b.called("queue Run edited checks") })
 			} else if r.b.called("queue Run checks") {
 				t.Fatal("Unexpected send")
 			}

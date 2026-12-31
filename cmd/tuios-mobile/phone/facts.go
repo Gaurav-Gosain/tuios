@@ -345,7 +345,6 @@ type Settings struct {
 	VoiceDesign   int      `json:",omitempty"`
 	VoiceLanguage int      `json:",omitempty"`
 	SpokenLines   bool     `json:",omitempty"`
-	SendVoice     bool     `json:",omitempty"`
 	OnlyTerminals bool     `json:",omitempty"`
 	PhonePreview  bool     `json:",omitempty"`
 	Commands      []string `json:",omitempty"`

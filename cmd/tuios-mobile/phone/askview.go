@@ -862,8 +862,8 @@ func (a *App) speakIn(d *ui.Signal[string], voice *ui.Signal[voiceState]) {
 	if voice.Peek() == voiceOn {
 		return
 	}
-	if a.Hooks.Speech != nil && !a.Settings().VoicePack {
-		a.voiceOptions(func() { a.voiceField(d, voice) })
+	if a.Hooks.Speech != nil && !a.voiceReady() {
+		a.voiceOptions()
 		return
 	}
 	if a.Hooks.Speech == nil && !a.form.kept.Voice {

@@ -13,17 +13,13 @@ import (
 
 var identifier = regexp.MustCompile(`\b[A-Za-z][A-Za-z0-9_]*[A-Z_][A-Za-z0-9_]*\b`)
 
-func (a *App) localNames(t *talk) ([]string, string) {
+func (a *App) localNames(t *talk) []string {
 	r := t.r
 	names := []string{r.Title, r.Session}
-	dir := ""
 	if m := a.machineOf(r.Machine); m != nil {
 		for _, ag := range m.State.Agents {
 			if ag.Host != "" {
 				continue
-			}
-			if ag.Session == r.Session && ag.Window == r.Window {
-				dir = ag.Cwd
 			}
 			if len(names) < 48 {
 				names = append(names, ag.Name, ag.Session)
@@ -58,29 +54,12 @@ func (a *App) localNames(t *talk) ([]string, string) {
 				}
 				names = append(names, identifier.FindAllString(line.Text, 8)...)
 				if len(names) >= 160 {
-					return names, dir
+					return names
 				}
 			}
 		}
 	}
-	return names, dir
-}
-
-func (a *App) recordingNames(t *talk) func() voice.Vocabulary {
-	local, dir := a.localNames(t)
-	extra := make(chan []string, 1)
-	if read := a.Hooks.Speech.ProjectNames; read != nil {
-		machine := t.r.Machine
-		go func() { extra <- read(machine, dir) }()
-	}
-	return func() voice.Vocabulary {
-		select {
-		case names := <-extra:
-			local = append(local, names...)
-		default:
-		}
-		return voice.NewVocabulary(local...)
-	}
+	return names
 }
 
 type voiceReview struct {

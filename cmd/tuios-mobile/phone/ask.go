@@ -72,13 +72,16 @@ func (a *App) tidy() {
 // SetAway says that the app is out of sight. It then reads nothing by itself. It
 // is safe on any goroutine.
 func (a *App) SetAway(away bool) {
+	if away {
+		if stop := a.speech.interrupt.Load(); stop != nil {
+			(*stop)()
+		}
+	}
 	a.later(func() {
 		a.away.Set(away)
 		if away {
-			a.cancelVoice()
+			a.finishVoice(a.speech.active)
 			a.stopReading()
-		}
-		if away {
 			if a.draftsOff != nil {
 				a.flushDrafts(draftRetry)
 			}
