@@ -21,8 +21,20 @@ func openTerminal() (input, screen *os.File, restore func(), err error) {
 		_ = screen.Close()
 		return nil, nil, nil, err
 	}
-	return os.Stdin, screen, func() {
+	restoreScreen := func() {
 		_ = windows.SetConsoleMode(handle, mode)
 		_ = screen.Close()
+	}
+	if IsTerminal(os.Stdin) {
+		return os.Stdin, screen, restoreScreen, nil
+	}
+	input, err = os.OpenFile("CONIN$", os.O_RDWR, 0)
+	if err != nil {
+		restoreScreen()
+		return nil, nil, nil, err
+	}
+	return input, screen, func() {
+		_ = input.Close()
+		restoreScreen()
 	}, nil
 }
