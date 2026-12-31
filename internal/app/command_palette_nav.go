@@ -79,6 +79,11 @@ func (m *OS) filteredPaletteItems() []CommandPaletteItem {
 		return m.paletteHelpRows(query)
 	}
 	found := FilterCommandPalette(m.allPaletteItems(), query)
+	keybinds, _ := splitPaletteKeybinds(query)
+	_, states, _ := splitPaletteQuery(query)
+	if keybinds || states {
+		return found
+	}
 	if help := m.paletteHelpRows(query); len(help) > 0 {
 		found = append(found[:len(found):len(found)], help...)
 	}
