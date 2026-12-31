@@ -84,7 +84,7 @@ func HandleScrollbackBrowserKey(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cm
 
 	case "/":
 		browser.SearchActive = true
-		browser.Search.Set("")
+		browser.SearchKey("ctrl+u", "")
 
 	case "tab":
 		browser.CycleMode()
