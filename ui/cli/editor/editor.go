@@ -328,6 +328,7 @@ func (e *Editor) Update(ev ui.Event) ui.Action {
 		e.mouse(ev.Mouse)
 		e.checkSide()
 	case ui.PasteEvent:
+		preview, _ := e.side.(*pasted)
 		switch {
 		case e.wish.look:
 			e.note = decideNow
@@ -339,6 +340,8 @@ func (e *Editor) Update(ev ui.Event) ui.Action {
 			e.typing.f.insert(ev.Text)
 			e.typed()
 		case e.takesRows(ev.Text):
+		case preview != nil && preview.f != nil:
+			preview.f.insert(ev.Text)
 		case e.grid != nil && e.grid.f != nil:
 			e.grid.f.insert(ev.Text)
 			e.grid.typed()
