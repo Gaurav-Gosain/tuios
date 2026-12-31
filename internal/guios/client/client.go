@@ -209,6 +209,12 @@ func (c *Client) Call(method string, params, out any) error {
 	if out == nil || res == nil {
 		return nil
 	}
+	if dst, ok := out.(*proto.FSList); ok && dst != nil {
+		if list, ok := res.(proto.FSList); ok {
+			*dst = list
+			return nil
+		}
+	}
 	b, err := jsonx.Marshal(res)
 	if err != nil {
 		return err
