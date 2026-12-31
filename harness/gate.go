@@ -192,8 +192,8 @@ func (g *Gate) match(hay, folded string, rep *RuleReport, contains func(hay, nee
 		}
 		rep.Blocked = append(rep.Blocked, s)
 	}
-	for i, re := range g.regex {
-		if re.matchString(hay) {
+	for i := range g.regex {
+		if g.regex[i].matchString(hay) {
 			continue
 		}
 		if fail() {
@@ -201,8 +201,8 @@ func (g *Gate) match(hay, folded string, rep *RuleReport, contains func(hay, nee
 		}
 		rep.MissingRegex = append(rep.MissingRegex, g.Regex[i])
 	}
-	for i, re := range g.notRegex {
-		if !re.matchString(hay) {
+	for i := range g.notRegex {
+		if !g.notRegex[i].matchString(hay) {
 			continue
 		}
 		if fail() {

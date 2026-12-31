@@ -1,7 +1,6 @@
 package harness
 
 import (
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -22,8 +21,8 @@ type WaitsOn struct {
 	Rows   string `toml:"rows"`
 	What   string `toml:"what"`
 
-	re   compiledRegex
-	rows *regexp.Regexp
+	re   *compiledRegex
+	rows *compiledRegex
 }
 
 const maxWaitsOn = 8
@@ -43,17 +42,17 @@ func checkWaitsOn(list []WaitsOn) error {
 		if err != nil {
 			return errorf("waits_on %d: pattern %q: %w", i, w.Regex, err)
 		}
-		if re.re.NumSubexp() < 1 || w.What == "" {
+		if re.subexp < 1 || w.What == "" {
 			return errorf("waits_on %d: the pattern needs a group for the count, and what names the thing counted", i)
 		}
 		w.re = re
 		if w.Rows == "" {
 			continue
 		}
-		if w.rows, err = regexp.Compile(w.Rows); err != nil {
+		if w.rows, err = compileOnePattern(w.Rows); err != nil {
 			return errorf("waits_on %d: rows %q: %w", i, w.Rows, err)
 		}
-		if w.rows.NumSubexp() < 1 {
+		if w.rows.subexp < 1 {
 			return errorf("waits_on %d: rows needs a group for the count a line can hold", i)
 		}
 	}
@@ -66,7 +65,7 @@ func (w *WaitsOn) count(lines []string) int {
 			if !w.re.mayMatch(line) {
 				continue
 			}
-			if sub := w.re.re.FindStringSubmatch(line); len(sub) > 1 {
+			if sub := w.re.regexp().FindStringSubmatch(line); len(sub) > 1 {
 				if n, err := strconv.Atoi(sub[1]); err == nil && n > 0 {
 					return n
 				}
@@ -78,13 +77,14 @@ func (w *WaitsOn) count(lines []string) int {
 	if !w.re.mayMatch(joined) {
 		return 0
 	}
-	sub := w.re.re.FindStringSubmatch(joined)
+	sub := w.re.regexp().FindStringSubmatch(joined)
 	if len(sub) < 2 {
 		return 0
 	}
 	total := 0
+	rowsRe := w.rows.regexp()
 	for line := range strings.Lines(sub[1]) {
-		row := w.rows.FindStringSubmatch(strings.TrimRight(line, "\n"))
+		row := rowsRe.FindStringSubmatch(strings.TrimRight(line, "\n"))
 		switch {
 		case len(row) < 2:
 		case row[1] == "":
@@ -110,7 +110,7 @@ func (r *Registry) WaitsOn(id string, tail []string) string {
 	var counted []string
 	for i := range m.Screen.WaitsOn {
 		w := &m.Screen.WaitsOn[i]
-		if w.re.re == nil || slices.Contains(counted, w.What) {
+		if w.re == nil || slices.Contains(counted, w.What) {
 			continue
 		}
 		n := w.count(regionLines(tail, w.Region))

@@ -385,11 +385,59 @@ func TestRegexPrefilterMatchesRegexpExactly(t *testing.T) {
 			t.Fatalf("compile %q: %v", tc.pattern, err)
 		}
 		for _, in := range tc.inputs {
-			want := cr.re.MatchString(in)
+			want := cr.regexp().MatchString(in)
 			got := cr.matchString(in)
 			if got != want {
 				t.Errorf("pattern %q on %q: prefilter=%v (lit=%q fold=%v), regexp=%v", tc.pattern, in, got, cr.lit, cr.fold, want)
 			}
+		}
+	}
+}
+
+func TestBundledManifestsDeferRegexCompilation(t *testing.T) {
+	reg, errs := Load("")
+	if len(errs) != 0 {
+		t.Fatalf("Load bundled: %v", errs)
+	}
+	checked := 0
+	for _, id := range reg.IDs() {
+		m := reg.Lookup(id)
+		for _, rule := range m.Screen.Rule {
+			for i := range rule.Gate.regex {
+				cr := &rule.Gate.regex[i]
+				checked++
+				if cr.re.Load() != nil {
+					t.Fatalf("manifest %s compiled screen regex %q eagerly at Load", m.ID, cr.src)
+				}
+			}
+		}
+	}
+	if checked == 0 {
+		t.Fatal("expected bundled manifests to contain screen regexes")
+	}
+}
+
+func TestBoxPatternLimit(t *testing.T) {
+	long := strings.Repeat("x", maxScreenPattern+1)
+	for _, b := range []BoxRule{{Empty: []string{"x"}, Marker: long}, {Empty: []string{"x"}, Marker: "x", Noise: long}} {
+		if err := b.check(30, true); err == nil {
+			t.Error("accepted an oversized box pattern")
+		}
+	}
+}
+
+func TestPatternConcurrentFirstMatch(t *testing.T) {
+	c, err := compileOnePattern("(?i)ready")
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan bool, 16)
+	for range cap(done) {
+		go func() { done <- c.matchString("READY") }()
+	}
+	for range cap(done) {
+		if !<-done {
+			t.Fatal("pattern missed READY")
 		}
 	}
 }

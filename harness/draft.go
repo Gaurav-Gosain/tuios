@@ -57,8 +57,8 @@ type BoxRule struct {
 	empty   []compiledRegex
 	present []compiledRegex
 	blocked []compiledRegex
-	marker  *regexp.Regexp
-	noise   *regexp.Regexp
+	marker  *compiledRegex
+	noise   *compiledRegex
 }
 
 func (b *BoxRule) check(lines int, screenOn bool) error {
@@ -103,7 +103,7 @@ func (b *BoxRule) check(lines int, screenOn bool) error {
 		if err != nil {
 			return err
 		}
-		b.marker = marker[0].re
+		b.marker = &marker[0]
 	}
 	if b.Noise != "" {
 		if b.marker == nil {
@@ -113,7 +113,7 @@ func (b *BoxRule) check(lines int, screenOn bool) error {
 		if err != nil {
 			return err
 		}
-		b.noise = noise[0].re
+		b.noise = &noise[0]
 	}
 	return nil
 }
@@ -156,7 +156,7 @@ func (b *BoxRule) withoutHints(tail, shown []string) []string {
 
 func (b *BoxRule) stripNoise(text string) string {
 	if b.noise != nil {
-		text = b.noise.ReplaceAllLiteralString(text, "")
+		text = b.noise.regexp().ReplaceAllLiteralString(text, "")
 	}
 	return text
 }
@@ -174,8 +174,9 @@ func (b *BoxRule) scrolledMarker(tail []string) bool {
 	if b.marker == nil {
 		return false
 	}
+	re := b.marker.regexp()
 	for _, line := range slices.Backward(tail) {
-		at := b.marker.FindStringIndex(line)
+		at := re.FindStringIndex(line)
 		if at == nil {
 			continue
 		}
@@ -194,7 +195,7 @@ func (b *BoxRule) markerRow(tail []string) int {
 		return -1
 	}
 	for i, line := range slices.Backward(tail) {
-		if b.marker.MatchString(line) {
+		if b.marker.matchString(line) {
 			return i
 		}
 	}
@@ -205,8 +206,9 @@ func (b *BoxRule) showsPlaceholder(tail, shown []string) (int, bool) {
 	if b.marker == nil {
 		return -1, false
 	}
+	re := b.marker.regexp()
 	for i, line := range slices.Backward(tail) {
-		at := b.marker.FindStringIndex(line)
+		at := re.FindStringIndex(line)
 		if at == nil {
 			continue
 		}
@@ -215,7 +217,7 @@ func (b *BoxRule) showsPlaceholder(tail, shown []string) (int, bool) {
 				return -1, false
 			}
 		}
-		left := b.marker.FindStringIndex(shown[i])
+		left := re.FindStringIndex(shown[i])
 		rest := strings.TrimSpace(b.stripNoise(line[at[1]:]))
 		return i, left != nil && !hasScrollArrow(rest) && strings.ContainsFunc(rest, unicode.IsLetter) && b.blank(shown[i][left[1]:])
 	}
@@ -440,7 +442,7 @@ func mailBoxTop(m *Manifest, tail []string) int {
 	}
 	for i, row := range slices.Backward(tail) {
 		t := strings.TrimSpace(row)
-		if m.Box.marker != nil && m.Box.marker.MatchString(row) ||
+		if m.Box.marker != nil && m.Box.marker.matchString(row) ||
 			strings.HasPrefix(row, ">") || strings.HasPrefix(row, promptSign) || strings.HasPrefix(row, "╰─") ||
 			strings.HasPrefix(t, "╻▄▄▄") {
 			return i
@@ -481,8 +483,8 @@ func joinNonBlank(rows []string) string {
 
 func matchesAny(patterns []compiledRegex, rows []string) bool {
 	text := joinNonBlank(rows)
-	for _, re := range patterns {
-		if re.matchString(text) {
+	for i := range patterns {
+		if patterns[i].matchString(text) {
 			return true
 		}
 	}
@@ -616,7 +618,7 @@ func (b *BoxRule) read(tail, shown []string, below int, sent []string) Box {
 	if b.marker != nil {
 		markerSeen := false
 		for _, line := range shown[lo:hi] {
-			if b.marker.MatchString(line) {
+			if b.marker.matchString(line) {
 				if markerSeen {
 					return Box{Known: true, Draft: true}
 				}

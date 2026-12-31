@@ -6,6 +6,8 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"unicode"
 	"unicode/utf8"
 
@@ -486,13 +488,31 @@ func (r *ScreenRule) check(block string, states map[string]struct{}, foldCase bo
 	return nil
 }
 
+var regexCompileMu sync.Mutex
+
 type compiledRegex struct {
-	re   *regexp.Regexp
-	lit  string
-	fold bool
+	src    string
+	lit    string
+	re     atomic.Pointer[regexp.Regexp]
+	subexp int
+	fold   bool
 }
 
-func (c compiledRegex) mayMatch(s string) bool {
+func (c *compiledRegex) regexp() *regexp.Regexp {
+	if re := c.re.Load(); re != nil {
+		return re
+	}
+	regexCompileMu.Lock()
+	defer regexCompileMu.Unlock()
+	if re := c.re.Load(); re != nil {
+		return re
+	}
+	re := regexp.MustCompile(c.src)
+	c.re.Store(re)
+	return re
+}
+
+func (c *compiledRegex) mayMatch(s string) bool {
 	if c.lit == "" {
 		return true
 	}
@@ -502,21 +522,27 @@ func (c compiledRegex) mayMatch(s string) bool {
 	return strings.Contains(s, c.lit)
 }
 
-func (c compiledRegex) matchString(s string) bool {
-	return c.mayMatch(s) && c.re.MatchString(s)
+func (c *compiledRegex) matchString(s string) bool {
+	return c.mayMatch(s) && c.regexp().MatchString(s)
 }
 
-func compileOnePattern(full string) (compiledRegex, error) {
-	re, err := regexp.Compile(full)
+func initPattern(dst *compiledRegex, full string) error {
+	ast, err := syntax.Parse(full, syntax.Perl)
 	if err != nil {
-		return compiledRegex{}, err
+		return err
 	}
-	var lit string
-	var fold bool
-	if ast, perr := syntax.Parse(full, syntax.Perl); perr == nil {
-		lit, fold = requiredLiteral(ast.Simplify())
+	dst.src = full
+	dst.subexp = ast.MaxCap()
+	dst.lit, dst.fold = requiredLiteral(ast.Simplify())
+	return nil
+}
+
+func compileOnePattern(full string) (*compiledRegex, error) {
+	cr := new(compiledRegex)
+	if err := initPattern(cr, full); err != nil {
+		return nil, err
 	}
-	return compiledRegex{re: re, lit: lit, fold: fold}, nil
+	return cr, nil
 }
 
 func compilePatterns(patterns []string) ([]compiledRegex, error) {
@@ -528,11 +554,9 @@ func compilePatterns(patterns []string) ([]compiledRegex, error) {
 		if len(p) > maxScreenPattern {
 			return nil, errorf("pattern %d is %d bytes, limit %d", i, len(p), maxScreenPattern)
 		}
-		cr, err := compileOnePattern("(?m)" + p)
-		if err != nil {
+		if err := initPattern(&out[i], "(?m)"+p); err != nil {
 			return nil, errorf("pattern %q: %w", p, err)
 		}
-		out[i] = cr
 	}
 	return out, nil
 }

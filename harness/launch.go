@@ -2,7 +2,6 @@ package harness
 
 import (
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"unicode"
@@ -67,7 +66,7 @@ type Launch struct {
 	// Source is where the flags and values came from, in words.
 	Source string `toml:"source"`
 
-	signedIn *regexp.Regexp
+	signedIn *compiledRegex
 }
 
 const launchValueMax = 128
@@ -149,7 +148,7 @@ func (l *Launch) normalize() error {
 		}
 	}
 	if l.SignedInMatch != "" {
-		re, err := regexp.Compile(l.SignedInMatch)
+		re, err := compileOnePattern(l.SignedInMatch)
 		if err != nil {
 			return errorf("signed_in_match: %w", err)
 		}
@@ -164,7 +163,7 @@ func (l *Launch) SignedIn(output []byte) (signedIn, ok bool) {
 	if l.signedIn == nil {
 		return false, false
 	}
-	return l.signedIn.Match(output), true
+	return l.signedIn.regexp().Match(output), true
 }
 
 // RiskyPermission reports whether mode turns approvals off.

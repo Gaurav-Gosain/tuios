@@ -27,7 +27,7 @@ type Input struct {
 	// captures the same prompt after the program reports the interruption.
 	QueuedPrompt        string `toml:"queued_prompt"`
 	AfterInterrupt      string `toml:"after_interrupt"`
-	queued, interrupted compiledRegex
+	queued, interrupted *compiledRegex
 	// Submit is the key that submits a prompt: "cr" (carriage return, what
 	// the Enter key sends in raw mode) or "lf" (line feed, Ctrl+J). Empty is
 	// cr.
@@ -84,10 +84,10 @@ func (in *Input) normalize() error {
 		if err != nil {
 			return err
 		}
-		if in.Interrupt == "" || patterns[0].re.NumSubexp() != 1 || patterns[1].re.NumSubexp() != 1 {
+		if in.Interrupt == "" || patterns[0].subexp != 1 || patterns[1].subexp != 1 {
 			return errorf("set interrupt and capture one prompt in both queued_prompt and after_interrupt")
 		}
-		in.queued, in.interrupted = patterns[0], patterns[1]
+		in.queued, in.interrupted = &patterns[0], &patterns[1]
 	}
 	switch in.Submit = strings.ToLower(strings.TrimSpace(in.Submit)); in.Submit {
 	case "":
@@ -109,17 +109,18 @@ func (in *Input) normalize() error {
 // WatchInterrupt recognizes a queued prompt moving past a new interruption
 // notice even when the terminal never draws an idle frame between turns.
 func (in *Input) WatchInterrupt(before []string) func([]string) bool {
-	if in.queued.re == nil {
+	if in.queued == nil {
 		return nil
 	}
 	screen := strings.Join(before, "\n")
-	queued := in.queued.re.FindAllStringSubmatch(screen, 2)
+	queued := in.queued.regexp().FindAllStringSubmatch(screen, 2)
 	if len(queued) != 1 || strings.TrimSpace(queued[0][1]) == "" {
 		return nil
 	}
 	prompt := queued[0][1]
+	interrupted := in.interrupted.regexp()
 	matches := func(text string) bool {
-		for _, found := range in.interrupted.re.FindAllStringSubmatch(text, -1) {
+		for _, found := range interrupted.FindAllStringSubmatch(text, -1) {
 			if found[1] == prompt {
 				return true
 			}
