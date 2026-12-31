@@ -101,9 +101,9 @@ func escScan(s string, i int) int {
 		case c == '[':
 			return csiLen(s, i, j+1)
 		case c == ']':
-			return stringSpan(s[i:], controlStringLen(s, i, j+1, true))
+			return oscLen(s, i, j+1)
 		case c == 'P':
-			return stringSpan(s[i:], dcsLen(s, i, j+1))
+			return dcsLen(s, i, j+1)
 		case c == 'X' || c == '^' || c == '_':
 			return sosLen(s, i, j+1)
 		}
@@ -140,49 +140,29 @@ func csiLen(s string, i, j int) int {
 	return -(len(s) - i)
 }
 
-// ansi.StringWidth ends OSC and DCS at the byte 0x9c, even inside UTF-8.
-// Interpret the rest of that rune as controls, but keep it in the same
-// zero-width span so a cut cannot split the rune. A control can itself
-// start another string. Follow those transitions without recursion.
-func stringSpan(s string, n int) int {
-	for n > 0 && n < len(s) && s[n-1] == 0x9c && !utf8.RuneStart(s[n]) {
-		start := n - 1
-		for start > 0 && n-start < utf8.UTFMax && !utf8.RuneStart(s[start]) {
-			start--
-		}
-		_, size := utf8.DecodeRuneInString(s[start:])
-		end := start + size
-		if n >= end {
-			break
-		}
-		for n < end {
-			step := c1Sequence(s[n:])
-			if step < 0 && n-step >= end {
-				return step - n
-			}
-			n += max(step, -step)
-		}
+func terminatorEnd(s string, j int) int {
+	start := j
+	for start > 0 && j-start < utf8.UTFMax-1 && !utf8.RuneStart(s[start]) {
+		start--
 	}
-	return n
+	_, n := utf8.DecodeRuneInString(s[start:])
+	return max(j+1, start+n)
 }
 
-// OSC and DCS accept high bytes as data except ST. Only OSC ends at BEL.
-// Skip the common payload range with a single comparison.
-func controlStringLen(s string, i, j int, bel bool) int {
-	for ; j < len(s); j++ {
-		c := s[j]
-		if c >= 0x20 && c < 0x9c {
-			continue
-		}
-		if c == 0x1b {
+func oscLen(s string, i, j int) int {
+	for j < len(s) {
+		switch s[j] {
+		case 0x9c:
+			return terminatorEnd(s, j) - i
+		case 0x07, 0x18, 0x1a:
+			return j + 1 - i
+		case 0x1b:
 			if j+1 < len(s) && s[j+1] == '\\' {
 				return j + 2 - i
 			}
 			return -(j - i)
 		}
-		if c == 0x9c || c == 0x18 || c == 0x1a || bel && c == 0x07 {
-			return j + 1 - i
-		}
+		j++
 	}
 	return -(len(s) - i)
 }
@@ -197,20 +177,38 @@ func dcsLen(s string, i, j int) int {
 			return j + 1 - i
 		case state == entry && (c == 0x1b || c >= 0x08 && c <= 0x0d):
 			j++
-			return controlStringLen(s, i, j, false)
+			return dcsString(s, i, j)
 		case c == 0x1b, reenter(c):
 			return -(j - i)
 		case c >= 0x80:
 			return j + 1 - i
 		case c >= 0x40 && c <= 0x7e:
-			return controlStringLen(s, i, j+1, false)
+			return dcsString(s, i, j+1)
 		case c >= 0x30 && c <= 0x3f:
 			if state == inter {
-				return controlStringLen(s, i, j+1, false)
+				return dcsString(s, i, j+1)
 			}
 			state = param
 		case c >= 0x20 && c <= 0x2f:
 			state = inter
+		}
+		j++
+	}
+	return -(len(s) - i)
+}
+
+func dcsString(s string, i, j int) int {
+	for j < len(s) {
+		switch s[j] {
+		case 0x9c:
+			return terminatorEnd(s, j) - i
+		case 0x18, 0x1a:
+			return j + 1 - i
+		case 0x1b:
+			if j+1 < len(s) && s[j+1] == '\\' {
+				return j + 2 - i
+			}
+			return -(j - i)
 		}
 		j++
 	}
@@ -248,17 +246,13 @@ func c1Len(s string) int {
 }
 
 func c1Scan(s string) int {
-	return stringSpan(s, c1Sequence(s))
-}
-
-func c1Sequence(s string) int {
 	switch s[0] {
 	case 0x9b:
 		return csiLen(s, 0, 1)
 	case 0x90:
 		return dcsLen(s, 0, 1)
 	case 0x9d:
-		return controlStringLen(s, 0, 1, true)
+		return oscLen(s, 0, 1)
 	case 0x98, 0x9e, 0x9f:
 		return sosLen(s, 0, 1)
 	}

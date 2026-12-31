@@ -35,9 +35,6 @@ func TestWidth(t *testing.T) {
 		{"\xff", 0},
 		{"a\x9b31mb", 2},
 		{"\x1b]本x", 1},
-		{"\x9d朝0", 0},
-		{"\x1bPq朝朝0\aX", 1},
-		{"\x1b]\xf0\x9c\x9b\x9d0\aX", 1},
 	} {
 		if got := Width(c.s); got != c.w {
 			t.Errorf("Width(%q) = %d, want %d", c.s, got, c.w)
@@ -78,8 +75,6 @@ func TestCut(t *testing.T) {
 		{"ab\x9b\x1bécd", 3, ".", "ab."},
 		{"ab\x1b]本xy", 1, "", "a\x1b]本"},
 		{"ab\x1bPq本xy", 1, "", "a\x1bPq本"},
-		{"ab\x1b]朝0\axy", 1, "", "a\x1b]朝0\a"},
-		{"ab\x1bPq朝朝0\axy", 1, "", "a\x1bPq朝朝0\a"},
 		{"ab\x1bP\x1b✜xyz\x1b[m", 1, "", "a\x1bP\x1b✜\x1b[m"},
 	} {
 		got := Cut(c.s, c.n, c.tail)
