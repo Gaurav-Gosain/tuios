@@ -194,6 +194,15 @@ func (s *Server) dropGuestLocked(c *conn) {
 }
 
 func (s *Server) unregister(c *conn) {
+	c.qmu.Lock()
+	c.closed = true
+	for _, w := range c.queue {
+		c.s.c.queued.Add(-maxWire)
+		wireBufs.Put(w)
+	}
+	c.queue = nil
+	c.qmu.Unlock()
+
 	s.mu.Lock()
 	delete(s.conns, c)
 	if s.closing && len(s.conns) == 0 {
@@ -342,14 +351,6 @@ func (c *conn) take(b []byte) (out, last []byte, closing bool) {
 
 func (c *conn) writeLoop() {
 	defer func() {
-		c.qmu.Lock()
-		c.closed = true
-		for _, w := range c.queue {
-			c.s.c.queued.Add(-maxWire)
-			wireBufs.Put(w)
-		}
-		c.queue = nil
-		c.qmu.Unlock()
 		close(c.done)
 		_ = c.nc.Close()
 	}()
