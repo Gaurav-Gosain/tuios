@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
 	"github.com/Gaurav-Gosain/mygo/v2/transfer"
@@ -16,7 +17,11 @@ import (
 
 type cardKey string
 
-const finishedShown = 8
+const (
+	finishedShown = 8
+	taskInset     = 16
+	columnSide    = 8
+)
 
 func (a *App) boardPage() {
 	t := &a.tasks
@@ -444,7 +449,7 @@ func (a *App) wideBoard(view *ui.Memo[boardView]) {
 					txt(col.String(), font.Header, tone.Text).Style(s.Shrink(1), s.MinWidth(0))
 					txt(a.columnCount(view, col), font.Line, tone.Text2).Style(tabular)
 				})
-				a.columnCards(view, col, 8, 16)
+				a.columnCards(view, col, columnSide, 16)
 			})
 			if col == appui.ColNeedsYou {
 				reveal := func() { el.ScrollIntoView(ui.ScrollIntoViewOptions{NearestContainer: true}) }
@@ -461,8 +466,17 @@ func (a *App) wideBoard(view *ui.Memo[boardView]) {
 			}
 		}
 	}
-	withMark(ui.Row().Style(s.Overflow(s.ScrollX), s.Grow(1), s.Basis(0), s.Align(s.Stretch), s.Gap(columnGap), s.Padding(8, margin, 28, margin),
-		s.When(tight, s.Gap(tightGap), s.PaddingX(tightGap))), MarkWide).Children(columns)
+	deck := withMark(ui.Row().Style(s.Overflow(s.ScrollX), s.Grow(1), s.Basis(0), s.Align(s.Stretch), s.Gap(columnGap), s.Padding(8, margin, 16, margin),
+		s.When(tight, s.Gap(tightGap), s.PaddingX(tightGap))), MarkWide)
+	boardScroll(deck, true)
+	ui.Watch(tight, func(small, _ bool) {
+		side := float32(margin)
+		if small {
+			side = tightGap
+		}
+		deck.ScrollbarInsets(s.Edges{Left: side, Right: side, Bottom: 5})
+	})
+	deck.Children(columns)
 }
 
 func waitDot() {
@@ -587,6 +601,30 @@ func (a *App) columnTab(view *ui.Memo[boardView], col appui.Column, large bool) 
 	})
 }
 
+func boardScroll(el ui.Element, horizontal bool) *ui.ScrollState {
+	sc := ui.NewScrollState()
+	el.TrackScroll(sc).Scrollbars(false)
+	position := sc.Y
+	if horizontal {
+		position = sc.X
+	}
+	visible := ui.NewAnimated(0, quick)
+	ui.Watch(position, func(now, prev float32) {
+		if now == prev {
+			return
+		}
+		visible.Jump(1)
+		ui.OnCleanup(ui.Current().After(350*time.Millisecond, func() { visible.Set(0) }))
+	})
+	ui.Watch(visible.Get, func(alpha, prev float32) {
+		if alpha == 0 || prev == 0 {
+			el.Scrollbars(alpha > 0)
+		}
+		el.ScrollbarStyle(ui.ScrollbarStyle{ThumbWidth: 2, TrackWidth: 6, Thumb: tone.Text3.Alpha(0.65 * alpha), Flush: true})
+	})
+	return sc
+}
+
 func (a *App) columnCards(view *ui.Memo[boardView], col appui.Column, side, end float32) {
 	list := ui.NewMemoFunc(func() []cardView {
 		l := view.Get()[col]
@@ -601,27 +639,40 @@ func (a *App) columnCards(view *ui.Memo[boardView], col appui.Column, side, end 
 		}
 		return max(0, len(view.Get()[col])-finishedShown)
 	}
-	ui.ScrollView().Style(s.Grow(1), s.Basis(0), columnStyle).Children(func() {
-		column(s.Gap(12), s.Padding(2, side, end, side)).Children(func() {
-			ui.For(list, func(v cardView) string { return v.key }, a.taskCard)
-			ui.Show(func() bool { return more() > 0 }, func() {
-				button(func() string { return "Show " + strconv.Itoa(more()) + " more" }, lookQuiet, func() { a.tasks.all.Set(true) })
-			})
-			ui.Show(func() bool { a.on(); return len(list.Get()) == 0 && col != appui.ColToDo && a.boardComplete() }, func() {
-				txt(map[appui.Column]string{
-					appui.ColWorking:  "No agent is at work on a card.",
-					appui.ColNeedsYou: "Nothing needs you.",
-					appui.ColReview:   "No cards need review.",
-					appui.ColDone:     "Nothing is finished yet.",
-				}[col], font.Line, tone.Text3).Style(s.Padding(8, 4))
-			})
-			if col == appui.ColToDo {
-				tap("Add a card", a.writeCard).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Center), s.Gap(8), s.MinHeight(48), s.Radius(controlRadius), s.Background(tone.Fill)).Children(func() {
-					Icon("plus", 18, tone.Text2)
-					txt("Add a card", font.Button, tone.Text2)
+	column(s.Grow(1), s.Basis(0), s.MinHeight(0), s.Position(s.Relative)).Children(func() {
+		scroll := ui.ScrollView().Style(s.Grow(1), s.Basis(0), columnStyle).ScrollbarInsets(s.Edges{Right: 1, Bottom: 12, Top: 2})
+		sc := boardScroll(scroll, false)
+		scroll.Children(func() {
+			column(s.Gap(12), s.Padding(2, side, end, side)).Children(func() {
+				ui.For(list, func(v cardView) string { return v.key }, a.taskCard)
+				ui.Show(func() bool { return more() > 0 }, func() {
+					button(func() string { return "Show " + strconv.Itoa(more()) + " more" }, lookQuiet, func() { a.tasks.all.Set(true) })
 				})
-			}
+				ui.Show(func() bool { a.on(); return len(list.Get()) == 0 && col != appui.ColToDo && a.boardComplete() }, func() {
+					txt(map[appui.Column]string{
+						appui.ColWorking:  "No agent is at work on a card.",
+						appui.ColNeedsYou: "Nothing needs you.",
+						appui.ColReview:   "No cards need review.",
+						appui.ColDone:     "Nothing is finished yet.",
+					}[col], font.Line, tone.Text3).Style(s.Padding(8, 4))
+				})
+				if col == appui.ColToDo {
+					tap("Add a card", a.writeCard).Style(s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Center), s.Gap(8), s.MinHeight(48), s.Radius(controlRadius), s.Background(tone.Fill)).Children(func() {
+						Icon("plus", 18, tone.Text2)
+						txt("Add a card", font.Button, tone.Text2)
+					})
+				}
+			})
 		})
+		if side == columnSide {
+			ui.Show(func() bool { return sc.MaxY()-sc.Y() > 1 }, func() {
+				ui.Box().IgnoreInput(true).Style(s.Position(s.Absolute), s.Bottom(0), s.Left(side), s.Right(side), s.Height(20)).Draw(func(p *ui.Painter, box ui.Rect) {
+					theme := p.Theme()
+					ground := theme.Resolve(tone.Fill).Alpha(0.6).Over(theme.Resolve(tone.Ground))
+					p.FillGradient(box, ui.LinearGradient{From: ground.Alpha(0), To: ground, Angle: 180}, 0)
+				})
+			})
+		}
 	})
 }
 
@@ -678,19 +729,19 @@ func (a *App) taskCard(v cardView) {
 			})
 		}
 		if v.work != workNone {
-			column(s.Padding(0, 12, 12, 12)).Children(func() {
+			column(s.Padding(0, taskInset, taskInset, taskInset)).Children(func() {
 				look := lookPlain
 				if v.work == workAnswer {
 					look = lookMain
 				}
-				button(v.work.String(), look, func() { a.cardWork(v) }).Label(v.work.String() + ": " + v.title).Style(s.PaddingX(8))
+				button(v.work.String(), look, func() { a.cardWork(v) }).Label(v.work.String() + ": " + v.title).Style(s.PaddingX(4))
 			})
 		}
 	})
 }
 
 func (a *App) taskFace(v cardView) {
-	column(s.Padding(16), s.Gap(4)).Children(func() {
+	column(s.Padding(taskInset), s.Gap(4)).Children(func() {
 		column(s.PaddingRight(32), s.Gap(4)).Children(func() {
 			txt(v.title, font.Name, tone.Text).Style(s.MaxLines(4))
 			line(v.where, font.Small, tone.Text3)

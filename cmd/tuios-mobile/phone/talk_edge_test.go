@@ -128,3 +128,39 @@ func TestEndHoldsAfterTouchScroll(t *testing.T) {
 		})
 	}
 }
+
+func TestLatestStopsTouchMomentum(t *testing.T) {
+	for _, d := range []struct {
+		name string
+		w, h float32
+	}{{"phone", 393, 852}, {"tablet", 1024, 768}} {
+		t.Run(d.name, func(t *testing.T) {
+			r := openTalk(t, 300, d.w, d.h)
+			c := r.talk()
+			p := ui.Point{X: d.w * .74, Y: d.h * .42}
+			r.FingerDown(p)
+			for range 15 {
+				p.Y += 16
+				r.FingerMove(p)
+			}
+			r.FingerUp(p)
+			for range 20 {
+				r.Frame()
+			}
+			if err := r.Click("Jump to the latest message"); err != nil {
+				t.Fatal(err)
+			}
+			for i := range 120 {
+				r.Frame()
+				if !ui.Untrack(c.list.AtEnd) || i > 20 && r.HasText("Latest") {
+					t.Fatalf("left the end on frame %d", i)
+				}
+			}
+			r.Scroll(p, 0, -160)
+			r.settle()
+			if ui.Untrack(c.list.AtEnd) || !r.HasText("Latest") {
+				t.Fatal("the next wheel scroll had no effect")
+			}
+		})
+	}
+}

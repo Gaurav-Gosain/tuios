@@ -119,3 +119,138 @@ func TestTabletReviewColumnFits(t *testing.T) {
 	}
 	t.Fatal("missing Review column")
 }
+
+func TestTabletKeyFaces(t *testing.T) {
+	r := tabletTerminals(t)
+	r.SetInsets(landscapeTablet.top, 0, 312, 0)
+	r.settle()
+	esc := r.box("Esc")
+	labels := 0
+	for _, key := range r.AccessAll() {
+		if key.Bounds.Y != esc.Y || key.Offscreen {
+			continue
+		}
+		switch key.Name {
+		case "Home", "PgUp", "PgDn":
+			labels++
+			if key.Bounds.W < 52 {
+				t.Errorf("%s has only %.1f points", key.Name, key.Bounds.W)
+			}
+		}
+	}
+	if labels != 3 {
+		t.Errorf("saw %d of three navigation keys", labels)
+	}
+	pic := r.Image()
+	for _, name := range []string{"Esc", "Keyboard"} {
+		b := r.box(name)
+		x, y := int(b.Center().X), int(b.Y)
+		if pic.RGBAAt(x, y-2) != pic.RGBAAt(x, y) {
+			t.Errorf("%s has less than four points of padding", name)
+		}
+	}
+}
+
+func TestTabletNoticeFitsHeader(t *testing.T) {
+	r := tabletTerminals(t)
+	r.a.Toast("The pane build closed.")
+	r.pass(time.Second)
+	for _, n := range r.AccessAll() {
+		if n.Role == ui.RoleStatus {
+			b := n.Bounds
+			above, below := b.Y-landscapeTablet.top, landscapeTablet.top+56-b.Y-b.H
+			if above < 8 || above != below {
+				t.Fatalf("notice has %.1f above and %.1f below", above, below)
+			}
+			return
+		}
+	}
+	t.Fatal("no notice")
+}
+
+func TestTabletBoardInsets(t *testing.T) {
+	r := theBoard(t, landscapeTablet)
+	const title = "Fix the upload test that fails now and then"
+	r.until("question", func() bool { return r.onScreen("Answer: " + title) })
+	r.settle()
+	label, ok := r.Find(title)
+	answer := r.box("Answer: " + title)
+	if !ok || answer.X != label.X {
+		t.Errorf("title at %v and answer at %v", label, answer)
+	}
+}
+
+func TestTabletBoardIndicators(t *testing.T) {
+	r := theBoard(t, landscapeTablet)
+	const name = "Answer: Refresh the login before it ends"
+	r.until("question", func() bool { return r.onScreen(name) })
+	r.settle()
+	var col ui.Rect
+	for _, n := range r.AccessAll() {
+		if n.Role == ui.RoleGroup && n.Name == "Needs you" {
+			col = n.Bounds
+		}
+	}
+	if col.W == 0 {
+		t.Fatal("no Needs you column")
+	}
+	if err := r.Hover(name); err != nil {
+		t.Fatal(err)
+	}
+	r.settle()
+	pic := r.Image()
+	x, y := int(col.X+col.W), int(col.Center().Y)
+	edge := int(col.Y + col.H)
+	at := int(col.X + 48)
+	if pic.RGBAAt(at, edge-12) == pic.RGBAAt(at, edge-16) {
+		t.Error("the cut card has no fade")
+	}
+	r.Scroll(col.Center(), 0, 10)
+	r.Advance(90 * time.Millisecond)
+	move := r.Image()
+	r.settle()
+	rest := r.Image()
+	count := 0
+	for i := x - 8; i < x; i++ {
+		if move.RGBAAt(i, y) != rest.RGBAAt(i, y) {
+			count++
+		}
+	}
+	if count != 2 {
+		t.Errorf("vertical indicator spans %d points", count)
+	}
+	r.Scroll(col.Center(), 100, 0)
+	r.Advance(90 * time.Millisecond)
+	move = r.Image()
+	r.settle()
+	rest = r.Image()
+	count = 0
+	for i := edge; i < int(landscapeTablet.h-landscapeTablet.bottom); i++ {
+		if move.RGBAAt(at, i) != rest.RGBAAt(at, i) {
+			count++
+		}
+	}
+	if count != 2 {
+		t.Errorf("horizontal indicator spans %d points", count)
+	}
+}
+
+func TestPhoneNavigationKeysStayTogether(t *testing.T) {
+	s := onlyTerminals()
+	s.KeyBar = phone.KeyBarAlways
+	r := openSet(t, aPhone, phone.Hooks{}, s, plainPanes)
+	r.a.SetTab(phone.TabTerminal)
+	r.until("key bar", func() bool { return r.onScreen("Next key page") })
+	r.tap("Next key page")
+	for _, name := range []string{"Alt", "^C", "Home", "End", "PgUp", "PgDn"} {
+		if !r.onScreen(name) {
+			t.Errorf("%s is missing on the second page", name)
+		}
+	}
+	r.tap("Next key page")
+	for _, name := range []string{"Sessions", "Commands", "Last pane", "Find"} {
+		if !r.onScreen(name) {
+			t.Errorf("%s is missing on the third page", name)
+		}
+	}
+}

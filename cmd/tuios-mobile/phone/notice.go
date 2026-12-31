@@ -140,7 +140,7 @@ func (a *App) notices() {
 		}
 		if stage() {
 			if a.wide() {
-				return 2
+				return 8
 			}
 			if size.Get().Height-safe.Get().Bottom < 420 {
 				return 4
@@ -198,14 +198,14 @@ func (a *App) notices() {
 				return s.Px(room)
 			})).Children(func() {
 				ui.DynamicOn(a.note.Get, func(now notice) {
-					a.noticeCard(now, func() float32 { return min(520, width()-inset()-2*margin) }, overTitle)
+					a.noticeCard(now, func() float32 { return min(520, width()-inset()-2*margin) }, overTitle, func() bool { return a.wide() && stage() })
 				})
 			})
 		})
 	})
 }
 
-func (a *App) noticeCard(now notice, width func() float32, overTitle func() bool) {
+func (a *App) noticeCard(now notice, width func() float32, overTitle, inBar func() bool) {
 	c := ui.Current()
 	stack := func() bool { return now.act != "" && !overTitle() && fewLetters(width(), a.scale()) }
 	lines := func() int {
@@ -217,6 +217,9 @@ func (a *App) noticeCard(now notice, width func() float32, overTitle func() bool
 		return max(1, min(4, int(room/(3*font.Line.Line*a.scale()))))
 	}
 	row(noticeStyle, s.MaxWidth(func() s.Length { return s.Px(width()) }), s.Shrink(1), s.Dynamic(func() s.Attr {
+		if inBar() {
+			return s.Of(s.MinHeight(40), s.Padding(0, 4, 0, 16), s.Radius(12))
+		}
 		if overTitle() {
 			return s.Of(s.Width(s.Fill), s.Gap(8), s.Padding(4, 4, 4, 12))
 		}
@@ -226,7 +229,7 @@ func (a *App) noticeCard(now notice, width func() float32, overTitle func() bool
 		return s.Of(s.Gap(12), s.Padding(4, 4, 4, 16))
 	})).Role(ui.RoleStatus).Children(func() {
 		label := txt(now.text, font.Line, tone.Ground).Style(s.Shrink(1), s.MinWidth(0), s.Padding(8, 12, 8, 0))
-		label.Style(s.When(overTitle, s.MaxLines(1), s.Padding(0), s.Basis(0), s.Grow(1)))
+		label.Style(s.When(inBar, s.PaddingY(4)), s.When(overTitle, s.MaxLines(1), s.Padding(0), s.Basis(0), s.Grow(1)))
 		if now.act == "" {
 			return
 		}

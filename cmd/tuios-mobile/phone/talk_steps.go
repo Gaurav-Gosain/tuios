@@ -25,7 +25,12 @@ var (
 )
 
 func (a *App) turnRow(t *talk, x turn, r ui.ListRow) {
-	r.Element().Role(ui.RoleGroup)
+	r.Element().Role(ui.RoleGroup).OnScroll(func(ev ui.ScrollEvent) bool {
+		if ev.Precise && !ev.Momentum {
+			t.ignoreMomentum = false
+		}
+		return ev.Momentum && t.ignoreMomentum
+	})
 	top, bottom := float32(0), float32(0)
 	switch x.kind {
 	case rowHelpers:

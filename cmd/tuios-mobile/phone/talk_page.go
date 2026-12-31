@@ -627,6 +627,7 @@ func (a *App) olderNote(t *talk) {
 }
 
 func (a *App) toLatest(t *talk) {
+	t.ignoreMomentum = true
 	t.marks.current, t.marks.previous = "", ""
 	t.reading.Set(false)
 	if t.list != nil {

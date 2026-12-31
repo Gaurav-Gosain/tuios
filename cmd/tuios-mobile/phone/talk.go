@@ -26,6 +26,7 @@ type talk struct {
 	conv                            appui.Conversation
 	list                            *ui.ListElement[turn, string]
 	marks                           messageMarks
+	ignoreMomentum                  bool
 	queue                           talkQueue
 	mail                            helperMail
 	open, opens                     map[string]bool
