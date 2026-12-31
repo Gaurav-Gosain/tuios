@@ -91,7 +91,7 @@ var IDActions = []string{
 	"new_session", "add_machine", "new_agent", "open_mailbox", "theme_picker", "edit_theme",
 	"set_accent", "set_session_accent", "last_session", "last_pane", "kill_session_next", "next_host", "prev_host",
 	"agent_reply", "agent_review", "agent_snooze", "inbox_ship",
-	"screenshot_window", "toggle_logs", "debug_prefix_logs", "toggle_tape_manager", "tape_prefix_review",
+	config.ActionCopyLastOutput, "screenshot_window", "toggle_logs", "debug_prefix_logs", "toggle_tape_manager", "tape_prefix_review",
 	"toggle_focus_follows_mouse", "kill_session_quit", "toggle_cache_stats", "debug_prefix_cache",
 	"start_screensaver", "debug_prefix_showkeys", "gui_celebrate",
 }
@@ -190,6 +190,8 @@ func TitleOf(id string) string {
 	switch id {
 	case "last_pane":
 		return "Last pane"
+	case config.ActionCopyLastOutput:
+		return "Copy last command output"
 	}
 	if t := titles[id]; t != nil {
 		return strings.TrimSuffix(t(), "…")

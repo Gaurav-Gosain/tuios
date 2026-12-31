@@ -495,6 +495,7 @@ func newApp(opts appOptions) *app {
 	a.ch.reg.Handle(func() { a.closeTopPopup() }, "popup.close")
 	a.ch.reg.Handle(func() { a.openNavigator("") }, "navigator.open")
 	a.ch.reg.Handle(func() { a.openScrollback() }, "scrollback.open")
+	a.ch.reg.Handle(a.copyLastOutput, config.ActionCopyLastOutput)
 	a.ch.reg.Handle(func() { a.loadEnded() }, "conversation.resume")
 	a.ch.reg.Handle(func() {
 		if a.ag.Open.Peek() {

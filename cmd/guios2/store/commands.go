@@ -362,7 +362,7 @@ func (st *Store) Capture(session, pane string, commands, lines int, done func(ra
 // SetBuffer keeps text as the newest paste buffer of session.
 func (st *Store) SetBuffer(session, text string) {
 	if text != "" {
-		st.sendTo(session, "verb", proto.VerbParams{Verb: "set-buffer", Session: session, Args: map[string]any{"data": text}}, nil)
+		st.sendTo(session, "verb", proto.VerbParams{Verb: "set-buffer", Args: map[string]any{"data": text}}, nil)
 	}
 }
 
