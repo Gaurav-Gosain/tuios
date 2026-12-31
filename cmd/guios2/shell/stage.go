@@ -32,6 +32,7 @@ type stageKey struct {
 	workspace int
 	empty     bool
 	waiting   string
+	returning bool
 }
 
 func stage(st *store.Store, size func() ui.Size, start func(), labels func() bool, lineHeight func() float32) {
@@ -41,7 +42,7 @@ func stage(st *store.Store, size func() ui.Size, start func(), labels func() boo
 			id := st.Selected.Get()
 			sess := st.Session(id)
 			if sess == nil {
-				return stageKey{session: id, waiting: st.WaitingHost.Get()}
+				return stageKey{session: id, waiting: st.WaitingHost.Get(), returning: st.Restoring.Get()}
 			}
 			return stageKey{session: id, workspace: sess.Workspace.Get(), empty: len(sess.Panes.Get()) == 0}
 		}, func(k stageKey) {
@@ -49,9 +50,16 @@ func stage(st *store.Store, size func() ui.Size, start func(), labels func() boo
 			forward := k.workspace >= prev.workspace
 			prev = k
 			sess := st.Session(k.session)
-			if k.waiting != "" {
+			if k.waiting != "" || k.returning {
 				ui.Column().Style(empty, s.TextColor(theme.Text2)).Children(func() {
-					ui.Text("Lost the connection to " + k.waiting + ".").Style(s.FontWeight(s.Medium))
+					title := "Lost the connection to " + k.waiting + "."
+					if k.returning {
+						title = "Waiting for the last session."
+						if k.waiting != "" {
+							title = "Waiting for " + k.waiting + "."
+						}
+					}
+					ui.Text(title).Style(s.FontWeight(s.Medium))
 					ui.Text("Wait for the session to return or choose another session.")
 					ui.ButtonBase().Style(emptyBtn, theme.PrimaryHover(), s.Background(theme.Accent), s.TextColor(theme.AccentInk)).
 						Label("Stop waiting").OnClick(st.StopWaiting).Children(func() { ui.Text("Stop waiting") })

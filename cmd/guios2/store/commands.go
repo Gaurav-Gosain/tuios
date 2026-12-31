@@ -17,7 +17,7 @@ func (st *Store) Select(id string) {
 	}
 	st.WaitingHost.Set("")
 	st.WaitingSession.Set("")
-	st.restoring = false
+	st.Restoring.Set(false)
 	st.chose = true
 	st.Selected.Set(id)
 	st.reportView()
@@ -26,6 +26,7 @@ func (st *Store) Select(id string) {
 
 // StopWaiting leaves the disconnected session at the user's request.
 func (st *Store) StopWaiting() {
+	st.Restoring.Set(false)
 	st.WaitingHost.Set("")
 	st.WaitingSession.Set("")
 	for _, id := range st.Sessions.Peek() {

@@ -713,11 +713,8 @@ func (a *app) Detach() {
 	a.detached = true
 	local := a.localClient
 	a.localClient = nil
-	remotes := make([]*client.Client, 0, len(a.remoteClients))
-	for h, rc := range a.remoteClients {
-		remotes = append(remotes, rc)
-		delete(a.remoteClients, h)
-	}
+	remotes := a.remoteClients
+	a.remoteClients = map[string]*client.Client{}
 	clear(a.remoteDialing)
 	clear(a.dirtyByRoot)
 	clear(a.dirtyInFlight)
@@ -725,7 +722,8 @@ func (a *app) Detach() {
 	if local != nil {
 		_ = local.Close()
 	}
-	for _, rc := range remotes {
+	for h, rc := range remotes {
+		a.st.RemoveHost(h)
 		_ = rc.Close()
 	}
 	if a.forwardsPanel != nil {

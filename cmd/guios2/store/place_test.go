@@ -1,8 +1,9 @@
 package store
 
 import (
-	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
 	"testing"
+
+	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
 )
 
 type recorder struct{ focus string }
@@ -26,11 +27,16 @@ func TestReturnToPane(t *testing.T) {
 	next.Remember(path)
 	next.SetHostCommander("lab", cmd)
 	next.Apply(&proto.State{Sessions: []proto.Session{{ID: "local"}}})
-	if next.Selected.Peek() != "" {
+	if next.Selected.Peek() != "" || next.WaitingHost.Peek() != "lab" {
 		t.Fatal("opened a local shell")
 	}
 	next.ApplyHost("lab", state)
-	if next.Selected.Peek() != "b" || cmd.focus != "y" {
+	if next.Selected.Peek() != "" || cmd.focus != "y" {
+		t.Fatal("showed the wrong workspace before focus arrived", next.Selected.Peek(), cmd.focus)
+	}
+	state.Sessions[1] = proto.Session{ID: "b", Workspace: 3, Focus: "y", Panes: []proto.Pane{{ID: "x"}, {ID: "y"}}}
+	next.ApplyHost("lab", state)
+	if next.Selected.Peek() != "b" || next.Restoring.Peek() {
 		t.Fatal(next.Selected.Peek(), cmd.focus)
 	}
 }
@@ -53,5 +59,40 @@ func TestNameSource(t *testing.T) {
 	st.SetNameSource(proto.NameFocused)
 	if st.Session("s").Caption() != "two" {
 		t.Fatal(st.Session("s").Caption())
+	}
+}
+
+func TestMissingSelection(t *testing.T) {
+	for _, scenario := range []string{"machine", "session", "manual", "offline"} {
+		t.Run(scenario, func(t *testing.T) {
+			path := t.TempDir() + "/selection"
+			first := New(&recorder{})
+			first.Remember(path)
+			first.ApplyHost("lab", &proto.State{Sessions: []proto.Session{{ID: "a"}, {ID: "b"}, {ID: "c"}}})
+			first.Select("b")
+			next := New(&recorder{})
+			next.Remember(path)
+			next.Apply(&proto.State{Sessions: []proto.Session{{ID: "local"}}})
+			want := "local"
+			switch scenario {
+			case "machine":
+				next.CheckHosts(map[string]bool{})
+			case "manual":
+				next.StopWaiting()
+				next.ApplyHost("lab", &proto.State{Sessions: []proto.Session{{ID: "b"}}})
+			case "session":
+				next.ApplyHost("lab", &proto.State{Sessions: []proto.Session{{ID: "a"}, {ID: "c"}}})
+				want = "c"
+			case "offline":
+				next.StopWaiting()
+				next.ApplyHost("lab", &proto.State{Sessions: []proto.Session{{ID: "b"}}})
+				next.RemoveHost("lab")
+				next.Apply(&proto.State{})
+				want = ""
+			}
+			if next.Selected.Peek() != want || next.WaitingHost.Peek() != "" || next.Restoring.Peek() {
+				t.Fatal("unexpected selection", next.Selected.Peek(), next.WaitingHost.Peek())
+			}
+		})
 	}
 }

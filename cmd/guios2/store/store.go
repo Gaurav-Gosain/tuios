@@ -56,7 +56,8 @@ type Store struct {
 	placePath      string
 	nameSource     string
 	last           place
-	restoring      bool
+	Restoring      *ui.Signal[bool]
+	restoreTarget  string
 	Conn           *ui.Signal[Conn]
 	// ResolvePaneStatus overrides a pane's raw daemon status from the single
 	// canonical agent-state source when set.
@@ -144,18 +145,20 @@ type Pane struct {
 // nil until the app connects: see SetCommander.
 func New(cmd Commander) *Store {
 	return &Store{
-		Sessions:    ui.NewSignalFunc[[]string](nil, slices.Equal),
-		Selected:    ui.NewSignal(""),
-		WaitingHost: ui.NewSignal(""), WaitingSession: ui.NewSignal(""),
-		Conn:        ui.NewSignal(Conn{}),
-		cmd:         cmd,
-		hostCmd:     map[string]Commander{},
-		hostStates:  map[string]*proto.State{},
-		sessions:    map[string]*Session{},
-		panes:       map[string]*Pane{},
-		paneAccents: map[string]string{},
-		dragging:    map[string]bool{},
-		draggingSig: ui.NewSignal(""),
+		Sessions:       ui.NewSignalFunc[[]string](nil, slices.Equal),
+		Selected:       ui.NewSignal(""),
+		WaitingHost:    ui.NewSignal(""),
+		WaitingSession: ui.NewSignal(""),
+		Restoring:      ui.NewSignal(false),
+		Conn:           ui.NewSignal(Conn{}),
+		cmd:            cmd,
+		hostCmd:        map[string]Commander{},
+		hostStates:     map[string]*proto.State{},
+		sessions:       map[string]*Session{},
+		panes:          map[string]*Pane{},
+		paneAccents:    map[string]string{},
+		dragging:       map[string]bool{},
+		draggingSig:    ui.NewSignal(""),
 	}
 }
 
@@ -291,6 +294,9 @@ func (st *Store) RemoveHost(host string) {
 		st.WaitingHost.Set(host)
 		st.Selected.Set("")
 	}
+	if st.Restoring.Peek() && st.last.Host == host {
+		st.restoreTarget = ""
+	}
 	delete(st.hostCmd, host)
 	for _, s := range st.sessions {
 		if s.Host == host {
@@ -388,7 +394,8 @@ func (st *Store) applyMerged() {
 			delete(st.sessions, id)
 		}
 	}
-	if st.restoring && st.restorePlace() {
+	if st.Restoring.Peek() && st.restorePlace() {
+		st.showCreated(ids)
 		return
 	}
 	if host := st.WaitingHost.Peek(); host != "" {
@@ -401,10 +408,15 @@ func (st *Store) applyMerged() {
 	sel := st.Selected.Peek()
 	if st.sessions[sel] == nil {
 		sel = ""
-		if !st.chose && st.sessions[viewed] != nil {
+		if !st.chose && st.sessions[viewed] != nil && !st.sessions[viewed].Offline.Peek() {
 			sel = viewed
-		} else if len(ids) > 0 {
-			sel = ids[0]
+		} else {
+			for _, id := range ids {
+				if !st.sessions[id].Offline.Peek() {
+					sel = id
+					break
+				}
+			}
 		}
 		st.Selected.Set(sel)
 		st.reportView()
