@@ -241,6 +241,7 @@ type Daemon struct {
 	prs      prPoller
 
 	promptStallOverride time.Duration
+	pasteWaitOverride   time.Duration
 
 	wg       sync.WaitGroup
 	wgMu     sync.Mutex

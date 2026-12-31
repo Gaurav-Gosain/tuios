@@ -73,7 +73,7 @@ var handoffFields = []struct {
 			hooksWaiting federation fleet federationProblems configPath pluginsWaiting dirEnv approvalsWaiting
 			hostsWaiting limitsWaiting configUnread grantsWidenedAtStart linkPolicies linkTableNames awake rex rexDir respondFromShell approvals
 			recapTests selfPID sharedProcess acpVersion checkpoints agentPresets replyMarkers mailCommands
-			promptStallOverride version disableAutoRestore foreground logFile agentStallTimeout cleanupEvery prPollEvery
+			promptStallOverride pasteWaitOverride version disableAutoRestore foreground logFile agentStallTimeout cleanupEvery prPollEvery
 			dispatchReady execTimeout askWait dropKeepAge dropKeepBytes hostHeartbeat hostHeartbeatTimeout
 			hostCallTimeout silent agentDetectInterval agentMatcher agentsOff machineOfferOff taskAutoOff lifecycleOff
 			agentMaxDepth machineCap attachLimit openedKeep newsRank resumeAgents rig`,

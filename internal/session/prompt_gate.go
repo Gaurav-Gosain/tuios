@@ -17,6 +17,13 @@ func (d *Daemon) promptStall() time.Duration {
 	return promptStallDefault
 }
 
+func (d *Daemon) pasteWait() time.Duration {
+	if d.pasteWaitOverride > 0 {
+		return d.pasteWaitOverride
+	}
+	return promptSubmitMaxWait
+}
+
 type promptGate struct {
 	windowID     string
 	outputCounts bool

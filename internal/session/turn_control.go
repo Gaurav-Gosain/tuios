@@ -202,7 +202,7 @@ func (d *Daemon) controlTurn(cs *connState, verb string, params json.RawMessage)
 			return ve
 		})
 		ctx = withSubmitGuard(ctx, func() *verbError { return check(true) })
-		_, err = submitPrompt(ctx, pty, p.Text, d.agentMatcher.registry.InputProfile(w.AgentHarness))
+		_, err = submitPromptStamped(ctx, pty, p.Text, d.agentMatcher.registry.InputProfile(w.AgentHarness), promptSubmitQuiet, d.pasteWait())
 	} else if protocol == "" {
 		var ve *verbError
 		stop, ve = d.interruptTerminal(pty, w, func() *verbError { return check(false) })

@@ -46,9 +46,9 @@ func recordedAgent(t *testing.T, exe string) *mailPane {
 	if err := p.pty.Resize(132, 40); err != nil {
 		t.Fatal(err)
 	}
-	runInPane(t, d, s, window, name+" -c 'stty raw -echo; printf \"\\033[?2004h\"; cat > "+p.got+"; :'")
+	runInPane(t, d, s, window, name+" -c 'stty raw -echo; printf \"\\033[?2004hinput %s\" opens; cat > "+p.got+"; :'")
 	inFront(t, d, s, window, p.got)
-	eventually(t, "the program reads input", 5*time.Second, p.pty.BracketedPasteOn)
+	eventually(t, "the program reads input", 5*time.Second, func() bool { return p.pty.BracketedPasteOn() && paneShows(t, d, s, window, "input opens") })
 	p.pty.setScreenLook(nil)
 	p.pty.stopScreenSettle()
 	return p

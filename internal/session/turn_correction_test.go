@@ -18,6 +18,7 @@ func TestCorrectionInWorkingBox(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			p := recordedAgent(t, "opencode")
+			p.d.pasteWaitOverride = time.Minute
 			if _, _, err := p.sess.ApplyAgentReport(p.window, AgentReport{State: AgentStateWorking, Source: AgentSourceReport, Harness: "opencode"}); err != nil {
 				t.Fatal(err)
 			}
@@ -30,7 +31,7 @@ func TestCorrectionInWorkingBox(t *testing.T) {
 			done := make(chan *verbError, 1)
 			go func() { _, err := p.d.verbSteerAgent(&connState{}, args); done <- err }()
 			paste := bracketedPasteStart + text + bracketedPasteEnd
-			eventually(t, "the correction reaches the box", time.Second, func() bool { return p.received() == paste })
+			eventually(t, "the correction reaches the box", 10*time.Second, func() bool { return p.received() == paste })
 			echo := text
 			if tc.changed {
 				echo += " and my draft"
@@ -46,7 +47,7 @@ func TestCorrectionInWorkingBox(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			eventually(t, "only the correction and Enter", time.Second, func() bool { return p.received() == paste+"\r" })
+			eventually(t, "only the correction and Enter", 10*time.Second, func() bool { return p.received() == paste+"\r" })
 		})
 	}
 }
@@ -66,6 +67,7 @@ func TestCorrectionInAnUnknownDrawing(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			p := recordedAgent(t, "opencode")
+			p.d.pasteWaitOverride = time.Minute
 			if _, _, err := p.sess.ApplyAgentReport(p.window, AgentReport{State: AgentStateWorking, Source: AgentSourceReport, Harness: "opencode"}); err != nil {
 				t.Fatal(err)
 			}
@@ -76,7 +78,7 @@ func TestCorrectionInAnUnknownDrawing(t *testing.T) {
 				done <- err
 			}()
 			paste := bracketedPasteStart + text + bracketedPasteEnd
-			eventually(t, "the correction reaches the pane", time.Second, func() bool { return p.received() == paste })
+			eventually(t, "the correction reaches the pane", 10*time.Second, func() bool { return p.received() == paste })
 			paintPane(t, p.pty, tc.after)
 			err := <-done
 			if !tc.submit {
@@ -88,7 +90,7 @@ func TestCorrectionInAnUnknownDrawing(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			eventually(t, "the correction and Enter", time.Second, func() bool { return p.received() == paste+"\r" })
+			eventually(t, "the correction and Enter", 10*time.Second, func() bool { return p.received() == paste+"\r" })
 		})
 	}
 }
