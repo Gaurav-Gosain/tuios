@@ -90,29 +90,6 @@ func (p *paneLinks) apply(row []kcell.Cell, spans []paneBareSpan) {
 	}
 }
 
-func schemeIn(row []kcell.Cell, state *bool) {
-	n := 0
-	for x := 0; x < len(row); {
-		c := row[x]
-		var b byte
-		if c.Flags == 0 && c.Width > 0 && c.Rune < 0x80 {
-			b = byte(c.Rune)
-		}
-		switch {
-		case b == ':':
-			n = 1
-		case b == '/' && n > 0:
-			n++
-			if n == 3 {
-				*state = true
-			}
-		default:
-			n = 0
-		}
-		x += max(int(c.Width), 1)
-	}
-}
-
 func (m *OS) paneBareRows(w *terminal.Window, p *paneLinks, row func(y int) []kcell.Cell, maxX, maxY int) [][]paneBareSpan {
 	var rules *hints.LinkRules
 	if !m.Settings.LinkRules.Empty() {
@@ -123,7 +100,7 @@ func (m *OS) paneBareRows(w *terminal.Window, p *paneLinks, row func(y int) []kc
 	found := false
 	lineTop, scheme := 0, false
 	for y := range maxY {
-		schemeIn(row(y), &scheme)
+		scheme = scheme || rowHasScheme(row(y))
 		if !scheme && rules == nil && (lineTop != 0 || !cutAbove) && (y != maxY-1 || !cutBelow) {
 			lineTop = -1
 			continue
