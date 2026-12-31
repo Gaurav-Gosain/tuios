@@ -208,6 +208,8 @@ type AgentMessage struct {
 	Released     bool   `json:"released,omitempty"`
 	ReleasedFrom uint64 `json:"released_from,omitempty"`
 	DeliveryID   string `json:"delivery_id,omitempty"`
+
+	DeliveryDigest string `json:"delivery_digest,omitempty"`
 }
 
 func (b *agentBus) pendingHeld(sid string, id uint64) (AgentMessage, bool) {

@@ -361,6 +361,7 @@ type sendAgentMessageParams struct {
 	Select      string      `json:"select"`
 	Confirm     string      `json:"confirm"`
 	raw         json.RawMessage
+	digest      string
 }
 
 func (d *Daemon) sendAgentMessageSelect(cs *connState, p sendAgentMessageParams) (any, *verbError) {
@@ -484,7 +485,7 @@ func (d *Daemon) sendAgentMessage(cs *connState, p sendAgentMessageParams, fromA
 		msg.Origin = AgentOriginLink
 		msg.OriginHost = printableClaim(p.FromHost, agentMsgMaxHostName)
 		msg.OriginLink = cs.linkPeer
-		msg.DeliveryID = p.DeliveryID
+		msg.DeliveryID, msg.DeliveryDigest = p.DeliveryID, p.digest
 		if p.From == AgentInboxHuman {
 			msg.From, msg.FromLabel = AgentInboxHuman, AgentInboxHuman
 		} else {

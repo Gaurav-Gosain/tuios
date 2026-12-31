@@ -145,7 +145,7 @@ func TestLinkedQueueHandoffLimit(t *testing.T) {
 	if len(back.order) != queueDedupMost {
 		t.Fatal(len(back.order))
 	}
-	got, repeat, e := back.once(key, now, func() (queuedResult, *verbError) { t.Fatal("Queued twice after handoff"); return queuedResult{}, nil })
+	got, repeat, e := back.once(key, "", now, func() (queuedResult, *verbError) { t.Fatal("Queued twice after handoff"); return queuedResult{}, nil })
 	if !repeat || e != nil || got != want {
 		t.Fatalf("Reply %v repeat %v error %v", got, repeat, e)
 	}

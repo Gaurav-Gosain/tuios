@@ -7,7 +7,7 @@ import (
 )
 
 func addRequestID(cmd *cobra.Command, id *string) {
-	cmd.Flags().StringVar(id, "request-id", "", "For a linked machine, reuse this unique ID when retrying the same request (up to 80 bytes)")
+	cmd.Flags().StringVar(id, "request-id", "", "For a linked machine, repeat this unique ID only to retry the same message (up to 80 bytes)")
 }
 
 func checkRequestID(id, session, window string) error {

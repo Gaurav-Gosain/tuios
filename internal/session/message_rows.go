@@ -52,6 +52,7 @@ type logClient struct {
 	Window     string `json:"window,omitempty"`
 	Target     string `json:"target"`
 	ID         string `json:"id"`
+	Digest     string `json:"digest,omitempty"`
 	Prompt     string `json:"prompt"`
 	Position   int    `json:"position,omitempty"`
 	Delivering bool   `json:"delivering,omitempty"`

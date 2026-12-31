@@ -38,6 +38,7 @@ type deliveryRecord struct {
 	Verified bool   `json:"verified,omitempty"`
 	Claimed  bool   `json:"claimed,omitempty"`
 	HeldFor  string `json:"held_for,omitempty"`
+	Digest   string `json:"digest,omitempty"`
 }
 
 type deliveryStore struct {
@@ -68,6 +69,7 @@ func deliveryRecordOf(m *AgentMessage) (deliveryRecord, bool) {
 		Session:     m.Session, Kind: m.Kind, ToName: m.ToLabel, From: m.From,
 		ReplyTo: m.ReplyTo, Missing: m.ReplyToMissing, Host: m.OriginHost,
 		Verified: m.VerifiedHuman, Claimed: m.ClaimedHuman, HeldFor: m.HeldFor,
+		Digest: m.DeliveryDigest,
 	}, true
 }
 
@@ -296,6 +298,13 @@ func deliveryReply(session string, r deliveryRecord) map[string]any {
 	return map[string]any{"type": "agent_message_sent", "session": session, "message_id": r.Message, "thread_id": r.Thread, "sent_at": r.SentAt, "to": r.To, "held": r.Held}
 }
 
+func mailDigest(p sendAgentMessageParams) string {
+	if p.From == taskByDaemon {
+		return requestDigest(p.Session, p.To, p.From)
+	}
+	return requestDigest(p.Session, p.To, p.From, p.Subject, p.Text, p.ReplyTo, p.Parts)
+}
+
 func (d *Daemon) receiveDelivery(cs *connState, p sendAgentMessageParams) (any, *verbError) {
 	if !cs.viaLink || p.Host != "" || len(p.DeliveryID) > 80 {
 		return nil, invalidParam("delivery_id", "only a link can supply a delivery ID of up to 80 bytes")
@@ -305,12 +314,17 @@ func (d *Daemon) receiveDelivery(cs *connState, p sendAgentMessageParams) (any, 
 	}
 	s := &d.agents.deliveries
 	key := deliveryKey{Peer: cs.linkPeer, ID: p.DeliveryID}
+	p.digest = mailDigest(p)
 	s.mu.Lock()
 	if s.active[key] {
 		s.mu.Unlock()
 		return nil, newVerbError(ErrVerbBusy, deliveryPending)
 	}
 	r, known := s.findLocked(key)
+	if verr := requestIDReused("delivery_id", r.Digest, p.digest); verr != nil {
+		s.mu.Unlock()
+		return nil, verr
+	}
 	if s.active == nil {
 		s.active = make(map[deliveryKey]bool)
 	}

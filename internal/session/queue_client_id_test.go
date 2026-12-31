@@ -17,7 +17,7 @@ func (r *dedupRig) send(peer, id string) (string, bool) {
 	r.t.Helper()
 	r.now = r.now.Add(time.Second)
 	key := newQueueDedupKey(queueOrigin{kind: "human", peer: peer}, "w1", id)
-	res, repeat, verr := r.q.once(key, r.now, func() (queuedResult, *verbError) {
+	res, repeat, verr := r.q.once(key, "", r.now, func() (queuedResult, *verbError) {
 		r.n++
 		return queuedResult{ID: "q" + strconv.Itoa(r.n)}, nil
 	})
@@ -105,7 +105,7 @@ func TestRetryKeepsFirstQueueReply(t *testing.T) {
 		var back queueDedup
 		back.restore(log.clients)
 		key := newQueueDedupKey(queueOrigin{kind: queueByShell}, pane, "retry")
-		got, duplicate, err := back.once(key, time.Now(), func() (queuedResult, *verbError) {
+		got, duplicate, err := back.once(key, "", time.Now(), func() (queuedResult, *verbError) {
 			t.Fatal("The retry queued another prompt")
 			return queuedResult{}, nil
 		})
