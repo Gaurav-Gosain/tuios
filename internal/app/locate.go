@@ -64,6 +64,7 @@ type locatePreview struct {
 	path    string
 	lines   []string
 	problem string
+	cut     bool
 }
 
 type locateFed struct {
@@ -429,6 +430,7 @@ func loadLocatePreview(path string) locatePreview {
 		return p
 	}
 	if len(b) > locatePreviewMax {
+		p.cut = true
 		b = b[:locatePreviewMax]
 	}
 	if strings.IndexByte(string(b[:min(len(b), 8000)]), 0) >= 0 {
