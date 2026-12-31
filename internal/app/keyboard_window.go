@@ -29,6 +29,10 @@ func (m *OS) NudgeFocused(dx, dy, dw, dh int) bool {
 	if w == nil || w.Minimized || !m.CanSnapFocused() {
 		return false
 	}
+	if a := m.snapInFlight(w); a != nil {
+		a.Finish()
+		m.CancelSnapAnimation(w)
+	}
 	left, top := m.PaneLeft(), m.PaneTop()
 	right, bottom := left+m.PaneWidth(), top+m.PaneHeight()
 	width := min(max(w.Width+dw, config.DefaultWindowWidth), right-left)
