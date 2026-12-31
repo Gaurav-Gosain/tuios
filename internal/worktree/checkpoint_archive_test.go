@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -58,7 +59,7 @@ func TestArchiveRepository(t *testing.T) {
 			}
 			cp := saveForArchive(t, dir, "old")
 			open := saveForArchive(t, dir, "open")
-			n, _, err := ArchiveCheckpoints(t.Context(), repo, "", true, map[string]bool{"open": true}, archiveDefaults, time.Now())
+			n, _, err := ArchiveCheckpoints(t.Context(), repo, "", map[string]bool{"open": true}, archiveDefaults, time.Now().Add(15*24*time.Hour))
 			if err != nil || n != 1 {
 				t.Fatalf("move: %d %v", n, err)
 			}
@@ -95,7 +96,7 @@ func TestArchiveInterrupted(t *testing.T) {
 	if err := os.WriteFile(lock, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := ArchiveCheckpoints(t.Context(), repo, "a", false, nil, archiveDefaults, time.Now()); err == nil {
+	if _, _, err := ArchiveCheckpoints(t.Context(), repo, "a", nil, archiveDefaults, time.Now()); err == nil {
 		t.Fatal("delete succeeded with locked ref")
 	}
 	if err := os.Remove(lock); err != nil {
@@ -108,7 +109,7 @@ func TestArchiveInterrupted(t *testing.T) {
 	if err != nil || len(list) != 1 || list[0].Commit != cp.Commit {
 		t.Fatalf("overlap: %+v %v", list, err)
 	}
-	if _, _, err := ArchiveCheckpoints(t.Context(), repo, "", true, nil, archiveDefaults, time.Now()); err != nil {
+	if _, _, err := ArchiveCheckpoints(t.Context(), repo, "", nil, archiveDefaults, time.Now().Add(15*24*time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 	if got := testutil.Git(t, repo, "for-each-ref", "--format=%(refname)", CheckpointRefPrefix); got != "" {
@@ -129,7 +130,7 @@ func TestArchiveConcurrent(t *testing.T) {
 	for _, pane := range panes {
 		wg.Go(func() {
 			for range 4 {
-				if _, _, err := ArchiveCheckpoints(t.Context(), repo, pane, false, nil, archiveDefaults, time.Now()); err == nil {
+				if _, _, err := ArchiveCheckpoints(t.Context(), repo, pane, nil, archiveDefaults, time.Now()); err == nil {
 					return
 				}
 			}
@@ -150,7 +151,7 @@ func TestArchiveRetention(t *testing.T) {
 		saveForArchive(t, repo, p)
 	}
 	for _, tc := range []struct{ day, moved, expired int }{{0, 3, 0}, {6, 0, 0}, {7, 0, 1}, {30, 0, 1}} {
-		n, drop, err := ArchiveCheckpoints(t.Context(), repo, "", true, map[string]bool{"c": tc.day > 0}, CheckpointRetention{Days: 30, Limit: 1}, now.AddDate(0, 0, tc.day))
+		n, drop, err := ArchiveCheckpoints(t.Context(), repo, "", map[string]bool{"c": tc.day > 0}, CheckpointRetention{Days: 30, Limit: 1}, now.AddDate(0, 0, 15+tc.day))
 		if n != tc.moved || drop != tc.expired || err != nil {
 			t.Fatalf("day %d: %d %d %v", tc.day, n, drop, err)
 		}
@@ -172,7 +173,7 @@ func TestArchiveReadOnly(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(refs, "probe"), 0o755); err == nil {
 		t.Skip("permissions do not restrict this user")
 	}
-	if _, _, err := ArchiveCheckpoints(t.Context(), repo, "", true, nil, archiveDefaults, time.Now()); err == nil {
+	if _, _, err := ArchiveCheckpoints(t.Context(), repo, "", nil, archiveDefaults, time.Now().Add(15*24*time.Hour)); err == nil {
 		t.Fatal("unexpected write")
 	}
 	list, err := ListCheckpoints(t.Context(), repo, "")
@@ -185,7 +186,7 @@ func TestArchiveLeavesUnknownRefsAlone(t *testing.T) {
 	repo := testutil.GitRepo(t)
 	foreign := CheckpointRefPrefix + "unknown/1"
 	testutil.Git(t, repo, "update-ref", foreign, "HEAD")
-	if _, _, err := ArchiveCheckpoints(t.Context(), repo, "", true, nil, archiveDefaults, time.Now()); err == nil {
+	if _, _, err := ArchiveCheckpoints(t.Context(), repo, "", nil, archiveDefaults, time.Now().Add(15*24*time.Hour)); err == nil {
 		t.Fatal("migrated an unrelated commit")
 	}
 	if got := testutil.Git(t, repo, "for-each-ref", "--format=%(refname)", "refs/tuios/"); got != foreign {
@@ -196,7 +197,7 @@ func TestArchiveLeavesUnknownRefsAlone(t *testing.T) {
 func TestArchiveRestoreAndRedo(t *testing.T) {
 	repo := testutil.GitRepo(t)
 	cp := saveForArchive(t, repo, "work")
-	if _, _, err := ArchiveCheckpoints(t.Context(), repo, "work", false, nil, archiveDefaults, time.Now()); err != nil {
+	if _, _, err := ArchiveCheckpoints(t.Context(), repo, "work", nil, archiveDefaults, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	path := filepath.Join(repo, "README")
@@ -219,5 +220,124 @@ func TestArchiveRestoreAndRedo(t *testing.T) {
 		if got, err := os.ReadFile(path); err != nil || string(got) != step.want {
 			t.Fatalf("restore: %q %v", got, err)
 		}
+	}
+}
+
+func TestArchiveInactiveGroups(t *testing.T) {
+	repo := testutil.GitRepo(t)
+	now := time.Now()
+	cutoff := now.Add(-14 * 24 * time.Hour)
+	old := cutoff.Add(-time.Nanosecond)
+	for pane, dates := range map[string][]time.Time{
+		"old":      {old, old},
+		"boundary": {cutoff},
+		"active":   {old},
+		"mixed":    {old, now},
+		"skew":     {now, old},
+	} {
+		for _, at := range dates {
+			if _, saved, err := SaveCheckpoint(t.Context(), repo, CheckpointMeta{Pane: pane, At: at, Kind: CheckpointSafety}, 50); err != nil || !saved {
+				t.Fatalf("save %s: %v %v", pane, saved, err)
+			}
+		}
+	}
+	n, expired, err := ArchiveCheckpoints(t.Context(), repo, "", map[string]bool{"active": true}, archiveDefaults, now)
+	if err != nil || n != 2 || expired != 0 {
+		t.Fatalf("move: %d expired: %d error: %v", n, expired, err)
+	}
+	all, err := ListCheckpoints(t.Context(), repo, "")
+	if err != nil || len(all) != 8 {
+		t.Fatalf("after move: %+v %v", all, err)
+	}
+	for _, cp := range all {
+		if (cp.Ref == archiveRef(cp.Pane)) != (cp.Pane == "old") {
+			t.Fatalf("wrong group: %+v", cp)
+		}
+	}
+}
+
+func TestArchivePreviewConcurrentSave(t *testing.T) {
+	repo := testutil.GitRepo(t)
+	cp := saveForArchive(t, repo, "sleeping")
+	plan, err := PlanCheckpointMigration(t.Context(), repo, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	next := saveForArchive(t, repo, "sleeping")
+	if n, err := plan.Apply(t.Context()); err == nil || n != 0 {
+		t.Fatalf("stale preview moved %d: %v", n, err)
+	}
+	if got := testutil.Git(t, repo, "for-each-ref", "--format=%(refname)", "refs/tuios/"); got != cp.Ref+"\n"+next.Ref {
+		t.Fatalf("refs after concurrent save: %s", got)
+	}
+}
+
+func TestArchiveGroupAcrossBatches(t *testing.T) {
+	repo := testutil.GitRepo(t)
+	now := time.Now()
+	old := now.Add(-15 * 24 * time.Hour)
+	seed := func(pane string, n int, at time.Time) {
+		msg := checkpointMessage(n, repo, CheckpointMeta{Pane: pane, At: at})
+		oid := testutil.Git(t, repo, "commit-tree", "HEAD^{tree}", "-m", msg)
+		testutil.Git(t, repo, "update-ref", CheckpointRefPrefix+pane+"/"+strconv.Itoa(n), oid)
+	}
+	for i := 1; i <= archiveBatch; i++ {
+		seed("mixed", i, old)
+	}
+	seed("mixed", 999, now)
+	seed("older", 1, old)
+	seed("unknown", 1, time.Time{})
+	n, _, err := ArchiveCheckpoints(t.Context(), repo, "", nil, archiveDefaults, now)
+	if err != nil || n != 1 {
+		t.Fatalf("move: %d %v", n, err)
+	}
+	if got := testutil.Git(t, repo, "for-each-ref", "--format=%(refname)", archivePrefix); got != archiveRef("older") {
+		t.Fatalf("wrong group moved: %s", got)
+	}
+	plan, err := PlanCheckpointMigration(t.Context(), repo, map[string]bool{"unknown": true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n, panes := plan.Counts(); n != archiveBatch+1 || panes != 1 {
+		t.Fatalf("preview: %d refs, %d panes", n, panes)
+	}
+	if n, err := plan.Apply(t.Context()); err != nil || n != archiveBatch+1 {
+		t.Fatalf("bulk move: %d %v", n, err)
+	}
+	if got := testutil.Git(t, repo, "for-each-ref", "--format=%(refname)", CheckpointRefPrefix); got != CheckpointRefPrefix+"unknown/1" {
+		t.Fatal(got)
+	}
+}
+
+// An older daemon sees no archive. It starts at 1 again if its pane
+// resumes after the automatic move. Both saves must remain addressable.
+func TestArchiveOlderDaemonResumes(t *testing.T) {
+	repo := testutil.GitRepo(t)
+	first := saveForArchive(t, repo, "idle")
+	now := time.Now().Add(15 * 24 * time.Hour)
+	if n, _, err := ArchiveCheckpoints(t.Context(), repo, "", nil, archiveDefaults, now); err != nil || n != 1 {
+		t.Fatalf("automatic move: %d %v", n, err)
+	}
+	msg := checkpointMessage(1, repo, CheckpointMeta{Pane: "idle", At: now})
+	second := testutil.Git(t, repo, "commit-tree", "HEAD^{tree}", "-m", msg)
+	testutil.Git(t, repo, "update-ref", first.Ref, second)
+	check := func() []Checkpoint {
+		t.Helper()
+		list, err := ListCheckpoints(t.Context(), repo, "idle")
+		if err != nil || len(list) != 2 || list[0].N != 1 || list[0].Commit != first.Commit || list[1].N != 2 || list[1].Commit != second {
+			t.Fatalf("after the older daemon resumed: %+v %v", list, err)
+		}
+		return list
+	}
+	check()
+	if n, _, err := ArchiveCheckpoints(t.Context(), repo, "idle", nil, archiveDefaults, now); err != nil || n != 1 {
+		t.Fatalf("second move: %d %v", n, err)
+	}
+	if err := DeleteCheckpoints(t.Context(), repo, check()[:1]); err != nil {
+		t.Fatal(err)
+	}
+	list, err := ListCheckpoints(t.Context(), repo, "idle")
+	if err != nil || len(list) != 1 || list[0].N != 2 || list[0].Commit != second {
+		t.Fatalf("after deletion: %+v %v", list, err)
 	}
 }

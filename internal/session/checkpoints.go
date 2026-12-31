@@ -219,13 +219,13 @@ func (d *Daemon) dropCheckpointsOf(repoRoot, root string) {
 	}
 }
 
-func (d *Daemon) checkpointRetention() (worktree.CheckpointRetention, bool) {
+func (d *Daemon) checkpointRetention() worktree.CheckpointRetention {
 	cfg := d.checkpoints.config.Load()
 	if cfg == nil {
 		cfg = &config.CheckpointsConfig{}
 	}
 	days, limit := cfg.ClosedRetention()
-	return worktree.CheckpointRetention{Days: days, Limit: limit}, cfg.MigrateLegacy
+	return worktree.CheckpointRetention{Days: days, Limit: limit}
 }
 
 func (d *Daemon) rememberCheckpointRoot(window, root string) {
@@ -282,11 +282,11 @@ func (d *Daemon) maintainCheckpoints(root, window string) {
 	if live[window] {
 		return
 	}
-	policy, migrate := d.checkpointRetention()
+	policy := d.checkpointRetention()
 	ctx, cancel := context.WithTimeout(d.ctx, checkpointTimeout)
 	defer cancel()
 	for attempt := 0; attempt < 3; attempt++ {
-		moved, expired, err := worktree.ArchiveCheckpoints(ctx, root, window, migrate, live, policy, time.Now())
+		moved, expired, err := worktree.ArchiveCheckpoints(ctx, root, window, live, policy, time.Now())
 		if expired > 0 || moved > 0 {
 			LogBasic("Archived %d checkpoints in %s. Removed %d expired checkpoints.", moved, root, expired)
 		}

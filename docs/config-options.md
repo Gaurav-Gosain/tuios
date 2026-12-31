@@ -683,7 +683,6 @@ The description of a table names its keys.
 | <a id="agents.checkpoints.keep"></a>`agents.checkpoints.keep` | int | `50` | How many checkpoints one pane keeps, at most 1000. 0 uses the default. |
 | <a id="agents.checkpoints.closed_days"></a>`agents.checkpoints.closed_days` | int | `30` | Keep checkpoints for this many days after a pane closes. Zero uses the default. |
 | <a id="agents.checkpoints.closed_limit"></a>`agents.checkpoints.closed_limit` | int | `2000` | Limit checkpoints from closed panes per repository. The limit starts after seven days. Zero uses the default. |
-| <a id="agents.checkpoints.migrate_legacy"></a>`agents.checkpoints.migrate_legacy` | bool | `false` | Archive checkpoints of panes that this daemon cannot see. Enable this only when one daemon uses the repository. |
 | <a id="agents.checkpoints.max_untracked_mb"></a>`agents.checkpoints.max_untracked_mb` | int | `50` | Leave an untracked file larger than this many megabytes out of a checkpoint. A negative value sets no limit. |
 | <a id="agents.presets.NAME"></a>`agents.presets.NAME` | table | none | A way to start one kind of agent: tuios start-agent --preset NAME. It names the agent and any of cwd, args, add_dirs, grants, model, effort, permission_mode, env, after_ready and ready_timeout. |
 

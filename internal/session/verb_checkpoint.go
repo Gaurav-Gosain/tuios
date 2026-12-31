@@ -94,7 +94,7 @@ func (d *Daemon) verbListCheckpoints(cs *connState, params json.RawMessage) (any
 	if err != nil {
 		return nil, checkpointGitFailed(err, false)
 	}
-	policy, _ := d.checkpointRetention()
+	policy := d.checkpointRetention()
 	return map[string]any{
 		"closed_days":  policy.Days,
 		"closed_limit": policy.Limit,

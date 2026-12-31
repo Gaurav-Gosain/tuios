@@ -451,3 +451,51 @@ func TestCheckpointCloseAcrossDaemons(t *testing.T) {
 		t.Fatalf("the second daemon lost its undo: %+v", got)
 	}
 }
+
+// A save migrates only inactive groups. The bulk command previews recent
+// groups too, and never moves the daemon's own live pane.
+func TestCheckpointMigration(t *testing.T) {
+	requireReal(t, "automatic migration and a bulk preview in one repository")
+	base := t.TempDir()
+	killDaemon(t, base)
+	repo := testutil.GitRepo(t)
+	tr := newCheckpointTranscript(t, base, repo)
+	seed := func(pane string, days int) string {
+		at := time.Now().AddDate(0, 0, -days).UTC().Format(time.RFC3339Nano)
+		msg := fmt.Sprintf("tuios checkpoint 1\n\nPane: %s\nTime: %s\n", pane, at)
+		oid := testutil.Git(t, repo, "commit-tree", "HEAD^{tree}", "-m", msg)
+		testutil.Git(t, repo, "update-ref", "refs/tuios/checkpoints/"+pane+"/1", oid)
+		return oid
+	}
+	old := seed("idle", 15)
+	recent := seed("recent", 13)
+	tr.ok("new", "agent", "--detach")
+	tr.ok("set-agent-state", "-s", "agent", "working")
+	tr.ok("set-agent-state", "-s", "agent", "done")
+	tr.waitCheckpoints(1)
+	numbered := func() string {
+		return testutil.Git(t, repo, "for-each-ref", "--format=%(objectname)", "refs/tuios/checkpoints/")
+	}
+	left := waitTextOf(t, "the daemon moves the idle group", 20*time.Second, numbered, func(s string) bool { return !strings.Contains(s, old) })
+	if len(strings.Fields(left)) != 2 || !strings.Contains(left, recent) || testutil.Git(t, repo, "for-each-ref", "--format=%(parent)", "refs/tuios/archive/") != old {
+		t.Fatalf("after the automatic move: %s", left)
+	}
+	refs := func() string {
+		return testutil.Git(t, repo, "for-each-ref", "refs/tuios/")
+	}
+	before := refs()
+	for _, args := range [][]string{{"checkpoint", "migrate"}, {"checkpoint", "migrate", "--dry-run"}} {
+		if out := tr.ok(args...); !strings.Contains(out, repo) || !strings.Contains(out, "1 checkpoint") || !strings.Contains(out, "--apply") || before != refs() {
+			t.Fatalf("dry run: %s", out)
+		}
+	}
+	if _, err := tr.run("checkpoint", "migrate", "--dry-run", "--apply"); err == nil || before != refs() {
+		t.Fatal("conflicting flags must not change refs")
+	}
+	if out := tr.ok("checkpoint", "migrate", "--apply"); !strings.Contains(out, "Moved 1 checkpoint") {
+		t.Fatal(out)
+	}
+	if got := numbered(); len(strings.Fields(got)) != 1 || strings.Contains(got, recent) || len(tr.list()) != 1 {
+		t.Fatalf("after the bulk move: %s", got)
+	}
+}

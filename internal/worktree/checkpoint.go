@@ -7,7 +7,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -132,6 +131,8 @@ var checkpointEnv = []string{
 // ListCheckpoints returns the checkpoints of pane in the repository dir is in,
 // oldest first. An empty pane lists every pane's. Read numbered refs before
 // the archive, so a concurrent move can produce a duplicate but never a gap.
+// An old writer can restart numbering at 1 after an automatic move.
+// Give the resumed save a fresh number and persist it when that save moves.
 func ListCheckpoints(ctx context.Context, dir, pane string) ([]Checkpoint, error) {
 	prefix := CheckpointRefPrefix
 	if pane != "" {
@@ -163,13 +164,7 @@ func ListCheckpoints(ctx context.Context, dir, pane string) ([]Checkpoint, error
 	if err != nil {
 		return nil, err
 	}
-	sort.Slice(list, func(i, j int) bool {
-		a, b := list[i], list[j]
-		if a.Pane != b.Pane {
-			return a.Pane < b.Pane
-		}
-		return a.N < b.N
-	})
+	slices.SortFunc(list, compareCheckpoints)
 	return list, nil
 }
 

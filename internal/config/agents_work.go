@@ -206,8 +206,6 @@ type CheckpointsConfig struct {
 	// ClosedDays and ClosedLimit apply across closed panes of a repository.
 	ClosedDays  int `toml:"closed_days,omitempty"`
 	ClosedLimit int `toml:"closed_limit,omitempty"`
-	// MigrateLegacy permits archiving numbered refs with no local owner.
-	MigrateLegacy bool `toml:"migrate_legacy,omitempty"`
 	// MaxUntrackedMB is the size past which an untracked file is left out
 	// of a checkpoint, in megabytes, and is not read by review, review-stage,
 	// fan compare or fan diff either. Zero means the default, 50. A negative

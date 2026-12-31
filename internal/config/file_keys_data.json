@@ -600,13 +600,6 @@
     "df": "2000"
   },
   {
-    "p": "agents.checkpoints.migrate_legacy",
-    "t": "bool",
-    "s": "agents",
-    "d": "Archive checkpoints of panes that this daemon cannot see. Enable this only when one daemon uses the repository.",
-    "df": "false"
-  },
-  {
     "p": "agents.checkpoints.max_untracked_mb",
     "t": "int",
     "s": "agents",

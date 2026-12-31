@@ -6095,7 +6095,6 @@ enabled = true   # set false to take no checkpoints
 keep = 50        # checkpoints per pane, 1 to 1000
 closed_days = 30
 closed_limit = 2000
-migrate_legacy = false
 ```
 
 **Closed panes.** An open pane keeps its numbered Git refs.
@@ -6109,13 +6108,31 @@ A shorter `closed_days` takes effect first.
 Zero selects the default for either setting.
 The daemon log shows how many checkpoints tuios removes.
 
-**Older versions.** Leave `migrate_legacy` off when another daemon uses a repository.
-An older version can only read numbered refs.
-To move old checkpoints, first stop other daemons that use these repositories.
-Set `migrate_legacy = true` and apply the configuration.
-Each new turn checkpoint moves up to 128 numbered refs from panes absent from this daemon.
-The retention period starts when tuios archives each checkpoint.
-Turn migration off before sharing the repositories again.
+**Automatic migration.** After a new turn checkpoint, tuios checks numbered refs from earlier versions or interrupted sessions.
+It moves up to 128 checkpoints per pass.
+It skips a pane if this daemon owns it or if any checkpoint in its group is at most 14 days old.
+The retention period starts when tuios moves the checkpoint.
+
+An older daemon that shares the repository loses sight of its checkpoints after more than 14 days without a checkpoint in that pane.
+A newer daemon can still list and restore archived checkpoints until they expire.
+If the older daemon starts again at checkpoint 1, newer versions show the new save under the next available number.
+
+**Move checkpoints now.** Run a preview in the repository with the local daemon running.
+
+```bash
+tuios checkpoint migrate --dry-run
+```
+
+The preview counts checkpoints and panes. It changes no refs.
+The command skips panes that this daemon owns. It includes recent checkpoints from other panes.
+Older daemons cannot read the archive.
+Stop other daemons that use the repository before you apply the move.
+
+```bash
+tuios checkpoint migrate --apply
+```
+
+Use `--repo PATH` to select another repository for either command.
 
 **Recovery.** Run `git log --no-walk --format='%H %B' --glob='refs/tuios/archive/*'` to find a pane and checkpoint number.
 The first entry after the header corresponds to parent 1.

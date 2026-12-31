@@ -3862,6 +3862,8 @@ file. The index, `HEAD`, the branch and the stash do not change. See
 tuios checkpoint list [-s <session>] [-w <window>] [--json]
 tuios checkpoint diff [N] [-s <session>] [-w <window>] [--stat] [--path <path>]... [--context <n>] [--json]
 tuios checkpoint restore N [-s <session>] [-w <window>] [--force] [--json]
+tuios checkpoint migrate [--repo <path>] [--dry-run]
+tuios checkpoint migrate [--repo <path>] --apply
 ```
 
 **Flags:**
@@ -3880,6 +3882,17 @@ what turn N changed, against the checkpoint before it. Without N it shows the
 newest. `checkpoint restore N` saves the work tree as a safety checkpoint, then
 puts the files back as checkpoint N holds them. It prints the number of the
 safety checkpoint. Restore that number to undo the restore.
+
+`checkpoint migrate` previews a move to the archive in the current repository.
+Use `--repo` to select another repository.
+The local daemon must be running. The command skips panes that it owns.
+Automatic migration waits until the newest checkpoint in a group is older than 14 days.
+The bulk command includes recent checkpoints.
+Older daemons cannot see archived checkpoints. Newer daemons can list and restore them.
+Run `tuios checkpoint migrate --dry-run` first.
+Stop other daemons that use the repository.
+Run `tuios checkpoint migrate --apply` to move all the groups in batches.
+See [Turn checkpoints](AGENT_STATE.md#turn-checkpoints) for retention and recovery.
 
 ### `tuios ship`
 
