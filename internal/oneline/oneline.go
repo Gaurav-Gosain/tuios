@@ -62,8 +62,29 @@ func Redact(s string) string {
 // to single spaces, and at most MaxMessage runes, ending in "..." when cut.
 // The cut falls at a space when there is one in the last third, so no word
 // is left half shown.
+//
+// Only the start of a long s is read. A secret pattern joins two words at
+// most, and what it matches does not change the word before a space.
 func Clip(s string) string {
-	s = strings.Join(strings.Fields(Redact(s)), " ")
+	for n := clipRead; n < len(s); n *= 4 {
+		end := strings.IndexAny(s[n:], " \t\n\f\r")
+		if end < 0 {
+			break
+		}
+		if line := redactedLine(s[:n+end]); utf8.RuneCountInString(line) > MaxMessage {
+			return clipLine(line)
+		}
+	}
+	return clipLine(redactedLine(s))
+}
+
+const clipRead = 256
+
+func redactedLine(s string) string {
+	return strings.Join(strings.Fields(Redact(s)), " ")
+}
+
+func clipLine(s string) string {
 	if utf8.RuneCountInString(s) <= MaxMessage {
 		return s
 	}
