@@ -110,7 +110,7 @@ func (k *stateKeeper) nameOf(sid string) string {
 }
 
 func (k *stateKeeper) build() (*proto.State, error) {
-	return k.buildChanged(nil)
+	return k.buildChanged(nil, nil)
 }
 
 type sessionReads struct {
@@ -183,7 +183,7 @@ func (k *stateKeeper) readChanges(dirty map[string]bool) (json.RawMessage, map[s
 	return reads[0].Result, byName, reads[0].Err
 }
 
-func (k *stateKeeper) buildChanged(dirty map[string]bool) (*proto.State, error) {
+func (k *stateKeeper) buildChanged(dirty map[string]bool, placements *[]func()) (*proto.State, error) {
 	k.buildMu.Lock()
 	defer k.buildMu.Unlock()
 	var raw json.RawMessage
@@ -335,7 +335,7 @@ func (k *stateKeeper) buildChanged(dirty map[string]bool) (*proto.State, error) 
 		}
 		ks.Minimized = minimizedOrder(minimized)
 		ks.TUI = ti.TUI
-		ks.Layout = k.layoutOf(s.ID, s.Name, shown, wl.Focus, &ti)
+		ks.Layout = k.layoutOf(s.ID, s.Name, shown, wl.Focus, &ti, placements)
 		if cw := counts[ws]; cw != nil {
 			cw.Layout = ks.Layout.Clone()
 			cw.Focus = wl.Focus
@@ -697,12 +697,22 @@ func (k *stateKeeper) emitter() {
 		callbacks := k.afterState
 		k.afterState = nil
 		k.mu.Unlock()
-		st, err := k.buildChanged(dirty)
+		var placements []func()
+		st, err := k.buildChanged(dirty, &placements)
 		if err == nil {
 			k.c.emit(proto.Message{Event: "state", State: st})
 		}
 		for _, done := range callbacks {
 			done(err)
+		}
+		if len(placements) > 0 {
+			k.buildMu.Lock()
+			if k.state == st {
+				for _, place := range placements {
+					place()
+				}
+			}
+			k.buildMu.Unlock()
 		}
 	}
 }

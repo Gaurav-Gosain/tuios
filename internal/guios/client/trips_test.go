@@ -14,10 +14,11 @@ import (
 
 type tripConn struct {
 	net.Conn
-	replies bytes.Buffer
-	trips   [][]string
-	name    string
-	ws      int
+	unplaced bool
+	replies  bytes.Buffer
+	trips    [][]string
+	name     string
+	ws       int
 }
 
 func (c *tripConn) SetWriteDeadline(time.Time) error { return nil }
@@ -47,7 +48,7 @@ func (c *tripConn) Write(p []byte) (int, error) {
 			result["current_workspace"] = c.ws
 			result["windows"] = []windowRow{{ID: "p", Workspace: c.ws}}
 		case "session-info":
-			result["tui_attached"] = true
+			result["tui_attached"] = !c.unplaced
 		case "layout-tree":
 			result["workspace"] = c.ws
 		}
@@ -107,5 +108,28 @@ func TestChangeRoundTrips(t *testing.T) {
 				t.Fatal("the closed pane remains")
 			}
 		})
+	}
+}
+
+func TestWorkspacePublishesBeforePlacement(t *testing.T) {
+	conn := &tripConn{name: "Atlas", ws: 2, unplaced: true}
+	c := newClient(daemonclient.New(conn, nil), "")
+	defer c.Close()
+	k := c.st
+	k.sessionName = map[string]string{"s": "Atlas", "t": "Quiet"}
+	k.state = &proto.State{Sessions: []proto.Session{{ID: "s", Name: "Atlas", Workspace: 1}, {ID: "t", Name: "Quiet"}}}
+	trips := 0
+	c.OnEvent(func(m proto.Message) { trips = len(conn.trips) })
+	exited := make(chan struct{})
+	go func() { k.emitter(); close(exited) }()
+	done := make(chan error, 1)
+	c.GoSynced("workspace", proto.WorkspaceParams{Session: "s", Workspace: 2}, func(err error) { done <- err })
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	c.end()
+	<-exited
+	if trips != 2 || len(conn.trips) != 3 || !slices.Equal(conn.trips[2], []string{"arrange"}) {
+		t.Fatalf("published after %d trips, expected two before placement: %v", trips, conn.trips)
 	}
 }

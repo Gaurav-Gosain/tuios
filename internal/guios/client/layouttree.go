@@ -59,7 +59,7 @@ func fromTree(n *session.SerializedBSPNode, leaves map[int]string, shown map[str
 	return &proto.Layout{Row: n.SplitType != splitHorizontal, Ratio: r, A: a, B: b}
 }
 
-func (k *stateKeeper) layoutOf(sid, name string, wins []windowRow, focus string, ti *treeInfo) *proto.Layout {
+func (k *stateKeeper) layoutOf(sid, name string, wins []windowRow, focus string, ti *treeInfo, placements *[]func()) *proto.Layout {
 	k.mu.Lock()
 	prev := k.prevFocus[sid]
 	k.prevFocus[sid] = focus
@@ -95,7 +95,12 @@ func (k *stateKeeper) layoutOf(sid, name string, wins []windowRow, focus string,
 		}
 	}
 	if changed && !ti.TUI && !tree.IsEmpty() {
-		k.placeInDaemon(name, ti, pc, tree, leaves)
+		place := func() { k.placeInDaemon(name, ti, pc, tree, leaves) }
+		if placements != nil && len(wins) == 1 {
+			*placements = append(*placements, place)
+		} else {
+			place()
+		}
 	}
 	shown := make(map[string]bool, len(wins))
 	for _, w := range tiled(wins) {
