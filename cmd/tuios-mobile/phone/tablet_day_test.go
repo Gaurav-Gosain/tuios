@@ -234,3 +234,71 @@ func TestTabletDayFileHeader(t *testing.T) {
 		}
 	}
 }
+
+func TestProjectsCountsQuestionsThisDeviceCanAnswer(t *testing.T) {
+	r := open(t, landscapeTablet, func(b *phonetest.Backend) {
+		oldTasks(b)
+		m := &b.Machines[0]
+		m.State.Items = m.State.Items[:1]
+		m.State.Inbox = appui.BuildInbox(m.State.Agents, m.State.Items)
+		m.Rights = allows("list", "write")
+	})
+	r.a.SetHome("projects")
+	r.settle()
+	if r.named("1 needs you") {
+		t.Error("the machine does not allow this device to answer")
+	}
+	r.b.Change(func() {
+		m := &r.b.Machines[0]
+		m.Rights = allows("list", "respond")
+		m.State.Opened++
+	})
+	r.a.Redraw()
+	r.settle()
+	if r.named("1 needs you") {
+		t.Error("the old question still counts during reconnection")
+	}
+	r.b.Change(func() { m := &r.b.Machines[0]; m.State.Read = m.State.Opened })
+	r.a.Redraw()
+	r.settle()
+	r.tap("1 needs you")
+	r.shows("Allow once")
+}
+
+func TestOlderCardsBringTheirFilters(t *testing.T) {
+	r := theBoard(t, landscapeTablet, func(b *phonetest.Backend) {
+		oldTasks(b)
+		b.Tasks["devbox"][2].Project = "archive"
+	})
+	r.shows("Update site 00")
+	if r.named("archive") {
+		t.Error("the project has no visible cards")
+	}
+	r.tap("Older cards")
+	r.tap("archive")
+	r.shows("Update site 01")
+	r.tap("Older cards")
+	r.settle()
+	if r.named("archive") || !r.HasText("Update site 00") {
+		t.Error("hiding the selected project left the board empty")
+	}
+}
+
+func TestShellStartsWorkBeforeRetry(t *testing.T) {
+	var tries atomic.Int32
+	r := terminal(t, landscapeTablet, func(b *phonetest.Backend) {
+		quietPanes(b)
+		ask(b, "close-window", nil)
+		b.On["close-window"] = func(_ string, p map[string]any) (any, error) {
+			tries.Add(1)
+			b.Change(func() { b.Panes = append([]dc.WindowRow(nil), b.Panes...); b.Panes[1].Foreground = "vim main.go" })
+			return nil, &dc.VerbCallError{Code: dc.ErrVerbConditionFailed, Hint: &dc.VerbHint{Param: "expect.at_rest"}}
+		}
+	})
+	r.tap("Close shell")
+	r.until("protect running program", func() bool { return r.HasText("vim still runs here. Close it?") })
+	r.tap("Cancel")
+	if tries.Load() != 1 || r.named("Open again") {
+		t.Fatal("the app retried closing a busy shell")
+	}
+}

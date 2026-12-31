@@ -73,7 +73,11 @@ func (a *App) openQuestions(b Inbox) []Row {
 		if !waitsForAnswer(r.Item) || r.Item.WithParentUntil != 0 || r.Item.Host != "" {
 			continue
 		}
-		if m := a.machineOf(r.Machine); m != nil && m.Up() {
+		m := a.machineOf(r.Machine)
+		if m == nil || !m.Up() || !m.State.Fresh() || m.State.AgentsDisabled {
+			continue
+		}
+		if v := a.askOf(r); v.flying == "" && v.done == "" && a.mayAnswer(r, v) {
 			out = append(out, r)
 		}
 	}

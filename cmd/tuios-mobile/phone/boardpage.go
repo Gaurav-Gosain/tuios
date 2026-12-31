@@ -297,7 +297,11 @@ func (a *App) filterChoices() []filterChoice {
 	var out []filterChoice
 	seen := map[string]bool{}
 	cards, held := a.taskCards(), map[string]bool{}
+	older := a.tasks.older.Get()
 	for _, c := range cards {
+		if c.Host != "" || !older && a.olderCard(c) {
+			continue
+		}
 		if session, window, ok := c.Pane(); ok {
 			held[paneKey(c.Machine, session, window)] = true
 		}
