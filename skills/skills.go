@@ -17,7 +17,7 @@
 package skills
 
 //go:generate go run gentml.go
-//go:generate go run gen.go
+//go:generate go run ../internal/tarpack/gen.go -flat tuios.tar.gz tuios/*.md
 
 import (
 	"archive/tar"
