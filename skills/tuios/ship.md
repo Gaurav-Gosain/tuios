@@ -18,8 +18,9 @@ tuios fan keep api-fan-add-retry-2 --merge --squash
 
 ## Commit and merge stay on this machine
 
-- `ship commit` (`ship-commit`) stages every change in the pane's work tree,
-  untracked files included and ignored ones not, and commits on its branch.
+- `ship commit` (`ship-commit`) commits all changes by default.
+  It includes untracked files and skips ignored files.
+  Use `--staged` to commit only staged changes. Stage a file or a hunk first.
   Without `-m` the message is the pane's last prompt or turn summary. It is
   refused with `not_ready` while the agent works (`--force` overrides) and
   with `nothing_to_commit` on a clean tree.

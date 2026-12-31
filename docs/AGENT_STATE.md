@@ -6173,6 +6173,9 @@ The verbs are `ship-commit`, `ship-merge`, `ship-push`, `ship-pr` and
 for `review-diff`. A call from inside a pane that names no pane is about that
 pane. A pane on another machine is refused.
 
+By default, `tuios ship commit` includes all changes. Use `--staged` to commit only staged changes.
+In Review, the commit preview lists staged changes. If nothing is staged, the preview lists all changes.
+
 **Your identity.** git runs in the daemon with your environment. Your name,
 email, signing setup and hooks make the commit. tuios sets no identity and
 adds nothing to the message. Without `-m`, the message is the pane's last

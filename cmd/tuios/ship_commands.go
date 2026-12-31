@@ -87,10 +87,10 @@ func shipFailed(t *verbTarget, verb string, err error, jsonOutput bool) error {
 func newShipCommitCommand() *cobra.Command {
 	var f shipFlags
 	var message string
-	var force bool
+	var force, staged bool
 	cmd := &cobra.Command{
 		Use:   "commit",
-		Short: "Commit every change in a pane's work tree on its branch",
+		Short: "Commit changes on the branch in a pane's work tree",
 		Args:  cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
 			t, err := dialShip(f)
@@ -99,6 +99,19 @@ func newShipCommitCommand() *cobra.Command {
 			}
 			defer t.Close()
 			params := map[string]any{}
+			if staged {
+				raw, err := t.client.CallWithTimeout("ship-status", shipParams(t, nil), 30*time.Second)
+				if err != nil {
+					return shipFailed(t, "ship-status", err, f.json)
+				}
+				var status struct {
+					SupportsStaged bool `json:"supports_staged"`
+				}
+				if jsonx.Unmarshal(raw, &status) != nil || !status.SupportsStaged {
+					return shipFailed(t, "ship-commit", errfmt.Errorf("the daemon cannot commit staged changes. Update the tuios daemon and try again"), f.json)
+				}
+				params["staged"] = true
+			}
 			if message != "" {
 				params["message"] = message
 			}
@@ -127,6 +140,7 @@ func newShipCommitCommand() *cobra.Command {
 	}
 	f.add(cmd)
 	cmd.Flags().StringVarP(&message, "message", "m", "", "The commit message (default: the pane's last prompt or turn summary)")
+	cmd.Flags().BoolVar(&staged, "staged", false, "Commit only staged changes")
 	cmd.Flags().BoolVar(&force, "force", false, "Commit while the agent is working or waiting on a prompt")
 	return cmd
 }

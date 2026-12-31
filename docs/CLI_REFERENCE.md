@@ -3931,7 +3931,7 @@ the branch into its base, push the branch, and open a pull request. See
 
 **Usage:**
 ```bash
-tuios ship commit [-s <session>] [-w <window>] [-m <message>] [--force] [--json]
+tuios ship commit [-s <session>] [-w <window>] [-m <message>] [--staged] [--force] [--json]
 tuios ship merge [-s <session>] [-w <window>] [--into <branch>] [--squash | --ff-only] [-m <message>] [--json]
 tuios ship push [-s <session>] [-w <window>] [--remote <name>] [--yes] [--wait <duration>] [--request <id>] [--json]
 tuios ship pr [-s <session>] [-w <window>] [--base <branch>] [--title <text> [--body <text>]] [--draft] [--remote <name>] [--yes] [--wait <duration>] [--request <id>] [--json]
@@ -3942,6 +3942,7 @@ tuios ship status [-s <session>] [-w <window>] [--refresh] [--json]
 - `-s, --session <name>`: Target session (default: this pane's session, else the most recently active)
 - `-w, --window <target>`: The pane, by name or ID (default: the pane this runs in, else the focused pane)
 - `-m, --message <text>` (`commit`): The commit message. The default is the pane's last prompt, or the line its last turn ended with
+- Use `--staged` with `commit` to commit only staged changes. Stage at least one file or hunk first.
 - `--force` (`commit`): Commit while the agent is working or waiting on a prompt
 - `--into <branch>` (`merge`): The branch to merge into. The default is the base the worktree was made from
 - `--squash`, `--ff-only` (`merge`): Make one commit, or only fast-forward
@@ -3965,8 +3966,8 @@ tuios ship status -s api-feat-retry --refresh
 ```
 
 git runs in the daemon with your own environment: your name, email, signing
-setup and hooks. tuios sets no identity and adds no trailer. `ship commit`
-stages every change, untracked files included and ignored files not. When a
+setup and hooks. tuios sets no identity and adds no trailer. By default, `ship commit`
+stages all changes, including untracked files. It skips ignored files. When a
 hook or the signing program refuses the commit, the index goes back to what
 it was. A call from inside a pane runs git with no hooks, and with no program
 that only the repository's own config names.
