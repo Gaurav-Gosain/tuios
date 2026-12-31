@@ -279,12 +279,23 @@ func (md *ckMD) text(segs []ckSeg, first, rest []ckSeg, avail int) {
 		return
 	}
 	lines := ckWrapSegs(segs, avail)
+	var remaining string
+	if len(lines) > 1 {
+		remaining = ckSegsText(segs)
+	}
 	for i, ln := range lines {
 		pre := rest
 		if i == 0 {
 			pre = first
 		}
-		md.lines = append(md.lines, ckLine{segs: append(slicesClone(pre), ln...), wrap: i < len(lines)-1})
+		cont := i > 0 && len(remaining) > 0 && remaining[0] != ' ' && remaining[0] != '\n'
+		more := i < len(lines)-1
+		if more {
+			for _, part := range ln {
+				_, remaining, _ = strings.Cut(remaining, part.t)
+			}
+		}
+		md.lines = append(md.lines, ckLine{segs: append(slicesClone(pre), ln...), wrap: more, cont: cont})
 	}
 }
 

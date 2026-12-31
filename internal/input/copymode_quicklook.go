@@ -8,5 +8,5 @@ import (
 )
 
 func handleQuickLookCopyKey(msg tea.KeyPressMsg, o *app.OS, cm *terminal.CopyMode, grid terminal.CopyGrid) (*app.OS, tea.Cmd) {
-	return runOverCopyKey(msg, o, overCopy{cm: cm, grid: grid, end: o.QuickLookCopyEnd})
+	return runOverCopyKey(msg, o, overCopy{cm: cm, grid: grid, end: o.QuickLookCopyEnd, text: o.QuickLookCopyReader()})
 }
