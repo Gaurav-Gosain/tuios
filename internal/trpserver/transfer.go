@@ -54,7 +54,7 @@ func (cs *clientSession) receiveFile(lc *linkConn, _ uint64, st transport.Stream
 			return "", err
 		}
 		if _, err := parent.Lstat(filepath.Base(dest)); !errors.Is(err, os.ErrNotExist) {
-			return "", errors.New("This file exists or is unavailable. Choose another name.")
+			return "", errors.New("This file exists or is unavailable. Choose another name")
 		}
 		stage, err = os.MkdirTemp(filepath.Dir(cs.s.tokens.Path), "incoming-")
 		if err != nil {

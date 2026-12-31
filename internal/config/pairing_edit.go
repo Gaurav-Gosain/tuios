@@ -119,7 +119,7 @@ func PlanPairingFolders(path, device string, old, limited, allow []string, pair 
 		values := make([]any, 0, len(folders))
 		for _, dir := range folders {
 			if !validFilesRoot(dir) {
-				return PairingEdit{}, errors.New("Use a full folder path or start it with ~/.")
+				return PairingEdit{}, errors.New("Use a full folder path, or start it with ~/")
 			}
 			values = append(values, dir)
 		}

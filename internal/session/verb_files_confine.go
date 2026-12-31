@@ -1072,10 +1072,10 @@ func (d *Daemon) receiveFolder(cs *connState) (string, *verbError) {
 			return "", verr
 		}
 		defer fsys.Close()
-		if err := fsys.MkdirAll(fsys.confineDir(dir), 0755); err != nil && !errors.Is(err, fs.ErrPermission) {
+		if err := fsys.MkdirAll(fsys.confineDir(dir), 0o755); err != nil && !errors.Is(err, fs.ErrPermission) {
 			return "", fileError("make the folder", dir, err)
 		}
-	} else if err := os.MkdirAll(dir, 0755); err != nil && !errors.Is(err, fs.ErrPermission) {
+	} else if err := os.MkdirAll(dir, 0o700); err != nil && !errors.Is(err, fs.ErrPermission) {
 		return "", fileError("make the folder", dir, err)
 	}
 	if runtime.GOOS == "darwin" && !canReceive(dir) {
