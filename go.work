@@ -62,4 +62,4 @@ replace tuios.dev/ui/cli v0.0.0-20261230200038-e40c9f9ba847 => ./ui/cli
 
 replace tuios.dev/harness v0.0.0-20261230201017-9879e636b4a7 => ./harness
 
-replace tuios.dev/vt v0.3.4-0.20261230221650-06b0c889c8ed => ./vt
+replace tuios.dev/vt v0.3.4-0.20261231004854-85502ecfbc10 => ./vt
