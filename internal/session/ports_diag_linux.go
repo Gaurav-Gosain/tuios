@@ -36,8 +36,6 @@ var listenFamilies = [...]*listenFamily{
 	{family: unix.AF_INET6, proc: "/proc/net/tcp6"},
 }
 
-// listenRows lists the listening TCP sockets of this network namespace, and
-// says whether the kernel gave a listing at all.
 func listenRows() (rows []procNetListen, read bool) {
 	for _, f := range listenFamilies {
 		got, ok := f.rows()
@@ -46,10 +44,6 @@ func listenRows() (rows []procNetListen, read bool) {
 	return rows, read
 }
 
-// rows asks sock_diag for the listening sockets only. To write /proc/net/tcp
-// the kernel walks its table of all connections, which has hundreds of
-// thousands of buckets on a large machine, also when few are in use. A kernel
-// that refuses is not asked again, because each request can start modprobe.
 func (f *listenFamily) rows() ([]procNetListen, bool) {
 	if !f.noDiag.Load() {
 		rows, err := diagListenRows(f.family)

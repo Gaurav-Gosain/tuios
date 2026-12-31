@@ -7973,7 +7973,7 @@ connections, also when few are open.
 kernel walks only its table of listeners. When a kernel refuses the request,
 `listenRows` reads `/proc` as before and does not ask again.
 
-| One listing, both families | CPU | Bytes | Allocs |
+| One listing, both families | Time | Bytes | Allocs |
 |---|---|---|---|
 | `/proc/net/tcp` and `tcp6` | 4.28 ms | 85,890 | 87 |
 | `sock_diag` | 0.10 ms | 5,728 | 49 |
