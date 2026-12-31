@@ -18,20 +18,13 @@ func paneTrees(roots map[int]paneProc) map[int]paneProc {
 }
 
 func listenFingerprint() (uint64, bool) {
-	var ids []uint64
-	read := false
-	for _, name := range []string{"/proc/net/tcp", "/proc/net/tcp6"} {
-		data, err := os.ReadFile(name)
-		if err != nil {
-			continue
-		}
-		read = true
-		for _, l := range parseProcNetTCP(string(data)) {
-			ids = append(ids, l.inode)
-		}
-	}
+	rows, read := listenRows()
 	if !read {
 		return 0, false
+	}
+	ids := make([]uint64, len(rows))
+	for i, l := range rows {
+		ids[i] = l.inode
 	}
 	return listenFingerprintOf(ids), true
 }
@@ -79,18 +72,13 @@ func holdsSocket(pid int, s peerSocket) bool {
 }
 
 func listeningSockets(owner map[int]paneProc) []listenHit {
-	byInode := map[uint64]procNetListen{}
-	for _, name := range []string{"/proc/net/tcp", "/proc/net/tcp6"} {
-		data, err := os.ReadFile(name)
-		if err != nil {
-			continue
-		}
-		for _, l := range parseProcNetTCP(string(data)) {
-			byInode[l.inode] = l
-		}
-	}
-	if len(byInode) == 0 {
+	rows, _ := listenRows()
+	if len(rows) == 0 {
 		return nil
+	}
+	byInode := make(map[uint64]procNetListen, len(rows))
+	for _, l := range rows {
+		byInode[l.inode] = l
 	}
 	var hits []listenHit
 	for pid := range owner {

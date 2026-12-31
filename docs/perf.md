@@ -7960,3 +7960,24 @@ attach. Both now search the packed rows for the marker bytes
 | `cells`, as the daemon did | 6.1 ms |
 | `text`, as the client did | 2.5 ms |
 | `packed`, both now | 0.50 ms |
+
+## 2026-12 the port watch asks only for listening sockets
+
+The daemon looks for ports that a program in a pane opens. It looks after each
+finished command, after output that names an address such as `localhost:3000`,
+and every 5 to 60 s while a program runs. Each look read `/proc/net/tcp` and
+`/proc/net/tcp6` twice. To write one of them the kernel walks its table of all
+connections, also when few are open.
+
+`listenRows` now asks `sock_diag` over netlink for the listening sockets. The
+kernel walks only its table of listeners. When a kernel refuses the request,
+`listenRows` reads `/proc` as before and does not ask again.
+
+| One listing, both families | CPU | Bytes | Allocs |
+|---|---|---|---|
+| `/proc/net/tcp` and `tcp6` | 4.28 ms | 85,890 | 87 |
+| `sock_diag` | 0.10 ms | 5,728 | 49 |
+
+    go test ./internal/session -run '^$' -bench ListenRows
+
+`TestDiagListsWhatProcLists` compares both listings on the running machine.
