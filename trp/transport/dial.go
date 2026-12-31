@@ -299,7 +299,8 @@ func dialTCP(ctx context.Context, n Network, addr string, cfg *tls.Config) (*mux
 		return nil, err
 	}
 	tuneTCP(nc)
-	tc := tls.Client(nc, cfg)
+	raw := &countedConn{Conn: nc}
+	tc := tls.Client(raw, cfg)
 	start := time.Now()
 	if err := tc.HandshakeContext(ctx); err != nil {
 		_ = nc.Close()
@@ -307,7 +308,7 @@ func dialTCP(ctx context.Context, n Network, addr string, cfg *tls.Config) (*mux
 	}
 	round := time.Since(start)
 	m := newMuxConn(tc, tc, true)
-	m.round = round
+	m.round, m.raw = round, raw
 	return m, nil
 }
 

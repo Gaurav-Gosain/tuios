@@ -92,6 +92,7 @@ func appendMuxFrame(dst []byte, t muxType, stream uint32, payload []byte) []byte
 
 type muxConn struct {
 	nc     net.Conn
+	raw    *countedConn
 	tls    *tls.Conn
 	client bool
 
@@ -129,6 +130,7 @@ type muxConn struct {
 	heard    atomic.Bool
 	round    time.Duration
 
+	probe     atomic.Pointer[silenceProbe]
 	pingArmed atomic.Bool
 	bulkWrote atomic.Bool
 	pingMu    sync.Mutex
@@ -204,19 +206,23 @@ func (m *muxConn) ping() {
 }
 
 func (m *muxConn) pong(payload []byte) {
-	if next := m.notePong(binary.BigEndian.Uint64(payload)); next != 0 {
+	next, more := m.notePong(binary.BigEndian.Uint64(payload))
+	if next != 0 {
 		m.queueControl(muxPing, 0, binary.BigEndian.AppendUint64(nil, next))
+	} else if more {
+		m.armPing()
 	}
 }
 
-func (m *muxConn) notePong(seq uint64) (next uint64) {
+func (m *muxConn) notePong(seq uint64) (next uint64, more bool) {
 	m.pingMu.Lock()
 	defer m.pingMu.Unlock()
 	if seq != m.pingSeq || m.pingAt.IsZero() {
-		return 0
+		return 0, false
 	}
 	sample := time.Since(m.pingAt)
 	m.pingAt = time.Time{}
+	more = m.probe.Load().answered()
 	m.latest = sample
 	if m.minRTT == 0 || sample < m.minRTT {
 		m.minRTT = sample
@@ -229,9 +235,9 @@ func (m *muxConn) notePong(seq uint64) (next uint64) {
 	if sample >= muxPingFloor && m.bulkWrote.Swap(false) {
 		m.pingSeq++
 		m.pingAt = time.Now()
-		return m.pingSeq
+		return m.pingSeq, false
 	}
-	return 0
+	return 0, more
 }
 
 func (m *muxConn) admit() {
@@ -307,6 +313,7 @@ func (m *muxConn) shutdown(cause error) {
 			m.pingTimer.Stop()
 		}
 		m.pingMu.Unlock()
+		m.probe.Load().stop()
 		m.cancel(cause)
 		_ = m.nc.Close()
 		for _, s := range streams {
@@ -352,6 +359,9 @@ func (m *muxConn) writeRaw(urgent bool, b []byte) (int, error) {
 		return 0, m.err()
 	default:
 	}
+	if b[0] == byte(muxPing) {
+		m.probe.Load().pinging()
+	}
 	n, err := m.nc.Write(b)
 	if n < len(b) && err == nil {
 		err = io.ErrShortWrite
@@ -367,6 +377,7 @@ func (m *muxConn) writeRaw(urgent bool, b []byte) (int, error) {
 		return n, m.err()
 	}
 	if b[0] == byte(muxData) {
+		m.probe.Load().wrote(n)
 		m.armPing()
 		if !urgent {
 			m.bulkWrote.Store(true)

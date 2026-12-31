@@ -46,4 +46,17 @@
 // stall the others. Any frame that breaks these rules closes the connection.
 // Data frames are at most 16 KiB, so a frame of an urgent stream overtakes
 // bulk data quickly.
+//
+// # Silence on the TCP carrier
+//
+// After a write, the client expects the pong of a ping that it sent later. It
+// watches the connection until that pong, and tells on Silent.Silence when
+// nothing arrived for SilentAfter. An idle connection has no watch and no timer.
+//
+// During a slow upload the ping waits behind the data, so a late pong alone is
+// no silence. While the kernel still holds the ping, each segment from the peer
+// counts as life. Linux, macOS and FreeBSD tell this. A connection of another
+// system, or of a network in user space, does not. Then the client waits longer:
+// one second more for each 4 KiB that has no answer. It does so too after the
+// next hop took the ping, because that hop may be a proxy with a slow line.
 package transport
