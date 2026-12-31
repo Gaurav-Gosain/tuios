@@ -422,3 +422,28 @@ func TestAntigravityOutsideWorkspace(t *testing.T) {
 		})
 	}
 }
+
+func TestAntigravityRating(t *testing.T) {
+	reg := bundledRegistry(t)
+	for _, lines := range [][]string{
+		{"How's the CLI experience: 1 2 3 0 Skip"},
+		{"How’s the CLI experience?", "1  2  3  0 Skip"},
+		{"1. Earlier output", "How’s the CLI experience?", "1 2 3 0 Skip"},
+		{"How's the CLI experience: 1 2 3 0 Skip", "Context 12%"},
+		{"How’s the CLI experience?", "1 2 3 0 Skip", "Context 12%"},
+	} {
+		p := screenPrompt(t, reg, "antigravity", lines)
+		if !p.Whole || p.Kind != "question" || !strings.Contains(p.Message, "rating") || len(p.Options) != 0 ||
+			strings.Join(p.Actions(), " ") != "skip" || sent(t, p, ActionSkip, "") != `"0"` {
+			t.Fatalf("rating prompt: %+v", p)
+		}
+		if strings.Contains(strings.Join(p.Lines, "\n"), "Context") {
+			t.Errorf("The question holds the status line: %q", p.Lines)
+		}
+	}
+	for _, rows := range [][]string{{"How's the CLI experience: 1 2 3 0 Skip", "> my draft"}, {"How's the CLI experience: 1 2 3 0 Allow"}} {
+		if p, ok := reg.PanePrompt("antigravity", rows); ok && p.Answerable() {
+			t.Errorf("unexpected answer for %q", rows)
+		}
+	}
+}

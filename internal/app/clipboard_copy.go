@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"time"
+	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
 )
@@ -23,7 +24,7 @@ func (m *OS) CopyToClipboard(text string) tea.Cmd {
 	}
 	m.CancelPendingCopy()
 	m.NoteCopyFlash(m.GetFocusedWindow())
-	m.ShowNotification(fmt.Sprintf("Copied %d chars", len(text)), "success", m.Settings.NotificationDuration)
+	m.ShowNotification(fmt.Sprintf("Copied %d chars", utf8.RuneCountInString(text)), "success", m.Settings.NotificationDuration)
 	return m.clipboardWriteCmd(text)
 }
 
@@ -68,7 +69,7 @@ func (m *OS) HandlePendingCopy(seq uint64) tea.Cmd {
 	}
 	text := m.pendingCopy
 	m.pendingCopy = ""
-	m.ShowNotification(fmt.Sprintf("Copied %d chars", len(text)), "success", m.Settings.NotificationDuration)
+	m.ShowNotification(fmt.Sprintf("Copied %d chars", utf8.RuneCountInString(text)), "success", m.Settings.NotificationDuration)
 	return batchCmds(m.clipboardWriteCmd(text), m.SaveToPasteBuffers(text))
 }
 
@@ -104,6 +105,6 @@ func (m *OS) CopyFromEditor(text string) tea.Cmd {
 		return nil
 	}
 	m.CancelPendingCopy()
-	m.ShowNotification(fmt.Sprintf("Copied %d chars", len(text)), "success", m.Settings.NotificationDuration)
+	m.ShowNotification(fmt.Sprintf("Copied %d chars", utf8.RuneCountInString(text)), "success", m.Settings.NotificationDuration)
 	return batchCmds(m.clipboardWriteCmd(text), m.SaveToPasteBuffers(text))
 }

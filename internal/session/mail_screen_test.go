@@ -32,6 +32,7 @@ func recordedAgent(t *testing.T, exe string) *mailPane {
 	t.Helper()
 	d, _ := startTestDaemonWith(t, &DaemonConfig{AgentDetectInterval: -1})
 	d.mailWake.grace, d.queue.rest, d.queue.quiet = 20*time.Millisecond, 20*time.Millisecond, 20*time.Millisecond
+	d.queue.log = &messageLog{}
 	d.SetMailWake(true)
 	s, lead, window := twoWindowSession(t, d, "proof")
 	dir := t.TempDir()
@@ -127,7 +128,9 @@ func TestMailLeavesAnEarlierPasteInTheBox(t *testing.T) {
 func TestDraftLooksLikeAHint(t *testing.T) {
 	agy := recordedPane(t, "antigravity-1.6.2", 3)
 	open := recordedPane(t, "opencode-idle", 0)
+	claude := recordedPane(t, "claude-code-idle", 0)
 	for _, tc := range []struct{ id, exe, draft, empty string }{
+		{"claude-code", "claude", strings.Replace(claude, "❯", "❯ Press up to edit queued messages", 1), claude},
 		{"crush", "crush", "> Ready!\r\n:::\r\n / or ctrl+p commands", ">\r\n:::\r\n / or ctrl+p commands"},
 		{"letta", "@letta-ai/letta-code/letta", "› Try \"explain this codebase\"", "›"},
 		{"omp", "omp", strings.Replace(recordedPane(t, "omp-rule", 0), "⇧⇥", "Shift+Tab", 1), recordedPane(t, "omp-rule", 1)},

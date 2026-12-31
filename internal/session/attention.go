@@ -556,7 +556,7 @@ func (a *attentionStore) openLocked(key string, next AttentionItem) {
 }
 
 func attentionSame(a, b AttentionItem) bool {
-	return a.CanKeepDraft == b.CanKeepDraft && a.offer == b.offer && a.noPush == b.noPush && a.Kind == b.Kind && a.Workspace == b.Workspace && a.Harness == b.Harness &&
+	return a.Session == b.Session && a.CanKeepDraft == b.CanKeepDraft && a.offer == b.offer && a.noPush == b.noPush && a.Kind == b.Kind && a.Workspace == b.Workspace && a.Harness == b.Harness &&
 		a.Name == b.Name && a.Summary == b.Summary && a.Count == b.Count && a.Seen == b.Seen &&
 		a.CompletionSeq == b.CompletionSeq && a.Window == b.Window &&
 		a.RequestID == b.RequestID && a.Expires == b.Expires && a.Stale == b.Stale &&
@@ -960,6 +960,17 @@ func (a *attentionStore) windowWorkspace(sessionName, window string, workspace i
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	for _, it := range a.snoozed {
+		if it.Kind == AttentionFinished && it.Session == sessionName && it.Window == window && it.Workspace != workspace {
+			it.Workspace = workspace
+			a.changedLocked()
+		}
+	}
+	for i := range a.undo {
+		if it := &a.undo[i].item; it.Host == "" && it.Session == sessionName && it.Window == window {
+			it.Workspace = workspace
+		}
+	}
 	for _, id := range a.sortedIDsLocked() {
 		it := a.items[id]
 		if it.Host != "" || it.Session != sessionName || it.Window != window || it.Workspace == workspace {
@@ -1116,11 +1127,19 @@ func (a *attentionStore) sortedIDsLocked() []string {
 }
 
 func (a *attentionStore) noteMail(msg AgentMessage) {
-	if a == nil || msg.Kind != agentMsgDirect || msg.To != AgentInboxHuman || msg.From == AgentInboxHuman {
+	if a == nil || msg.Kind != agentMsgDirect || msg.To != AgentInboxHuman || msg.From == AgentInboxHuman && !msg.Held {
 		return
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	cur := a.openOrSnoozedLocked(attentionKey(AttentionMail, msg.Session, "", msg.ThreadID))
+	if cur == nil && !msg.Held && msg.From != "" && a.openMailFromLocked(msg.From) >= attentionMailPerSender {
+		return
+	}
+	a.upsertLocked(mailThreadItem(msg, cur))
+}
+
+func mailThreadItem(msg AgentMessage, cur *AttentionItem) AttentionItem {
 	name := msg.FromLabel
 	if msg.Origin == AgentOriginLink {
 		host := msg.OriginHost
@@ -1150,8 +1169,7 @@ func (a *attentionStore) noteMail(msg AgentMessage) {
 			it.HeldFor = "the session"
 		}
 	}
-	if id, ok := a.byKey[attentionKey(AttentionMail, msg.Session, "", msg.ThreadID)]; ok {
-		cur := a.items[id]
+	if cur != nil {
 		it.Count = cur.Count + 1
 		it.Seen = cur.Seen
 		if it.Window == "" {
@@ -1160,10 +1178,51 @@ func (a *attentionStore) noteMail(msg AgentMessage) {
 		if it.HeldID == 0 {
 			it.HeldID, it.HeldFor = cur.HeldID, cur.HeldFor
 		}
-	} else if !msg.Held && it.Window != "" && a.openMailFromLocked(it.Window) >= attentionMailPerSender {
+	}
+	if msg.SeenAt != 0 {
+		it.Seen++
+	}
+	return it
+}
+
+func (d *Daemon) refreshHumanMail(sess *Session, threads map[uint64]bool) {
+	a := d.attention
+	if a == nil || len(threads) == 0 {
 		return
 	}
-	a.upsertLocked(it)
+	name := sess.Name()
+	remaining := make(map[uint64]*AttentionItem, len(threads))
+	for _, msg := range d.agents.unreadFor(sess.ID, AgentInboxHuman) {
+		if !threads[msg.ThreadID] || msg.From == AgentInboxHuman && !msg.Held {
+			continue
+		}
+		msg.Session = name
+		next := mailThreadItem(msg, remaining[msg.ThreadID])
+		remaining[msg.ThreadID] = &next
+	}
+	for thread := range threads {
+		if next := remaining[thread]; next != nil {
+			a.refreshMailItem(*next)
+		} else {
+			a.noteMailRead(name, thread)
+		}
+	}
+}
+
+func (a *attentionStore) refreshMailItem(next AttentionItem) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	cur := a.openOrSnoozedLocked(attentionItemKey(&next))
+	if cur == nil {
+		return
+	}
+	if cur.SnoozedUntil != 0 {
+		next.ID, next.Seq, next.Since, next.SnoozedUntil = cur.ID, cur.Seq, cur.Since, cur.SnoozedUntil
+		*cur = next
+		a.changedLocked()
+		return
+	}
+	a.upsertLocked(next)
 }
 
 func (a *attentionStore) noteMailSeen(sessionName string, thread uint64, seen int) {
@@ -1172,11 +1231,16 @@ func (a *attentionStore) noteMailSeen(sessionName string, thread uint64, seen in
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	id, ok := a.byKey[attentionKey(AttentionMail, sessionName, "", thread)]
-	if !ok {
+	cur := a.openOrSnoozedLocked(attentionKey(AttentionMail, sessionName, "", thread))
+	if cur == nil {
 		return
 	}
-	it := *a.items[id]
+	if cur.SnoozedUntil != 0 {
+		cur.Seen = min(seen, cur.Count)
+		a.changedLocked()
+		return
+	}
+	it := *cur
 	it.Seen = min(seen, it.Count)
 	a.upsertLocked(it)
 }
@@ -1549,6 +1613,11 @@ func (a *attentionStore) renameSession(old, newName string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	moved := false
+	for i := range a.undo {
+		if it := &a.undo[i].item; it.Host == "" && it.Session == old {
+			it.Session = newName
+		}
+	}
 	for key, summary := range a.retryDelivery {
 		if window, ok := strings.CutPrefix(key, deliveryNoticeKey(old, "")); ok {
 			delete(a.retryDelivery, key)
@@ -1570,6 +1639,9 @@ func (a *attentionStore) renameSession(old, newName string) {
 		}
 		it.Session = newName
 		a.byKey[attentionItemKey(it)] = id
+		a.rev++
+		it.Seq = a.rev
+		a.publish(attentionEvent(AttentionUpdated, *it))
 		moved = true
 	}
 	for id, it := range a.snoozed {

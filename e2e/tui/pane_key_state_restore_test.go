@@ -1,6 +1,7 @@
 package tuie2e
 
 import (
+	"bufio"
 	"os"
 	"path/filepath"
 	"testing"
@@ -8,6 +9,28 @@ import (
 
 	"github.com/Gaurav-Gosain/tuitest"
 )
+
+const paneProbeEnd = "z"
+
+func runPaneProbeIfAsked() {
+	if len(os.Args) != 2 || os.Args[1] != "--read-pane-probe" {
+		return
+	}
+	r := bufio.NewReader(os.Stdin)
+	raw, err := r.ReadSlice(paneProbeEnd[0])
+	if err != nil || r.Buffered() != 0 {
+		os.Exit(1)
+	}
+	if _, err := os.Stdout.Write(raw[:len(raw)-1]); err != nil {
+		os.Exit(1)
+	}
+	os.Exit(0)
+}
+
+func paneProbeCommand(t *testing.T, out string) string {
+	t.Helper()
+	return posixQuote(testBinary(t)) + " --read-pane-probe > " + posixQuote(out) + " || exit 1\n"
+}
 
 func keyStateProbe(t *testing.T, dir, name, setup, then string) (script, out, gate string) {
 	t.Helper()
@@ -20,7 +43,7 @@ func keyStateProbe(t *testing.T, dir, name, setup, then string) (script, out, ga
 		"while [ ! -e " + gate + " ]; do sleep 0.1; done\n" +
 		"printf '" + then + "'\n" +
 		"printf '" + name + "READY\\r\\n'\n" +
-		"cat > " + out + "\n" +
+		paneProbeCommand(t, out) +
 		"printf '\\033[>4;0m\\033[<u'\n" +
 		"stty sane\n" +
 		"echo " + splitMarker("PROBEDONE"+name) + "\n"
@@ -36,6 +59,7 @@ func readProbeKeys(t *testing.T, term *tuitest.Terminal, name, out string) strin
 		t.Fatalf("the %s probe never got ready: %v\n%s", name, err, term.Snapshot())
 	}
 	sendRaw(t, term, "\x1b[97;5u")
+	sendRaw(t, term, paneProbeEnd)
 	if err := term.WaitForText("PROBEDONE"+name, shellTimeout); err != nil {
 		t.Fatalf("the %s probe never finished: %v\n%s", name, err, term.Snapshot())
 	}

@@ -22,6 +22,11 @@ func serveOldDaemon(t *testing.T, version string, verbs ...string) {
 
 func serveDaemonVersion(t *testing.T, version string, handoff int, verbs ...string) {
 	t.Helper()
+	serveDaemonForTargets(t, version, handoff, nil, verbs...)
+}
+
+func serveDaemonForTargets(t *testing.T, version string, handoff int, check func(string, string, string), verbs ...string) {
+	t.Helper()
 	t.Setenv("XDG_RUNTIME_DIR", testutil.RuntimeDir(t))
 	t.Setenv("TUIOS_SERVER", "")
 	sock, err := session.GetSocketPath()
@@ -66,11 +71,16 @@ func serveDaemonVersion(t *testing.T, version string, handoff int, verbs ...stri
 						ID     json.RawMessage `json:"id"`
 						Verb   string          `json:"verb"`
 						Params struct {
-							Verb string `json:"verb"`
+							Verb    string `json:"verb"`
+							Session string `json:"session"`
+							Window  string `json:"window"`
 						} `json:"params"`
 					}
 					if in.Decode(&req) != nil {
 						return
+					}
+					if check != nil {
+						check(req.Verb, req.Params.Session, req.Params.Window)
 					}
 					resp := map[string]any{"id": req.ID}
 					if res, refused := answer(req.Verb, req.Params.Verb); refused != "" {
@@ -168,6 +178,45 @@ func TestUpgradeCheckWarnsAboutOldScrollbackLimit(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), "1,000 scrollback rows per pane") {
 		t.Fatalf("missing scrollback warning: %s", out.String())
+	}
+}
+
+func TestPaneCommandsUseTheLiveSession(t *testing.T) {
+	t.Setenv("TUIOS_SOCKET", "")
+	t.Setenv("TUIOS_SESSION", "old")
+	targets := make(chan [2]string, 3)
+	serveDaemonForTargets(t, "0.14.0", 0, func(verb, session, window string) {
+		if verb == "time-marks" || verb == "clear-history" {
+			targets <- [2]string{session, window}
+		}
+	}, "time-marks", "clear-history")
+	if err := runClearHistory("", "build", false, false); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case got := <-targets:
+		if got != [2]string{"", "build"} {
+			t.Errorf("The clear-history target is %q.", got)
+		}
+	default:
+		t.Fatal("The daemon received no request to clear the history.")
+	}
+	for _, tc := range []struct{ session, window, want string }{
+		{"", "build", ""},
+		{"old", "build", "old"},
+		{"", "local:work:build", "work"},
+	} {
+		if err := runTimeMarks(tc.session, tc.window, false); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case got := <-targets:
+			if got != [2]string{tc.want, "build"} {
+				t.Errorf("For %+v the command sent %q.", tc, got)
+			}
+		default:
+			t.Fatal("The daemon received no request for time marks.")
+		}
 	}
 }
 

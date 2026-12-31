@@ -25,7 +25,6 @@ func newClearHistoryCommand() *cobra.Command {
 }
 
 func runClearHistory(sessionName, window string, screen, jsonOutput bool) error {
-	sessionName = paneSessionOr(sessionName)
 	t, err := dialTarget(sessionName, window)
 	if err != nil {
 		return err

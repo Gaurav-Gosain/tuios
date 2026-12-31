@@ -45,6 +45,13 @@ func (m *OS) quickLookPageTo(page int) bool {
 	}
 	if want := max(min(page, ql.res.pages), 1); want != ql.pageWant {
 		m.quickLookZoomFit()
+		if ql.res.kind == "pdf" {
+			ql.details = nil
+			switch ql.view {
+			case quickLookViewWords, quickLookViewDiff, quickLookViewDetails:
+				ql.quickLookSetView(quickLookViewMain)
+			}
+		}
 	}
 	ql.pageWant = max(min(page, ql.res.pages), 1)
 	ql.status = ""
@@ -221,7 +228,7 @@ func (m *OS) applyQuickLookPage(msg quickLookPageMsg) tea.Cmd {
 	if !ql.open {
 		return nil
 	}
-	if msg.target != ql.target {
+	if msg.target != ql.target || ql.res == nil {
 		return m.quickLookShow(ql.target)
 	}
 	if msg.cancelled || msg.res == nil {

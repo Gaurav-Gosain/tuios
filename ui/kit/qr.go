@@ -40,7 +40,7 @@ type QR struct {
 }
 
 func (q *QR) encode() {
-	if q.code != nil && q.text == q.Text && q.level == q.Level || q.err != nil && q.text == q.Text {
+	if (q.code != nil || q.err != nil) && q.text == q.Text && q.level == q.Level {
 		return
 	}
 	q.text, q.level = q.Text, q.Level

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/agentstate"
+	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/harness"
 )
 
@@ -95,6 +96,7 @@ type AgentReport struct {
 	// it raised without clearing one the main agent or another subagent
 	// raised meanwhile.
 	IfSubagent  string
+	exactWindow bool
 	foreignPane bool
 	fromPane    bool
 	paneWroteAt int64
@@ -228,6 +230,20 @@ func sessionGuard(w *WindowState, held bool, owner harnessProc, g sharedGuard, r
 	return ""
 }
 
+func (r *AgentReport) window(st *SessionState, target string) (*WindowState, error) {
+	if r.exactWindow {
+		if w, ok := findWindowStatePtr(st, target); ok {
+			return w, nil
+		}
+		return nil, errfmt.Errorf("no window found matching %q", target)
+	}
+	idx, err := findWindowStateIndex(st.Windows, target)
+	if err != nil {
+		return nil, err
+	}
+	return &st.Windows[idx], nil
+}
+
 func (s *Session) agentReportGuard(target string, r AgentReport) (string, string) {
 	id, _, reason, _ := s.guardReport(target, r, false)
 	return id, reason
@@ -236,11 +252,10 @@ func (s *Session) agentReportGuard(target string, r AgentReport) (string, string
 func (s *Session) guardReport(target string, r AgentReport, strict bool) (string, AgentState, string, error) {
 	s.stateMu.RLock()
 	defer s.stateMu.RUnlock()
-	idx, err := findWindowStateIndex(s.state.Windows, target)
+	w, err := r.window(s.state, target)
 	if err != nil {
 		return "", AgentStateNone, "", err
 	}
-	w := &s.state.Windows[idx]
 	if r.foreignPane {
 		return w.ID, w.AgentState, agentRefusedForeignPane, nil
 	}
@@ -271,8 +286,7 @@ func (s *Session) repeatedLookState(target string, r AgentReport) (AgentState, b
 	}
 	s.stateMu.RLock()
 	defer s.stateMu.RUnlock()
-	if idx, err := findWindowStateIndex(s.state.Windows, target); err == nil {
-		w := &s.state.Windows[idx]
+	if w, err := r.window(s.state, target); err == nil {
 		if _, asking := s.askShowLocked(w); !asking {
 			if claim, held := s.agentClaims[w.ID]; lookRepeatsClaim(claim, held, w, r) {
 				return w.AgentState, true
@@ -295,11 +309,10 @@ func (s *Session) applyAgentReport(target string, r AgentReport) (AgentState, bo
 	var heldWindow, heldPTY string
 	heardOnly := false
 	err := s.mutateState(func(st *SessionState) error {
-		idx, err := findWindowStateIndex(st.Windows, target)
+		w, err := r.window(st, target)
 		if err != nil {
 			return err
 		}
-		w := &st.Windows[idx]
 		if ask, asking := s.askShowLocked(w); asking {
 			shown := w
 			beneath := *shown

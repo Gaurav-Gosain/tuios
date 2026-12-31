@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	"tuios.dev/tml"
+	"tuios.dev/ui"
 )
 
 // MouseButton is the button of a mouse event.
@@ -588,14 +589,23 @@ func (s *Surface) clickOn(b *box, pt image.Point) (Result, bool, error) {
 	case *fieldWidget:
 		switch {
 		case w.disabled:
+		case w.kind == "number" && w.number != nil:
+			if w.number.Update(ui.Click(pt.X, pt.Y)).Kind == ui.Change {
+				res, err := s.setValue(b, w, w.number.Value)
+				return res, true, err
+			}
+			return Result{View: true}, true, nil
 		case w.editable():
 			return s.moveCaret(b, w, utf8.RuneCountInString(w.value)), true, nil
 		case w.kind == "toggle" || w.kind == "checkbox":
 			res, err := s.setValue(b, w, !w.on)
 			return res, true, err
-		case w.kind == "radio" && !w.row && pt.Y-in.Min.Y < len(w.options):
-			res, err := s.setValue(b, w, w.options[pt.Y-in.Min.Y])
-			return res, true, err
+		case w.kind == "radio" || w.kind == "toggle-group":
+			if value, ok := w.pickAt(pt.X, pt.Y); ok {
+				res, err := s.setValue(b, w, value)
+				return res, true, err
+			}
+			return Result{View: true}, true, nil
 		default:
 			return Result{View: true}, true, nil
 		}
@@ -605,7 +615,8 @@ func (s *Surface) clickOn(b *box, pt image.Point) (Result, bool, error) {
 		}
 	case *navWidget:
 		if focusable(s, b) {
-			return Result{View: true}, true, nil
+			res, err := s.clickNav(b, w, pt.X, pt.Y)
+			return res, true, err
 		}
 	}
 	if acts := s.actionsOf(b.src, "on-press"); len(acts) > 0 && b.kind != "tml" {

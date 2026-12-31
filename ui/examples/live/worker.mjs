@@ -8,7 +8,7 @@
 const SIZES = [[160, 45], [120, 36], [100, 30], [80, 24]];
 const PAGE_MS = 2000;
 const enc = new TextEncoder();
-const CLEAR = enc.encode("\x1b[?25l\x1b[H\x1b[2J");
+const CLEAR = enc.encode("\x1b[H\x1b[2J");
 const HOME = enc.encode("\x1b[H");
 const CLI = ["curl/", "wget/", "httpie/", "xh/", "powershell", "fetch"];
 
@@ -38,7 +38,11 @@ async function tour(req, env, url) {
   const cols = int(url.searchParams.get("cols"), 100, 40, 300);
   const rows = int(url.searchParams.get("rows"), 30, 12, 100);
   const theme = url.searchParams.get("theme") === "light" ? "light" : "dark";
-  const [w, h] = SIZES.find(([w, h]) => w <= cols && h <= rows) || SIZES[SIZES.length - 1];
+  const size = SIZES.find(([w, h]) => w <= cols && h <= rows);
+  if (!size) {
+    return new Response("The terminal is too small.\nUse at least 80 columns and 24 rows.\n", { status: 400 });
+  }
+  const [w, h] = size;
   const res = await env.ASSETS.fetch(new URL(`/tour/${theme}-${w}x${h}.ans`, url));
   if (!res.ok) return new Response("The tour is not built.\n", { status: 500 });
   const pages = split(new Uint8Array(await res.arrayBuffer()));
@@ -54,7 +58,7 @@ async function tour(req, env, url) {
           timer = setTimeout(step, PAGE_MS);
           return;
         }
-        c.enqueue(enc.encode(`\x1b[0m\x1b[?25h\r\n\r\nTry it live in a browser: https://${url.host}\r\nWrite TML in the playground: https://${url.host}/play\r\n\r\n`));
+        c.enqueue(enc.encode(`\x1b[0m\r\n\r\nTry it live in a browser: https://${url.host}\r\nWrite TML in the playground: https://${url.host}/play\r\n\r\n`));
         c.close();
       };
       step();

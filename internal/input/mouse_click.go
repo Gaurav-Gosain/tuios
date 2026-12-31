@@ -341,7 +341,6 @@ func handleMouseClick(msg tea.MouseClickMsg, o *app.OS) (*app.OS, tea.Cmd) {
 					Mod:    uv.KeyMod(mouse.Mod),
 				}
 				sendMouseToWindow(o, clickedWindow, adjustedMouse)
-				notePointerCapturePress(o, clickedWindow, mouse.Button)
 				if mouse.Button == tea.MouseLeft {
 					o.DnDNotePress(clickedWindow, X, Y, termX, termY)
 				}

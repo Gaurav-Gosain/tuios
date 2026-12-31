@@ -151,9 +151,9 @@ func (s *sentPrompts) typingAt(id, text string, at time.Time, pos promptPosition
 	var digest [sha256.Size]byte
 	if cut {
 		digest = sha256.Sum256([]byte(words))
-		words = strings.Clone(words[:sentWordsMax])
+		words = strings.Clone(cutUTF8(words, sentWordsMax))
 	}
-	first = first[:min(len(first), sentWordsMax)]
+	first = cutUTF8(first, sentWordsMax)
 	s.update(id, func(p *sentPrompt) {
 		if !p.Expired {
 			p.Words, p.First, p.Cut, p.Digest = words, first, cut, digest

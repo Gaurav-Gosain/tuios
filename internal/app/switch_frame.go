@@ -89,16 +89,22 @@ func (m *OS) QueueSwitchInput(msg tea.Msg) bool {
 }
 
 func (m *OS) takeSwitchKeys() tea.Cmd {
-	keys := m.switchFrames.keys
-	m.switchFrames.keys = nil
-	if len(keys) == 0 || m.switchFrames.queue {
+	handler := getInputHandler()
+	if handler == nil {
 		return nil
 	}
-	cmds := make([]tea.Cmd, len(keys))
-	for i, k := range keys {
-		cmds[i] = func() tea.Msg { return k }
+	fs := &m.switchFrames
+	var cmds []tea.Cmd
+	for !fs.queue && len(fs.keys) > 0 {
+		msg := fs.keys[0]
+		fs.keys = fs.keys[1:]
+		_, cmd := handler(msg, m)
+		cmds = append(cmds, cmd)
 	}
-	return tea.Sequence(cmds...)
+	if len(fs.keys) == 0 {
+		fs.keys = nil
+	}
+	return batchCmds(cmds...)
 }
 
 func (m *OS) switchFrameFits(f *switchFrame) bool {

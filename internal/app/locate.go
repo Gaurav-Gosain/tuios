@@ -67,6 +67,7 @@ type locatePreview struct {
 	path    string
 	lines   []string
 	problem string
+	cut     bool
 }
 
 type locateFinder struct {
@@ -125,6 +126,10 @@ func (m *OS) LocateRows() (all, shown int) {
 
 // OpenLocateAsk opens the picker on its command field: the palette entry.
 func (m *OS) OpenLocateAsk() {
+	if w := m.GetFocusedWindow(); m.AttachedHost != "" || w != nil && !m.paneIsLocal(w) {
+		m.ShowNotification("This command runs locally. Select a local pane first.", "warning", m.Settings.NotificationDuration)
+		return
+	}
 	m.resetLocate()
 	l := &m.locate
 	l.open, l.asking = true, true
@@ -367,6 +372,10 @@ func (m *OS) locateCurrent() (locateRow, bool) {
 // the cursor in the editor.
 func (m *OS) LocateAccept() tea.Cmd {
 	l := &m.locate
+	if l.source == "" && m.AttachedHost != "" {
+		m.ShowNotification("These locations are local. Switch to a local session first.", "warning", m.Settings.NotificationDuration)
+		return nil
+	}
 	if l.asking {
 		line := strings.TrimSpace(l.list.Query.String())
 		if line == "" {
@@ -468,6 +477,7 @@ func loadLocatePreview(path string) locatePreview {
 		return p
 	}
 	if len(b) > locatePreviewMax {
+		p.cut = true
 		b = b[:locatePreviewMax]
 	}
 	if strings.IndexByte(string(b[:min(len(b), 8000)]), 0) >= 0 {
@@ -501,7 +511,7 @@ func (m *OS) locateRemote(args []string) (map[string]any, tea.Cmd, error) {
 		l.open, l.source, l.cwd, l.title, l.running = true, id, args[2], args[3], true
 		l.seen = map[string]bool{}
 		m.raiseOverlay(overlayKindLocate)
-		return map[string]any{"open": true}, nil, nil
+		return map[string]any{"open": true, "session": m.SessionName}, nil, nil
 	case "add":
 		if !l.open || l.source != id {
 			return map[string]any{"open": false}, nil, nil

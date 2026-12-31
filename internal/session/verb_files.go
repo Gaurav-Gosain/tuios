@@ -259,8 +259,16 @@ func (fsys fileFS) checkCopyFolder(dir string) *verbError {
 }
 
 func openPart(fsys fileFS, part string) (*os.File, error) {
+	return openPartMode(fsys, part, false)
+}
+
+func openPartMode(fsys fileFS, part string, exclusive bool) (*os.File, error) {
 	notRegular := &fs.PathError{Op: "write", Path: part, Err: errNotRegular}
-	f, err := fsys.OpenFile(part, os.O_CREATE|os.O_WRONLY|oNoFollow|oNonBlock, 0o600)
+	flags := os.O_CREATE | os.O_WRONLY | oNoFollow | oNonBlock
+	if exclusive {
+		flags |= os.O_EXCL
+	}
+	f, err := fsys.OpenFile(part, flags, 0o600)
 	if err != nil {
 		if errors.Is(err, syscall.ELOOP) {
 			return nil, notRegular

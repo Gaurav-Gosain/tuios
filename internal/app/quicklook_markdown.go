@@ -88,13 +88,15 @@ func quickLookDark(l ckLook) bool {
 }
 
 func quickLookMDSource(t quickLookTarget, src string) (string, bool) {
+	if i := strings.IndexAny(src, "?#"); i >= 0 {
+		src = src[:i]
+	}
 	if u, err := url.Parse(src); err == nil && u.Scheme != "" && len(u.Scheme) > 1 {
 		if u.Scheme != "file" {
 			return "", false
 		}
 		src = u.Path
-	}
-	if s, err := url.PathUnescape(src); err == nil {
+	} else if s, err := url.PathUnescape(src); err == nil {
 		src = s
 	}
 	if src == "" {

@@ -343,6 +343,10 @@ func hostPicker() *listPicker {
 		state: func(m *OS) *listnav.State { return &m.hostList },
 		count: func(m *OS) int { return len(m.hostPickerRows()) },
 		first: func(m *OS) int { return FirstPickableHostRow(m.hostPickerRows()) },
+		rest: func(m *OS, i int) bool {
+			rows := m.hostPickerRows()
+			return i >= 0 && i < len(rows) && !rows[i].Section
+		},
 		keys: func(m *OS, key string) (tea.Cmd, bool) {
 			if key == "ctrl+c" {
 				m.CloseHostPicker()

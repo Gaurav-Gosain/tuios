@@ -4,6 +4,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/Gaurav-Gosain/tuios/internal/a11y"
 )
 
 // TestA11yOutputReadsNewLines: the lines a command prints reach the reader
@@ -63,5 +65,22 @@ func TestA11yCaretCountsRunesBeforeTheCursor(t *testing.T) {
 		if row != tc.row || caret != tc.caret {
 			t.Errorf("after %q got row %q and caret %d, want %q and %d", tc.input, row, caret, tc.row, tc.caret)
 		}
+	}
+}
+
+func TestA11yPaneEmptyRead(t *testing.T) {
+	w := newTestWindow(t, "empty", 10, 3)
+	m := newTestOS(w)
+	read := func() a11y.Node {
+		tree := a11y.Tree{Focus: "pane:empty", Root: a11y.Node{ID: "pane:empty", Role: a11y.RoleTerminal}}
+		m.a11yPaneText(&tree)
+		return tree.Root
+	}
+	w.LockIO()
+	busy := read()
+	w.UnlockIO()
+	empty := read()
+	if busy.TextReady || !empty.TextReady || empty.Text != "" || empty.Caret != 0 {
+		t.Fatalf("busy ready %t, empty ready %t, text %q, caret %d", busy.TextReady, empty.TextReady, empty.Text, empty.Caret)
 	}
 }

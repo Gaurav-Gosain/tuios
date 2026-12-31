@@ -79,6 +79,11 @@ func (m *OS) filteredPaletteItems() []CommandPaletteItem {
 		return m.paletteHelpRows(query)
 	}
 	found := FilterCommandPalette(m.allPaletteItems(), query)
+	keybinds, _ := splitPaletteKeybinds(query)
+	_, states, _ := splitPaletteQuery(query)
+	if keybinds || states {
+		return found
+	}
 	if help := m.paletteHelpRows(query); len(help) > 0 {
 		found = append(found[:len(found):len(found)], help...)
 	}
@@ -181,16 +186,27 @@ func (m *OS) CloseCommandPalette() {
 
 func getSettingPaletteItems(m *OS) []CommandPaletteItem {
 	var items []CommandPaletteItem
-	for ci, cat := range m.settingsCategories() {
-		for ii, item := range cat.Items {
-			ci, ii := ci, ii
+	for _, cat := range m.settingsCategories() {
+		for _, item := range cat.Items {
+			tab, label, path := cat.Name, item.Label, item.Path
 			items = append(items, CommandPaletteItem{
 				Name:     item.Label,
 				Shortcut: cat.Name,
 				Category: "Settings",
 				Setting:  true,
 				Action: func(m *OS) (*OS, tea.Cmd) {
-					m.OpenSettingsAtRow(ci, ii)
+					m.OpenSettingsAt(tab)
+					cats := m.settingsCategories()
+					if m.SettingsCategory >= 0 && m.SettingsCategory < len(cats) && cats[m.SettingsCategory].Name == tab {
+						for i, row := range cats[m.SettingsCategory].Items {
+							if row.Path == path && row.Label == label {
+								m.settingsList.Cursor = i
+								return m, nil
+							}
+						}
+					}
+					m.CloseSettings()
+					m.ShowNotification("This setting is no longer available. Search again.", "info", m.Settings.NotificationDuration)
 					return m, nil
 				},
 			})
@@ -209,6 +225,8 @@ func (m *OS) ActivateCommandPalette() tea.Cmd {
 	if m.paletteList.Cursor < 0 || m.paletteList.Cursor >= len(filtered) {
 		if m.fileSearch {
 			m.ShowNotification("No file matches "+m.paletteList.Query.String(), "info", m.Settings.NotificationDuration)
+		} else if q, only := helpQuery(m.paletteList.Query.String()); only {
+			m.ShowNotification(helpEmpty(q), "info", m.Settings.NotificationDuration)
 		} else {
 			m.ShowNotification("Nothing to run: no command matches "+m.paletteList.Query.String(), "info", m.Settings.NotificationDuration)
 		}

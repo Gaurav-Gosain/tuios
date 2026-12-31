@@ -47,6 +47,9 @@ func sanitizeHostItem(host string, in AttentionItem, now time.Time) (AttentionIt
 		Talked:        in.Talked,
 		remoteSeq:     in.Seq,
 	}
+	if in.Kind == AttentionMail {
+		out.Seen = min(max(in.Seen, 0), out.Count)
+	}
 	hostResumeDisplay(&out, in)
 	if out.Session == "" {
 		return AttentionItem{}, false
@@ -124,6 +127,7 @@ func (a *attentionStore) hostApply(host, action string, raw AttentionItem) {
 	case AttentionOpened, AttentionUpdated:
 		a.upsertHostLocked(it, false)
 	case AttentionClosed:
+		delete(a.hostMutedItems, it.ID)
 		if _, asleep := a.hostSnoozed[it.ID]; asleep {
 			reason := raw.Closed
 			if !slices.Contains(hostCloseReasons, reason) {
@@ -132,7 +136,6 @@ func (a *attentionStore) hostApply(host, action string, raw AttentionItem) {
 			a.dropHostSnoozedLocked(it.ID, reason)
 			return
 		}
-		delete(a.hostMutedItems, it.ID)
 		cur, ok := a.hostItems[it.ID]
 		if !ok {
 			delete(a.hostHidden, it.ID)
@@ -150,6 +153,19 @@ func (a *attentionStore) hostApply(host, action string, raw AttentionItem) {
 }
 
 func (a *attentionStore) upsertHostLocked(it AttentionItem, fromListing bool) {
+	if asleep := a.hostSnoozed[it.ID]; asleep != nil && it.Kind == AttentionMail &&
+		it.remoteSeq > asleep.remoteSeq && a.hostMutedItems[it.ID].remoteSeq <= asleep.remoteSeq &&
+		it.Thread == asleep.Thread && it.Since == asleep.Since {
+		next := it
+		next.Seq, next.SnoozedUntil = asleep.Seq, asleep.SnoozedUntil
+		before := *asleep
+		before.Session, before.Seen, before.Stale = next.Session, next.Seen, next.Stale
+		if attentionSame(before, next) {
+			*asleep = next
+			delete(a.hostMutedItems, it.ID)
+			return
+		}
+	}
 	if a.muteHostItemLocked(it) {
 		return
 	}
@@ -213,12 +229,32 @@ func (a *attentionStore) hideHostLocked(id string) {
 	a.closeHostLocked(id, AttentionClosedDismissed)
 }
 
+func (a *attentionStore) markHiddenHostLocked(host string, stale bool, seenAt int64) {
+	for i := range a.undo {
+		if it := &a.undo[i].item; it.Host == host && it.Stale != stale {
+			it.Stale, it.SeenAt = stale, seenAt
+		}
+	}
+	for id, it := range a.hostMutedItems {
+		if it.Host == host && it.Stale != stale {
+			it.Stale, it.SeenAt = stale, seenAt
+			a.hostMutedItems[id] = it
+		}
+	}
+	for _, it := range a.hostSnoozed {
+		if it.Host == host && it.Stale != stale {
+			it.Stale, it.SeenAt = stale, seenAt
+		}
+	}
+}
+
 func (a *attentionStore) hostStale(host string, seenAt int64) {
 	if a == nil {
 		return
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	a.markHiddenHostLocked(host, true, seenAt)
 	for _, id := range a.hostIDsLocked(host) {
 		cur := a.hostItems[id]
 		if cur.Stale {
@@ -237,6 +273,7 @@ func (a *attentionStore) hostFresh(host string) {
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	a.markHiddenHostLocked(host, false, 0)
 	for _, id := range a.hostIDsLocked(host) {
 		cur := a.hostItems[id]
 		if !cur.Stale {

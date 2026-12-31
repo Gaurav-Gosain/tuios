@@ -37,9 +37,10 @@ func TestSaveKeepsBothVersions(t *testing.T) {
 	if string(mine) != "mine" || string(other) != "other" {
 		t.Fatalf("%q, %q", mine, other)
 	}
-	put(t, a.path, "third", 0o600)
+	const third = `<tml version="1"><text>third</text></tml>`
+	put(t, a.path, third, 0o600)
 	ways = fixes(t, a.save("Shop", []byte("mine")), "Another program")
-	if open, _, err := ways[1].Do("Shop", []byte("mine")); err != nil || string(open) != "third" {
+	if open, _, err := ways[1].Do("Shop", []byte("mine")); err != nil || string(open) != third {
 		t.Fatal(string(open), err)
 	}
 	if err := a.save("Shop", []byte("next")); err != nil {
@@ -102,5 +103,22 @@ func TestTwoEditorsLoseNothing(t *testing.T) {
 	}
 	if n != 1 {
 		t.Fatalf("%d editors saved over each other", n)
+	}
+}
+
+func TestInvalidOtherKeepsConflict(t *testing.T) {
+	a := &appFile{path: put(t, filepath.Join(t.TempDir(), "shop.tml"), todoApp, 0o600)}
+	if _, err := a.open(); err != nil {
+		t.Fatal(err)
+	}
+	put(t, a.path, "<tml", 0o600)
+	mine := []byte(strings.Replace(todoApp, "Day", "Week", 1))
+	ways := fixes(t, a.save("Week", mine), "Another program")
+	if _, _, err := ways[1].Do("Week", mine); err == nil {
+		t.Fatal("Toffee accepted an incomplete file")
+	}
+	fixes(t, a.save("Week", mine), "Another program")
+	if got, err := os.ReadFile(a.path); err != nil || string(got) != "<tml" {
+		t.Fatalf("external file = %q, %v", got, err)
 	}
 }

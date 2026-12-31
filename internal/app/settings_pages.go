@@ -62,6 +62,27 @@ func (m *OS) settingsPagePath() string {
 	return strings.Join(titles, " › ")
 }
 
+func (m *OS) setConfigApplyPending(pending bool) {
+	if m.configApplyPending == pending {
+		return
+	}
+	m.configApplyPending = pending
+	if m.ConfigReadOnly {
+		return
+	}
+	list := &m.settingsList
+	if m.settingsSearch.open {
+		list = &m.settingsSearch.back
+	} else if len(m.settingsPages) > 0 {
+		list = &m.settingsPages[0].back
+	}
+	if pending {
+		list.Cursor++
+	} else {
+		list.Cursor = max(0, list.Cursor-1)
+	}
+}
+
 func (m *OS) withSettingsPage(cats []settingsCategory) []settingsCategory {
 	if len(cats) == 0 || m.settingsSearch.open {
 		return cats

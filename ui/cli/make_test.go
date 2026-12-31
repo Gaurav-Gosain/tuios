@@ -121,3 +121,24 @@ func TestMadeAppRemembersItsFile(t *testing.T) {
 		t.Fatalf("another app changed: %s", got)
 	}
 }
+
+func TestMakeLeavesAnotherAppAlone(t *testing.T) {
+	dir := t.TempDir()
+	m := &maker{b: &press{}, app: &appFile{path: filepath.Join(dir, "shop.tml")}}
+	old := []byte("made another design")
+	first, err := m.place(old)
+	if err != nil {
+		t.Fatal(err)
+	}
+	next, err := m.place([]byte("made my design"))
+	if err != nil || first == next {
+		t.Fatalf("paths %s and %s: %v", first, next, err)
+	}
+	if got, err := os.ReadFile(first); err != nil || !bytes.Equal(got, old) {
+		t.Fatalf("first app: %q %v", got, err)
+	}
+	m.path, m.lastProgram = next, sum([]byte("made my design"))
+	if got, err := m.place([]byte("made new version")); err != nil || got != next {
+		t.Fatalf("rebuilt at %s: %v", got, err)
+	}
+}

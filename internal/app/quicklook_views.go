@@ -56,7 +56,10 @@ type quickLookDetails struct {
 	failed                   string
 }
 
-type quickLookDetailsMsg struct{ details *quickLookDetails }
+type quickLookDetailsMsg struct {
+	details *quickLookDetails
+	page    int
+}
 
 func quickLookIsCSV(name string) (rune, bool) {
 	switch strings.ToLower(filepath.Ext(name)) {
@@ -230,7 +233,7 @@ func quickLookViewName(r *quickLookResult, v string) string {
 func (m *OS) QuickLookNextView() tea.Cmd {
 	ql := &m.quickLook
 	r := ql.res
-	if !ql.open || r == nil || r.target != ql.target || r.kind == "error" {
+	if !ql.open || ql.target.result != nil || r == nil || r.target != ql.target || r.kind == "error" {
 		return nil
 	}
 	ql.prompt, ql.status = quickLookNoPrompt, ""
@@ -253,11 +256,11 @@ func (m *OS) QuickLookNextView() tea.Cmd {
 		}
 		return m.quickLookReadDetails()
 	}
-	if !read && d.failed != "" && r.table == nil {
+	views := m.quickLookViews()
+	if !read && d.failed != "" && len(views) == 1 {
 		ql.status, ql.statusLine = d.failed, true
 		return nil
 	}
-	views := m.quickLookViews()
 	i := max(slices.Index(views, ql.view), 0)
 	ql.quickLookSetView(views[(i+1)%len(views)])
 	return nil
@@ -277,7 +280,7 @@ func (m *OS) quickLookReadDetails() tea.Cmd {
 		ctx, cancel := context.WithTimeout(context.Background(), quickLookTimeout)
 		defer cancel()
 		raw, err := quickLookWantReply(ctx, call, t, want)
-		return quickLookDetailsMsg{details: quickLookDecodeDetails(t, raw, err, ascii)}
+		return quickLookDetailsMsg{details: quickLookDecodeDetails(t, raw, err, ascii), page: want.Page}
 	}
 }
 
@@ -326,7 +329,7 @@ func (m *OS) applyQuickLookDetails(msg quickLookDetailsMsg) {
 	ql := &m.quickLook
 	ql.detailsOut = false
 	d := msg.details
-	if !ql.open || d.target != ql.target {
+	if !ql.open || d.target != ql.target || ql.res == nil || (ql.res.kind == "pdf" && msg.page != ql.pageWant) {
 		return
 	}
 	ql.details = d

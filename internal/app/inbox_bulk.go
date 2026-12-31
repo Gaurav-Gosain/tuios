@@ -445,7 +445,7 @@ func (m *OS) InboxAgentsBulkDismiss() tea.Cmd {
 		if !m.inboxMay(&it) {
 			continue
 		}
-		if cmd := m.inboxDismissCmd(it.ID, false); cmd != nil {
+		if cmd := m.inboxDismissItem(it); cmd != nil {
 			cmds = append(cmds, cmd)
 		}
 	}

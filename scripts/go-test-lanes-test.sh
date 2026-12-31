@@ -158,13 +158,19 @@ for pkg in app session; do
 	done
 done | sort >"$work/want"
 sort "$work/runs" | diff "$work/want" -
-# The first half of session took more than twice as long as the second.
+# The first half of session took longer than the second.
 # The first lane should end before the midpoint. No name moves or disappears.
 seq 1 40 >"$work/names"
 awk -v pkg=example.test/internal/session -v profile=native -v total=40 -v lanes=2 \
 	-v prefix="$work/lane" -f "$here/go-test-lanes.awk" "$work/names"
 test "$(wc -l <"$work/lane0")" -lt 20
 cat "$work/lane0" "$work/lane1" | diff - "$work/names"
+seq 1 240 >"$work/names"
+for profile in native ghostty; do
+	awk -v pkg=example.test/internal/session -v profile="$profile" -v total=240 -v lanes=8 \
+		-v prefix="$work/$profile" -f "$here/go-test-lanes.awk" "$work/names"
+	cat "$work/$profile"{0..7} | diff - "$work/names"
+done
 # Three adjacent phone tests account for more than one runner. New tests
 # before and after them still run once in their original order.
 seq 1 805 | sed '716c\

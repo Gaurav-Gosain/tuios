@@ -67,7 +67,7 @@ func (m *OS) SetLearnSpawnInfo(fn func() LearnSpawnInfo) {
 
 func (m *OS) learnSpawnInfoCmd(gen uint64, info LearnSpawnInfo) tea.Cmd {
 	return func() tea.Msg {
-		msg := spawnInfoMsg{gen: gen, repo: info.Repo, head: info.Head, branches: info.Branches}
+		msg := spawnInfoMsg{gen: gen, folder: info.Folder, repo: info.Repo, head: info.Head, branches: info.Branches}
 		for _, a := range info.Agents {
 			msg.agents = append(msg.agents, spawnAgent{id: a.ID, cmd: a.Cmd, installed: true})
 		}

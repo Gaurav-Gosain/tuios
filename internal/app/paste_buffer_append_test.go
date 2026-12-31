@@ -19,6 +19,10 @@ func TestNewestBufferNeedsARead(t *testing.T) {
 	}{
 		{"timeout", "", context.DeadlineExceeded, false},
 		{"unavailable", "", errors.New("unavailable"), false},
+		{"invalid JSON", "{", nil, false},
+		{"missing name", `{"data_b64":"YQ=="}`, nil, false},
+		{"missing text", `{"name":"buffer0"}`, nil, false},
+		{"bad base64", `{"name":"buffer0","data_b64":"!"}`, nil, false},
 		{"empty", "", &session.VerbCallError{Code: session.ErrVerbNoBuffer, Message: "no buffer"}, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

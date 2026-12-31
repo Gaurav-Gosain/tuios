@@ -406,8 +406,13 @@ func (m *OS) drawCockpit(c *ckCanvas, l ckLook, top int, now time.Time) {
 		if side {
 			kw = c.w - pw - 1
 		}
+		boardHits := len(ck.hits)
 		m.drawKanban(c, l, colTop, colBot, top, kw)
 		if m.kbPreviewShown() {
+			if !side {
+				ck.hits = ck.hits[:boardHits]
+				ck.kb.cols = ck.kb.cols[:0]
+			}
 			sheet := !side
 			if pv.zoom {
 				m.drawKanbanPreview(c, l, 1, c.w-1, colTop, colBot, top, false, now)
@@ -416,6 +421,11 @@ func (m *OS) drawCockpit(c *ckCanvas, l ckLook, top int, now time.Time) {
 				m.drawKanbanPreview(c, l, kw+1, pw, colTop, colBot, top, sheet, now)
 			}
 		}
+		m.drawCockpitHints(c, l, hintsY, now)
+		return
+	}
+	if a := ck.kb.add; a != nil {
+		m.drawKanbanAdd(c, l, a, 0, colTop, c.w)
 		m.drawCockpitHints(c, l, hintsY, now)
 		return
 	}
@@ -2239,6 +2249,8 @@ func (m *OS) cockpitHints(now time.Time) []overlay.Hint {
 			return st.Peek.footerHints
 		}
 		return nil
+	case CockpitLayerNewCard:
+		return m.kanbanHints()
 	case CockpitLayerReason:
 		return []overlay.Hint{{Key: overlay.EnterKey(), Label: "send"}, {Key: "esc", Label: "cancel"}}
 	case CockpitLayerSelect:

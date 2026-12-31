@@ -280,7 +280,7 @@ func (s *source) share(d *edit.Doc) (string, error) {
 	case s.file != "":
 		key := keyOfFile(d.Root(), s.file)
 		if key == "" {
-			key = slug(d.Root(), strings.TrimSuffix(s.name, path.Ext(s.name)))
+			key = feedSlug(d.Root(), strings.TrimSuffix(s.name, path.Ext(s.name)))
 		}
 		return key, setFeed(d, key, s.file, s.table, time.Now())
 	}

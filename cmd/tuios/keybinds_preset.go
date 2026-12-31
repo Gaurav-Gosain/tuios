@@ -10,7 +10,11 @@ import (
 )
 
 func keybindsPreset(name string) error {
-	cfg, err := loadConfigForEdit()
+	load := loadConfigForEdit
+	if name == "" {
+		load = readKeybindConfig
+	}
+	cfg, err := load()
 	if err != nil {
 		return err
 	}
@@ -84,7 +88,7 @@ func keybindsPresetShow(name string) error {
 
 func keybindsCheatSheet(name string, asJSON bool) error {
 	if name == "" {
-		cfg, err := loadConfigForEdit()
+		cfg, err := readKeybindConfig()
 		if err != nil {
 			return err
 		}

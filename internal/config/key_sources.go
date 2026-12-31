@@ -24,6 +24,19 @@ func (s KeySource) String() string {
 	return s.File
 }
 
+func (c *UserConfig) bindingPath(section, action string) []string {
+	if section == "keybindings" {
+		return []string{"keybindings", action}
+	}
+	if group, name, ok := strings.Cut(section, "."); ok && (group == "modes" || group == "menus") {
+		if group == "menus" && c.foldedMenus[name] {
+			return []string{"menus", name, "items"}
+		}
+		return []string{"keybindings", group, name, "keys", action}
+	}
+	return []string{"keybindings", section, action}
+}
+
 // BindingSource is where the key of action in the config table section is
 // set. action is a registry name, user:NAME for an [[actions]] entry, or
 // command:NAME for a [[keybindings.command]] entry. It is the defaults when
@@ -33,11 +46,10 @@ func (c *UserConfig) BindingSource(section, action string) KeySource {
 		return KeySource{}
 	}
 	lc := c.layers
-	header, entry, field := "[keybindings."+section+"]", "", action
-	path := []string{"keybindings", section, action}
+	path := c.bindingPath(section, action)
+	header, entry, field := "["+strings.Join(path[:len(path)-1], ".")+"]", "", path[len(path)-1]
 	switch {
-	case section == "keybindings":
-		header, path = "[keybindings]", []string{"keybindings", action}
+	case strings.HasPrefix(section, MenuSectionPrefix), strings.HasPrefix(section, ModeSectionPrefix):
 	case strings.HasPrefix(action, UserActionPrefix):
 		header, entry, path = "[[actions]]", strings.TrimPrefix(action, UserActionPrefix), []string{"actions"}
 	case strings.HasPrefix(action, CommandActionPrefix):

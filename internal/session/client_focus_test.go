@@ -53,3 +53,26 @@ func TestClientFocusReachesTheDaemon(t *testing.T) {
 		})
 	}
 }
+
+func TestStreamFocusFollowsMovedPane(t *testing.T) {
+	d, _ := startTestDaemon(t)
+	src, pane, _ := twoWindowSession(t, d, "work")
+	dst := makeSessionWithWindow(t, d, "review")
+	w, _ := findWindowState(src.GetState(), pane)
+	ps := &paneStream{d: d, sess: src, window: pane, pty: src.GetPTY(w.PTYID), subID: "viewer"}
+	if err := ps.show([]byte{2}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.moveWindowToSession(src, dst, pane, 1, false); err != nil {
+		t.Fatal(err)
+	}
+	if d.sessionHostFocus(src.ID) != HostFocusUnknown || d.sessionHostFocus(dst.ID) != HostFocusFocused || !dst.paneHasFocus(pane) {
+		t.Error("The viewer should focus only the destination")
+	}
+	if err := ps.show([]byte{0}); err != nil {
+		t.Fatal(err)
+	}
+	if src.viewerFocusOn("") || dst.viewerFocusOn("") {
+		t.Fatal("The hidden stream still has focus")
+	}
+}

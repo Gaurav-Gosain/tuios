@@ -194,3 +194,40 @@ func TestRestoreCannotOutrunThePaneMovingOn(t *testing.T) {
 	<-moved
 	waitAttention(t, c, "the pane moved on after the restore", isEmpty)
 }
+
+func TestMutedHostKeepsExpiredSnoozeOutOfInbox(t *testing.T) {
+	a, _, clock := lifecycleStore(t)
+	row := AttentionItem{ID: "m1", Session: "work", Kind: AttentionMail, Seq: 1}
+	a.hostApply("build", AttentionOpened, row)
+	if err := snooze(t, a, "build:m1", clock.now().Add(time.Minute).UnixNano()); err != nil {
+		t.Fatal(err)
+	}
+	a.setHostMuted("build", true)
+	clock.add(2 * time.Minute)
+	a.wakeDue()
+	if items, counts, _ := a.list(attentionQuery{}); len(items) != 0 || counts[AttentionMail] != 0 {
+		t.Fatal("Mail from the muted host returned to the Inbox")
+	}
+	a.setHostMuted("build", false)
+	if items := openItems(t, a); len(items) != 1 || items[0].ID != "build:m1" {
+		t.Fatal("The Inbox did not show the mail after unmute")
+	}
+}
+
+func TestHostCloseClearsMutedCopyOfSnoozedMail(t *testing.T) {
+	a, _, clock := lifecycleStore(t)
+	row := AttentionItem{ID: "m1", Session: "work", Kind: AttentionMail, Seq: 1, Count: 1}
+	a.hostApply("build", AttentionOpened, row)
+	if err := snooze(t, a, "build:m1", clock.now().Add(time.Minute).UnixNano()); err != nil {
+		t.Fatal(err)
+	}
+	a.setHostMuted("build", true)
+	row.Seq, row.Count = 2, 2
+	a.hostApply("build", AttentionUpdated, row)
+	row.Seq, row.Closed = 3, AttentionClosedRead
+	a.hostApply("build", AttentionClosed, row)
+	a.setHostMuted("build", false)
+	if items := openItems(t, a); len(items) != 0 {
+		t.Fatalf("Mail returned after the recipient read it. Got %v", items)
+	}
+}

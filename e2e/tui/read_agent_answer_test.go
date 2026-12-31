@@ -3,6 +3,7 @@ package tuie2e
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -136,9 +137,16 @@ func newAnswerStage(t *testing.T, harness string) *answerStage {
 			t.Fatal(err)
 		}
 	}
-	if out, err := exec.Command("go", "build", "-o", filepath.Join(s.bin, program), "./testdata/fakeclaude").CombinedOutput(); err != nil {
-		t.Fatalf("build the stand-in: %v\n%s", err, out)
+	standIn, err := makeVariant("testdata/fakeclaude", func(dst string) error {
+		if out, err := exec.Command("go", "build", "-o", dst, "./testdata/fakeclaude").CombinedOutput(); err != nil {
+			return fmt.Errorf("build the stand-in: %w\n%s", err, out)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
+	copyExecutable(t, standIn, filepath.Join(s.bin, program))
 	box := filepath.Join(s.dir, "box.sh")
 	script := strings.NewReplacer("@HARNESS@", harness, "@DIR@", s.dir, "@RECORD@", record, "@SID@", sid).Replace(answerBoxScript)
 	s.write("box.sh", script)
@@ -163,10 +171,15 @@ func (s *answerStage) write(name, body string) {
 
 func (s *answerStage) waitState(want ...string) {
 	s.t.Helper()
+	defer func() {
+		if s.t.Failed() {
+			screen, _ := tuiosCLI(s.t, s.base, "capture-pane", "-s", s.sess, "-w", s.win)
+			s.t.Log(screen)
+		}
+	}()
 	waitUntil(s.t, "the agent is "+strings.Join(want, " or "), 30*time.Second, func() (bool, string) {
 		out, _ := tuiosCLI(s.t, s.base, "get-agent-state", "-s", s.sess, "-w", s.win)
-		screen, _ := tuiosCLI(s.t, s.base, "capture-pane", "-s", s.sess, "-w", s.win)
-		return slices.ContainsFunc(want, func(state string) bool { return strings.HasPrefix(out, state) }), out + screen
+		return slices.ContainsFunc(want, func(state string) bool { return strings.HasPrefix(out, state) }), out
 	})
 }
 

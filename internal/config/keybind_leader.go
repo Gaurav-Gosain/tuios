@@ -45,6 +45,9 @@ func LeaderProblem(cfg *UserConfig, key string) string {
 	next.Keybindings.LeaderKey = key
 	if clashes := NewKeybindRegistry(&next).LeaderClashes(); len(clashes) > 0 {
 		c := clashes[0]
+		if c.Section == SectionAction || c.Section == SectionCommand {
+			return fmt.Sprintf("%s runs %s. Choose another key or change the binding in the config file", key, c.Action)
+		}
 		return fmt.Sprintf("%s runs %s in %s. Free the key with ctrl+x first, then set the leader", key, c.Action, strings.ToLower(c.ScopeName))
 	}
 	return ""

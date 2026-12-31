@@ -158,6 +158,9 @@ func Run(opts Options) error {
 	var prog *tea.Program
 	queue := &eventQueue{}
 	m := &Model{file: file, tracks: tracks, store: store, queue: queue, ascii: opts.ASCII || seed.UseASCIIOnly, w: w, h: h}
+	if store.loadErr != nil {
+		m.saveErr = "The tutor cannot save progress. Check " + progressPath + "."
+	}
 	m.lessons = learn.NewLessons(lessons.SurfaceTerminal, learn.LessonHooks{
 		Emit:  queue.push,
 		Send:  func(msg tea.Msg) { prog.Send(msg) },
@@ -172,7 +175,7 @@ func Run(opts Options) error {
 	}, func(msg tea.Msg) { go prog.Send(msg) })
 	switch {
 	case nested:
-		m.scr = scrNested
+		m.scr, m.track = scrNested, first
 	case first != nil:
 		m.scr = scrLesson
 	default:

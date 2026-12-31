@@ -114,8 +114,13 @@ func runEdit(args []string, sio IO) int {
 			e.Tell("Your app closed with an error: "+err.Error(), true)
 		}
 	}
-	if !e.Saved() {
-		fmt.Fprintf(sio.Err, "Your last change is not saved. %v\n\n", e.Trouble())
+	return editResult(sio, save, e.Saved(), e.Trouble())
+}
+
+func editResult(sio IO, save *appFile, saved bool, trouble string) int {
+	if !saved {
+		fmt.Fprintf(sio.Err, "Your last change is not saved. %s\n", trouble)
+		return No
 	}
 	if save.last != nil {
 		fmt.Fprintf(sio.Err, "Your app is saved in %s\n\nTo start it, type:\n  %s\n\nTo change it, type:\n  %s\n",
@@ -382,7 +387,14 @@ func readRows(name string) ([]byte, error) {
 		return nil, err
 	}
 	defer func() { _ = f.Close() }()
-	return io.ReadAll(io.LimitReader(f, rows.MaxBytes+1))
+	data, err := io.ReadAll(io.LimitReader(f, rows.MaxBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(data) > rows.MaxBytes {
+		return nil, fmt.Errorf("the file is larger than %d bytes. Use a smaller file", rows.MaxBytes)
+	}
+	return data, nil
 }
 
 func fileName(title string) string {

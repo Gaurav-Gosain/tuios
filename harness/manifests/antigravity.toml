@@ -96,6 +96,17 @@ all      = ["no, and tell antigravity cli what to do differently", "enter submit
 [screen.rule.answers]
 text = true
 
+[[screen.rule]]
+state    = "needs_input"
+priority = 296
+kind     = "question"
+message  = "Antigravity asks for a CLI rating."
+region   = "bottom_non_empty_lines(3)"
+regex    = ['(?i)(?:^|\n)[ \t]*how[\x27’]s the CLI experience[?:]\s+1\s+2\s+3\s+0\s+skip[ \t]*(?:\n[ \t]*[^\s>─][^\n]*)?\s*\z']
+
+[screen.rule.answers]
+skip = { keys = ["0"] }
+
 # herdr rule: question_prompt. The question dialog's hint row.
 #
 #   ↑/↓ Navigate · enter Select · esc Skip
@@ -244,13 +255,13 @@ regex    = ['^─{3,}\n>[^\n]*\n─{3,}\n(?:[ ]+\S[^\n]*\n)+─{3,}\n\? for shor
 #     ● [03:27:09] sleep 175 running
 #     ↓ 5 more
 [[screen.waits_on]]
-region = "bottom_non_empty_lines(1)"
+region = "bottom_non_empty_lines(2)"
 regex  = '·\s+(\d+)\s+task\(s\)\s+·\s+/tasks\s*$'
 what   = "background task"
 
 [[screen.waits_on]]
 region = "bottom_non_empty_lines(12)"
-regex  = '(?:\A|\n)─{3,}\n>[^\n]*\n─{3,}\n((?:[ ]+\S[^\n]*\n)+)─{3,}(?:\n[^\n─]*)?\z'
+regex  = '(?:\A|\n)─{3,}\n>[^\n]*\n─{3,}\n((?:[ ]+\S[^\n]*\n)+)─{3,}(?:\n[^\n─]*){0,2}\z'
 rows   = '^\s+(?:● \[\d{2}:\d{2}:\d{2}\] .* running\s*$|[↑↓] (\d+) more\s*$)'
 what   = "background task"
 

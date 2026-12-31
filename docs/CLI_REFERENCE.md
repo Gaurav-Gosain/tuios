@@ -2984,6 +2984,7 @@ It needs the same grant as `file`.
 - `--timeout <ms>`: Milliseconds to wait before giving up (default: 30000)
 - `--any-session`: For `agent-state`: watch every session on the daemon, including ones created during the wait. Takes no `--session` or `--window`, and the result names the session that matched
 - `--command-seq <N>`: For `command-finished` with `--window`: match once the pane has finished more than N commands. Read N from `list-windows --json` before starting the command
+- `--command-id <id>`: For `command-finished` with `--window`: match when this command ends. Read the ID from `list-windows --json`. The ID expires when the next command starts
 - `--select <selector>`: For `agent-state`: watch the agent panes a [selector](AGENT_STATE.md#selectors) matches, in every session, including panes that open during the wait. Takes no `--session`, `--window` or `--any-session`
 - `--every`: With `--select`: wait until at least one pane matches and every matched pane is in one of the `--until` states
 - `--json`: Output result as JSON
@@ -3380,6 +3381,11 @@ works, shows on its screen that it took it, or you drop it, and the next message
 A message also waits while you type into the pane, and while the agent's
 input box holds your draft. See
 [Queued messages](AGENT_STATE.md#queued-messages).
+
+For linked machines, the sender assigns an ID and reuses it on an automatic retry.
+To retry across separate commands, give the same `--request-id ID` on both calls.
+Use a unique ID of up to 80 bytes for each new message.
+Older machines can accept the message without retry protection.
 
 A pane holds at most `[agents.queue] max` messages (8 by default) of at most
 16 KiB each. A reply from the Inbox with a long paste can carry more, as a
@@ -4279,6 +4285,11 @@ This skips the queue and returns no prompt ID. Check the pane to see if the agen
 The command refuses questions and drafts. Use the queue for ACP agents.
 
 Without `--now`, the following rules apply.
+
+For linked machines, the sender assigns an ID and reuses it on an automatic retry.
+To retry across separate commands, give the same `--request-id ID` on both calls.
+Use a unique ID of up to 80 bytes for each new message.
+Older machines can accept the message without retry protection.
 
 ```bash
 tuios tell-agent build 'Add a test for the retry'
@@ -6046,6 +6057,11 @@ columns work with `-w`.
 
 Leave a message in the inbox of another agent, or post a notice to the
 session. It does not type into the pane.
+
+For linked machines, the sender assigns an ID and reuses it on an automatic retry.
+To retry across separate commands, give the same `--request-id ID` on both calls.
+Use a unique ID of up to 80 bytes for each new message.
+Older machines can accept the message without retry protection.
 
 ```bash
 tuios send-agent-message <text> [flags]

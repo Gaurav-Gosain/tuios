@@ -163,10 +163,11 @@ func carry(last, t a11y.Tree, unread bool) a11y.Tree {
 		t.More += last.More
 	}
 	n, _, ok := t.Find(t.Focus)
-	if !ok || n.Role != a11y.RoleTerminal || n.Text != "" {
+	if !ok || n.Role != a11y.RoleTerminal || n.TextReady {
 		return t
 	}
-	if was, _, ok := last.Find(n.ID); ok {
+	if was, _, ok := last.Find(n.ID); ok && was.TextReady {
+		n.TextReady = true
 		n.Text, n.Caret, n.Top = was.Text, was.Caret, was.Top
 	}
 	return t

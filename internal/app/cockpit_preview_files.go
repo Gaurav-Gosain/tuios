@@ -66,7 +66,7 @@ type kbFiles struct {
 
 func kbFileKey(a session.TaskAttachment) string {
 	if a.Hash != "" {
-		return a.Hash
+		return a.Kind + ":" + a.Hash
 	}
 	return "url:" + a.URL
 }
@@ -75,6 +75,7 @@ type kbFileMsg struct {
 	key   string
 	f     kbFile
 	bytes int
+	stale *ckTaskDetail
 }
 
 func (m *OS) kbPreviewSelected() (session.TaskAttachment, bool) {
@@ -90,7 +91,9 @@ func (m *OS) kbPreviewFileFetch() tea.Cmd {
 	pv.fileWant = false
 	a, ok := m.kbPreviewSelected()
 	_, card, cardOK := m.cockpitCard()
-	if !ok || !cardOK || !m.kbPreviewShown() || card.Host != "" || (a.Kind == session.AttachLink) ||
+	detail := m.Inbox.ck.card
+	if !ok || !cardOK || detail.key != ckTaskKey(card) || !m.kbPreviewShown() ||
+		card.Host != "" || a.Kind == session.AttachLink ||
 		(m.DaemonClient == nil && m.Inbox.call == nil) {
 		return nil
 	}
@@ -112,12 +115,17 @@ func (m *OS) kbPreviewFileFetch() tea.Cmd {
 			return msg
 		}
 		var res struct {
-			Content string   `json:"content"`
-			PR      *ghpr.PR `json:"pr"`
-			PRError string   `json:"pr_error"`
+			Attachment session.TaskAttachment `json:"attachment"`
+			Content    string                 `json:"content"`
+			PR         *ghpr.PR               `json:"pr"`
+			PRError    string                 `json:"pr_error"`
 		}
-		if err := jsonx.Unmarshal(raw, &res); err != nil {
+		if err := jsonx.Unmarshal(raw, &res); err != nil || res.Attachment.Name == "" {
 			msg.f.err = "tuios cannot read the attachment now."
+			return msg
+		}
+		if kbFileKey(res.Attachment) != key {
+			msg.stale = detail
 			return msg
 		}
 		msg.f.pr, msg.f.prErr = res.PR, res.PRError
@@ -181,6 +189,14 @@ func mermaidLines(src string) []string {
 func (m *OS) applyKBFile(msg kbFileMsg) tea.Cmd {
 	files := &m.Inbox.ck.kb.pv.files
 	if files.m == nil {
+		return nil
+	}
+	if msg.stale != nil {
+		delete(files.m, msg.key)
+		if m.Inbox.ck.card == msg.stale {
+			m.Inbox.ck.card = nil
+		}
+		m.cockpitTouch()
 		return nil
 	}
 	f := msg.f

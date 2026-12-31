@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
+
 	"github.com/Gaurav-Gosain/tuios/internal/federation"
 )
 
@@ -116,5 +118,18 @@ func TestRailShowsThisMachineAsAHostWhileAttachedElsewhere(t *testing.T) {
 	}
 	if !m.hostIsUp("build") {
 		t.Errorf("ASSERTION: the machine the client is attached to is not up")
+	}
+}
+
+func TestLateAttachKeepsKeysForTheNextSession(t *testing.T) {
+	m := sidebarTestOS(t, 120, 40, "left")
+	m.hostOpen = &hostOpenPending{host: "build", name: "two", gen: 2, dialing: true}
+	m.beginSwitch("build", "two")
+	key := tea.KeyPressMsg{Code: 'x', Text: "x"}
+	m.switchFrames.keys = append(m.switchFrames.keys, key)
+	m.Update(SessionCreatedMsg{OpenGen: 1, Host: "build", Switched: true})
+	m.endSwitch(true)
+	if len(m.switchFrames.keys) != 1 {
+		t.Fatal("The earlier attach discarded the key for the second session.")
 	}
 }

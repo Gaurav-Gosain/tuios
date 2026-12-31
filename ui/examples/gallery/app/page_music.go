@@ -2,6 +2,7 @@ package app
 
 import (
 	"math"
+	"math/rand/v2"
 	"strconv"
 	"time"
 
@@ -117,21 +118,30 @@ func (d *musicDemo) setPlaying(on bool) {
 	d.playing = on
 }
 
+func (d *musicDemo) nextTrack(n int, pick func(int) int) int {
+	if d.shuffle && n > 0 && len(d.queue) > 1 {
+		n = 1 + pick(len(d.queue)-1)
+	}
+	return (d.cur + n + len(d.queue)) % len(d.queue)
+}
+
 func (d *musicDemo) skip(n int) {
-	d.cur = (d.cur + n + len(d.queue)) % len(d.queue)
+	d.cur = d.nextTrack(n, rand.IntN)
 	d.pos, d.at = 0, d.now
 }
 
 func (d *musicDemo) Update(ev ui.Event) ui.Action {
-	if a := d.volume.Update(ev); a.Used() {
-		return ui.Action{Kind: ui.Handled}
-	}
-	if a := d.scrub.Update(ev); a.Used() {
-		if a.Kind == ui.Change {
-			d.pos = time.Duration(d.scrub.Value * float64(d.track().secs) * float64(time.Second))
-			d.at = d.now
+	if !ev.Is("left", "right", "up", "down") {
+		if a := d.volume.Update(ev); a.Used() {
+			return ui.Action{Kind: ui.Handled}
 		}
-		return ui.Action{Kind: ui.Handled}
+		if a := d.scrub.Update(ev); a.Used() {
+			if a.Kind == ui.Change {
+				d.pos = time.Duration(d.scrub.Value * float64(d.track().secs) * float64(time.Second))
+				d.at = d.now
+			}
+			return ui.Action{Kind: ui.Handled}
+		}
 	}
 	if ev.Kind == ui.MouseEvent {
 		return d.mouse(ev.Mouse)

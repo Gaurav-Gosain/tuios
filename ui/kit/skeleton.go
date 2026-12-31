@@ -35,7 +35,11 @@ func Skeleton(f *ui.Frame, r cell.Rect) {
 		return
 	}
 	if f.Flat() {
-		f.Buf.Fill(r, cell.Cell{Rune: '░', Style: f.Style(skeletonCap, 0), Width: 1})
+		mark := uint32('░')
+		if f.Glyph == &ui.ASCIIGlyphs {
+			mark = '#'
+		}
+		f.Buf.Fill(r, cell.Cell{Rune: mark, Style: f.Style(skeletonCap, 0), Width: 1})
 		return
 	}
 	tab := f.Buf.Tab

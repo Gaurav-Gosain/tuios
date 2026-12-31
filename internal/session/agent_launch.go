@@ -493,6 +493,9 @@ func (d *Daemon) typePromptGuarded(sess *Session, windowID string, pastes []stri
 		submitted()
 	}
 	stall := d.promptStall()
+	if hook := d.queue.beforeWait; hook != nil {
+		hook(windowID)
+	}
 	taken, gone := d.waitPromptTaken(sess, pty, gate, stall)
 	retries := 1
 	if proof.harness == "codex" && (use == inputQueued || use == inputLaunch) {

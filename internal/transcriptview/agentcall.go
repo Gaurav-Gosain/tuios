@@ -4,6 +4,8 @@ import (
 	"path"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 )
 
 // The verbs of an agent call.
@@ -60,24 +62,65 @@ type callSpec struct {
 // with whether the flag takes a value. A test in cmd/tuios holds it to the
 // command tree, so a new flag cannot turn a card back into a command line.
 func TalkFlags() map[string]map[string]bool {
-	out := make(map[string]map[string]bool, len(talkSpecs)+1)
-	for name, sp := range talkSpecs {
+	t := loadTalkTables()
+	out := make(map[string]map[string]bool, len(t.specs)+1)
+	for name, sp := range t.specs {
 		out[name] = sp.flags
 	}
-	out[""] = globalFlags
+	out[""] = t.globalFlags
 	return out
 }
 
 // TalkShorthands is the one-letter flags of each command of an agent call.
 func TalkShorthands() map[string]map[byte]string {
-	out := make(map[string]map[byte]string, len(talkSpecs))
-	for name, sp := range talkSpecs {
+	t := loadTalkTables()
+	out := make(map[string]map[byte]string, len(t.specs))
+	for name, sp := range t.specs {
 		out[name] = sp.short
 	}
 	return out
 }
 
-var globalFlags = map[string]bool{"debug": false, "server": true, "cpuprofile": true, "pprof": true, "help": false}
+type talkTable struct {
+	globalFlags map[string]bool
+	specs       map[string]callSpec
+}
+
+var talkTables struct {
+	once sync.Once
+	ptr  atomic.Pointer[talkTable]
+}
+
+func loadTalkTables() *talkTable {
+	if t := talkTables.ptr.Load(); t != nil {
+		return t
+	}
+	return initTalkTables()
+}
+
+func initTalkTables() *talkTable {
+	talkTables.once.Do(func() {
+		sw := map[byte]string{'s': "session", 'w': "window", 'h': "help"}
+		talkTables.ptr.Store(&talkTable{
+			globalFlags: map[string]bool{"debug": false, "server": true, "cpuprofile": true, "pprof": true, "help": false},
+			specs: map[string]callSpec{
+				"send-agent-message": {CallSend, flagSet("select=", "yes", "confirm=", "session=", "window=", "from=", "subject=", "reply-to=", "request-id=", "attach=", "json"), sw},
+				"ask-agent": {CallAsk, flagSet("select=", "yes", "confirm=", "session=", "window=", "from=", "ready-timeout=", "settle=",
+					"timeout=", "lines=", "stall-timeout=", "force", "allow-blocked", "json"), sw},
+				"read-agent-messages": {CallRead, flagSet("session=", "window=", "unread", "notices", "peek", "thread=", "limit=", "json", "sent", "archive"), sw},
+				"ask-human": {CallAskHuman, flagSet("session=", "window=", "option=", "timeout=", "no-wait", "request-id=", "json"),
+					map[byte]string{'s': "session", 'w': "window", 'o': "option", 'h': "help"}},
+				"start-agent": {CallStart, flagSet("session=", "name=", "cwd=", "repo=", "clone", "workspace=", "focus", "prompt=", "parent=",
+					"model=", "effort=", "permission-mode=", "task=", "protocol=", "ready-timeout=", "env=", "grants=", "preset=", "low-memory", "print-id",
+					"no-wait", "force", "news=", "json"), map[byte]string{'s': "session", 'h': "help"}},
+				"delegate": {CallDelegate, flagSet("session=", "agent=", "role=", "isolation=", "name=", "cwd=", "parent=", "wait=",
+					"ready-timeout=", "env=", "grants=", "low-memory", "json"), map[byte]string{'s': "session", 'h': "help"}},
+				"queue": {CallQueue, flagSet("request-id=", "session=", "window=", "json"), sw},
+			},
+		})
+	})
+	return talkTables.ptr.Load()
+}
 
 func flagSet(names ...string) map[string]bool {
 	out := make(map[string]bool, len(names)+1)
@@ -87,23 +130,6 @@ func flagSet(names ...string) map[string]bool {
 	}
 	out["help"] = false
 	return out
-}
-
-var sw = map[byte]string{'s': "session", 'w': "window", 'h': "help"}
-
-var talkSpecs = map[string]callSpec{
-	"send-agent-message": {CallSend, flagSet("select=", "yes", "confirm=", "session=", "window=", "from=", "subject=", "reply-to=", "attach=", "json"), sw},
-	"ask-agent": {CallAsk, flagSet("select=", "yes", "confirm=", "session=", "window=", "from=", "ready-timeout=", "settle=",
-		"timeout=", "lines=", "stall-timeout=", "force", "allow-blocked", "json"), sw},
-	"read-agent-messages": {CallRead, flagSet("session=", "window=", "unread", "notices", "peek", "thread=", "limit=", "json", "sent", "archive"), sw},
-	"ask-human": {CallAskHuman, flagSet("session=", "window=", "option=", "timeout=", "no-wait", "request-id=", "json"),
-		map[byte]string{'s': "session", 'w': "window", 'o': "option", 'h': "help"}},
-	"start-agent": {CallStart, flagSet("session=", "name=", "cwd=", "repo=", "clone", "workspace=", "focus", "prompt=", "parent=",
-		"model=", "effort=", "permission-mode=", "task=", "protocol=", "ready-timeout=", "env=", "grants=", "preset=", "low-memory", "print-id",
-		"no-wait", "force", "news=", "json"), map[byte]string{'s': "session", 'h': "help"}},
-	"delegate": {CallDelegate, flagSet("session=", "agent=", "role=", "isolation=", "name=", "cwd=", "parent=", "wait=",
-		"ready-timeout=", "env=", "grants=", "low-memory", "json"), map[byte]string{'s': "session", 'h': "help"}},
-	"queue": {CallQueue, flagSet("session=", "window=", "json"), sw},
 }
 
 var mcpTalk = map[string]string{
@@ -318,10 +344,11 @@ func talkCall(words []word) (AgentCall, bool) {
 	if prog = strings.TrimSuffix(strings.ToLower(prog), ".exe"); prog != "tuios" {
 		return AgentCall{}, false
 	}
+	t := loadTalkTables()
 	i := 1
 	for i < len(words) && strings.HasPrefix(words[i].value, "--") {
 		name, _, eq := strings.Cut(words[i].value[2:], "=")
-		value, known := globalFlags[name]
+		value, known := t.globalFlags[name]
 		if !known {
 			return AgentCall{}, false
 		}
@@ -333,11 +360,11 @@ func talkCall(words []word) (AgentCall, bool) {
 	if i >= len(words) {
 		return AgentCall{}, false
 	}
-	sp, ok := talkSpecs[words[i].value]
+	sp, ok := t.specs[words[i].value]
 	if !ok {
 		return AgentCall{}, false
 	}
-	vals, args, ok := parseFlags(sp, words[i+1:])
+	vals, args, ok := parseFlags(sp, t.globalFlags, words[i+1:])
 	if !ok {
 		return AgentCall{}, false
 	}
@@ -413,7 +440,7 @@ func selfRef(v string) bool {
 	return false
 }
 
-func parseFlags(sp callSpec, words []word) (map[string][]string, []string, bool) {
+func parseFlags(sp callSpec, globalFlags map[string]bool, words []word) (map[string][]string, []string, bool) {
 	vals := map[string][]string{}
 	var args []string
 	for i := 0; i < len(words); i++ {

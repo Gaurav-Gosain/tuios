@@ -292,3 +292,14 @@ func TestTMLDataViewsActAsLoom(t *testing.T) {
 		}
 	}
 }
+
+func TestGUIOSTableFilter(t *testing.T) {
+	doc, _, err := tml.Check([]byte(`<tml version="1"><state>{"q":"Ada","rows":[{"name":"Ada"},{"name":"Bo"}]}</state><table rows="state.rows" filter="state.q"><column field="name"/></table></tml>`), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := strings.Join(guiosTexts(t, doc), " ")
+	if !strings.Contains(got, "Ada") || strings.Contains(got, "Bo") {
+		t.Errorf("Expected only Ada in the table. Got %s.", got)
+	}
+}

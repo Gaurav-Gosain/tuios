@@ -1,12 +1,15 @@
 package app
 
 import (
+	"crypto/rand"
+	"crypto/sha256"
 	"errors"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 	"unicode"
+	"weak"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -32,7 +35,36 @@ const (
 	inboxReplySentMaxBytes = 16 << 20
 )
 
+type linkedDraft struct {
+	draft    weak.Pointer[composer.Model]
+	host, id string
+	digest   [sha256.Size]byte
+}
+
+func linkedDraftDigest(text string, parts []composer.Part) [sha256.Size]byte {
+	if parts == nil {
+		return sha256.Sum256([]byte(text))
+	}
+	raw, _ := jsonx.Marshal(wireReplyParts(parts))
+	return sha256.Sum256(raw)
+}
+
+func (st *inboxReplyState) linkedID(host string, send uint64, text string, parts []composer.Part) string {
+	comp := st.sending[send]
+	for i, r := range st.retries {
+		if comp != nil && r.draft.Value() == comp {
+			st.retries = slices.Delete(st.retries, i, i+1)
+			if r.host == host && r.digest == linkedDraftDigest(text, parts) {
+				return r.id
+			}
+			break
+		}
+	}
+	return rand.Text()
+}
+
 type inboxReplyState struct {
+	retries    []linkedDraft
 	editor     *inboxReplyEditor
 	sent       map[string]inboxSentReply
 	sentOrder  []string
@@ -101,6 +133,7 @@ type inboxReplyDrop struct {
 
 // InboxRepliedMsg is the answer to a queue-prompt the reply editor sent.
 type InboxRepliedMsg struct {
+	linkedHost, clientID       string
 	Session, Window, Who, Text string
 	ID                         string
 	Position                   int
@@ -524,15 +557,23 @@ func (m *OS) queueCaller(host string) inboxVerbCall {
 func (m *OS) inboxQueueCmdOn(host, sessionID, windowID, who, harness, text, nonce string, requeue bool, send uint64, parts []composer.Part) tea.Cmd {
 	call := m.queueCaller(host)
 	params := map[string]any{"session": sessionID, "window": windowID, "text": text, "human_nonce": nonce}
+	var clientID string
 	if host != "" {
 		params["host"] = host
+		clientID = m.Inbox.reply.linkedID(host, send, text, parts)
+		params["client_id"] = clientID
 	}
 	if parts != nil {
 		params["parts"] = wireReplyParts(parts)
 	}
 	return func() tea.Msg {
-		msg := InboxRepliedMsg{Session: sessionID, Window: windowID, Who: who, Text: text, Parts: parts, Requeue: requeue, Send: send}
-		return msg.queueResult(callExpecting(call, "queue-prompt", params, sawAgent(harness), inboxReplyTimeout))
+		msg := InboxRepliedMsg{linkedHost: host, clientID: clientID, Session: sessionID, Window: windowID, Who: who, Text: text, Parts: parts, Requeue: requeue, Send: send}
+		raw, err := callExpecting(call, "queue-prompt", params, sawAgent(harness), inboxReplyTimeout)
+		if e, ok := errors.AsType[*session.VerbCallError](err); ok && clientID != "" && e.Code == session.ErrVerbInvalidParams && (e.Message == "client_id does not go with host: the far daemon may not know it" || e.Message == "verb queue-prompt has no parameter client_id") {
+			delete(params, "client_id")
+			raw, err = callExpecting(call, "queue-prompt", params, sawAgent(harness), inboxReplyTimeout)
+		}
+		return msg.queueResult(raw, err)
 	}
 }
 
@@ -580,6 +621,13 @@ func (m *OS) applyInboxReplied(msg InboxRepliedMsg) {
 	if comp, ok := m.Inbox.reply.sending[msg.Send]; ok {
 		delete(m.Inbox.reply.sending, msg.Send)
 		if msg.Err != nil {
+			if msg.clientID != "" {
+				st := &m.Inbox.reply
+				if len(st.retries) >= inboxReplyDraftsMax {
+					st.retries = slices.Delete(st.retries, 0, 1)
+				}
+				st.retries = append(st.retries, linkedDraft{weak.Make(comp), msg.linkedHost, msg.clientID, linkedDraftDigest(msg.Text, msg.Parts)})
+			}
 			m.restoreInboxDraft(msg.Session, msg.Window, comp)
 		}
 	}
@@ -615,6 +663,10 @@ func (m *OS) applyInboxReplied(msg InboxRepliedMsg) {
 				m.ShowNotification(msg.Who+" already has as many messages queued as [agents.queue] max allows. Nothing was queued", "error", m.Settings.NotificationDuration*2)
 				return
 			}
+		}
+		if msg.clientID != "" {
+			m.ShowNotification("The machine did not confirm your reply. Check the queue before you retry. Your draft is kept.", "error", m.Settings.NotificationDuration*2)
+			return
 		}
 		m.ShowNotification("The reply to "+msg.Who+" was not queued: "+msg.Err.Error()+". Your draft is kept", "error", m.Settings.NotificationDuration*2)
 		return

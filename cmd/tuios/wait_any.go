@@ -36,7 +36,10 @@ func waitChoices(cmd *cobra.Command, args []string) ([]waitChoice, error) {
 		return nil, errors.New("run wait-for any on the machine that owns the session")
 	}
 	pattern, _ := flags.GetString("pattern")
+	commandID, _ := flags.GetString("command-id")
+	usedID := false
 	var choices []waitChoice
+	var acrossSessions, usesSession, usesWindow bool
 	for len(args) > 0 {
 		name := args[0]
 		args = args[1:]
@@ -90,6 +93,7 @@ func waitChoices(cmd *cobra.Command, args []string) ([]waitChoice, error) {
 				params["until"], _ = flags.GetString("until")
 				params["any_session"], _ = flags.GetBool("any-session")
 				if params["select"] != "" || params["any_session"] == true {
+					acrossSessions = true
 					delete(params, "session")
 					delete(params, "window")
 				}
@@ -99,15 +103,32 @@ func waitChoices(cmd *cobra.Command, args []string) ([]waitChoice, error) {
 			case "window-idle":
 				params["idle"], _ = flags.GetInt("idle")
 			case "command-finished":
+				if commandID != "" {
+					params["command_id"] = commandID
+					usedID = true
+				}
 				if flags.Changed("command-seq") {
 					params["command_seq"], _ = flags.GetUint64("command-seq")
 				}
 			}
+			if _, ok := params["session"]; ok {
+				usesSession = true
+				usesWindow = usesWindow || name != "session-exists"
+			}
 		}
 		choices = append(choices, waitChoice{label, params})
 	}
+	if commandID != "" && !usedID {
+		return nil, errors.New("use --command-id with command-finished")
+	}
 	if len(choices) < 2 || len(choices) > 32 {
 		return nil, errors.New("give 2 to 32 conditions after any")
+	}
+	if acrossSessions && sess != "" && !usesSession {
+		return nil, errors.New("no condition uses the specified session. Remove --session or include the session in --select")
+	}
+	if acrossSessions && window != "" && !usesWindow {
+		return nil, errors.New("no condition uses the specified window. Remove --window or include the window in --select")
 	}
 	return choices, nil
 }
@@ -224,7 +245,7 @@ func waitAnyReply(conditions []map[string]any, timeout int, dial func(string, ti
 			_ = client.Close()
 			code := session.VerbErrCode(callErr)
 			if e, ok := errors.AsType[*session.VerbCallError](callErr); ok && code == session.ErrVerbInvalidParams && e.Hint != nil &&
-				(e.Hint.Param == "conditions" || e.Hint.Param == "after") && strings.Contains(e.Message, "has no parameter") {
+				(e.Hint.Param == "conditions" || e.Hint.Param == "after" || e.Hint.Param == "command_id") && strings.Contains(e.Message, "has no parameter") {
 				return nil, &session.VerbCallError{Code: code, Message: "The older daemon cannot run this wait. Upgrade the daemon, then try again: tuios daemon upgrade"}
 			}
 			if !daemonclient.VerbReplyLost(callErr) && !session.VerbNotSent(callErr) && code != session.ErrVerbDaemonUpgrading &&

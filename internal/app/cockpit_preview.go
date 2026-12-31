@@ -75,7 +75,7 @@ func (m *OS) kbPreviewWidth(w int) int {
 }
 
 func (m *OS) kbPreviewShown() bool {
-	if !m.Inbox.ck.kb.pv.open || !m.kanbanOn() || !m.kanbanDrawable() {
+	if m.CockpitNewCardOpen() || !m.Inbox.ck.kb.pv.open || !m.kanbanOn() || !m.kanbanDrawable() {
 		return false
 	}
 	_, _, ok := m.cockpitCard()
@@ -102,6 +102,15 @@ func (m *OS) kanbanPreviewToggle() tea.Cmd {
 	if m.kbPreviewMode(m.GetRenderWidth()) == config.CardPreviewOff {
 		m.ShowNotification("The card preview is off: [agents] card_preview = \"off\".", "info", m.Settings.NotificationDuration)
 		return nil
+	}
+	if d := m.Inbox.ck.card; d != nil && d.err != "" {
+		m.Inbox.ck.card = nil
+	}
+	for key, f := range pv.files.m {
+		if f.err != "" || f.prErr != "" {
+			pv.files.bytes -= f.size
+			delete(pv.files.m, key)
+		}
 	}
 	pv.open, pv.zoom, pv.scroll, pv.att, pv.key = true, false, 0, 0, ""
 	m.cockpitTouch()
@@ -262,7 +271,7 @@ func (m *OS) kanbanPreviewAction(action string) (tea.Cmd, bool) {
 		if err != nil || i < 0 || i >= len(pv.attAt) {
 			return nil, true
 		}
-		pv.att = i
+		pv.att, pv.reveal = i, true
 		m.cockpitTouch()
 		return m.kbPreviewFileFetch(), true
 	default:

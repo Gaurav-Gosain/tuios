@@ -76,6 +76,27 @@ func TestQueueWaitsForTheLaterReset(t *testing.T) {
 	}
 }
 
+func TestSteerNeedsAnEmptyPromptAfterUsageLimit(t *testing.T) {
+	p := newMailPane(t, "codex", "codex", submitCodexBox+proofReadLine)
+	c := dialVerb(t, p.d.manager.SocketPath())
+	steer := func() map[string]any {
+		return callP(c, t, "steer-agent", map[string]any{"session": "proof", "window": p.window, "text": "continue"})
+	}
+	if _, ok, err := p.sess.ApplyAgentReport(p.window, AgentReport{State: AgentStateErrored, Harness: "codex", Message: "Usage limit reached"}); err != nil || !ok {
+		t.Fatalf("report: %v %v", ok, err)
+	}
+	for _, screen := range []string{"■ You’ve hit your usage limit.\r\n› Ask Codex to do anything", "› my draft"} {
+		paintPane(t, p.pty, screen+"\r\n  ? for shortcuts")
+		if code := errCode(t, steer()); code != ErrVerbNotReady {
+			t.Fatalf("unsafe prompt: %s", code)
+		}
+	}
+	paintPane(t, p.pty, "› Ask Codex to do anything\r\n  ? for shortcuts")
+	result(t, steer())
+	want := bracketedPasteStart + "continue" + bracketedPasteEnd + "\r"
+	eventually(t, "only the empty prompt receives the correction", time.Second, func() bool { return p.received() == want })
+}
+
 func TestQueueAfterClaudeSessionLimit(t *testing.T) {
 	p := recordedAgent(t, "claude")
 	if _, _, err := p.sess.ApplyAgentReport(p.window, AgentReport{State: AgentStateErrored, Harness: "claude-code", Message: "You've hit your session limit. Try again at 2025-01-02T03:04:05Z."}); err != nil {

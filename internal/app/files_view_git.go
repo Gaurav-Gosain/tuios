@@ -213,6 +213,13 @@ func (m *OS) applyFilesGit(msg filesGitMsg) tea.Cmd {
 	}
 	g.draw++
 	m.explorer.gen++
+	if ql := &m.quickLook; ql.open && ql.files && ql.view == quickLookViewChanges {
+		if _, f := m.filesGitFileOf(ql.target); f == nil {
+			ql.quickLookSetView(quickLookViewMain)
+			ql.res, ql.details = nil, nil
+			next = batchCmds(next, m.quickLookShow(ql.target))
+		}
+	}
 	return batchCmds(next, m.filesGitWatch())
 }
 

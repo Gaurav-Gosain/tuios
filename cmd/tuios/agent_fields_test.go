@@ -27,3 +27,14 @@ func TestListAgentsFields(t *testing.T) {
 		t.Error("accepted --fields without --json")
 	}
 }
+
+func TestListAgentsRunningField(t *testing.T) {
+	fields, err := parseAgentFields("running", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := fields.project(json.RawMessage(`{"agents":[{"name":"a","running":"runs tests"}]}`))
+	if err != nil || string(got) != `{"agents":[{"running":"runs tests"}]}` {
+		t.Fatalf("%s %v", got, err)
+	}
+}

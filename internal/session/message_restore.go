@@ -39,7 +39,10 @@ func (d *Daemon) loadMessages(inherited *handoffDaemon) {
 		clear(s.wakes)
 		clear(s.mailing)
 	}
-	d.queueDedup.restore(s.clients)
+	logWins := inherited != nil && inherited.MessageLog && good > 0 && !damaged && s.last != rowHandOver
+	if inherited == nil || inherited.QueueClients == nil || logWins {
+		d.queueDedup.restore(s.clients)
+	}
 	if damaged && inherited == nil && hadThings(path) {
 		d.holds.holdAllThings()
 	}
@@ -66,7 +69,7 @@ func (d *Daemon) loadMessages(inherited *handoffDaemon) {
 		d.takeSaved(s, names)
 	case inherited.MessageLog && s.last == rowHandOver && !damaged:
 		good -= int64(len(handOver))
-	case inherited.MessageLog && good > 0 && !damaged:
+	case logWins:
 		LogBasic("The image that took over wrote to the message log before it ended, so the log counts and not the manifest")
 		d.dropInherited()
 		d.takeSaved(s, names)

@@ -3,7 +3,9 @@ package main
 import (
 	"fmt"
 	"maps"
+	"math"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -84,9 +86,9 @@ func parseRecordSize(s string) (int64, error) {
 			break
 		}
 	}
-	var n int64
-	if _, err := fmt.Sscan(num, &n); err != nil || n <= 0 {
-		return 0, errfmt.Errorf("--max-size %q is not a size. Give one such as 8MiB", s)
+	n, err := strconv.ParseInt(strings.TrimSpace(num), 10, 64)
+	if err != nil || n <= 0 || n > math.MaxInt64/mult {
+		return 0, errfmt.Errorf("invalid --max-size %q. Give a positive whole number and a unit, such as 8MiB", s)
 	}
 	return n * mult, nil
 }
@@ -99,7 +101,6 @@ func runRecordPaneStart(sessionName, window, out, title string, duration time.Du
 	if duration < 0 {
 		return errfmt.Errorf("--for must not be negative")
 	}
-	sessionName = paneSessionOr(sessionName)
 	t, err := dialTarget(sessionName, window)
 	if err != nil {
 		return err
@@ -117,9 +118,7 @@ func runRecordPaneStart(sessionName, window, out, title string, duration time.Du
 	if overwrite {
 		params["overwrite"] = true
 	}
-	if duration > 0 {
-		params["duration_ms"] = duration.Milliseconds()
-	}
+	setRecordDuration(params, duration)
 	if maxBytes > 0 {
 		params["max_bytes"] = maxBytes
 	}
@@ -144,6 +143,12 @@ func runRecordPaneStart(sessionName, window, out, title string, duration time.Du
 	}
 	fmt.Printf("Recording pane %s (%dx%d) to %s.\n", res.Window, res.Width, res.Height, res.Path)
 	return nil
+}
+
+func setRecordDuration(params map[string]any, duration time.Duration) {
+	if duration > 0 {
+		params["duration_ms"] = max(duration.Milliseconds(), 1)
+	}
 }
 
 func newRecordPaneStopCommand() *cobra.Command {
@@ -181,7 +186,6 @@ func newRecordPaneMarkCommand() *cobra.Command {
 }
 
 func runRecordPaneVerb(verb, sessionName, window string, extra map[string]any, jsonOutput bool) error {
-	sessionName = paneSessionOr(sessionName)
 	t, err := dialTarget(sessionName, window)
 	if err != nil {
 		return err

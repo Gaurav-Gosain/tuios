@@ -131,7 +131,7 @@ func incrementalAttrs(oldN, newN *tml.Node) bool {
 func incrementalAttr(name string, oldV, newV tml.Value, hasNew bool) bool {
 	switch name {
 	case "state", "id", "key", "each", "as", "if", "show",
-		"items", "rows", "data", "values", "bind", "name", "open",
+		"items", "rows", "data", "values", "filter", "bind", "name", "open",
 		"enter", "exit", "stagger", "skeleton",
 		"on-press", "on-select", "on-key", "on-change", "on-submit",
 		"accent":

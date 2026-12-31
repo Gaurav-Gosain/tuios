@@ -513,3 +513,24 @@ func BenchmarkDragMove(b *testing.B) {
 		mouse(h, ui.Motion, 45+i%100, 5+(i/7)%34)
 	}
 }
+
+func TestSelectAccentedWord(t *testing.T) {
+	src := bytes.Replace(idea2(t, "shop"), []byte("Good morning"), []byte("Cafe\u0301 morning"), 1)
+	e, h := host(t, Options{Source: src}, 150, 44)
+	x, y := at(t, h, "Caf")
+	double2(h, x, y)
+	h.Type("A")
+	h.Press("enter")
+	if !bytes.Contains(e.Source(), []byte(">A morning, Mia<")) {
+		t.Fatalf("The replacement kept part of the old word. Got %s", e.Source())
+	}
+	h.Press("ctrl+z")
+	x, y = at(t, h, "Caf")
+	double2(h, x, y)
+	mouse(h, ui.Press, x, y)
+	mouse(h, ui.Motion, x+3, y)
+	mouse(h, ui.Release, x+3, y)
+	if e.typing == nil || e.typing.f.at != 3 {
+		t.Fatal("The selection must stop before the accented letter.")
+	}
+}

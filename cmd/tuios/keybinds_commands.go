@@ -164,11 +164,9 @@ func newKeybindsCheatSheetCommand() *cobra.Command {
 }
 
 func listKeybindings(asJSON bool) error {
-	userConfig, err := config.LoadUserConfig()
+	userConfig, err := readKeybindConfig()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "Error loading config: %v\n", err)
-		fmt.Fprintln(os.Stderr, "Using default keybindings...")
-		userConfig = config.DefaultConfig()
+		return err
 	}
 	rows := keybindRows(userConfig)
 	if asJSON {
@@ -270,12 +268,15 @@ func keybindTableRows(rows []keybindRow) [][]string {
 }
 
 func listCustomKeybindings() error {
-	userConfig, err := config.LoadUserConfig()
+	userConfig, err := readKeybindConfig()
 	if err != nil {
 		return errfmt.Errorf("error loading config: %w", err)
 	}
 
-	defaultConfig := config.DefaultConfig()
+	defaultConfig, err := config.ParseUserConfig(nil)
+	if err != nil {
+		return err
+	}
 
 	customizations := findCustomizations(userConfig, defaultConfig)
 
@@ -319,16 +320,16 @@ type Customization struct {
 func findCustomizations(userCfg, defaultCfg *config.UserConfig) []Customization {
 	var customizations []Customization
 
-	compareSections := func(userSection, defaultSection map[string][]string) {
-		for action, defaultKeys := range defaultSection {
-			userKeys, exists := userSection[action]
-			if !exists {
-				continue
-			}
-
+	compareSections := func(section string, userSection, defaultSection map[string][]string) {
+		for action, userKeys := range userSection {
+			defaultKeys, exists := defaultSection[action]
 			if !slices.Equal(userKeys, defaultKeys) {
+				label := formatActionName(action)
+				if !exists {
+					label = section + "." + action
+				}
 				customizations = append(customizations, Customization{
-					Action:      formatActionName(action),
+					Action:      label,
 					DefaultKeys: strings.Join(defaultKeys, ", "),
 					CustomKeys:  strings.Join(userKeys, ", "),
 				})
@@ -336,8 +337,11 @@ func findCustomizations(userCfg, defaultCfg *config.UserConfig) []Customization 
 		}
 	}
 
-	for _, name := range config.SectionNames() {
-		compareSections(userCfg.Keybindings.SectionFor(name), defaultCfg.Keybindings.SectionFor(name))
+	if userCfg.Keybindings.LeaderKey != defaultCfg.Keybindings.LeaderKey {
+		customizations = append(customizations, Customization{Action: "leader_key", DefaultKeys: defaultCfg.Keybindings.LeaderKey, CustomKeys: userCfg.Keybindings.LeaderKey})
+	}
+	for _, name := range userCfg.Keybindings.SectionNamesFor() {
+		compareSections(name, userCfg.Keybindings.SectionFor(name), defaultCfg.Keybindings.SectionFor(name))
 	}
 
 	return customizations
@@ -350,24 +354,22 @@ func formatActionName(action string) string {
 	return strings.ReplaceAll(action, "_", " ")
 }
 
+func readKeybindConfig() (*config.UserConfig, error) {
+	cfg, err := config.LoadExistingUserConfig()
+	if err != nil {
+		return nil, errfmt.Errorf("cannot read the keybindings: %w. Check the config file", err)
+	}
+	if cfg == nil {
+		return config.ParseUserConfig(nil)
+	}
+	return cfg, nil
+}
+
 func loadKeybindConfig() *config.UserConfig {
-	path, err := config.GetConfigPath()
+	cfg, err := readKeybindConfig()
 	if err != nil {
 		return config.DefaultConfig()
 	}
-	lc, err := config.LoadLayered(path)
-	if err != nil {
-		return config.DefaultConfig()
-	}
-	data, err := lc.Bytes()
-	if err != nil {
-		return config.DefaultConfig()
-	}
-	cfg, err := config.ParseUserConfig(data)
-	if err != nil {
-		return config.DefaultConfig()
-	}
-	config.DropUnreadableKeys(cfg, lc)
 	return cfg
 }
 

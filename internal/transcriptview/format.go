@@ -57,24 +57,32 @@ func (f format) isDoc(path string) bool {
 	return f.doc != nil && (f.docExt == "" || strings.HasSuffix(path, f.docExt))
 }
 
-var formats = map[string]format{
-	FormatClaude:      {line: claudeLine},
-	FormatCodex:       {line: codexLine, identity: codexIdentity},
-	FormatGemini:      {line: geminiLine, doc: geminiDoc, docExt: ".json", identity: geminiIdentity},
-	FormatQwen:        {line: qwenLine, identity: qwenIdentity},
-	FormatCopilot:     {line: copilotLine, identity: copilotIdentity},
-	FormatAmp:         {line: ampLine, doc: ampDoc},
-	FormatCursor:      {line: cursorLine},
-	FormatPi:          {line: piLine, tree: true},
-	FormatAntigravity: {line: agyLine},
-}
-
 func lookupFormat(name string) (format, bool) {
 	if name == "" {
 		name = FormatClaude
 	}
-	f, ok := formats[name]
-	return f, ok
+	switch name {
+	case FormatClaude:
+		return format{line: claudeLine}, true
+	case FormatCodex:
+		return format{line: codexLine, identity: codexIdentity}, true
+	case FormatGemini:
+		return format{line: geminiLine, doc: geminiDoc, docExt: ".json", identity: geminiIdentity}, true
+	case FormatQwen:
+		return format{line: qwenLine, identity: qwenIdentity}, true
+	case FormatCopilot:
+		return format{line: copilotLine, identity: copilotIdentity}, true
+	case FormatAmp:
+		return format{line: ampLine, doc: ampDoc}, true
+	case FormatCursor:
+		return format{line: cursorLine}, true
+	case FormatPi:
+		return format{line: piLine, tree: true}, true
+	case FormatAntigravity:
+		return format{line: agyLine}, true
+	default:
+		return format{}, false
+	}
 }
 
 // IsTree reports whether the named format is a tree of entries, read whole
@@ -86,8 +94,14 @@ func IsTree(name string) bool {
 
 // Known reports whether this build decodes the format a manifest names.
 func Known(name string) bool {
-	_, ok := formats[name]
-	return ok || name == FormatOpenCode
+	if name == FormatOpenCode {
+		return true
+	}
+	if name == "" {
+		return false
+	}
+	_, ok := lookupFormat(name)
+	return ok
 }
 
 // IsDocument reports whether the file at path, in the named format, is one

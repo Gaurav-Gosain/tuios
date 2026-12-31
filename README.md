@@ -188,14 +188,15 @@ The app can stay in the Local Network list in System Settings.
 
 ### Shell Completions
 
-`tuios completion <shell>` prints a completion script for bash, zsh, fish or
+`tuios completion SHELL` prints a completion script for bash, zsh, fish or
 PowerShell. Besides subcommands and flags, it completes values such as session
 names for `--session` and configured hosts for `--host`.
 
 ```bash
 # Bash needs the bash-completion package.
-mkdir -p "${XDG_DATA_HOME:-$HOME/.local/share}/bash-completion/completions"
-tuios completion bash > "${XDG_DATA_HOME:-$HOME/.local/share}/bash-completion/completions/tuios"
+dir="${XDG_DATA_HOME:-$HOME/.local/share}/bash-completion/completions"
+mkdir -p "$dir"
+tuios completion bash > "$dir/tuios"
 ```
 
 ```zsh
@@ -217,7 +218,7 @@ tuios completion fish > "$__fish_config_dir/completions/tuios.fish"
 tuios completion powershell | Out-String | Invoke-Expression
 ```
 
-Start a new shell afterwards. Run `tuios completion <shell> --help` for more
+Start a new shell afterwards. Run `tuios completion SHELL --help` for more
 options, or see the [CLI reference](docs/CLI_REFERENCE.md#tuios-completion).
 
 **Requirements:** A terminal with true color support. Kitty graphics and sixel support recommended (Ghostty, Kitty, WezTerm).

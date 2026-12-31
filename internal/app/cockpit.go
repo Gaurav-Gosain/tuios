@@ -205,6 +205,7 @@ type cockpitState struct {
 	board                        bool
 	cards                        []session.TaskRow
 	farCards                     []session.TaskRow
+	farCardsGen                  uint64
 	cardsGen                     uint64
 	holds                        []session.HoldRow
 	noBoard                      bool
@@ -223,6 +224,8 @@ type cockpitState struct {
 	dispatch                     *session.DispatchStatus
 	dispatchBoard                string
 	dispatchBusy                 bool
+	dispatchGen                  uint64
+	dispatchLoad                 tea.Cmd
 	dispatchSteps                int
 	dispatchThen                 string
 	listMode                     string

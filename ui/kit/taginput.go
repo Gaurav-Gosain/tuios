@@ -44,6 +44,12 @@ type TagInput struct {
 	rect   cell.Rect
 }
 
+// SetDraft sets the uncommitted text and the caret's byte offset.
+func (t *TagInput) SetDraft(text string, caret int) {
+	t.in.SetValue(text)
+	t.in.SetCaret(caret)
+}
+
 // Message is why the last tag was refused, or "".
 func (t *TagInput) Message() string { return t.in.Message() }
 

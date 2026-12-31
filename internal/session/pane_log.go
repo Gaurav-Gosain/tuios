@@ -145,6 +145,30 @@ func (p *panePipe) summary() map[string]any {
 
 var testHookPipeReplace func()
 
+func paneLogUses(base string, keep int, path string) bool {
+	if path == base {
+		return true
+	}
+	for i := 1; i <= keep; i++ {
+		if path == base+"."+strconv.Itoa(i) {
+			return true
+		}
+	}
+	return false
+}
+
+func (t *panePipeTable) logInUse(id, path string, keep int) bool {
+	for key, pp := range t.m {
+		if key == id || pp.kind != pipeKindFile {
+			continue
+		}
+		if paneLogUses(pp.path, pp.keep, path) || paneLogUses(path, keep, pp.path) {
+			return true
+		}
+	}
+	return false
+}
+
 type pipePaneParams struct {
 	Session  string `json:"session"`
 	Window   string `json:"window"`
@@ -226,6 +250,9 @@ func (d *Daemon) verbPipePane(cs *connState, params json.RawMessage) (any, *verb
 	}
 	for {
 		cur := d.panePipes.m[pty.ID]
+		if p.Out != "" && (cur == nil || !p.Toggle) && d.panePipes.logInUse(pty.ID, p.Out, keep) {
+			return nil, newVerbError(ErrVerbBusy, "Another pane uses this log file. Choose a different file or stop the other log.")
+		}
 		if cur == nil {
 			break
 		}
@@ -265,7 +292,7 @@ func (d *Daemon) verbPipePane(cs *connState, params json.RawMessage) (any, *verb
 			return nil, verr
 		}
 		pp.fsys, pp.file = fsys, fsys.confine(p.Out)
-		f, err := openPart(fsys, pp.file)
+		f, err := openPartMode(fsys, pp.file, p.Log)
 		if err != nil {
 			fsys.Close()
 			return nil, fileError("pipe-pane", p.Out, err)
@@ -319,7 +346,7 @@ func paneLogName(session string, win WindowState, now time.Time) string {
 		}
 		return cmp.Or(s, "pane")
 	}
-	return clean(session) + "-" + clean(name) + "-" + now.Format("20060102-150405") + ".log"
+	return clean(session) + "-" + clean(name) + "-" + now.Format("20060102-150405.000000000") + ".log"
 }
 
 func (pp *panePipe) startCommand() *verbError {
@@ -515,6 +542,7 @@ func (pp *panePipe) loop() string {
 		}
 		if pp.sub != nil && pp.sub.gapped.Load() && pp.sub.out.Len() == 0 {
 			pp.recoverGap()
+			wake = pp.sub.out.Wake()
 		}
 	}
 }

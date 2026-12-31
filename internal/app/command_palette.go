@@ -134,194 +134,199 @@ func GetCommandPaletteItems() []CommandPaletteItem {
 	return paletteCommands(nil)
 }
 
+type paletteCommand struct {
+	Category, Bind, Name, Also, Shortcut string
+}
+
+var paletteWindowCommands = []paletteCommand{
+	{Category: PaletteCategoryRun, Bind: "launcher", Name: "Run a program"},
+	{Category: PaletteCategoryRun, Bind: "command_line", Name: "Run a tuios command", Also: "Command prompt"},
+
+	{Category: "View", Bind: "start_screensaver", Name: "Start the screen saver"},
+	{Category: "Window", Bind: "screenshot_window", Name: "Screenshot this window"},
+	{Category: "Window", Bind: "screenshot", Name: "Screenshot a region", Shortcut: "drag to select"},
+	{Category: "Window", Bind: "screenshot_screen", Name: "Screenshot the screen"},
+
+	{Category: "View", Bind: "record_screen", Name: "Start or stop a screen recording", Also: "Record the screen"},
+	{Category: "View", Bind: "record_mark", Name: "Mark this frame of the screen recording"},
+	{Category: "Clipboard", Bind: "paste_image", Name: "Paste the clipboard image as a file path"},
+
+	{Category: "Window", Bind: "new_window", Name: "New window", Also: "New pane"},
+	{Category: "Window", Bind: "new_window_ssh", Name: "New window that runs the focused pane's ssh"},
+	{Category: "Window", Bind: "new_window_on_host", Name: "New window on another machine"},
+	{Category: "Window", Bind: "close_window", Name: "Close window", Also: "Close pane"},
+	{Category: "Window", Bind: "prefix_rename_window", Name: "Rename window", Also: "Rename pane"},
+	{Category: "Window", Bind: "prefix_fullscreen", Name: "Toggle zoom", Also: "Zoom pane"},
+	{Category: "Window", Bind: "minimize_prefix_focused", Name: "Minimize window", Also: "Minimize pane"},
+	{Category: "Window", Bind: "restore_all", Name: "Restore all minimized"},
+	{Category: "Window", Bind: "minimize_prefix_focus_only", Name: "Focus only: minimize the other windows"},
+
+	{Category: "Layout", Bind: "toggle_tiling", Name: "Toggle tiling"},
+	{Category: "Layout", Bind: "split_horizontal", Name: "Split horizontal", Also: "Split pane horizontally"},
+	{Category: "Layout", Bind: "split_ssh_horizontal", Name: "Split horizontal, and run the focused pane's ssh"},
+	{Category: "Layout", Bind: "split_vertical", Name: "Split vertical", Also: "Split pane vertically"},
+	{Category: "Layout", Bind: "split_ssh_vertical", Name: "Split vertical, and run the focused pane's ssh"},
+	{Category: "Layout", Bind: "smart_split", Name: "Smart split", Also: "Split pane"},
+	{Category: "Layout", Bind: "toggle_shared_borders", Name: "Toggle shared borders"},
+	{Category: "Layout", Bind: "rotate_split", Name: "Rotate split"},
+	{Category: "Layout", Bind: "equalize_splits", Name: "Equalize splits"},
+	{Category: "Layout", Bind: "cycle_tiling_scheme", Name: "Cycle tiling scheme"},
+	{Category: "Layout", Bind: "set_tiling_scheme_spiral", Name: "Set tiling scheme: spiral"},
+	{Category: "Layout", Bind: "set_tiling_scheme_longest_side", Name: "Set tiling scheme: longest side"},
+	{Category: "Layout", Bind: "set_tiling_scheme_alternate", Name: "Set tiling scheme: alternate"},
+	{Category: "Layout", Bind: "set_tiling_scheme_smart_split", Name: "Set tiling scheme: smart split"},
+	{Category: "Layout", Bind: "set_tiling_scheme_columns", Name: "Set tiling scheme: columns"},
+	{Category: "Layout", Bind: "cycle_master_position", Name: "Cycle master position"},
+}
+
+var paletteLayoutCommands = []paletteCommand{
+	{Category: "Layout", Bind: "add_master", Name: "Add a master pane"},
+	{Category: "Layout", Bind: "remove_master", Name: "Remove a master pane"},
+	{Category: "Layout", Bind: "swap_with_master", Name: "Swap with master pane"},
+	{Category: "Layout", Bind: "focus_master", Name: "Focus master pane"},
+	{Category: "Layout", Bind: "snap_fullscreen", Name: "Snap fullscreen"},
+	{Category: "Layout", Bind: "layout_prefix_save", Name: "Save layout"},
+	{Category: "Layout", Bind: "layout_prefix_load", Name: "Load layout"},
+
+	{Category: "Navigation", Bind: "prefix_next_window", Name: "Next window", Also: "Next pane"},
+	{Category: "Navigation", Bind: "prefix_prev_window", Name: "Previous window", Also: "Previous pane"},
+	{Category: "Navigation", Bind: "last_pane", Name: "Go to the last window", Also: "Last pane"},
+	{Category: "Navigation", Bind: "workspace_prefix_switch_1", Name: "Workspace 1"},
+	{Category: "Navigation", Bind: "workspace_prefix_switch_2", Name: "Workspace 2"},
+	{Category: "Navigation", Bind: "workspace_prefix_switch_3", Name: "Workspace 3"},
+	{Category: "Navigation", Bind: "workspace_prefix_switch_4", Name: "Workspace 4"},
+	{Category: "Navigation", Bind: "workspace_prefix_switch_5", Name: "Workspace 5"},
+	{Category: "Navigation", Bind: "workspace_prefix_switch_6", Name: "Workspace 6"},
+	{Category: "Navigation", Bind: "workspace_prefix_switch_7", Name: "Workspace 7"},
+	{Category: "Navigation", Bind: "workspace_prefix_switch_8", Name: "Workspace 8"},
+	{Category: "Navigation", Bind: "workspace_prefix_switch_9", Name: "Workspace 9"},
+	{Category: "Navigation", Bind: "next_workspace", Name: "Next workspace"},
+	{Category: "Navigation", Bind: "prev_workspace", Name: "Previous workspace"},
+
+	{Category: "Layout", Bind: "next_saved_layout", Name: "Next layout"},
+	{Category: "Layout", Bind: "prev_saved_layout", Name: "Previous layout"},
+
+	{Category: "Window", Bind: "nest", Name: "Nest mode: send every key to the pane"},
+	{Category: "Window", Bind: "toggle_multifocus_active", Name: "Toggle multifocus"},
+	{Category: "Window", Bind: "toggle_multifocus_all", Name: "Toggle multifocus on all panes"},
+	{Category: "Window", Bind: "close_workspace", Name: "Close workspace"},
+	{Category: "Window", Bind: "workspace_prefix_rename", Name: "Rename workspace"},
+	{Category: "Window", Bind: "clear_multifocus", Name: "Clear multifocus"},
+
+	{Category: "Layout", Bind: "layout_bsp", Name: "Layout: BSP tiling"},
+	{Category: "Layout", Bind: "layout_master_stack", Name: "Layout: master-stack"},
+	{Category: "Layout", Bind: "layout_scrolling", Name: "Layout: scrolling (niri-style)"},
+	{Category: "Layout", Bind: "layout_off", Name: "Layout: disable tiling"},
+	{Category: "Layout", Bind: "scroll_cycle_width", Name: "Scroll: cycle column width"},
+	{Category: "Layout", Bind: "scroll_maximize", Name: "Scroll: maximize column width"},
+	{Category: "Layout", Bind: "scroll_consume", Name: "Scroll: move window into the column below"},
+	{Category: "Layout", Bind: "scroll_expel", Name: "Scroll: move window out to its own column"},
+
+	{Category: "Window", Bind: config.ActionEditScrollback, Name: "Edit the scrollback in the editor"},
+	{Category: "Window", Bind: config.ActionClearScrollback, Name: "Clear the scrollback"},
+
+	{Category: "Clipboard", Bind: config.ActionCopyLastOutput, Name: "Copy the last command output", Also: "Copy output"},
+	{Category: "Window", Bind: config.ActionToggleTimeMarks, Name: "Time marks: show when commands and agent turns ran", Also: "Timestamps"},
+	{Category: "Window", Bind: config.ActionTogglePaneLog, Name: "Pane log: write this pane to a file, or stop the log"},
+	{Category: "Window", Bind: "window_prefix_float", Name: "Toggle floating"},
+
+	{Category: "Navigation", Bind: "all_windows", Name: "All windows"},
+
+	{Category: "Session", Bind: "new_session", Name: "New session"},
+	{Category: "Session", Bind: "open_settings", Name: "Settings"},
+	{Category: "Session", Bind: "prefix_agents_settings", Name: paletteAgentsSettingsName},
+	{Category: "Session", Bind: "open_keybind_presets", Name: "Keybind preset"},
+	{Category: "Session", Bind: "use_simple_controls", Name: "Use simple controls"},
+	{Category: "Session", Bind: "use_keyboard_controls", Name: "Use keyboard controls"},
+	{Category: "Session", Bind: "theme_picker", Name: "Theme picker"},
+	{Category: "Session", Bind: "look_picker", Name: "Choose a look"},
+	{Category: "Session", Bind: "share_look", Name: "Share my look"},
+	{Category: "Session", Bind: "edit_theme", Name: "Edit theme"},
+
+	{Category: PaletteCategoryKeybind, Bind: "prefix_keybinds", Name: "Keybind manager", Also: "shortcuts"},
+	{Category: PaletteCategoryKeybind, Bind: "prefix_keybinds", Name: "Rebind a key", Shortcut: "or type #close"},
+	{Category: PaletteCategoryKeybind, Bind: "prefix_keybinds", Name: "Unbind a key", Shortcut: "or type #close"},
+
+	{Category: "Session", Bind: "restart_daemon", Name: paletteRestartDaemonName, Shortcut: "stops programs"},
+	{Category: "Session", Bind: "reload_config", Name: "Reload config"},
+	{Category: "Session", Bind: "prefix_toggle_sidebar", Name: "Toggle sidebar"},
+	{Category: "Session", Bind: "toggle_focus_follows_mouse", Name: "Toggle focus follows mouse"},
+	{Category: "Session", Bind: "prefix_session_switcher", Name: "Switch session"},
+	{Category: "Session", Bind: "prefix_new_task", Name: "New task"},
+	{Category: "Session", Bind: "add_machine", Name: "Add a machine", Also: "Add a host ssh remote"},
+}
+
+var paletteMachineCommands = []paletteCommand{
+	{Category: "Session", Bind: "ports_picker", Name: "Ports", Also: "Port forwards"},
+	{Category: "Session", Bind: "slow_commands", Name: "Slow commands", Also: "long running shell command finished"},
+	{Category: "Session", Bind: "next_host", Name: "Next machine"},
+	{Category: "Session", Bind: "prev_host", Name: "Previous machine"},
+	{Category: "Session", Bind: "host_connect", Name: "Connect a machine", Also: "host ssh remote reattach"},
+	{Category: "Session", Bind: "host_disconnect", Name: "Disconnect a machine", Also: "Detach a host ssh remote"},
+	{Category: "Session", Bind: "host_mute", Name: "Mute a machine in the Inbox"},
+	{Category: "Session", Bind: "host_unmute", Name: "Unmute a machine in the Inbox"},
+
+	{Category: paletteCategoryAgents, Bind: "open_mailbox", Name: "Agents: open mailbox"},
+	{Category: paletteCategoryAgents, Bind: "prefix_inbox", Name: "Agents: what needs you"},
+	{Category: paletteCategoryAgents, Bind: "new_agent", Name: "Agents: start an agent"},
+	{Category: paletteCategoryAgents, Bind: "dispatch_pause", Name: "Agents: pause all task dispatch"},
+	{Category: paletteCategoryAgents, Bind: "dispatch_resume", Name: "Agents: start task dispatch again"},
+
+	{Category: "Files", Bind: "prefix_transfers", Name: "Copies between machines"},
+
+	{Category: paletteCategoryAgents, Bind: "prefix_next_attention", Name: "Agents: go to the oldest waiting"},
+	{Category: paletteCategoryAgents, Bind: "next_agent", Name: "Agents: next agent"},
+	{Category: paletteCategoryAgents, Bind: "prev_agent", Name: "Agents: previous agent"},
+	{Category: paletteCategoryAgents, Bind: "prefix_review", Name: paletteReviewName},
+	{Category: paletteCategoryAgents, Bind: "prefix_mail", Name: "Agents: mail for you"},
+
+	{Category: "Session", Bind: "toggle_help", Name: "Show help"},
+}
+
+var paletteSessionCommands = []paletteCommand{
+	{Category: "Session", Bind: "release_notes", Name: "Show the release notes"},
+	{Category: "Session", Bind: "debug_prefix_logs", Name: "Show logs"},
+	{Category: "Session", Bind: "prefix_scrollback", Name: "Toggle scrollback browser"},
+	{Category: "Session", Bind: "choose_tree", Name: "Panes: find a pane in every session"},
+	{Category: "Session", Bind: "goto_picker", Name: "Go to: an agent, session, workspace or pane"},
+	{Category: "Session", Bind: "set_note", Name: "Session note: what this session is for or what comes next"},
+	{Category: "Session", Bind: "new_worktree", Name: "New worktree: a branch and a session in this pane's repository"},
+	{Category: "Session", Bind: "hints", Name: "Hints: label text on the pane to copy it"},
+
+	{Category: "View", Bind: "toggle_calm", Name: "Calm mode: stop motion and quiet messages"},
+	{Category: "Session", Bind: "toggle_keep_awake", Name: "Keep this computer awake: on while a pane is busy, or off"},
+	{Category: "Session", Bind: "toggle_scratch", Name: "Scratch: show or hide the scratch terminal"},
+	{Category: "Session", Bind: "pick_path", Name: "Path: pick a file or folder and type its path"},
+	{Category: "Session", Bind: "display_panes", Name: "Panes: label the panes and focus one"},
+	{Category: "Session", Bind: "hints_all_panes", Name: "Hints: label text on all panes to copy it"},
+	{Category: "Session", Bind: "open_path_here", Name: "Path: open a path here, a far one as a read-only copy"},
+	{Category: "Session", Bind: "debug_prefix_showkeys", Name: "Toggle show keys"},
+	{Category: "Session", Bind: "toggle_pip", Name: "Picture in picture: pin or unpin the focused pane"},
+	{Category: "Session", Bind: "toggle_spotlight", Name: "Toggle spotlight"},
+	{Category: "Session", Bind: "debug_prefix_animations", Name: "Toggle animations"},
+	{Category: "Session", Bind: "prefix_exit_mode", Name: "Window management mode"},
+	{Category: "Session", Bind: "tape_prefix_review", Name: "Tape: review the project tape"},
+	{Category: "Session", Bind: "toggle_tape_manager", Name: "Open the tape manager"},
+	{Category: "Session", Bind: "prefix_selection", Name: "Enter copy mode"},
+	{Category: "Session", Bind: "copy_mode_search_forward", Name: "Copy mode: search forward"},
+	{Category: "Session", Bind: "copy_mode_search_backward", Name: "Copy mode: search backward"},
+	{Category: "Session", Bind: "multi_copy_mode", Name: paletteMultiCopyName},
+}
+
 func paletteCommands(reg *config.KeybindRegistry) []CommandPaletteItem {
-	items := []CommandPaletteItem{
-		{
-			Name:     "Run a program",
-			Bind:     "launcher",
-			Category: PaletteCategoryRun,
-		},
-		{
-			Name:     "Run a tuios command",
-			Also:     "Command prompt",
-			Bind:     "command_line",
-			Category: PaletteCategoryRun,
-		},
-
-		{
-			Name:     "Start the screen saver",
-			Bind:     "start_screensaver",
-			Category: "View",
-		},
-		{
-			Name:     "Screenshot this window",
-			Bind:     "screenshot_window",
-			Category: "Window",
-		},
-		{
-			Name:     "Screenshot a region",
-			Shortcut: "drag to select",
-			Category: "Window",
-			Bind:     "screenshot",
-		},
-		{
-			Name:     "Screenshot the screen",
-			Category: "Window",
-			Bind:     "screenshot_screen",
-		},
-		{
-			Name:     "Start or stop a screen recording",
-			Also:     "Record the screen",
-			Bind:     "record_screen",
-			Category: "View",
-		},
-		{
-			Name:     "Mark this frame of the screen recording",
-			Bind:     "record_mark",
-			Category: "View",
-		},
-		{
-			Name:     "Paste the clipboard image as a file path",
-			Bind:     "paste_image",
-			Category: "Clipboard",
-		},
-
-		{
-			Name:     "New window",
-			Also:     "New pane",
-			Bind:     "new_window",
-			Category: "Window",
-		},
-		{
-			Name:     "New window that runs the focused pane's ssh",
-			Category: "Window",
-			Bind:     "new_window_ssh",
-		},
-		{
-			Name:     "New window on another machine",
-			Shortcut: "",
-			Bind:     "new_window_on_host",
-			Category: "Window",
-		},
-		{
-			Name:     "Close window",
-			Also:     "Close pane",
-			Bind:     "close_window",
-			Category: "Window",
-		},
-		{
-			Name:     "Rename window",
-			Also:     "Rename pane",
-			Bind:     "prefix_rename_window",
-			Category: "Window",
-		},
-		{
-			Name:     "Toggle zoom",
-			Also:     "Zoom pane",
-			Bind:     "prefix_fullscreen",
-			Category: "Window",
-		},
-		{
-			Name:     "Minimize window",
-			Also:     "Minimize pane",
-			Bind:     "minimize_prefix_focused",
-			Category: "Window",
-		},
-		{
-			Name:     "Restore all minimized",
-			Bind:     "restore_all",
-			Category: "Window",
-		},
-		{
-			Name:     "Focus only: minimize the other windows",
-			Bind:     "minimize_prefix_focus_only",
-			Category: "Window",
-		},
-
-		{
-			Name:     "Toggle tiling",
-			Bind:     "toggle_tiling",
-			Category: "Layout",
-		},
-		{
-			Name:     "Split horizontal",
-			Also:     "Split pane horizontally",
-			Bind:     "split_horizontal",
-			Category: "Layout",
-		},
-		{
-			Name:     "Split horizontal, and run the focused pane's ssh",
-			Category: "Layout",
-			Bind:     "split_ssh_horizontal",
-		},
-		{
-			Name:     "Split vertical",
-			Also:     "Split pane vertically",
-			Bind:     "split_vertical",
-			Category: "Layout",
-		},
-		{
-			Name:     "Split vertical, and run the focused pane's ssh",
-			Category: "Layout",
-			Bind:     "split_ssh_vertical",
-		},
-		{
-			Name:     "Smart split",
-			Also:     "Split pane",
-			Category: "Layout",
-			Bind:     "smart_split",
-		},
-		{
-			Name:     "Toggle shared borders",
-			Bind:     "toggle_shared_borders",
-			Category: "Layout",
-		},
-		{
-			Name:     "Rotate split",
-			Bind:     "rotate_split",
-			Category: "Layout",
-		},
-		{
-			Name:     "Equalize splits",
-			Bind:     "equalize_splits",
-			Category: "Layout",
-		},
-		{
-			Name:     "Cycle tiling scheme",
-			Category: "Layout",
-			Bind:     "cycle_tiling_scheme",
-		},
-		{
-			Name:     "Set tiling scheme: spiral",
-			Category: "Layout",
-			Bind:     "set_tiling_scheme_spiral",
-		},
-		{
-			Name:     "Set tiling scheme: longest side",
-			Category: "Layout",
-			Bind:     "set_tiling_scheme_longest_side",
-		},
-		{
-			Name:     "Set tiling scheme: alternate",
-			Category: "Layout",
-			Bind:     "set_tiling_scheme_alternate",
-		},
-		{
-			Name:     "Set tiling scheme: smart split",
-			Category: "Layout",
-			Bind:     "set_tiling_scheme_smart_split",
-		},
-		{
-			Name:     "Set tiling scheme: columns",
-			Category: "Layout",
-			Bind:     "set_tiling_scheme_columns",
-		},
-		{
-			Name:     "Cycle master position",
-			Category: "Layout",
-			Bind:     "cycle_master_position",
-		},
+	const workspaces = 9
+	count := len(paletteWindowCommands) + len(config.MasterPositions) + len(paletteLayoutCommands) +
+		len(paletteMachineCommands) + len(paletteSessionCommands) + 2 + workspaces
+	items := slices.Grow([]CommandPaletteItem{}, count)
+	add := func(commands []paletteCommand) {
+		for i := range commands {
+			c := &commands[i]
+			items = append(items, CommandPaletteItem{
+				Category: c.Category, Bind: c.Bind, Name: c.Name, Also: c.Also, Shortcut: c.Shortcut,
+			})
+		}
 	}
+	add(paletteWindowCommands)
 	for _, pos := range config.MasterPositions {
 		items = append(items, CommandPaletteItem{
 			Name:     "Set master position: " + pos,
@@ -329,593 +334,27 @@ func paletteCommands(reg *config.KeybindRegistry) []CommandPaletteItem {
 			Category: "Layout",
 		})
 	}
-	items = append(items, []CommandPaletteItem{
-		{
-			Name:     "Add a master pane",
-			Category: "Layout",
-			Bind:     "add_master",
-		},
-		{
-			Name:     "Remove a master pane",
-			Category: "Layout",
-			Bind:     "remove_master",
-		},
-		{
-			Name:     "Swap with master pane",
-			Category: "Layout",
-			Bind:     "swap_with_master",
-		},
-		{
-			Name:     "Focus master pane",
-			Category: "Layout",
-			Bind:     "focus_master",
-		},
-		{
-			Name:     "Snap fullscreen",
-			Bind:     "snap_fullscreen",
-			Category: "Layout",
-		},
-
-		{
-			Name:     "Save layout",
-			Category: "Layout",
-			Bind:     "layout_prefix_save",
-		},
-		{
-			Name:     "Load layout",
-			Bind:     "layout_prefix_load",
-			Category: "Layout",
-		},
-
-		{
-			Name:     "Next window",
-			Also:     "Next pane",
-			Bind:     "prefix_next_window",
-			Category: "Navigation",
-		},
-		{
-			Name:     "Previous window",
-			Also:     "Previous pane",
-			Bind:     "prefix_prev_window",
-			Category: "Navigation",
-		},
-		{
-			Name:     "Go to the last window",
-			Also:     "Last pane",
-			Bind:     "last_pane",
-			Category: "Navigation",
-		},
-		{
-			Name:     "Workspace 1",
-			Bind:     "workspace_prefix_switch_1",
-			Category: "Navigation",
-		},
-		{
-			Name:     "Workspace 2",
-			Bind:     "workspace_prefix_switch_2",
-			Category: "Navigation",
-		},
-		{
-			Name:     "Workspace 3",
-			Bind:     "workspace_prefix_switch_3",
-			Category: "Navigation",
-		},
-		{
-			Name:     "Workspace 4",
-			Bind:     "workspace_prefix_switch_4",
-			Category: "Navigation",
-		},
-		{
-			Name:     "Workspace 5",
-			Bind:     "workspace_prefix_switch_5",
-			Category: "Navigation",
-		},
-		{
-			Name:     "Workspace 6",
-			Bind:     "workspace_prefix_switch_6",
-			Category: "Navigation",
-		},
-		{
-			Name:     "Workspace 7",
-			Bind:     "workspace_prefix_switch_7",
-			Category: "Navigation",
-		},
-		{
-			Name:     "Workspace 8",
-			Bind:     "workspace_prefix_switch_8",
-			Category: "Navigation",
-		},
-		{
-			Name:     "Workspace 9",
-			Bind:     "workspace_prefix_switch_9",
-			Category: "Navigation",
-		},
-		{
-			Name:     "Next workspace",
-			Category: "Navigation",
-			Bind:     "next_workspace",
-		},
-		{
-			Name:     "Previous workspace",
-			Category: "Navigation",
-			Bind:     "prev_workspace",
-		},
-
-		{
-			Name:     "Next layout",
-			Bind:     "next_saved_layout",
-			Category: "Layout",
-		},
-		{
-			Name:     "Previous layout",
-			Bind:     "prev_saved_layout",
-			Category: "Layout",
-		},
-		{
-			Name:     "Nest mode: send every key to the pane",
-			Category: "Window",
-			Bind:     "nest",
-		},
-		{
-			Name:     "Toggle multifocus",
-			Category: "Window",
-			Bind:     "toggle_multifocus_active",
-		},
-		{
-			Name:     "Toggle multifocus on all panes",
-			Category: "Window",
-			Bind:     "toggle_multifocus_all",
-		},
-		{
-			Name:     "Close workspace",
-			Category: "Window",
-			Bind:     "close_workspace",
-		},
-		{
-			Name:     "Rename workspace",
-			Category: "Window",
-			Bind:     "workspace_prefix_rename",
-		},
-		{
-			Name:     "Clear multifocus",
-			Bind:     "clear_multifocus",
-			Category: "Window",
-		},
-		{
-			Name:     "Layout: BSP tiling",
-			Bind:     "layout_bsp",
-			Category: "Layout",
-		},
-		{
-			Name:     "Layout: master-stack",
-			Bind:     "layout_master_stack",
-			Category: "Layout",
-		},
-		{
-			Name:     "Layout: scrolling (niri-style)",
-			Bind:     "layout_scrolling",
-			Category: "Layout",
-		},
-		{
-			Name:     "Layout: disable tiling",
-			Bind:     "layout_off",
-			Category: "Layout",
-		},
-		{
-			Name:     "Scroll: cycle column width",
-			Category: "Layout",
-			Bind:     "scroll_cycle_width",
-		},
-		{
-			Name:     "Scroll: maximize column width",
-			Category: "Layout",
-			Bind:     "scroll_maximize",
-		},
-		{
-			Name:     "Scroll: move window into the column below",
-			Category: "Layout",
-			Bind:     "scroll_consume",
-		},
-		{
-			Name:     "Scroll: move window out to its own column",
-			Category: "Layout",
-			Bind:     "scroll_expel",
-		},
-		{
-			Name:     "Edit the scrollback in the editor",
-			Bind:     config.ActionEditScrollback,
-			Category: "Window",
-		},
-		{
-			Name:     "Clear the scrollback",
-			Bind:     config.ActionClearScrollback,
-			Category: "Window",
-		},
-		{
-			Name:     "Copy the last command output",
-			Also:     "Copy output",
-			Bind:     config.ActionCopyLastOutput,
-			Category: "Clipboard",
-		},
-		{
-			Name:     "Time marks: show when commands and agent turns ran",
-			Also:     "Timestamps",
-			Bind:     config.ActionToggleTimeMarks,
-			Category: "Window",
-		},
-		{
-			Name:     "Pane log: write this pane to a file, or stop the log",
-			Bind:     config.ActionTogglePaneLog,
-			Category: "Window",
-		},
-		{
-			Name:     "Toggle floating",
-			Category: "Window",
-			Bind:     "window_prefix_float",
-		},
-		{
-			Name:     "All windows",
-			Bind:     "all_windows",
-			Category: "Navigation",
-		},
-		{
-			Name:     "New session",
-			Category: "Session",
-			Bind:     "new_session",
-		},
-		{
-			Name:     "Settings",
-			Bind:     "open_settings",
-			Category: "Session",
-		},
-		{
-			Name:     paletteAgentsSettingsName,
-			Bind:     "prefix_agents_settings",
-			Category: "Session",
-		},
-		{
-			Name:     "Keybind preset",
-			Bind:     "open_keybind_presets",
-			Category: "Session",
-		},
-		{
-			Name:     "Use simple controls",
-			Bind:     "use_simple_controls",
-			Category: "Session",
-		},
-		{
-			Name:     "Use keyboard controls",
-			Bind:     "use_keyboard_controls",
-			Category: "Session",
-		},
-		{
-			Name:     "Theme picker",
-			Bind:     "theme_picker",
-			Category: "Session",
-		},
-		{
-			Name:     "Choose a look",
-			Bind:     "look_picker",
-			Category: "Session",
-		},
-		{
-			Name:     "Share my look",
-			Bind:     "share_look",
-			Category: "Session",
-		},
-		{
-			Name:     "Edit theme",
-			Bind:     "edit_theme",
-			Category: "Session",
-		},
-		{
-			Name:     "Keybind manager",
-			Also:     "shortcuts",
-			Bind:     "prefix_keybinds",
-			Category: PaletteCategoryKeybind,
-		},
-		{
-			Name:     "Rebind a key",
-			Shortcut: "or type #close",
-			Category: PaletteCategoryKeybind,
-			Bind:     "prefix_keybinds",
-		},
-		{
-			Name:     "Unbind a key",
-			Shortcut: "or type #close",
-			Bind:     "prefix_keybinds",
-			Category: PaletteCategoryKeybind,
-		},
-		{
-			Name:     paletteRestartDaemonName,
-			Shortcut: "stops programs",
-			Bind:     "restart_daemon",
-			Category: "Session",
-		},
-		{
-			Name:     "Reload config",
-			Category: "Session",
-			Bind:     "reload_config",
-		},
-		{
-			Name:     "Toggle sidebar",
-			Bind:     "prefix_toggle_sidebar",
-			Category: "Session",
-		},
-		{
-			Name:     "Toggle focus follows mouse",
-			Bind:     "toggle_focus_follows_mouse",
-			Category: "Session",
-		},
-		{
-			Name:     "Switch session",
-			Bind:     "prefix_session_switcher",
-			Category: "Session",
-		},
-		{
-			Name:     "New task",
-			Category: "Session",
-			Bind:     "prefix_new_task",
-		},
-		{
-			Name:     "Add a machine",
-			Also:     "Add a host ssh remote",
-			Bind:     "add_machine",
-			Category: "Session",
-		},
-		{
-			Name:     "Find locations from a command",
-			Also:     "locate grep errors file line",
-			Category: "Files",
-			Action: func(m *OS) (*OS, tea.Cmd) {
-				m.OpenLocateAsk()
-				return m, nil
-			},
-		},
-		{
-			Name:     "Ports",
-			Also:     "Port forwards",
-			Bind:     "ports_picker",
-			Category: "Session",
-		},
-		{
-			Name:     "Slow commands",
-			Also:     "long running shell command finished",
-			Bind:     "slow_commands",
-			Category: "Session",
-		},
-		{
-			Name:     "Next machine",
-			Bind:     "next_host",
-			Category: "Session",
-		},
-		{
-			Name:     "Previous machine",
-			Bind:     "prev_host",
-			Category: "Session",
-		},
-		{
-			Name:     "Connect a machine",
-			Also:     "host ssh remote reattach",
-			Bind:     "host_connect",
-			Category: "Session",
-		},
-		{
-			Name:     "Disconnect a machine",
-			Also:     "Detach a host ssh remote",
-			Bind:     "host_disconnect",
-			Category: "Session",
-		},
-		{
-			Name:     "Mute a machine in the Inbox",
-			Bind:     "host_mute",
-			Category: "Session",
-		},
-		{
-			Name:     "Unmute a machine in the Inbox",
-			Bind:     "host_unmute",
-			Category: "Session",
-		},
-		{
-			Name:     "Agents: open mailbox",
-			Bind:     "open_mailbox",
-			Category: paletteCategoryAgents,
-		},
-		{
-			Name:     "Agents: what needs you",
-			Bind:     "prefix_inbox",
-			Category: paletteCategoryAgents,
-		},
-		{
-			Name:     "Agents: start an agent",
-			Bind:     "new_agent",
-			Category: paletteCategoryAgents,
-		},
-		{
-			Name:     "Agents: pause all task dispatch",
-			Bind:     "dispatch_pause",
-			Category: paletteCategoryAgents,
-		},
-		{
-			Name:     "Agents: start task dispatch again",
-			Bind:     "dispatch_resume",
-			Category: paletteCategoryAgents,
-		},
-		{
-			Name:     "Copies between machines",
-			Bind:     "prefix_transfers",
-			Category: "Files",
-		},
-		{
-			Name:     "Agents: go to the oldest waiting",
-			Bind:     "prefix_next_attention",
-			Category: paletteCategoryAgents,
-		},
-		{
-			Name:     "Agents: next agent",
-			Bind:     "next_agent",
-			Category: paletteCategoryAgents,
-		},
-		{
-			Name:     "Agents: previous agent",
-			Bind:     "prev_agent",
-			Category: paletteCategoryAgents,
-		},
-		{
-			Name:     paletteReviewName,
-			Bind:     "prefix_review",
-			Category: paletteCategoryAgents,
-		},
-		{
-			Name:     "Agents: mail for you",
-			Bind:     "prefix_mail",
-			Category: paletteCategoryAgents,
-		},
-		{
-			Name:     "Show help",
-			Bind:     "toggle_help",
-			Category: "Session",
-		},
-		{
-			Name:     "Search the help",
-			Also:     "how do I, question, docs, guide",
-			Category: "Session",
-			Action: func(m *OS) (*OS, tea.Cmd) {
-				return m, m.OpenHelpSearch()
-			},
-		},
-		{
-			Name:     "Show the release notes",
-			Bind:     "release_notes",
-			Category: "Session",
-		},
-		{
-			Name:     "Show logs",
-			Bind:     "debug_prefix_logs",
-			Category: "Session",
-		},
-		{
-			Name:     "Toggle scrollback browser",
-			Bind:     "prefix_scrollback",
-			Category: "Session",
-		},
-		{
-			Name:     "Panes: find a pane in every session",
-			Bind:     "choose_tree",
-			Category: "Session",
-		},
-		{
-			Name:     "Go to: an agent, session, workspace or pane",
-			Bind:     "goto_picker",
-			Category: "Session",
-		},
-		{
-			Name:     "Session note: what this session is for or what comes next",
-			Bind:     "set_note",
-			Category: "Session",
-		},
-		{
-			Name:     "New worktree: a branch and a session in this pane's repository",
-			Bind:     "new_worktree",
-			Category: "Session",
-		},
-		{
-			Name:     "Hints: label text on the pane to copy it",
-			Bind:     "hints",
-			Category: "Session",
-		},
-		{
-			Name:     "Calm mode: stop motion and quiet messages",
-			Bind:     "toggle_calm",
-			Category: "View",
-		},
-		{
-			Name:     "Keep this computer awake: on while a pane is busy, or off",
-			Bind:     "toggle_keep_awake",
-			Category: "Session",
-		},
-		{
-			Name:     "Scratch: show or hide the scratch terminal",
-			Bind:     "toggle_scratch",
-			Category: "Session",
-		},
-		{
-			Name:     "Path: pick a file or folder and type its path",
-			Bind:     "pick_path",
-			Category: "Session",
-		},
-		{
-			Name:     "Panes: label the panes and focus one",
-			Bind:     "display_panes",
-			Category: "Session",
-		},
-		{
-			Name:     "Hints: label text on all panes to copy it",
-			Category: "Session",
-			Bind:     "hints_all_panes",
-		},
-		{
-			Name:     "Path: open a path here, a far one as a read-only copy",
-			Category: "Session",
-			Bind:     "open_path_here",
-		},
-		{
-			Name:     "Toggle show keys",
-			Bind:     "debug_prefix_showkeys",
-			Category: "Session",
-		},
-		{
-			Name:     "Picture in picture: pin or unpin the focused pane",
-			Bind:     "toggle_pip",
-			Category: "Session",
-		},
-		{
-			Name:     "Toggle spotlight",
-			Bind:     "toggle_spotlight",
-			Category: "Session",
-		},
-		{
-			Name:     "Toggle animations",
-			Bind:     "debug_prefix_animations",
-			Category: "Session",
-		},
-		{
-			Name:     "Window management mode",
-			Bind:     "prefix_exit_mode",
-			Category: "Session",
-		},
-		{
-			Name:     "Tape: review the project tape",
-			Bind:     "tape_prefix_review",
-			Category: "Session",
-		},
-		{
-			Name:     "Open the tape manager",
-			Bind:     "toggle_tape_manager",
-			Category: "Session",
-		},
-		{
-			Name:     "Enter copy mode",
-			Bind:     "prefix_selection",
-			Category: "Session",
-		},
-		{
-			Name:     "Copy mode: search forward",
-			Bind:     "copy_mode_search_forward",
-			Category: "Session",
-		},
-		{
-			Name:     "Copy mode: search backward",
-			Bind:     "copy_mode_search_backward",
-			Category: "Session",
-		},
-		{
-			Name:     paletteMultiCopyName,
-			Bind:     "multi_copy_mode",
-			Category: "Session",
-		},
-	}...)
-	for n := 1; n <= 9; n++ {
+	add(paletteLayoutCommands)
+	items = append(items, CommandPaletteItem{
+		Category: "Files", Name: "Open result log",
+		Action: func(m *OS) (*OS, tea.Cmd) { return m, m.openResultLog() },
+	})
+	items = append(items, CommandPaletteItem{
+		Category: "Files", Name: "Find locations from a command", Also: "locate grep errors file line",
+		Action: func(m *OS) (*OS, tea.Cmd) {
+			m.OpenLocateAsk()
+			return m, nil
+		},
+	})
+	add(paletteMachineCommands)
+	items = append(items, CommandPaletteItem{
+		Category: "Session", Name: "Search the help", Also: "how do I, question, docs, guide",
+		Action: func(m *OS) (*OS, tea.Cmd) {
+			return m, m.OpenHelpSearch()
+		},
+	})
+	add(paletteSessionCommands)
+	for n := 1; n <= workspaces; n++ {
 		ws := strconv.Itoa(n)
 		items = append(items, CommandPaletteItem{
 			Name:     "Move window to workspace " + ws,
@@ -928,11 +367,15 @@ func paletteCommands(reg *config.KeybindRegistry) []CommandPaletteItem {
 		reg = config.DefaultKeybindRegistry()
 	}
 	presses := config.PressesByAction(reg)
-	leader := cmp.Or(reg.GetConfig().Keybindings.LeaderKey, config.DefaultLeaderKey)
+	leaderPrefix := cmp.Or(reg.GetConfig().Keybindings.LeaderKey, config.DefaultLeaderKey) + " "
 	for i := range items {
 		it := &items[i]
 		if keys := presses[it.Bind]; it.Bind != "" && it.Shortcut == "" && len(keys) > 0 {
-			it.Shortcut = paletteShortcut(keys[0], leader)
+			if rest, ok := strings.CutPrefix(keys[0], leaderPrefix); ok {
+				it.Shortcut = "prefix+" + rest
+			} else {
+				it.Shortcut = keys[0]
+			}
 		}
 	}
 	return items
@@ -1093,11 +536,4 @@ func matchPaletteItems(items []CommandPaletteItem, query string) []CommandPalett
 		out = append(out, item)
 	}
 	return out
-}
-
-func paletteShortcut(press, leader string) string {
-	if rest, ok := strings.CutPrefix(press, leader+" "); ok {
-		return "prefix+" + rest
-	}
-	return press
 }

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"strings"
 	"sync"
@@ -287,6 +288,11 @@ func (cs *clientSession) subscribe(lc *linkConn, v *msg.Verb) *msg.VerbResult {
 		d.close()
 		return &msg.VerbResult{Error: "cannot open the events stream: " + err.Error()}
 	}
+	go func() {
+		if _, err := io.Copy(io.Discard, st); err != nil {
+			_ = d.conn.Close()
+		}
+	}()
 	go func() {
 		defer d.close()
 		defer func() { _ = st.Close() }()

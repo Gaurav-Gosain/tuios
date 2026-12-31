@@ -28,3 +28,34 @@ func TestCalendarMovesAndPicks(t *testing.T) {
 		t.Fatalf("a click on a day gave %+v", a)
 	}
 }
+
+func TestCalendarMonthEnds(t *testing.T) {
+	for _, tc := range []struct {
+		year  int
+		month time.Month
+		key   string
+		want  int
+	}{
+		{2026, time.January, "pgdown", 28},
+		{2024, time.January, "pgdown", 29},
+		{2026, time.March, "pgup", 28},
+	} {
+		start := time.Date(tc.year, tc.month, 31, 0, 0, 0, 0, time.UTC)
+		c := Calendar{Cursor: start, Value: start}
+		c.Update(ui.Key(tc.key))
+		want := time.Date(tc.year, time.February, tc.want, 0, 0, 0, 0, time.UTC)
+		if !c.Cursor.Equal(want) || !c.Value.Equal(start) {
+			t.Fatalf("%s from %v gave %v with value %v", tc.key, start, c.Cursor, c.Value)
+		}
+		c.Cursor = start
+		c.Draw(testFrame(40, 12, token.TrueColor), cell.Rect{W: CalendarWidth, H: CalendarHeight})
+		arrow := c.next
+		if tc.key == "pgup" {
+			arrow = c.prev
+		}
+		c.Update(ui.Click(arrow.X, arrow.Y))
+		if !c.Cursor.Equal(want) {
+			t.Fatalf("click from %v gave %v", start, c.Cursor)
+		}
+	}
+}

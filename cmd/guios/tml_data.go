@@ -120,11 +120,15 @@ func (r *tmlDraw) table(n *tml.Node, ptr string, vars map[string]any) {
 		}
 	}
 	rows := r.data(n, "rows", vars)
-	filter, ok := r.v.view.Filter[key]
-	if !ok {
-		filter = r.str(n, "filter", vars)
+	if filter, ok := r.v.view.Filter[key]; ok {
+		rows = loom.FilterRows(rows, filter)
+	} else if raw := n.AttrString("filter"); raw != "" {
+		expr, err := tml.ParseBinding(raw)
+		if err != nil {
+			expr = nil
+		}
+		rows = loom.FilterBoundRows(rows, expr, &tml.Env{Vars: vars})
 	}
-	rows = loom.FilterRows(rows, filter)
 	spec, ok := r.v.view.Sort[key]
 	if !ok {
 		spec, _ = loom.ParseSort(n.AttrString("sort"))

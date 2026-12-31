@@ -9,7 +9,7 @@
 // core every agent in a pane reads. Each other file in skills/tuios is a topic,
 // printed by `tuios --skill <topic>`, and the core's last section lists them.
 //
-// The files go into the binary as one gzipped tar, skills/tuios.tar.gz, about
+// The files go into the binary as one compressed tar, skills/tuios.tar.bz2, about
 // a third of their size. It is unpacked once, the first time a
 // skill is read, so only `tuios --skill` pays for it. Run `go generate
 // ./skills` after editing a file under skills/tuios. TestArchiveMatchesFiles
@@ -17,7 +17,7 @@
 package skills
 
 //go:generate go run gentml.go
-//go:generate go run gen.go
+//go:generate go run ../internal/tarpack/gen.go -flat tuios.tar.bz2 tuios/*.md
 
 import (
 	"archive/tar"

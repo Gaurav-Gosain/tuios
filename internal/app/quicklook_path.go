@@ -18,7 +18,7 @@ func (m *OS) OpenQuickLookPath(path string, line int, dir bool) tea.Cmd {
 	if m.quickLook.open {
 		m.CloseQuickLook()
 	}
-	t := quickLookTarget{path: path, name: filepath.Base(path), dir: dir}
+	t := quickLookTarget{path: path, name: filepath.Base(path), dir: dir, source: line > 0 && !dir}
 	if m.learnFiles() {
 		t.refuse = "Quick look is not in this demo."
 	}
@@ -51,6 +51,10 @@ func (m *OS) QuickLookOpenEditor() tea.Cmd {
 	if r := ql.res; quickLookText(r) && r.firstLine > 0 {
 		line = r.firstLine + ql.scroll
 	}
-	m.CloseQuickLook()
+	if ql.files {
+		m.CloseFilesView()
+	} else {
+		m.CloseQuickLook()
+	}
 	return m.openEditorOn(t.host, t.path, line)
 }

@@ -39,6 +39,7 @@ and `tuios keybinds preset list` shows them all.
 On first start, press the number beside **tmux keys** to use the tmux preset.
 This choice turns off window mode. Press `Esc` to keep keyboard controls.
 If tuios finds `~/.tmux.conf` or `~/.config/tmux/tmux.conf`, it offers tmux first.
+With `set -g prefix F12`, the offer shows `Ctrl+B`.
 tuios reads only the prefix from that file, such as `Ctrl+A` for `set -g prefix C-a`.
 The preset supplies the other keys, including `|` and `-` for splits.
 tuios does not import custom bindings, other settings or plugins.

@@ -149,6 +149,7 @@ func (m *OS) quickLookCopyBegin(implicit bool) bool {
 	}
 	at, x := top, 0
 	if !implicit && q.md != nil && ql.mdCursorShown() && ql.cur.line < len(q.rows) {
+		ql.mdClampCol()
 		at, x = max(ql.cur.line, 0), min(ql.cur.col, q.w-1)
 		top = min(top, at)
 		if at >= top+q.h {

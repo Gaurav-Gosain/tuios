@@ -788,6 +788,7 @@ func newWaitForCommand() *cobra.Command {
 	var waitForEvery bool
 	var waitForJSON bool
 	var waitForCommandSeq uint64
+	var waitForCommandID string
 	var waitForNew bool
 	waitForCmd := &cobra.Command{
 		Use:   "wait-for <condition> [arguments...]",
@@ -798,8 +799,8 @@ func newWaitForCommand() *cobra.Command {
 			}
 			want := map[string]string{"hold-released": "NAME", "pid": "PID", "file": "PATH", "file-changed": "PATH"}
 			if len(args) > 0 && want[args[0]] != "" {
-				if len(args) != 2 {
-					return errfmt.Errorf("%s takes one argument: tuios wait-for %s %s", args[0], args[0], want[args[0]])
+				if len(args) != 2 || args[1] == "" {
+					return errfmt.Errorf("%s needs one nonempty argument. Run tuios wait-for %s %s", args[0], args[0], want[args[0]])
 				}
 				return nil
 			}
@@ -807,6 +808,9 @@ func newWaitForCommand() *cobra.Command {
 		},
 		ValidArgs: session.WaitConditionNames,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if cmd.Flags().Changed("command-id") && (waitForCommandID == "" || waitForWindow == "" || cmd.Flags().Changed("command-seq") || args[0] != "command-finished" && args[0] != "any") {
+				return errors.New("give --command-id with command-finished and --window. Omit --command-seq")
+			}
 			switch args[0] {
 			case "any":
 				return runWaitAny(cmd, args[1:], waitForTimeout, waitForJSON)
@@ -822,9 +826,10 @@ func newWaitForCommand() *cobra.Command {
 				commandSeq = &waitForCommandSeq
 			}
 			return runWaitFor(waitForSession, waitForWindow, args[0], waitForPattern,
-				waitForUntil, waitForIdle, waitForThread, waitForTimeout, waitForAnySession, waitForSelect, waitForEvery, waitForJSON, commandSeq, waitForNew)
+				waitForUntil, waitForIdle, waitForThread, waitForTimeout, waitForAnySession, waitForSelect, waitForEvery, waitForJSON, commandSeq, waitForCommandID, waitForNew)
 		},
 	}
+	waitForCmd.Flags().StringVar(&waitForCommandID, "command-id", "", "Wait for this command only. Use the ID from list-windows --json with command-finished and --window")
 	waitForCmd.Flags().Uint64Var(&waitForCommandSeq, "command-seq", 0, "For command-finished: match once the pane has finished more than this many commands")
 	waitForCmd.Flags().StringVar(&waitForSelect, "select", "", "For agent-state: watch the agent panes a selector matches, in every session. Takes no --session, --window or --any-session")
 	waitForCmd.Flags().BoolVar(&waitForEvery, "every", false, "With --select: wait until every matched pane is in one of the --until states, not only the first")
@@ -1116,7 +1121,7 @@ func newListAgentsCommand() *cobra.Command {
 }
 
 func newSendAgentMessageCommand() *cobra.Command {
-	var sendMsgSession string
+	var sendMsgSession, requestID string
 	var sendMsgTo string
 	var sendMsgFrom string
 	var sendMsgSubject string
@@ -1141,13 +1146,15 @@ func newSendAgentMessageCommand() *cobra.Command {
 			if sendMsgYes || sendMsgConfirm != "" {
 				return errfmt.Errorf("--yes and --confirm go with --select")
 			}
-			return runSendAgentMessage(sendMsgSession, sendMsgTo, sendMsgFrom,
+			return runSendAgentMessage(requestID, sendMsgSession, sendMsgTo, sendMsgFrom,
 				sendMsgSubject, args[0], sendMsgReplyTo, sendMsgAttach, sendMsgJSON)
 		},
 	}
 	sendAgentMessageCmd.Flags().StringVar(&sendMsgSelect, "select", "", "Send to every agent pane a selector matches, in every session, after showing the set: space-separated key:value terms, such as 'group:fan/add-retry'")
 	sendAgentMessageCmd.Flags().BoolVar(&sendMsgYes, "yes", false, "With --select: send to the set without asking")
 	sendAgentMessageCmd.Flags().StringVar(&sendMsgConfirm, "confirm", "", "With --select: the token list-agents printed, which sends to exactly the panes it listed")
+	addRequestID(sendAgentMessageCmd, &requestID)
+	sendAgentMessageCmd.MarkFlagsMutuallyExclusive("request-id", "select")
 	addSessionFlag(sendAgentMessageCmd, &sendMsgSession)
 	addWindowFlag(sendAgentMessageCmd, &sendMsgTo, "Recipient window by name or ID (default: post a session-wide notice)")
 	sendAgentMessageCmd.Flags().StringVar(&sendMsgFrom, "from", "", "The sending window (default: this pane, $TUIOS_PANE_ID)")

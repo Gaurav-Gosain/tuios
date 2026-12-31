@@ -1,7 +1,6 @@
 package session
 
 import (
-	"bytes"
 	"errors"
 	"net"
 	"time"
@@ -31,6 +30,8 @@ const (
 type PasteRefusedHandler func(ptyID, message string)
 
 type pasteRecord struct {
+	id      uint64
+	timer   *time.Timer
 	ptyID   string
 	data    []byte
 	retried bool
@@ -89,14 +90,14 @@ func (c *TUIClient) writeInputLocked(ptyID string, data []byte) error {
 }
 
 // TakeHeldInput returns, for each pane, the input that waited behind a large
-// paste when the connection ended. The daemon did not get it.
-func (c *TUIClient) TakeHeldInput() map[string][]byte {
+// paste when the connection ended. Keep frame boundaries so each write fits the daemon limit.
+func (c *TUIClient) TakeHeldInput() map[string][][]byte {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	out := make(map[string][]byte, len(c.inputHolds))
+	out := make(map[string][][]byte, len(c.inputHolds))
 	for id, hold := range c.inputHolds {
-		if held := bytes.Join(hold.queue, nil); len(held) > 0 {
-			out[id] = held
+		if len(hold.queue) > 0 {
+			out[id] = hold.queue
 		}
 	}
 	c.inputHolds = nil
@@ -123,7 +124,7 @@ func (c *TUIClient) sendPasteLocked(ptyID string, data []byte, retried bool) err
 		c.inputHolds[ptyID] = &inputHold{}
 	}
 	id, ping := c.nextReqID.Add(1), c.nextReqID.Add(1)
-	rec := &pasteRecord{ptyID: ptyID, data: data, retried: retried}
+	rec := &pasteRecord{id: id, ptyID: ptyID, data: data, retried: retried}
 	c.pastesMu.Lock()
 	if c.pastes == nil {
 		c.pastes = make(map[uint64]*pasteRecord)
@@ -138,7 +139,8 @@ func (c *TUIClient) sendPasteLocked(ptyID string, data []byte, retried bool) err
 	copy(payload[36:], data)
 	_ = c.conn.SetWriteDeadline(time.Now().Add(5 * time.Second))
 	err := WriteMessage(c.conn, &Message{Type: MsgInput, Payload: payload, ReqID: id})
-	if err == nil {
+	sent := err == nil
+	if sent {
 		err = WriteMessage(c.conn, &Message{Type: MsgPing, ReqID: ping})
 	}
 	if err != nil {
@@ -146,18 +148,31 @@ func (c *TUIClient) sendPasteLocked(ptyID string, data []byte, retried bool) err
 		delete(c.pastes, id)
 		delete(c.pasteBarriers, ping)
 		c.pastesMu.Unlock()
-		delete(c.inputHolds, ptyID)
+		if sent {
+			go func() {
+				c.pasteRefused(ptyID, "The connection failed after the paste. Check the pane before you paste again.")
+				c.handleDisconnect(err)
+			}()
+			return nil
+		}
+		if len(c.inputHolds[ptyID].queue) == 0 {
+			delete(c.inputHolds, ptyID)
+		}
 		return err
 	}
-	time.AfterFunc(c.pasteHoldTimeout, func() { c.pasteHoldExpired(id, ping, rec) })
+	c.pastesMu.Lock()
+	if c.pasteBarriers[ping] == rec {
+		rec.timer = time.AfterFunc(c.pasteHoldTimeout, func() { c.pasteHoldExpired(id, ping) })
+	}
+	c.pastesMu.Unlock()
 	return nil
 }
 
 const pasteHoldTimeout = 30 * time.Second
 
-func (c *TUIClient) pasteHoldExpired(id, ping uint64, rec *pasteRecord) {
+func (c *TUIClient) pasteHoldExpired(id, ping uint64) {
 	c.pastesMu.Lock()
-	_, waiting := c.pasteBarriers[ping]
+	rec, waiting := c.pasteBarriers[ping]
 	delete(c.pastes, id)
 	delete(c.pasteBarriers, ping)
 	c.pastesMu.Unlock()
@@ -190,7 +205,11 @@ func (c *TUIClient) takePasteReply(msg *Message) bool {
 		return true
 	}
 	if rec := c.pasteBarriers[msg.ReqID]; rec != nil {
+		delete(c.pastes, rec.id)
 		delete(c.pasteBarriers, msg.ReqID)
+		if rec.timer != nil {
+			rec.timer.Stop()
+		}
 		go c.settlePaste(rec)
 		return true
 	}
@@ -203,8 +222,12 @@ func (c *TUIClient) settlePaste(rec *pasteRecord) {
 		time.Sleep(pasteRetryDelay)
 		c.mu.Lock()
 		defer c.mu.Unlock()
-		if c.conn != nil && c.sendPasteLocked(rec.ptyID, rec.data, true) == nil {
-			return
+		if c.conn != nil && c.connLost() == nil {
+			err := c.sendPasteLocked(rec.ptyID, rec.data, true)
+			if err == nil {
+				return
+			}
+			go c.handleDisconnect(err)
 		}
 		c.pasteRefused(rec.ptyID, PasteRefusedBusy)
 		return
@@ -219,23 +242,27 @@ func (c *TUIClient) settlePaste(rec *pasteRecord) {
 
 func (c *TUIClient) releaseHoldLocked(ptyID string) {
 	hold := c.inputHolds[ptyID]
-	if hold == nil || c.connLost() != nil {
+	if hold == nil || c.conn == nil || c.connLost() != nil {
 		return
 	}
-	delete(c.inputHolds, ptyID)
-	for i, data := range hold.queue {
-		if c.conn == nil {
-			return
-		}
+	for len(hold.queue) > 0 {
+		data := hold.queue[0]
 		if c.isLargeInput(len(data)) {
-			if c.sendPasteLocked(ptyID, data, false) == nil {
-				c.inputHolds[ptyID].queue = append(c.inputHolds[ptyID].queue, hold.queue[i+1:]...)
+			if err := c.sendPasteLocked(ptyID, data, false); err != nil {
+				go c.handleDisconnect(err)
+				return
 			}
+			hold.queue[0] = nil
+			hold.queue = hold.queue[1:]
 			return
 		}
 		_ = c.conn.SetWriteDeadline(time.Now().Add(5 * time.Second))
-		if WritePTYInput(c.conn, ptyID, data) != nil {
+		if err := WritePTYInput(c.conn, ptyID, data); err != nil {
+			go c.handleDisconnect(err)
 			return
 		}
+		hold.queue[0] = nil
+		hold.queue = hold.queue[1:]
 	}
+	delete(c.inputHolds, ptyID)
 }

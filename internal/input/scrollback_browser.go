@@ -84,7 +84,7 @@ func HandleScrollbackBrowserKey(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cm
 
 	case "/":
 		browser.SearchActive = true
-		browser.Search.Set("")
+		browser.SearchKey("ctrl+u", "")
 
 	case "tab":
 		browser.CycleMode()
@@ -204,7 +204,7 @@ func handleBrowserOutputModeKey(msg tea.KeyPressMsg, o *app.OS) (*app.OS, tea.Cm
 
 func handleScrollbackBrowserMouseWheel(msg tea.MouseWheelMsg, o *app.OS) (*app.OS, tea.Cmd) {
 	browser := o.ScrollbackBrowser
-	if browser == nil {
+	if browser == nil || browser.ShowHelp {
 		return o, nil
 	}
 	step := scrollStep(&o.Settings)
@@ -230,7 +230,7 @@ func handleScrollbackBrowserMouseWheel(msg tea.MouseWheelMsg, o *app.OS) (*app.O
 
 func handleScrollbackBrowserMouseClick(msg tea.MouseClickMsg, o *app.OS) (*app.OS, tea.Cmd) {
 	browser := o.ScrollbackBrowser
-	if browser == nil || msg.Button != tea.MouseLeft {
+	if browser == nil || browser.ShowHelp || msg.Button != tea.MouseLeft {
 		return o, nil
 	}
 	x, y := msg.X, msg.Y
@@ -248,7 +248,11 @@ func handleScrollbackBrowserMouseClick(msg tea.MouseClickMsg, o *app.OS) (*app.O
 			}
 			return o, nil
 		case x >= rightPaneX && x < rightPaneX+browser.LayoutRightW && y >= leftPaneY+1:
-			if !o.ScrollbackCopyStart() {
+			if browser.SearchActive || !o.ScrollbackCopyStart() {
+				return o, nil
+			}
+			if !o.ScrollbackCopyOnText(x, y) {
+				o.ScrollbackCopyEnd()
 				return o, nil
 			}
 			g = o.ScrollbackMouse()

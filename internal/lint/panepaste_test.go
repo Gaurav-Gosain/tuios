@@ -40,7 +40,7 @@ var writesNoPath = map[string]string{
 	"internal/session/verb_buffers.go:verbPasteBuffer":                 "a paste buffer",
 	"internal/app/daemon_wiring.go:reportPaneFocus":                    "a focus report",
 	"internal/session/client_focus.go:reportHostFocus":                 "a focus report",
-	"internal/session/viewer_focus.go:setViewerFocus":                  "a focus report",
+	"internal/session/viewer_focus.go:setViewerFocusLocked":            "a focus report",
 	"internal/app/dnd.go:dndSend":                                      "a drag and drop report",
 	"internal/app/dnd.go:dndSendData":                                  "a drag and drop report",
 	"internal/app/hints.go:runHint":                                    "text the person picked on the screen, as a copy of it",

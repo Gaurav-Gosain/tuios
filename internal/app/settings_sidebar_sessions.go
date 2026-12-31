@@ -47,6 +47,9 @@ func (m *OS) sidebarEdgePreferredWidth(edge sidebarEdge) int {
 	if edge == m.legacySidebarEdge() {
 		return m.sidebarWidthPreference()
 	}
+	if m.secondaryWidthPref > 0 {
+		return m.secondaryWidthPref
+	}
 	if cfg := m.sidebarSessionConfig(edge); cfg != nil && cfg.Width > 0 {
 		return cfg.Width
 	}
@@ -60,6 +63,8 @@ func (m *OS) sidebarSetEdgeWidth(edge sidebarEdge, width int) {
 		m.UserConfig.Appearance.Sidebar.Width = width
 		m.Settings.SidebarWidth = width
 		m.SidebarWidthPref = width
+	} else {
+		m.secondaryWidthPref = 0
 	}
 	m.MarkAllDirty()
 }

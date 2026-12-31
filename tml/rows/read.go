@@ -337,6 +337,35 @@ func Number(s string) (float64, bool) {
 	return v, true
 }
 
+// Exact is Number for a cell that keeps its digits. It refuses a whole number
+// that a float64 cannot hold, such as a long account number.
+func Exact(s string) (float64, bool) {
+	v, ok := Number(s)
+	if !ok || math.Abs(v) < 1<<53 {
+		return v, ok
+	}
+	mantissa, exponent := s, 0
+	if i := strings.IndexAny(s, "eE"); i >= 0 {
+		mantissa = s[:i]
+		exponent, _ = strconv.Atoi(strings.TrimSpace(s[i+1:]))
+	}
+	mantissa = strings.TrimSpace(mantissa)
+	if i := strings.IndexByte(mantissa, '.'); i >= 0 {
+		exponent -= len(mantissa) - i - 1
+	}
+	digits := strings.TrimLeft(strings.Map(func(r rune) rune {
+		if r < '0' || r > '9' {
+			return -1
+		}
+		return r
+	}, mantissa), "0")
+	whole := strconv.FormatFloat(math.Abs(v), 'f', 0, 64)
+	if len(digits)+exponent != len(whole) || strings.TrimRight(digits, "0") != strings.TrimRight(whole, "0") {
+		return v, false
+	}
+	return v, whole == strconv.FormatFloat(math.Abs(v), 'f', -1, 64)
+}
+
 func currency(r rune) bool { return r == '$' || r == '£' || r == '€' || r == '¥' || r == '₹' }
 
 func kind(s string) string {
@@ -431,7 +460,7 @@ func (t *Table) Data() []any {
 			if j >= len(row) {
 				break
 			}
-			if f, ok := Number(row[j]); ok {
+			if f, ok := Exact(row[j]); ok {
 				m[c.Key] = f
 			} else {
 				m[c.Key] = row[j]

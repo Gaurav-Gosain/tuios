@@ -2,6 +2,7 @@ package tuie2e
 
 import (
 	"bufio"
+	"bytes"
 	"fmt"
 	"math/rand"
 	"os"
@@ -36,17 +37,22 @@ func writeRolledFlood(t *testing.T, path string) int {
 
 	w := bufio.NewWriterSize(f, 1<<20)
 	rng := rand.New(rand.NewSource(11))
+	colors := make([]string, len(rolledPalette))
+	for i, c := range rolledPalette {
+		colors[i] = fmt.Sprintf("\x1b[48;5;%dm", c)
+	}
+	var b bytes.Buffer
 	frames, written := 0, 0
 	for written < rolledFloodBytes {
 		frames++
-		var b strings.Builder
+		b.Reset()
 		for y := rolledBodyTop; y < rolledBodyBottom; y++ {
 			fmt.Fprintf(&b, "\x1b[%d;1H", y)
-			last := -1
+			last := ""
 			for range rolledBodyCols {
-				c := rolledPalette[rng.Intn(len(rolledPalette))]
+				c := colors[rng.Intn(len(colors))]
 				if c != last {
-					fmt.Fprintf(&b, "\x1b[48;5;%dm", c)
+					b.WriteString(c)
 					last = c
 				}
 				b.WriteByte(' ')
@@ -55,7 +61,7 @@ func writeRolledFlood(t *testing.T, path string) int {
 		}
 		fmt.Fprintf(&b, "\x1b[%d;1H\x1b[0m%s", rolledBodyBottom, rolledBodyMark)
 		fmt.Fprintf(&b, "\x1b[%d;1H", rolledBodyTop)
-		n, err := w.WriteString(b.String())
+		n, err := w.Write(b.Bytes())
 		if err != nil {
 			t.Fatalf("write flood fixture: %v", err)
 		}
@@ -93,7 +99,7 @@ func TestReattachKeepsSnapshotRowsWhenRingRolled(t *testing.T) {
 
 	header := fmt.Sprintf(`printf '\033[%d;1H%s\033[%d;1H%s\033[%d;1H%s'`,
 		rolledHeaderTop, hdrA, rolledHeaderTop+1, hdrB, rolledHeaderTop+2, hdrC)
-	cmd := header + "; while :; do cat " + fixture + "; done"
+	cmd := header + "; flood=" + posixQuote(fixture) + `; cat "$flood" && : > "$flood.done"; while :; do cat "$flood"; done`
 	if err := first.SendKeys(cmd, tuitest.Enter); err != nil {
 		t.Fatalf("start the flood: %v", err)
 	}
@@ -109,7 +115,7 @@ func TestReattachKeepsSnapshotRowsWhenRingRolled(t *testing.T) {
 			first.Snapshot())
 	}
 
-	time.Sleep(4 * time.Second)
+	waitFileExists(t, fixture+".done", "the pane prints the full flood fixture", soakTimeout)
 
 	if err := first.SendKeys(tuitest.Ctrl('b'), "d"); err != nil {
 		t.Fatalf("send leader d: %v", err)

@@ -7,3 +7,8 @@
 # writes, and count the lines their own daemon added. A second of them running
 # at the same time adds its lines to the count.
 TestImageSymbolsFlood TestImageSymbolsKeepAPictureOnScreen TestImageSymbolsWithChafa
+
+# One test process builds tuios-web once. Each test starts its own server.
+# Use build-once when the build takes almost all the time. Count the longest
+# time in the group even when only one of the other tests runs.
+build-once TestTuiosWebServesTheNamedServer TestWebAllowHostLetsAProxyNameIn TestWebClampsAWindowPastTheLimit TestWebPasswordGuardsTheSession

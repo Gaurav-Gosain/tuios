@@ -189,7 +189,7 @@ func (s *Surface) submit(b *box) (Result, error) {
 	values := s.formValues(form.src, form.ptr, vars)
 	missing := false
 	form.src.Walk(func(n *tml.Node, _ string) bool {
-		if name := n.AttrString("name"); name != "" && s.truthy(n, "required", vars) {
+		if name := n.AttrString("name"); name != "" && s.flag(n, "required", vars, false) {
 			if v := values[name]; v == nil || tml.Stringify(v) == "" {
 				missing = true
 			}

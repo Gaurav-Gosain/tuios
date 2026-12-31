@@ -474,3 +474,19 @@ func (w *childWatch) stop(t *testing.T, run string) {
 		t.Errorf("in %s the tutor started processes: %v", run, kids)
 	}
 }
+
+func TestNestedTutorStartsTheNamedTrack(t *testing.T) {
+	requireReal(t, "starts the terminal tutor")
+	base := t.TempDir()
+	useShippedLooks(base)
+	for _, key := range xdgKeys {
+		xdgDir(base, key)
+	}
+	workDirIn(t, base)
+	term := startIn(t, base, startOpts{cols: 100, rows: 30, args: []string{"tutor", "basics"}, animations: true, env: []string{"TUIOS_PANE_ID=test-pane"}})
+	waitScreen(t, term, "the nested screen", "You are inside tuios")
+	if err := term.SendKeys(tuitest.Enter); err != nil {
+		t.Fatal(err)
+	}
+	waitScreen(t, term, "the requested track", "1 of 9", "Open a window")
+}

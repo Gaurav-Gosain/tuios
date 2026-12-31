@@ -20,23 +20,37 @@ func (ql *quickLookState) mdPictureRow(i int) bool {
 	return i >= 0 && i < len(ql.mdLines) && strings.HasPrefix(ql.mdLines[i].hit, "qimg:")
 }
 
-func (ql *quickLookState) mdRowWidth(i int) int {
+func (ql *quickLookState) mdColumn(i, want, dir int) int {
 	if i < 0 || i >= len(ql.mdLines) || ql.textW <= 0 {
 		return 0
 	}
 	cells := ckCopyOf(ql.look, ql.mdLines[i:i+1], nil, ql.textW)[0].cells
-	for x := len(cells) - 1; x >= 0; x-- {
-		if c := cells[x]; c.Content != " " && c.Content != "" {
-			return x + max(c.Width, 1)
-		}
+	last := len(cells) - 1
+	for last > 0 && (cells[last].Content == " " || cells[last].Content == "") {
+		last--
 	}
-	return 0
+	lead := func(col int) int {
+		for col > 0 && cells[col].Width == 0 {
+			col--
+		}
+		return col
+	}
+	col := lead(min(max(want, 0), last))
+	if dir < 0 {
+		return lead(max(col-1, 0))
+	}
+	if dir > 0 {
+		return min(col+max(cells[col].Width, 1), last)
+	}
+	return col
 }
 
 func (ql *quickLookState) mdLand(row, dir int) int {
 	n := len(ql.mdLines)
 	row = min(max(row, 0), n-1)
-	if dir == 0 {
+	if dir < 0 {
+		dir = -1
+	} else {
 		dir = 1
 	}
 	for _, d := range []int{dir, -dir} {
@@ -50,7 +64,7 @@ func (ql *quickLookState) mdLand(row, dir int) int {
 }
 
 func (ql *quickLookState) mdClampCol() {
-	ql.cur.col = min(ql.cur.col, max(ql.mdRowWidth(ql.cur.line)-1, 0))
+	ql.cur.col = ql.mdColumn(ql.cur.line, ql.cur.col, 0)
 }
 
 func (ql *quickLookState) mdFollow() {
@@ -95,10 +109,9 @@ func (m *OS) quickLookMDCursorMove(act string) bool {
 	case "line_up":
 		cur.line = ql.mdLand(cur.line-1, -1)
 	case "column_left":
-		ql.mdClampCol()
-		cur.col = max(cur.col-1, 0)
+		cur.col = ql.mdColumn(cur.line, cur.col, -1)
 	case "column_right":
-		cur.col = min(cur.col+1, max(ql.mdRowWidth(cur.line)-1, 0))
+		cur.col = ql.mdColumn(cur.line, cur.col, 1)
 	case "half_down", "half_up":
 		step := max(ql.bodyRows/2, 1)
 		if act == "half_up" {
@@ -126,7 +139,7 @@ func (m *OS) drawQuickLookMDCursor(c *ckCanvas, pal *chromekit.Palette, x, top, 
 	}
 	ground := cellconv.Color(pal.RowSelQuiet)
 	c.restyle(x, top+y, w, 1, func(_ string, s *kcell.Style) { s.Bg = ground })
-	col := min(ql.cur.col, max(ql.mdRowWidth(ql.cur.line)-1, 0))
+	col := ql.mdColumn(ql.cur.line, ql.cur.col, 0)
 	c.restyle(x+col, top+y, 1, 1, markCell(m.marks().cursor))
 	ql.caret = quickLookCaret{ok: true, x: x + col, y: top + y}
 }

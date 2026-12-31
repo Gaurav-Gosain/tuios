@@ -10,9 +10,26 @@ import (
 
 func enterVisualChar(cm *terminal.CopyMode, grid terminal.CopyGrid) {
 	cm.State = terminal.CopyModeVisualChar
-	absY := getAbsoluteY(cm, grid)
-	cm.VisualStart = terminal.Position{X: cm.CursorX, Y: absY}
+	cm.VisualStart = visualCharPosition(cm, grid, getAbsoluteY(cm, grid))
 	cm.VisualEnd = cm.VisualStart
+}
+
+func visualCharPosition(cm *terminal.CopyMode, grid terminal.CopyGrid, absY int) terminal.Position {
+	p := terminal.Position{X: cm.CursorX, Y: absY}
+	if p.X <= 0 || grid.Text() == nil {
+		return p
+	}
+	if w, ok := grid.(*terminal.Window); ok && cm.CursorY < cm.ScrollOffset {
+		w.ScrollbackRows(absY, absY+1, func(_ int, line uv.Line) bool {
+			if p.X <= len(line) && line[p.X-1].Width > 1 {
+				p.X--
+			}
+			return false
+		})
+	} else if prev := getCellAtCol(cm, grid, p.X-1); prev != nil && prev.Width > 1 {
+		p.X--
+	}
+	return p
 }
 
 func enterVisualLine(cm *terminal.CopyMode, grid terminal.CopyGrid) {
@@ -31,7 +48,9 @@ func updateVisualEnd(cm *terminal.CopyMode, grid terminal.CopyGrid) {
 	absY := getAbsoluteY(cm, grid)
 
 	switch cm.SelectionState() {
-	case terminal.CopyModeVisualChar, terminal.CopyModeVisualBlock:
+	case terminal.CopyModeVisualChar:
+		cm.VisualEnd = visualCharPosition(cm, grid, absY)
+	case terminal.CopyModeVisualBlock:
 		cm.VisualEnd = terminal.Position{X: cm.CursorX, Y: absY}
 	case terminal.CopyModeVisualLine:
 		first, last := min(cm.VisualStart.Y, absY), max(cm.VisualStart.Y, absY)

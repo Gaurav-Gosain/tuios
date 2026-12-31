@@ -399,9 +399,9 @@ const verbsCheckedAgain = `
 	mute-host new-session new-window new-worktree open-file-stream open-host-connection open-pane
 	open-tree-stream pane-agent pane-calls pane-cwd pane-grants pane-history pane-kitty-medium pane-ports
 	pane-usage paste-buffer paste-image paste-pane-image peek-prompt pipe-pane pip place-agent plugin-cell
-	plugin-confirm plugin-notify popup port-connect prompt queue-prompt rail-pane read-agent-messages read-agent
+	plugin-confirm plugin-notify popup port-connect preview-result prompt queue-prompt rail-pane read-agent-messages read-agent
 	read-dir record-pane refresh-dock register-push release-agent-message release-hold release-task remove-push
-	remove-task reply-approval reply-history report-agent-activity report-program-status report-viewer
+	remove-task reply-approval reply-history report-agent-activity report-program-status report-result report-viewer
 	request-access request-approval resize-pane resize-window resize resolve-pane restore-checkpoint
 	resume-agent retry-host review-diff review-note review-revert review-stage rex-close rex-pane rex-show
 	run-command run-task-verify run screenshot search-panes select-workspace send-keys send-review send-text

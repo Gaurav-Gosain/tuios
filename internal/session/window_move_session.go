@@ -50,6 +50,8 @@ type paneTransfer struct {
 	harness   harnessProc
 	subagents *paneSubagents
 	turn      *agentTurn
+	crewBegan int64
+	crewMarks []CrewMark
 	seen      *uint64
 	askShow   *askShow
 	hold      *agentHold
@@ -57,6 +59,7 @@ type paneTransfer struct {
 	agentDirs map[string]string
 
 	transcript *transcriptRejoin
+	past       []conversationFile
 
 	from string
 }
@@ -109,6 +112,7 @@ func sessionLabel(s *Session) string {
 }
 
 type transcriptRejoin struct {
+	leaf                           *string
 	owner                          harnessProc
 	harness, format, path, session string
 	exact                          bool
@@ -130,6 +134,7 @@ func (s *Session) releaseWindow(windowID, to string) (*paneTransfer, error) {
 		t.win = s.removeWindowLocked(state, idx)
 		id := t.win.ID
 		recordWindowMove(state, WindowMove{Window: id, Other: to, Away: true})
+		t.crewBegan, t.crewMarks = s.crew.takePane(id)
 		if c, ok := s.agentClaims[id]; ok {
 			t.claim = &c
 			delete(s.agentClaims, id)
@@ -187,8 +192,10 @@ func (s *Session) releaseWindow(windowID, to string) (*paneTransfer, error) {
 	s.agentDirsMu.Unlock()
 
 	s.transcripts.mu.Lock()
+	t.past = s.transcripts.past[id]
+	delete(s.transcripts.past, id)
 	if j, ok := s.transcripts.joins[id]; ok {
-		t.transcript = &transcriptRejoin{harness: j.harness, format: j.format, path: j.reader.Path(), session: j.session, exact: j.exact, owner: j.owner}
+		t.transcript = &transcriptRejoin{leaf: j.leaf, harness: j.harness, format: j.format, path: j.reader.Path(), session: j.session, exact: j.exact, owner: j.owner}
 		delete(s.transcripts.joins, id)
 		s.releaseJoinLocked(j)
 	}
@@ -240,6 +247,7 @@ func (s *Session) adoptWindow(t *paneTransfer, workspace int, focus bool) (Windo
 			win.Unplaced = true
 		}
 		state.Windows = append(state.Windows, win)
+		s.crew.putPane(id, t.crewBegan, t.crewMarks)
 		if t.from != "" {
 			recordWindowMove(state, WindowMove{Window: id, Other: t.from})
 		}
@@ -322,11 +330,19 @@ func (s *Session) adoptWindow(t *paneTransfer, workspace int, focus bool) (Windo
 			LogError("Focusing moved window %s in session %q failed: %v", shortID(id), s.Name(), err)
 		}
 	}
+	if len(t.past) > 0 {
+		s.transcripts.mu.Lock()
+		if s.transcripts.past == nil {
+			s.transcripts.past = make(map[string][]conversationFile)
+		}
+		s.transcripts.past[id] = t.past
+		s.transcripts.mu.Unlock()
+	}
 	if t.transcript != nil {
 		if t.transcript.session != "" {
 			s.JoinAgentSession(id, t.transcript.harness, t.transcript.format, t.transcript.path, t.transcript.session)
 		} else {
-			_ = s.joinTranscriptFile(id, t.transcript.harness, t.transcript.format, t.transcript.path, t.transcript.exact, nil, t.transcript.owner)
+			_ = s.joinTranscriptFile(id, t.transcript.harness, t.transcript.format, t.transcript.path, t.transcript.exact, t.transcript.leaf, t.transcript.owner)
 		}
 	}
 	s.stateDirty.Set()
@@ -371,6 +387,7 @@ func (d *Daemon) moveWindowToSession(src, dst *Session, windowID string, workspa
 		return WindowState{}, err
 	}
 
+	d.moveViewerFocus(src, dst, windowID)
 	if tiledPane(&win) {
 		d.layoutAfterMove(src, t.win.Workspace)
 		d.layoutAfterMove(dst, workspace)
@@ -381,7 +398,7 @@ func (d *Daemon) moveWindowToSession(src, dst *Session, windowID string, workspa
 	srcName, dstName := src.Name(), dst.Name()
 	d.manager.grants.moveWindow(windowID, dstName)
 	d.offerLostAccess(src)
-	d.attention.moveWindow(srcName, dstName, windowID)
+	d.attention.moveWindow(srcName, dstName, windowID, win.Workspace)
 	d.offerLostAccess(dst)
 	d.artifacts.moveWindow(windowID, dst.ID)
 	d.activity.moveWindow(src.ID, dst.ID, windowID)
@@ -575,32 +592,49 @@ func (t *paneGrantTable) moveWindow(windowID, session string) {
 	}
 }
 
-func (a *attentionStore) moveWindow(old, newName, window string) {
+func (a *attentionStore) moveWindow(old, newName, window string, workspace int) {
 	if a == nil || old == newName || window == "" {
 		return
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	follows := func(it *AttentionItem) bool {
+		return it.Host == "" && it.Kind != AttentionMail && it.Session == old && it.Window == window
+	}
+	for i := range a.undo {
+		if it := &a.undo[i].item; follows(it) {
+			it.Session, it.Workspace = newName, workspace
+		}
+	}
 	moved := false
+	for i := range a.pendingWarnings {
+		if it := &a.pendingWarnings[i]; follows(it) {
+			it.Session, it.Workspace = newName, workspace
+			moved = true
+		}
+	}
 	for id, it := range a.items {
-		if it.Session != old || it.Window != window {
+		if !follows(it) {
 			continue
 		}
 		if a.byKey[attentionItemKey(it)] == id {
 			delete(a.byKey, attentionItemKey(it))
 		}
-		it.Session = newName
+		it.Session, it.Workspace = newName, workspace
 		a.byKey[attentionItemKey(it)] = id
+		a.rev++
+		it.Seq = a.rev
+		a.publish(attentionEvent(AttentionUpdated, *it))
 		moved = true
 	}
 	for id, it := range a.snoozed {
-		if it.Session != old || it.Window != window {
+		if !follows(it) {
 			continue
 		}
 		if a.snoozedKey[attentionItemKey(it)] == id {
 			delete(a.snoozedKey, attentionItemKey(it))
 		}
-		it.Session = newName
+		it.Session, it.Workspace = newName, workspace
 		a.snoozedKey[attentionItemKey(it)] = id
 		moved = true
 	}

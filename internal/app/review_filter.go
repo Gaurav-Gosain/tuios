@@ -296,17 +296,31 @@ func (m *OS) reviewWhoMenuLine(width int, pal *chromekit.Palette) string {
 	if chromekit.UseASCII() {
 		shown, hidden = "*", "-"
 	}
+	hints := []overlay.Hint{{Key: "space", Label: "show or hide"}, {Key: "esc", Label: "done"}}
+	keys := reviewHintStrip(hints, pal)
+	room := width - ansi.StringWidth(keys) - 1
 	segs := []reviewSeg{{pal.AccentBright, " Who:", true}}
-	x := 1 + ansi.StringWidth(segs[0].text)
+	start := 1 + ansi.StringWidth(segs[0].text)
+	x := start
 	cur := pal.Ground(chromekit.RowState{Cursor: true, Focused: true}, pal.Surface)
 	item := func(i int, dot string, dotInk color.Color, text string, ink color.Color, span reviewWhoSpan) {
-		segs = append(segs, reviewSeg{pal.FgDim, "  ", false})
-		x += 2
 		if dot != "" {
 			text = " " + text
 		}
 		w := ansi.StringWidth(dot) + ansi.StringWidth(text)
-		span.x0, span.x1 = x, x+w
+		for i == r.filter.at && start+2+w > room+1 && len(hints) > 0 {
+			hints = hints[:len(hints)-1]
+			keys = reviewHintStrip(hints, pal)
+			room = width - ansi.StringWidth(keys) - 1
+		}
+		if i == r.filter.at && x+2+w > room+1 {
+			segs = segs[:1]
+			clear(r.filter.items)
+			x = start
+		}
+		segs = append(segs, reviewSeg{pal.FgDim, "  ", false})
+		x += 2
+		span.x0, span.x1 = min(x, room+1), min(x+w, room+1)
 		r.filter.items = append(r.filter.items, span)
 		bg := pal.Surface
 		if i == r.filter.at {
@@ -319,6 +333,7 @@ func (m *OS) reviewWhoMenuLine(width int, pal *chromekit.Palette) string {
 		x += w
 	}
 	counts := r.reviewWhoCounts()
+	r.filter.at = min(r.filter.at, len(counts))
 	for i, c := range counts {
 		mark, ink := shown, pal.Fg
 		if r.filter.hidden[c.who] {
@@ -327,9 +342,7 @@ func (m *OS) reviewWhoMenuLine(width int, pal *chromekit.Palette) string {
 		item(i, mark, r.reviewWhoInk(c.who, pal), c.who+" "+strconv.Itoa(c.hunks), ink, reviewWhoSpan{who: c.who})
 	}
 	item(len(counts), "", nil, "everyone", pal.Fg, reviewWhoSpan{all: true})
-	hints := []overlay.Hint{{Key: "space", Label: "show or hide"}, {Key: "esc", Label: "done"}}
-	keys := reviewHintStrip(hints, pal)
-	at := width - ansi.StringWidth(keys) - 1
+	at := room
 	spans := make([]reviewHintSpan, 0, len(hints))
 	for i, p := range reviewHintParts(hints, pal) {
 		w := ansi.StringWidth(p)
@@ -337,7 +350,7 @@ func (m *OS) reviewWhoMenuLine(width int, pal *chromekit.Palette) string {
 		at += w + 2
 	}
 	m.reviewRecordHints(spans, 1)
-	return reviewPaint(segs, width-ansi.StringWidth(keys)-1, pal.Surface) + keys + reviewSpaces(1, pal.Surface)
+	return reviewPaint(segs, room, pal.Surface) + keys + reviewSpaces(1, pal.Surface)
 }
 
 func (m *OS) reviewWhoClick(x, y int) bool {

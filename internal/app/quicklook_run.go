@@ -29,7 +29,7 @@ type quickLookRun struct {
 	note        string
 	warn        bool
 	cut         bool
-	w, h        int
+	w, h, line  int
 	sized       bool
 	mtime, size int64
 }
@@ -82,23 +82,24 @@ func (m *OS) quickLookRunRead() tea.Cmd {
 	if name == "" && !probe {
 		return nil
 	}
+	line := 1
+	if quickLookText(r) && r.firstLine > 0 {
+		line = r.firstLine + ql.scroll
+	}
 	w, h := m.quickLookRunSize()
-	if run := ql.run; !probe && run != nil && run.target == t && run.name == name && (!run.sized || run.w == w && run.h == h) {
+	if run := ql.run; !probe && run != nil && run.target == t && run.name == name && run.line == line && (!run.sized || run.w == w && run.h == h) {
 		return nil
 	}
 	if !probe {
+		ql.run = nil
 		for _, kept := range ql.runKept {
-			if kept.target == t && kept.name == name && kept.mtime == r.mtime && kept.size == r.size && (!kept.sized || kept.w == w && kept.h == h) {
+			if kept.target == t && kept.name == name && kept.line == line && kept.mtime == r.mtime && kept.size == r.size && (!kept.sized || kept.w == w && kept.h == h) {
 				ql.run = kept
 				return nil
 			}
 		}
 	}
 	ql.runProbed = ql.runProbed || probe
-	line := 1
-	if quickLookText(r) && r.firstLine > 0 {
-		line = r.firstLine + ql.scroll
-	}
 	size := previewspec.Size{Width: w, Height: h, Line: line}
 	ql.runGen++
 	gen := ql.runGen
@@ -123,7 +124,7 @@ func (m *OS) quickLookRunRead() tea.Cmd {
 		}
 		msg := quickLookRunReply(t, name, gen, reply, err, ascii)
 		if run := msg.run; run != nil {
-			run.w, run.h, run.mtime, run.size = w, h, mtime, fsize
+			run.w, run.h, run.line, run.mtime, run.size = w, h, line, mtime, fsize
 		}
 		return msg
 	}

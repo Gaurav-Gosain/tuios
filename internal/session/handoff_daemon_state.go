@@ -115,9 +115,7 @@ func (b *agentBus) restore(m handoffMail, ids map[string]string) {
 			continue
 		}
 		b.boxes[sid] = &agentMailbox{closed: slices.Clone(box.Closed), sid: sid, name: name, msgs: box.Msgs, bytes: box.Bytes, evicted: box.Evicted, evictedUnread: box.EvictedUnread, evictedUnreadGone: box.EvictedUnreadGone, buckets: map[string]*sendBucket{}}
-		for _, pair := range box.EvictedThreads {
-			b.boxes[sid].noteEvictedThreads([]*AgentMessage{{ID: pair[0], ThreadID: pair[1]}})
-		}
+		b.boxes[sid].restoreEvictedThreads(box.EvictedThreads)
 	}
 	for inbox, n := range m.Noticed {
 		if b.noticed == nil {

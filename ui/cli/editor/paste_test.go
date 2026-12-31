@@ -185,3 +185,17 @@ func TestOpenAFile(t *testing.T) {
 		t.Fatalf("undo leaves\n%s", e.Source())
 	}
 }
+
+func TestHeaderKeepsEditedRows(t *testing.T) {
+	e, h := host(t, Options{Source: idea2(t, "shop")}, 150, 44)
+	x, y := at(t, h, "Cups by hour")
+	tap(h, x+4, y+6)
+	h.Paste("Time,Cups,Note\n7 am,5,x\n8 am,9,y\n")
+	h.Press("8", "enter")
+	click(t, h, "Row 1 has the names")
+	click(t, h, "Row 1 is data")
+	h.Press("enter")
+	if e.pasting() || !strings.Contains(string(e.Source()), `{"time":"8 am","cups":8}`) {
+		t.Fatalf("The correction did not survive both header changes. Got %s", e.Source())
+	}
+}

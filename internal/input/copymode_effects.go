@@ -3,6 +3,7 @@ package input
 import (
 	"fmt"
 	"time"
+	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/app"
@@ -87,7 +88,7 @@ func (fx *copyModeEffects) yank(cm *terminal.CopyMode, grid terminal.CopyGrid, n
 		return
 	}
 	fx.SetClipboard(text)
-	fx.ShowNotification(fmt.Sprintf(note, len(text)), notifType, duration)
+	fx.ShowNotification(fmt.Sprintf(note, utf8.RuneCountInString(fx.clipboard)), notifType, duration)
 }
 
 func (fx *copyModeEffects) finishRead(o *app.OS, text string) tea.Cmd {
@@ -95,7 +96,7 @@ func (fx *copyModeEffects) finishRead(o *app.OS, text string) tea.Cmd {
 		return o.AppendToNewestBuffer(text, fx.appendLine)
 	}
 	fx.SetClipboard(text)
-	o.ShowNotification(fmt.Sprintf(fx.readNote, len(fx.clipboard)), "success", o.Settings.NotificationDuration)
+	o.ShowNotification(fmt.Sprintf(fx.readNote, utf8.RuneCountInString(fx.clipboard)), "success", o.Settings.NotificationDuration)
 	return fx.clipboardCmd(o)
 }
 

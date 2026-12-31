@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strconv"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -15,7 +16,8 @@ import (
 )
 
 type projectsView struct {
-	repos        map[string]string
+	repos, prior map[string]string
+	refresh      time.Time
 	want, asking map[string]bool
 	gen          uint64
 }
@@ -64,13 +66,17 @@ func (m *OS) projectRepoOf(dir string) string {
 		}
 		m.projects.want[dir] = true
 	}
-	return ""
+	return m.projects.prior[dir]
 }
 
 // ProjectsSyncCmd reads the repositories of the folders the last draw asked
 // for. It answers nil, allocating nothing, when there are none, which is
 // every message once each pane's folder is known.
 func (m *OS) ProjectsSyncCmd() tea.Cmd {
+	if len(m.projects.repos) > 0 && !m.now().Before(m.projects.refresh) {
+		m.projects.prior, m.projects.repos = m.projects.repos, nil
+		m.projects.gen++
+	}
 	if len(m.projects.want) == 0 {
 		return nil
 	}
@@ -97,6 +103,7 @@ func (m *OS) ProjectsSyncCmd() tea.Cmd {
 func (m *OS) ApplyProjectRepos(msg ProjectReposMsg) {
 	if m.projects.repos == nil || len(m.projects.repos)+len(msg.Repos) > projectsRepoMax {
 		m.projects.repos = make(map[string]string, len(msg.Repos))
+		m.projects.refresh = m.now().Add(30 * time.Second)
 	}
 	for dir, root := range msg.Repos {
 		m.projects.repos[dir] = root
@@ -143,19 +150,23 @@ func (m *OS) sidebarProjectRows(sessions []sessiontree.Node) []projectRow {
 		if s.Kind != sessiontree.KindSession {
 			continue
 		}
+		host := s.Host
+		if host == "" {
+			host = m.AttachedHost
+		}
 		sessionRoot := ""
 		if s.Worktree != nil {
 			sessionRoot = s.Worktree.RepoRoot
 		}
 		for _, win := range s.Children {
 			root := sessionRoot
-			if s.Host == "" && win.Host == "" && win.Cwd != "" {
+			if host == "" && win.Host == "" && win.Cwd != "" {
 				root = m.projectRepoOf(win.Cwd)
 			}
 			if root == "" {
 				continue
 			}
-			key := s.Host + "\x00" + root
+			key := host + "\x00" + root
 			p := index[key]
 			if p == nil {
 				p = &project{key: key, title: printableTitle(filepath.Base(root))}

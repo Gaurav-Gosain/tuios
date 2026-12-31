@@ -459,3 +459,12 @@ func TestFrames(t *testing.T) {
 		}
 	}
 }
+
+func TestGUIOS2TableFilter(t *testing.T) {
+	f, _ := surface(t, `<tml version="1"><state>{"q":"Ada","rows":[{"name":"Ada"},{"name":"Bo"}]}</state><table rows="state.rows" filter="state.q"><column field="name"/></table></tml>`)
+	tt, _, _ := tester(t, f, true, 900, 700)
+	wait(t, tt, "the matching name", func() bool { return tt.HasExactText("Ada") })
+	if tt.HasExactText("Bo") {
+		t.Error("The table also shows Bo.")
+	}
+}

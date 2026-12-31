@@ -17,7 +17,7 @@ func (r *dedupRig) send(peer, id string) (string, bool) {
 	r.t.Helper()
 	r.now = r.now.Add(time.Second)
 	key := newQueueDedupKey(queueOrigin{kind: "human", peer: peer}, "w1", id)
-	res, repeat, verr := r.q.once(key, r.now, func() (queuedResult, *verbError) {
+	res, repeat, verr := r.q.once(key, "", r.now, func() (queuedResult, *verbError) {
 		r.n++
 		return queuedResult{ID: "q" + strconv.Itoa(r.n)}, nil
 	})
@@ -72,5 +72,45 @@ func TestManySendersFillNoMemory(t *testing.T) {
 	r.send("tablet", "b")
 	if len(r.q.order) != 1 || len(r.q.seen) != 1 {
 		t.Errorf("%d and %d ids stay after their time", len(r.q.order), len(r.q.seen))
+	}
+}
+
+func TestRetryKeepsFirstQueueReply(t *testing.T) {
+	d, _, _, c, _, pane := queueFixture(t)
+	d.queue.rest = time.Hour
+	setAgentState(t, c, "work", pane, "idle", "", "")
+	params := map[string]any{"session": "work", "window": pane, "client_id": "retry", "parts": []queuePart{{Kind: queuePartText, Text: "build"}}}
+	first := result(t, callP(c, t, "queue-prompt", params))
+	if first["delivering"] != true || first["parts"] != float64(1) {
+		t.Fatalf("Expected the first delivery with one part. Got %v", first)
+	}
+	delete(params, "parts")
+	params["text"] = "build"
+	retry := result(t, callP(c, t, "queue-prompt", params))
+	if retry["duplicate"] != true || retry["id"] != first["id"] || retry["parts"] != first["parts"] {
+		t.Errorf("The retry changed the first reply. Got %v", retry)
+	}
+	if !d.log.writtenBy(time.Now().Add(5 * time.Second)) {
+		t.Fatal("The queue entry did not reach the log")
+	}
+	saved := newSavedMessages()
+	if _, damaged, err := readMessageLog(messageLogPath(), saved.apply); err != nil || damaged {
+		t.Fatalf("Could not read the log. Got %v, damaged %t", err, damaged)
+	}
+	compacted := newSavedMessages()
+	for _, row := range d.queueDedup.savedRows(time.Now()) {
+		compacted.apply(decodeLogRow(encodeLogRow(nil, row)))
+	}
+	for _, log := range []*savedMessages{saved, compacted} {
+		var back queueDedup
+		back.restore(log.clients)
+		key := newQueueDedupKey(queueOrigin{kind: queueByShell}, pane, "retry")
+		got, duplicate, err := back.once(key, "", time.Now(), func() (queuedResult, *verbError) {
+			t.Fatal("The retry queued another prompt")
+			return queuedResult{}, nil
+		})
+		if err != nil || !duplicate || got.ID != first["id"] || !got.Delivering || got.Parts != 1 {
+			t.Errorf("The saved reply changed. Got %+v and %v", got, err)
+		}
 	}
 }

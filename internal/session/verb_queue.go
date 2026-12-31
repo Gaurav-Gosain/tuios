@@ -59,9 +59,6 @@ func (d *Daemon) verbQueuePrompt(cs *connState, params json.RawMessage) (any, *v
 		return nil, invalidParam("check_images", "Check pictures separately from a message or a host.")
 	}
 	if p.Host != "" {
-		if p.ClientID != "" {
-			return nil, invalidParam("client_id", "client_id does not go with host: the far daemon may not know it")
-		}
 		return d.queuePromptToHost(cs, p)
 	}
 	text, size := p.Text, len(p.Text)
@@ -124,8 +121,10 @@ func (d *Daemon) verbQueuePrompt(cs *connState, params json.RawMessage) (any, *v
 	)
 	if p.ClientID != "" {
 		key := newQueueDedupKey(e.origin, target.ID, p.ClientID)
+		digest := queueDigest(text, p.Parts)
 		e.client = key.client()
-		res, repeat, verr = d.queueDedup.once(key, queueDedupNow(), queue)
+		e.client.Digest = digest
+		res, repeat, verr = d.queueDedup.once(key, digest, queueDedupNow(), queue)
 	} else {
 		res, verr = queue()
 	}
@@ -142,8 +141,8 @@ func (d *Daemon) verbQueuePrompt(cs *connState, params json.RawMessage) (any, *v
 	if repeat {
 		out["duplicate"] = true
 	}
-	if p.Parts != nil {
-		out["parts"] = len(p.Parts)
+	if res.Parts > 0 {
+		out["parts"] = res.Parts
 	}
 	return out, nil
 }

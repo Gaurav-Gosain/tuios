@@ -169,7 +169,8 @@ type InboxResumedMsg struct {
 }
 
 type inboxWatchMsg struct {
-	msg tea.Msg
+	source <-chan tea.Msg
+	msg    tea.Msg
 }
 
 var errInboxGap = errors.New("the attention stream has a gap")
@@ -207,7 +208,7 @@ func listenForInbox(ch <-chan tea.Msg) tea.Cmd {
 		if !ok {
 			return nil
 		}
-		return inboxWatchMsg{msg: msg}
+		return inboxWatchMsg{source: ch, msg: msg}
 	}
 }
 
@@ -455,7 +456,7 @@ func inboxListCards(client *session.VerbClient) (cards []session.TaskRow, noBoar
 }
 
 func (m *OS) handleInboxWatch(msg inboxWatchMsg) tea.Cmd {
-	if !m.agentsOn() {
+	if msg.source != m.inboxEvents || !m.agentsOn() {
 		return nil
 	}
 	var cmd tea.Cmd
@@ -1239,6 +1240,9 @@ func (m *OS) openInbox(filter, focus string, probe bool) {
 		return
 	}
 	st := &m.Inbox
+	if !m.ShowInbox && st.ck.board {
+		st.ck.dispatchLoad = m.cockpitDispatchCmd()
+	}
 	m.ShowInbox = true
 	if m.hasResumeLead() {
 		m.foreignSessionReplan = true

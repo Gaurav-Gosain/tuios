@@ -160,6 +160,13 @@ func (a *attentionStore) wakeLocked(id string) (AttentionItem, bool) {
 	if it, ok := a.hostSnoozed[id]; ok {
 		delete(a.hostSnoozed, id)
 		it.SnoozedUntil = 0
+		if a.muted[it.Host] && hostMutedKind(it.Kind) {
+			if newer, ok := a.hostMutedItems[id]; !ok || newer.remoteSeq <= it.remoteSeq {
+				a.hostMutedItems[id] = *it
+			}
+			a.armWakeLocked()
+			return *it, true
+		}
 		a.rev++
 		it.Seq = a.rev
 		a.hostItems[id] = it
@@ -389,13 +396,16 @@ func (a *attentionStore) restore(id string) (AttentionItem, *verbError) {
 	it := u.item
 	it.WithParentUntil = 0
 	if it.Host != "" {
-		if _, hidden := a.hostHidden[id]; !hidden {
+		if _, hidden := a.hostHidden[id]; !hidden || a.hostMutedItems[id].remoteSeq > it.remoteSeq {
 			return AttentionItem{}, invalidParam("id", "the machine it came from changed or closed item "+echoName(id)+" since")
 		}
 		if _, open := a.hostItems[id]; open {
 			return AttentionItem{}, invalidParam("id", "item "+echoName(id)+" is open")
 		}
 		delete(a.hostHidden, id)
+		if a.muteHostItemLocked(it) {
+			return it, nil
+		}
 		a.rev++
 		it.Seq = a.rev
 		item := it

@@ -40,3 +40,23 @@ func TestRunLetsAnAgentLinkSeeItsFrame(t *testing.T) {
 		t.Fatalf("Snapshot gave tree seq %d width %d, want a frame after the posted event", tree.Seq, tree.W)
 	}
 }
+
+func TestInputBeforeTerminalReply(t *testing.T) {
+	h := &Host{events: make(chan uv.Event, 4), gone: make(chan struct{}), enc: cell.NewEncoder(cell.DefaultCaps)}
+	h.events <- uv.KeyPressEvent{Code: 'a', Text: "a"}
+	h.events <- uv.PasteEvent{Content: "bc"}
+	h.events <- uv.PrimaryDeviceAttributesEvent{}
+	h.events <- uv.KeyPressEvent{Code: 'd', Text: "d"}
+	h.readStartup()
+	close(h.gone)
+	th := token.MustDerive(token.Seeds{Accent: token.Hex("#bb9af7")}).Fit(token.TrueColor)
+	h.Frame = ui.NewFrame(20, 4, th)
+	var got string
+	err := h.Run(func(*ui.Frame) {}, func(ev ui.Event) bool {
+		got += ev.Text
+		return ev.Text == "d"
+	})
+	if err != nil || got != "abcd" {
+		t.Fatalf("read %q, error %v", got, err)
+	}
+}

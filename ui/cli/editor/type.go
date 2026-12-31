@@ -154,6 +154,13 @@ func (e *Editor) spotsOf(ptr string, n *tml.Node, r image.Rectangle) (out []spot
 		}
 	case n.Type == "gauge" || n.Type == "progress":
 		attr("value", r)
+		if n.Type == "gauge" && len(out) > 0 {
+			s := &out[0]
+			e.find(s)
+			if len(s.at) == 0 {
+				s.at = []image.Point{image.Pt(max(r.Min.X, r.Max.X-12), r.Min.Y)}
+			}
+		}
 	case slices.Contains([]string{"toggle", "checkbox", "input", "textarea", "select", "slider"}, n.Type):
 		if n.AttrString("label") != "" {
 			attr("label", r)
@@ -199,7 +206,11 @@ func (e *Editor) setAttr(ptr, name, v string) error {
 			continue
 		}
 		if a.Type == tml.TNumber {
-			if v = strings.TrimSpace(v); !isNumber(json.RawMessage(v)) {
+			v = strings.TrimSpace(v)
+			if top := n.AttrString("max"); n.Type == "gauge" && name == "value" && (top == "" || top == "100") {
+				v = strings.TrimSpace(strings.TrimSuffix(v, "%"))
+			}
+			if !isNumber(json.RawMessage(v)) {
 				return errNumber
 			}
 		}
@@ -437,7 +448,7 @@ func (e *Editor) hitSpot(s *spot, p image.Point) bool {
 func (s *spot) caret(p image.Point) int {
 	best := 0
 	for i, a := range s.at {
-		if (s.tall || a.Y == p.Y) && a.X <= p.X {
+		if (s.tall || a.Y == p.Y) && a.X <= p.X && (i == 0 || s.at[i-1] != a) {
 			best = i
 		}
 	}
@@ -538,7 +549,23 @@ func (e *Editor) startTyping(unit string, s *spot) {
 	e.typing.f.all()
 }
 
+func (e *Editor) naming() bool {
+	return e.typing != nil && e.typing.id == "app title"
+}
+
+func (e *Editor) renameApp() {
+	e.startTyping(e.sel, &spot{id: "app title", text: e.title(), at: []image.Point{{}}})
+}
+
 func (e *Editor) spotNow() (spot, bool) {
+	if e.naming() {
+		return spot{set: func(v string) error {
+			if blank(v) {
+				return plainSentence("Type a name for your app.")
+			}
+			return e.doc.Set("", "title", v)
+		}}, true
+	}
 	all, _ := e.spots(e.typing.unit)
 	i := -1
 	for idx, s := range all {
@@ -620,6 +647,8 @@ func (e *Editor) typeKey(ev ui.Event) {
 	switch {
 	case ev.Is("esc", "ctrl+z"):
 		e.endTyping(false)
+	case e.naming() && ev.Is("tab", "shift+tab"):
+		e.endTyping(true)
 	case ev.Is("enter") && e.typing.then:
 		e.nextWords(1)
 	case ev.Is("enter"):
@@ -686,6 +715,9 @@ func (e *Editor) typeMouse(m ui.Mouse) bool {
 func (p *paint) typeBg() token.RGB { return token.Mix(p.h.bg, p.h.line, 0.6) }
 
 func (e *Editor) drawTyping() {
+	if e.naming() {
+		return
+	}
 	t, p := e.typing, &e.p
 	s, ok := e.spotNow()
 	t.box = cell.Rect{}

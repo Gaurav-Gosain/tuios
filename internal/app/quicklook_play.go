@@ -179,9 +179,6 @@ func (m *OS) QuickLookPlayPause() bool {
 		p.frames = make([]*composer.Image, r.pages)
 		p.delays = make([]int, r.pages)
 		p.at = max(ql.pageWant-1, 0)
-		if r.img != nil && p.at < len(p.frames) && r.page == ql.pageWant {
-			p.frames[p.at] = r.img
-		}
 	}
 	ql.play = p
 	return true
@@ -232,6 +229,9 @@ func (m *OS) quickLookPlayAfter() tea.Cmd {
 		return nil
 	}
 	cmd := m.quickLookPlayRead()
+	if !p.film && p.at < len(p.frames) && p.frames[p.at] == nil {
+		return cmd
+	}
 	if !p.ticking && m.quickLookPlayVisible() {
 		p.ticking = true
 		gen := p.gen
@@ -471,10 +471,13 @@ func (m *OS) quickLookPlayShow() {
 
 func (m *OS) quickLookPlayFrameAt(page int) bool {
 	p := m.quickLook.playOf()
-	if p == nil || p.film || page < 1 || page > len(p.frames) || p.frames[page-1] == nil {
+	if p == nil || p.film || page < 1 || page > len(p.frames) {
 		return false
 	}
 	p.at = page - 1
+	if p.frames[p.at] == nil {
+		return false
+	}
 	m.quickLookPlayShow()
 	return true
 }

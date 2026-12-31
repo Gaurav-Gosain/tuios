@@ -181,7 +181,10 @@ func (m *OS) renderCommandPalette() (string, overlay.Geometry, []overlayRowHit) 
 	}
 
 	count := ""
-	if len(filtered) > 0 && len(list) > visible {
+	_, command := commandLineQuery(m.paletteList.Query.String())
+	if command && !m.fileSearch && m.prompt.req == nil && len(filtered) > visible {
+		count = fmt.Sprintf("%d commands", len(filtered))
+	} else if len(filtered) > 0 && len(list) > visible {
 		kind := "commands"
 		switch {
 		case m.fileSearch:
@@ -199,13 +202,16 @@ func (m *OS) renderCommandPalette() (string, overlay.Geometry, []overlayRowHit) 
 		}
 	}
 	title := "Command Palette"
+	if _, only := helpQuery(m.paletteList.Query.String()); only && !m.fileSearch && m.prompt.req == nil {
+		title = "Search the help"
+	}
 	if m.fileSearch {
 		title = "Search files"
 		if m.fileSearchTruncated {
 			title = "Search files (partial)"
 		}
 	}
-	if strings.HasPrefix(m.paletteList.Query.String(), ":") && m.prompt.req == nil {
+	if _, command := commandLineQuery(m.paletteList.Query.String()); command && !m.fileSearch && m.prompt.req == nil {
 		title = "Run a tuios command"
 		visible = max(min(visible, len(list)), 1)
 	}
@@ -288,6 +294,9 @@ func (m *OS) paletteEmpty() string {
 	}
 	if keybinds, rest := splitPaletteKeybinds(m.paletteList.Query.String()); keybinds {
 		return keybindPaletteHint(rest)
+	}
+	if q, only := helpQuery(m.paletteList.Query.String()); only {
+		return helpEmpty(q)
 	}
 	return "No matching commands"
 }

@@ -1,7 +1,7 @@
 //go:build ignore
 
 // gentml.go writes the component list of skills/tuios/tml.md from the TML
-// catalog. go generate ./skills runs it before gen.go packs the archive.
+// catalog. go generate ./skills runs it before tarpack packs the archive.
 // TestTMLTopicMatchesCatalog fails when the two drift.
 package main
 

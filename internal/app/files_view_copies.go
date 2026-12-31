@@ -3,6 +3,7 @@ package app
 import (
 	"image/color"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -24,6 +25,7 @@ type filesJob struct {
 	ids             map[string]string
 	failed          map[string]string
 	noticed         bool
+	earlyNotices    []string
 	startsAt        time.Time
 }
 
@@ -70,6 +72,8 @@ func (m *OS) filesJobOfCopy(transferID string) *filesJob {
 func (m *OS) HandleFilesJobCall(msg filesJobCallMsg) tea.Cmd {
 	j := m.filesJobByID(msg.job)
 	if j != nil {
+		early := j.earlyNotices
+		j.earlyNotices = nil
 		switch {
 		case msg.call.Err != nil:
 			j.failed[msg.call.Name] = transferCallFailed(msg.call)
@@ -77,7 +81,7 @@ func (m *OS) HandleFilesJobCall(msg filesJobCallMsg) tea.Cmd {
 			id := msg.call.Row.ID
 			j.ids[msg.call.Name] = id
 			if i := m.transferRowIndex(id); i >= 0 && transferEnded(m.transfers.rows[i].State) {
-				if len(j.names) == 1 {
+				if len(j.names) == 1 && (j.move || m.transfers.rows[i].Kind != "dir" || slices.Contains(early, id)) {
 					j.noticed = true
 				}
 				m.transfersChanged()
@@ -123,10 +127,21 @@ func (m *OS) filesJobMaybeEnded(j *filesJob) tea.Cmd {
 		}
 	}
 	j.noticed = true
+	if len(j.names) == 1 && len(rows) == 1 && rows[0].Kind == "dir" && !j.move {
+		m.transferEndNotice(rows[0])
+		return nil
+	}
 	done, whole, skipped, checked := 0, 0, 0, true
 	partial := false
+	noun := "file"
+	folderConflict, folderFailed := false, false
 	var why string
 	for _, r := range rows {
+		if r.Kind == "dir" && !j.move {
+			noun = "item"
+			folderConflict = folderConflict || r.ConflictsSkipped > 0 || r.ConflictsLeft > 0
+			folderFailed = folderFailed || r.State == "failed"
+		}
 		switch r.State {
 		case "done":
 			whole++
@@ -147,6 +162,9 @@ func (m *OS) filesJobMaybeEnded(j *filesJob) tea.Cmd {
 		if why == "" {
 			why = text
 		}
+	}
+	if !partial && (folderFailed || folderConflict && why != "") {
+		why += " Check the destination."
 	}
 	verb := "Copied"
 	if j.move {
@@ -169,13 +187,17 @@ func (m *OS) filesJobMaybeEnded(j *filesJob) tea.Cmd {
 		}
 		m.ShowNotification(skippedAllText(what, skipped, place), "info", d)
 	case whole == len(j.names):
-		text := verb + " " + countOf(done, "file") + " to " + place + "."
+		text := verb + " " + countOf(done, noun) + " to " + place + "."
+		if folderConflict {
+			m.ShowNotification(text+some+" Check the destination.", "warning", d*2)
+			break
+		}
 		if checked {
 			text += " Checked."
 		}
 		m.ShowNotification(text+some, "success", d)
 	case done > 0:
-		m.ShowNotification(verb+" "+strconv.Itoa(done)+" of "+countOf(len(j.names), "file")+" to "+place+"."+some+" "+why, "warning", d*2)
+		m.ShowNotification(verb+" "+strconv.Itoa(done)+" of "+countOf(len(j.names), noun)+" to "+place+"."+some+" "+why, "warning", d*2)
 	case some != "":
 		m.ShowNotification(strings.TrimSpace(some+" "+why), "warning", d*2)
 	case why != "":

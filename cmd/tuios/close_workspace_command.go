@@ -34,7 +34,6 @@ func newCloseWorkspaceCommand() *cobra.Command {
 }
 
 func runCloseWorkspace(sessionName string, ws int, jsonOutput bool) error {
-	sessionName = paneSessionOr(sessionName)
 	t, err := dialSessionTarget(sessionName)
 	if err != nil {
 		return err

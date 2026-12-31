@@ -27,9 +27,10 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/trplink"
 )
 
-// AttachBacklog is how many bytes of attach messages the client keeps for a
-// server that has not acknowledged them.
+// AttachBacklog limits the bytes queued in each direction of an attach.
 const AttachBacklog = 16 << 20
+
+const maxQueuedMessages = 4096
 
 const maxPaneBuf = 4 << 20
 
@@ -152,6 +153,7 @@ type bridge struct {
 	mu        sync.Mutex
 	cond      *sync.Cond
 	queue     []trplink.Message
+	queueSize int
 	panes     map[string]*paneState
 	inputs    map[string]*inputLane
 	conn      transport.Conn
@@ -273,9 +275,13 @@ func (b *bridge) localMessage(msg *tuiosession.Message) {
 func (b *bridge) deliver(m trplink.Message) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	for !b.ended && len(b.queue) > 0 && (len(b.queue) >= maxQueuedMessages || b.queueSize+len(m.Data) > AttachBacklog) {
+		b.cond.Wait()
+	}
 	if b.ended {
 		return b.err
 	}
+	b.queueSize += len(m.Data)
 	b.queue = append(b.queue, m)
 	b.cond.Broadcast()
 	return nil
@@ -543,6 +549,8 @@ func (b *bridge) pump() {
 		if len(b.queue) > 0 {
 			m := b.queue[0]
 			if m.Pane == "" || b.pane(m.Pane).delivered >= m.PaneSeq {
+				b.queueSize -= len(m.Data)
+				b.queue[0] = trplink.Message{}
 				b.queue = b.queue[1:]
 				if m.Pane != "" && replacesScreen(m.Data) {
 					p := b.pane(m.Pane)

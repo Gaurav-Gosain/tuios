@@ -132,12 +132,14 @@ func runDoc(fs *flags, file string, src []byte, noCmd, allow, events, mine, own 
 	})
 	cancel()
 	host.Close()
+	if app.eventErr != nil {
+		fmt.Fprintln(sio.Err, "Could not write the event. Check the output file.", app.eventErr)
+		return Usage
+	}
 	if !app.closed {
 		return No
 	}
-	out, _ := json.Marshal(app.value)
-	fmt.Fprintf(sio.Out, "%s\n", out)
-	return OK
+	return sio.writeStatus(json.NewEncoder(sio.Out).Encode(app.value))
 }
 
 func openPage(address string) error {
@@ -185,6 +187,8 @@ type tmlApp struct {
 	known  map[string]bool
 	events io.Writer
 	theme  *token.Fitted
+
+	eventErr error
 
 	done   bool
 	closed bool
@@ -297,8 +301,11 @@ func (a *tmlApp) Update(ev ui.Event) ui.Action {
 			return did
 		case "emit":
 			if a.events != nil {
-				line, _ := json.Marshal(map[string]any{"event": e.Name, "value": e.Value})
-				fmt.Fprintf(a.events, "%s\n", line)
+				if err := json.NewEncoder(a.events).Encode(map[string]any{"event": e.Name, "value": e.Value}); err != nil {
+					a.eventErr = err
+					a.done = true
+					return did
+				}
 			}
 		case "run":
 			if !a.quiet {
@@ -373,7 +380,7 @@ func (a *tmlApp) loop(ctx context.Context, d *dataSource, real string) {
 		if d.file != "" {
 			out, err = readRows(real)
 		} else {
-			out, err = runCommand(ctx, shellLine(d.cmd), d.app)
+			out, err = runCommand(ctx, shellLine(d.cmd), true)
 		}
 		if ctx.Err() != nil {
 			return
@@ -548,12 +555,20 @@ func (a *tmlApp) start(ptr string, argv []string) {
 	if a.ctx.Err() != nil {
 		return
 	}
-	a.post(ptr, strings.TrimRight(string(out), "\n"))
+	a.finishRun(ptr, out, err)
+}
+
+func (a *tmlApp) finishRun(ptr string, out []byte, err error) {
+	msg := ""
 	if err != nil {
-		a.post(ptr+"_error", commandError(err, nil))
-	} else {
-		a.post(ptr+"_error", "")
+		msg = commandError(err, nil)
 	}
+	value, _ := json.Marshal(strings.TrimRight(string(out), "\n"))
+	issue, _ := json.Marshal(msg)
+	a.enqueue([]tml.Op{
+		{Op: "add", Path: ptr, Value: value},
+		{Op: "add", Path: ptr + "_error", Value: issue},
+	})
 	a.post(ptr+"_running", false)
 }
 
@@ -573,8 +588,12 @@ func (a *tmlApp) saveKept() {
 		return
 	}
 	news, err := a.kept.save(a.s.State())
+	if err == errFileBusy {
+		a.s.Say("Another save blocked your change. Change the value again to save it.")
+		return
+	}
 	if err != nil {
-		a.s.Say("Your last change is not saved. The disk is full or read-only.")
+		a.s.Say("Your last change is not saved. Check the disk space and file permissions.")
 		return
 	}
 	for key, v := range news {
@@ -627,7 +646,19 @@ func runCommand(ctx context.Context, argv []string, whole bool) ([]byte, error) 
 	c := exec.CommandContext(ctx, argv[0], argv[1:]...)
 	out := &tail{}
 	c.Stdout, c.Stderr = out, out
+	var diagnostics tail
+	if whole {
+		c.Stderr = &diagnostics
+	}
 	err := c.Run()
+	if whole {
+		if err != nil && len(diagnostics.Bytes()) > 0 {
+			return diagnostics.Bytes(), err
+		}
+		if err == nil && out.truncated {
+			return nil, fmt.Errorf("the command returned more than %d bytes. Make its output smaller", spinKeep)
+		}
+	}
 	return out.Bytes(), err
 }
 

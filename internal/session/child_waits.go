@@ -184,7 +184,11 @@ func (d *Daemon) noteChildWaitEvent(ev SessionEvent) {
 	case EventWindowClosed:
 		d.childWaitEnded(ev.Window, "its pane closed", nil)
 		d.leadMailMu.Lock()
-		delete(d.leadMail, ev.Window)
+		for key := range d.leadMail {
+			if pane, _, _ := strings.Cut(key, "\x00"); pane == ev.Window {
+				delete(d.leadMail, key)
+			}
+		}
 		d.leadMailMu.Unlock()
 		d.trustedRepos.windowClosed(ev.Window)
 	case EventAgentState, eventAttentionDetail:

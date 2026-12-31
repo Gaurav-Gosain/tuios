@@ -52,3 +52,51 @@ func TestAWaitOutlivesAPromptThatWasJustAnswered(t *testing.T) {
 		})
 	}
 }
+
+func TestReadWaitLosesTheIDWhileThePromptStaysQueued(t *testing.T) {
+	d, _, work, c, other, worker := queueFixture(t)
+	setAgentState(t, c, "work", worker, "working", "", "")
+	target, ok := findWindowStatePtr(work.GetState(), worker)
+	if !ok {
+		t.Fatal("the worker is missing")
+	}
+	ticket, verr := d.queuePrompt(work, target, &queueEntry{text: "first", by: queueByShell, origin: queueOrigin{kind: queueByShell}})
+	if verr != nil {
+		t.Fatal(verr)
+	}
+	for range sentPromptsKept - 1 {
+		d.notePrompt(work, other, "later")
+	}
+	if reply := d.promptAnswer(work, ticket.ID, waitForAnswer); reply.Prompt.Status != PromptAnswerQueued || reply.Prompt.Final {
+		t.Fatalf("expected a pending prompt at the history limit, got %+v", reply.Prompt)
+	}
+	cs := &connState{viaLink: true, linkPeer: "home", done: make(chan struct{})}
+	defer close(cs.done)
+	type reply struct {
+		result any
+		err    *verbError
+	}
+	ended := make(chan reply, 1)
+	go func() {
+		result, err := d.readAnswer(cs, "", worker, ticket.ID, waitForAnswer, 10000, false)
+		ended <- reply{result, err}
+	}()
+	eventually(t, "the read started", 2*time.Second, func() bool {
+		d.ends.mu.Lock()
+		defer d.ends.mu.Unlock()
+		return len(d.ends.reads) > 0
+	})
+	d.notePrompt(work, other, "one more")
+	select {
+	case got := <-ended:
+		if got.result != nil || got.err == nil || got.err.Code != ErrVerbInvalidParams {
+			t.Fatalf("expected an unknown prompt ID, got %+v and %v", got.result, got.err)
+		}
+	case <-time.After(3 * time.Second * testDeadlineScale):
+		t.Fatal("the read did not end after the prompt ID expired")
+	}
+	state, _ := d.queue.entryOf(worker, ticket.ID)
+	if state != queueWaiting || !work.holdsWindowID(worker) {
+		t.Fatal("the original prompt and the worker must both remain")
+	}
+}

@@ -1200,6 +1200,7 @@ type OS struct {
 	stackedOverlays  bool
 	wheelMoving      bool
 
+	configApplyGen     uint64
 	configApplyPending bool
 	configApplyTold    bool
 
@@ -1271,6 +1272,7 @@ type OS struct {
 	hits           frameHits
 	OverlayHits    []overlayPanelHit
 	OverlayDrag    overlayDragState
+	pickerWork     tea.Cmd
 	// OverlayZOrder is the stacking order of the currently-open draggable
 	// overlays, bottom to top. Clicking a panel moves it to the end (top).
 	OverlayZOrder []string
@@ -1899,7 +1901,7 @@ func (m *OS) Cleanup() {
 	}
 	m.flushSessionOrders(time.Second)
 	if m.settingsSaves != nil {
-		m.settingsSaves.flush()
+		_ = m.settingsSaves.flush()
 	}
 
 	m.stopSidebarSessions()

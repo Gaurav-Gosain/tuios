@@ -28,6 +28,7 @@ type ckKanban struct {
 	first  int
 	scroll map[string]int
 	cols   []kbCol
+	y0, y1 int
 	drag   *kbDrag
 	add    *kbNewCard
 	pv     kbPreview
@@ -44,8 +45,8 @@ type kbDrag struct {
 }
 
 type kbNewCard struct {
-	session, stage string
-	ed             *composer.Model
+	session, stage, host string
+	ed                   *composer.Model
 }
 
 type kbPlace struct {
@@ -54,6 +55,7 @@ type kbPlace struct {
 }
 
 type ckCardMsg struct {
+	host   string
 	row    session.TaskRow
 	err    error
 	failed string
@@ -210,10 +212,10 @@ func (m *OS) kanbanSetStage(c session.TaskRow, stage string) tea.Cmd {
 	if !ok {
 		return nil
 	}
-	call := m.inboxActCaller()
+	call, host := m.inboxActCaller(), m.AttachedHost
 	return func() tea.Msg {
 		raw, err := call("set-task-stage", map[string]any{"session": c.Session, "id": c.ID, "stage": stage, "human_nonce": nonce}, 5*time.Second)
-		msg := ckCardMsg{err: err, failed: "The card did not move: "}
+		msg := ckCardMsg{host: host, err: err, failed: "The card did not move: "}
 		if err == nil {
 			msg.err = jsonx.Unmarshal(raw, &msg.row)
 		}
@@ -222,6 +224,9 @@ func (m *OS) kanbanSetStage(c session.TaskRow, stage string) tea.Cmd {
 }
 
 func (m *OS) applyCardReply(msg ckCardMsg) {
+	if msg.host != m.AttachedHost {
+		return
+	}
 	ck := &m.Inbox.ck
 	if msg.err != nil {
 		m.ShowNotification(msg.failed+printableTitle(inboxActErr(msg.err, m.AttachedHost)), "error", m.Settings.NotificationDuration)
@@ -250,6 +255,10 @@ func (m *OS) kanbanNewCard() tea.Cmd {
 		m.ShowNotification("A new card goes to the session you are attached to. Attach to a session to add one.", "info", m.Settings.NotificationDuration)
 		return nil
 	}
+	if !m.kanbanDrawable() {
+		m.ShowNotification("This view has no board. Open the board on the target machine to add a card.", "info", m.Settings.NotificationDuration)
+		return nil
+	}
 	stage := session.TaskStageTodo
 	if r, ok := m.cockpitSelected(); ok && session.TaskStages[r.group] != session.TaskStageDone {
 		stage = session.TaskStages[r.group]
@@ -260,7 +269,7 @@ func (m *OS) kanbanNewCard() tea.Cmd {
 		}
 	}
 	ed := newLineEditor(200, "Type the title. Press enter to add the card.")
-	ck.kb.add = &kbNewCard{session: sess, stage: stage, ed: ed}
+	ck.kb.add = &kbNewCard{session: sess, stage: stage, host: m.AttachedHost, ed: ed}
 	m.kanbanFocusColumn(slices.Index(session.TaskStages, stage))
 	m.cockpitTouch()
 	return nil
@@ -303,6 +312,10 @@ func (m *OS) CockpitNewCardPaste(text string) {
 func (m *OS) kanbanAddSend() tea.Cmd {
 	ck := &m.Inbox.ck
 	a := ck.kb.add
+	if a.host != m.AttachedHost {
+		m.ShowNotification("The machine changed. Return to the original machine or press Esc to cancel.", "warning", m.Settings.NotificationDuration)
+		return nil
+	}
 	nonce, signed := m.signedNonce()
 	if !signed {
 		return nil
@@ -316,10 +329,10 @@ func (m *OS) kanbanAddSend() tea.Cmd {
 	if title == "" {
 		return nil
 	}
-	call := m.inboxActCaller()
+	call, host := m.inboxActCaller(), m.AttachedHost
 	return func() tea.Msg {
 		raw, err := call("add-task", map[string]any{"session": a.session, "title": title, "stage": a.stage, "human_nonce": nonce}, 5*time.Second)
-		msg := ckCardMsg{err: err, failed: "The card was not added: ", focus: true}
+		msg := ckCardMsg{host: host, err: err, failed: "The card was not added: ", focus: true}
 		if err == nil {
 			msg.err = jsonx.Unmarshal(raw, &msg.row)
 		}
@@ -410,6 +423,14 @@ func (m *OS) kanbanColumnAt(x int) int {
 	return -1
 }
 
+func (m *OS) kanbanDropAt(x, y int) int {
+	kb := &m.Inbox.ck.kb
+	if !m.kanbanOn() || !m.kanbanDrawable() || y < kb.y0 || y >= kb.y1 {
+		return -1
+	}
+	return m.kanbanColumnAt(x)
+}
+
 func (m *OS) kanbanDragTo(x, y int) bool {
 	d := m.Inbox.ck.kb.drag
 	if d == nil {
@@ -420,7 +441,7 @@ func (m *OS) kanbanDragTo(x, y int) bool {
 	}
 	d.x, d.y = x, y
 	d.moving = d.moving || x != d.x0 || y != d.y0
-	d.over = m.kanbanColumnAt(x)
+	d.over = m.kanbanDropAt(x, y)
 	m.Inbox.ck.hover = ""
 	m.cockpitTouch()
 	return true
@@ -446,7 +467,7 @@ func (m *OS) CockpitRelease(x, y int) (tea.Cmd, bool) {
 	if !d.moving || !m.ShowInbox {
 		return nil, false
 	}
-	g := m.kanbanColumnAt(x)
+	g := m.kanbanDropAt(x, y)
 	if g < 0 {
 		return nil, true
 	}
@@ -655,12 +676,17 @@ func (m *OS) drawKanban(c *ckCanvas, l ckLook, y0, y1, top, width int) {
 	}
 	cur := 0
 	for i, h := range heads {
-		if selOK && h.group == sel.group {
+		if kb.add != nil {
+			if session.TaskStages[h.group] == kb.add.stage {
+				cur = i
+			}
+		} else if selOK && h.group == sel.group {
 			cur = i
 		}
 	}
 	places, left, right := m.kanbanPlace(heads, cur, width)
 	kb.cols = kb.cols[:0]
+	kb.y0, kb.y1 = top+y0, top+y1
 	if kb.scroll == nil {
 		kb.scroll = map[string]int{}
 	}

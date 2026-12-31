@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/Gaurav-Gosain/tuios/internal/pathroot"
 
@@ -398,6 +399,19 @@ func (m *OS) yankMultiCopy(panes []MultiCopyPane, skipped int, pipe *config.Copy
 	return m.writeMultiCopy(mc.Format, panes, skipped, pipe)
 }
 
+func (m *OS) AppendMultiCopy(panes []MultiCopyPane, reads map[int]CopySource, line bool) tea.Cmd {
+	format := m.MultiCopy.Format
+	add := func(panes []MultiCopyPane) tea.Cmd {
+		return m.AppendToNewestBuffer(vt.StripSixelMarkers(FormatMultiCopy(format, panes)), line)
+	}
+	if len(reads) == 0 {
+		return add(panes)
+	}
+	r := multiCopyRead(panes, reads, add)
+	r.Keys = true
+	return m.ReadCopy(r)
+}
+
 func (m *OS) flashMultiCopy(panes []MultiCopyPane) {
 	var flash []*terminal.Window
 	for _, p := range panes {
@@ -410,7 +424,7 @@ func (m *OS) flashMultiCopy(panes []MultiCopyPane) {
 
 func (m *OS) writeMultiCopy(format string, panes []MultiCopyPane, skipped int, pipe *config.CopyPipeBinding) tea.Cmd {
 	text := vt.StripSixelMarkers(FormatMultiCopy(format, panes))
-	msg := fmt.Sprintf("Copied %s as %s (%d characters).", paneCount(len(panes)), format, len(text))
+	msg := fmt.Sprintf("Copied %s as %s (%d characters).", paneCount(len(panes)), format, utf8.RuneCountInString(text))
 	if skipped > 0 {
 		msg += fmt.Sprintf(" %s had no selection.", paneCount(skipped))
 	}

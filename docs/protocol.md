@@ -2128,7 +2128,7 @@ Named holds that every session of the daemon sees, such as a quiet window for ti
 
 ### Other verbs
 
-[`agent-message-receipts`](protocol-verbs.md#agent-message-receipts), [`agent-preset`](protocol-verbs.md#agent-preset), [`agent-readiness`](protocol-verbs.md#agent-readiness), [`clear-history`](protocol-verbs.md#clear-history), [`close-pane`](protocol-verbs.md#close-pane), [`daemon-upgrade`](protocol-verbs.md#daemon-upgrade), [`daemon-upgrade-check`](protocol-verbs.md#daemon-upgrade-check), [`delegate`](protocol-verbs.md#delegate), [`delete-buffer`](protocol-verbs.md#delete-buffer), [`drop-files`](protocol-verbs.md#drop-files), [`exec`](protocol-verbs.md#exec), [`file-abort`](protocol-verbs.md#file-abort), [`file-check`](protocol-verbs.md#file-check), [`get-keep-awake`](protocol-verbs.md#get-keep-awake), [`get-note`](protocol-verbs.md#get-note), [`host-speed-test`](protocol-verbs.md#host-speed-test), [`judge-fan`](protocol-verbs.md#judge-fan), [`link-peer`](protocol-verbs.md#link-peer), [`list-buffers`](protocol-verbs.md#list-buffers), [`list-pipe-panes`](protocol-verbs.md#list-pipe-panes), [`list-push`](protocol-verbs.md#list-push), [`list-recordings`](protocol-verbs.md#list-recordings), [`list-routes`](protocol-verbs.md#list-routes), [`mark-recording`](protocol-verbs.md#mark-recording), [`open-pane`](protocol-verbs.md#open-pane), [`open-tree-stream`](protocol-verbs.md#open-tree-stream), [`pane-agent`](protocol-verbs.md#pane-agent), [`pane-calls`](protocol-verbs.md#pane-calls), [`pane-cwd`](protocol-verbs.md#pane-cwd), [`pane-kitty-medium`](protocol-verbs.md#pane-kitty-medium), [`pane-ports`](protocol-verbs.md#pane-ports), [`paste-buffer`](protocol-verbs.md#paste-buffer), [`paste-pane-image`](protocol-verbs.md#paste-pane-image), [`pipe-pane`](protocol-verbs.md#pipe-pane), [`place-agent`](protocol-verbs.md#place-agent), [`plugin-cell`](protocol-verbs.md#plugin-cell), [`plugin-confirm`](protocol-verbs.md#plugin-confirm), [`plugin-notify`](protocol-verbs.md#plugin-notify), [`port-connect`](protocol-verbs.md#port-connect), [`rail-pane`](protocol-verbs.md#rail-pane), [`read-dir`](protocol-verbs.md#read-dir), [`record-pane`](protocol-verbs.md#record-pane), [`remove-push`](protocol-verbs.md#remove-push), [`report-program-status`](protocol-verbs.md#report-program-status), [`resize-pane`](protocol-verbs.md#resize-pane), [`resize-window`](protocol-verbs.md#resize-window), [`retry-host`](protocol-verbs.md#retry-host), [`run-task-verify`](protocol-verbs.md#run-task-verify), [`set-agent-quiet`](protocol-verbs.md#set-agent-quiet), [`set-buffer`](protocol-verbs.md#set-buffer), [`set-fan-verdict`](protocol-verbs.md#set-fan-verdict), [`set-keep-awake`](protocol-verbs.md#set-keep-awake), [`set-note`](protocol-verbs.md#set-note), [`set-session-order`](protocol-verbs.md#set-session-order), [`set-task-dispatch`](protocol-verbs.md#set-task-dispatch), [`show-buffer`](protocol-verbs.md#show-buffer), [`speed-test`](protocol-verbs.md#speed-test), [`stop-pipe-pane`](protocol-verbs.md#stop-pipe-pane), [`stop-recording`](protocol-verbs.md#stop-recording), [`swap-window`](protocol-verbs.md#swap-window), [`tml-close`](protocol-verbs.md#tml-close), [`tml-get`](protocol-verbs.md#tml-get), [`tml-input`](protocol-verbs.md#tml-input), [`tml-list`](protocol-verbs.md#tml-list), [`tml-open`](protocol-verbs.md#tml-open), [`tml-patch`](protocol-verbs.md#tml-patch), [`tml-place`](protocol-verbs.md#tml-place), [`tml-replace`](protocol-verbs.md#tml-replace), [`tml-validate`](protocol-verbs.md#tml-validate), [`transfer-answer`](protocol-verbs.md#transfer-answer), [`transfer-cancel`](protocol-verbs.md#transfer-cancel), [`transfer-clear`](protocol-verbs.md#transfer-clear), [`transfer-resume`](protocol-verbs.md#transfer-resume), [`wait-dir`](protocol-verbs.md#wait-dir), [`zoom-window`](protocol-verbs.md#zoom-window).
+[`agent-message-receipts`](protocol-verbs.md#agent-message-receipts), [`agent-preset`](protocol-verbs.md#agent-preset), [`agent-readiness`](protocol-verbs.md#agent-readiness), [`clear-history`](protocol-verbs.md#clear-history), [`close-pane`](protocol-verbs.md#close-pane), [`daemon-upgrade`](protocol-verbs.md#daemon-upgrade), [`daemon-upgrade-check`](protocol-verbs.md#daemon-upgrade-check), [`delegate`](protocol-verbs.md#delegate), [`delete-buffer`](protocol-verbs.md#delete-buffer), [`drop-files`](protocol-verbs.md#drop-files), [`exec`](protocol-verbs.md#exec), [`file-abort`](protocol-verbs.md#file-abort), [`file-check`](protocol-verbs.md#file-check), [`get-keep-awake`](protocol-verbs.md#get-keep-awake), [`get-note`](protocol-verbs.md#get-note), [`host-speed-test`](protocol-verbs.md#host-speed-test), [`judge-fan`](protocol-verbs.md#judge-fan), [`link-peer`](protocol-verbs.md#link-peer), [`list-buffers`](protocol-verbs.md#list-buffers), [`list-pipe-panes`](protocol-verbs.md#list-pipe-panes), [`list-push`](protocol-verbs.md#list-push), [`list-recordings`](protocol-verbs.md#list-recordings), [`list-routes`](protocol-verbs.md#list-routes), [`mark-recording`](protocol-verbs.md#mark-recording), [`open-pane`](protocol-verbs.md#open-pane), [`open-tree-stream`](protocol-verbs.md#open-tree-stream), [`pane-agent`](protocol-verbs.md#pane-agent), [`pane-calls`](protocol-verbs.md#pane-calls), [`pane-cwd`](protocol-verbs.md#pane-cwd), [`pane-kitty-medium`](protocol-verbs.md#pane-kitty-medium), [`pane-ports`](protocol-verbs.md#pane-ports), [`paste-buffer`](protocol-verbs.md#paste-buffer), [`paste-pane-image`](protocol-verbs.md#paste-pane-image), [`pipe-pane`](protocol-verbs.md#pipe-pane), [`place-agent`](protocol-verbs.md#place-agent), [`plugin-cell`](protocol-verbs.md#plugin-cell), [`plugin-confirm`](protocol-verbs.md#plugin-confirm), [`plugin-notify`](protocol-verbs.md#plugin-notify), [`port-connect`](protocol-verbs.md#port-connect), [`rail-pane`](protocol-verbs.md#rail-pane), [`read-dir`](protocol-verbs.md#read-dir), [`record-pane`](protocol-verbs.md#record-pane), [`remove-push`](protocol-verbs.md#remove-push), [`report-program-status`](protocol-verbs.md#report-program-status), [`report-result`](protocol-verbs.md#report-result), [`preview-result`](protocol-verbs.md#preview-result), [`resize-pane`](protocol-verbs.md#resize-pane), [`resize-window`](protocol-verbs.md#resize-window), [`retry-host`](protocol-verbs.md#retry-host), [`run-task-verify`](protocol-verbs.md#run-task-verify), [`set-agent-quiet`](protocol-verbs.md#set-agent-quiet), [`set-buffer`](protocol-verbs.md#set-buffer), [`set-fan-verdict`](protocol-verbs.md#set-fan-verdict), [`set-keep-awake`](protocol-verbs.md#set-keep-awake), [`set-note`](protocol-verbs.md#set-note), [`set-session-order`](protocol-verbs.md#set-session-order), [`set-task-dispatch`](protocol-verbs.md#set-task-dispatch), [`show-buffer`](protocol-verbs.md#show-buffer), [`speed-test`](protocol-verbs.md#speed-test), [`stop-pipe-pane`](protocol-verbs.md#stop-pipe-pane), [`stop-recording`](protocol-verbs.md#stop-recording), [`swap-window`](protocol-verbs.md#swap-window), [`tml-close`](protocol-verbs.md#tml-close), [`tml-get`](protocol-verbs.md#tml-get), [`tml-input`](protocol-verbs.md#tml-input), [`tml-list`](protocol-verbs.md#tml-list), [`tml-open`](protocol-verbs.md#tml-open), [`tml-patch`](protocol-verbs.md#tml-patch), [`tml-place`](protocol-verbs.md#tml-place), [`tml-replace`](protocol-verbs.md#tml-replace), [`tml-validate`](protocol-verbs.md#tml-validate), [`transfer-answer`](protocol-verbs.md#transfer-answer), [`transfer-cancel`](protocol-verbs.md#transfer-cancel), [`transfer-clear`](protocol-verbs.md#transfer-clear), [`transfer-resume`](protocol-verbs.md#transfer-resume), [`wait-dir`](protocol-verbs.md#wait-dir), [`zoom-window`](protocol-verbs.md#zoom-window).
 
 ## Examples
 
@@ -2185,7 +2185,7 @@ printf '{"verb":"subscribe","params":{"types":["bell","window-exit"]}}\n' | nc -
 | `forbidden` | The caller may not do what it asked. A process inside a pane of this daemon cannot send or ask as `human`, and a machine linked to this one cannot call what its link policy does not grant; the hint names the capability and the `[hosts]` table that grants it. Nothing was done. |
 | `protocol_mismatch` | The caller's protocol version is outside the range this daemon serves. Only `hello` produces it. |
 | `unknown_host` | No host by that name is configured. Host names are matched exactly. |
-| `host_unreachable` | The host is configured and is not answering: its link is down, or the far side does not reply. Nothing was queued; only `send-agent-message` with `host` keeps a message for a host that is down, and it answers `queued` instead of this. A write to a window on another machine whose link is being restored also answers it. |
+| `host_unreachable` | The host is configured and is not answering: its link is down, or the far side does not reply. Check the remote queue before retrying. Only `send-agent-message` with `host` keeps a message for a host that is down, and it answers `queued` instead of this. A write to a window on another machine whose link is being restored also answers it. |
 | `host_refused` | The host's link is up and cannot take another connection. |
 | `unknown_pane` | This daemon is not running a pane with that id. |
 | `upgrade_refused` | `daemon-upgrade` did not start: the new binary failed the preflight, the daemon holds something a live upgrade cannot hand over (a pane on another machine, a running fan check, a capturing popup, a hook or a plugin command), or this platform cannot hand off. Nothing was changed. The message says which. |
@@ -2584,7 +2584,7 @@ What a restricted connection may call:
 | open | `hello`, `list-verbs`, `unsubscribe`, `restrict-connection`, `artifact-list`, `list-keys`, `pane-grants`, `tml-get`, `tml-validate`, `check-hold`, `list-holds`, `trp-pin`, `rex-pane`, `request-access`, `restrict-to-grants` (refused once the connection is restricted) | allowed | allowed |
 | across sessions | `list-sessions`, `list-clients`, `list-attention`, `list-slow-commands`, `list-conversations`, `list-worktrees`, `list-hosts`, `list-host-sessions`, `list-host-agents`, `list-rex`, `list-themes`, `list-glyphs`, `list-hooks`, `get-keep-awake`, `list-recordings`, `list-pipe-panes`, `list-routes`, `search-panes` | `forbidden` | allowed |
 | read one session | `session-info`, `list-windows`, `get-window`, `list-workspaces`, `layout-tree`, `capture-pane`, `get-agent-state`, `list-agents`, `crew-map`, `wait-for`, `subscribe`, `peek-prompt`, `read-agent`, `read-agent-messages`, `explain-agent-screen`, `list-options`, `get-option`, `stash-list`, `stash-get`, `ssh-agent-path`, `display-env`, `agent-activity`, `agent-message-receipts`, `checkpoint-diff`, `command-history`, `time-marks`, `compare-fan`, `get-approval`, `get-note`, `get-task`, `get-task-attachment`, `get-task-dispatch`, `list-checkpoints`, `list-ports`, `list-queued`, `list-tasks`, `review-diff`, `ship-status`, `stream-pane`, `report-viewer`, `tml-list`, `list-programs`, `pane-history`, `pane-usage` | session in reach | allowed |
-| own pane's record | `set-agent-state`, `set-agent-meta`, `set-agent-session`, `report-agent-activity`, `agent-hook-event`, `agent-statusline-event`, `report-program-status`, `agent-mail-notice`, `ask-human`, `askpass`, `prompt`, `mark-recording` | own pane only | allowed |
+| own pane's record | `set-agent-state`, `set-agent-meta`, `set-agent-session`, `report-agent-activity`, `agent-hook-event`, `agent-statusline-event`, `report-program-status`, `report-result`, `agent-mail-notice`, `ask-human`, `askpass`, `prompt`, `mark-recording` | own pane only | allowed |
 | mail and stash | `send-agent-message`, `stash-put`, `take-hold`, `release-hold`, `hold-thing` | session in reach, sent as the own pane | allowed |
 | type into a pane | `send-text`, `send-keys`, `steer-agent`, `stop-turn`, `ask-agent`, `respond`, `run`, `cancel-queued`, `clear-history`, `queue-prompt`, `restore-checkpoint`, `review-note`, `send-review`, `set-note`, `ship-commit`, `ship-merge`, `ship-pr`, `ship-push`, `tml-close`, `tml-open`, `tml-patch`, `tml-replace` | session in reach | `forbidden` |
 | start sessions | `fan`, `start-agent`, `agent-preset`, `agent-readiness`, `delegate`, `judge-fan`, `place-agent`, `run-task-verify`, `set-fan-verdict`, `verify-fan` | needs a pane; `start-agent` opens its pane in a session in reach | `forbidden` |
@@ -4446,8 +4446,8 @@ What it refuses, with nothing typed:
   that `run` returns this error at once rather than at its timeout, and says
   the command was typed. bash needs 4.4 or newer for the bash recipe's C mark.
 - `not_at_prompt`: a command is running in the pane. The message names it, and
-  the hint is the `wait-for command-finished` call with the pane's
-  `command_seq`. Another `run` in the same pane that has not ended yet is
+  the hint gives `wait-for command-finished` with `command_id` when the shell
+  marks the start. Otherwise it gives `command_seq`. Another `run` in the same pane that has not ended yet is
   refused the same way, with the message "another run is typing or running",
   so two callers sharing a pane never type into one line: a pane runs one
   `run` at a time.
@@ -4458,7 +4458,7 @@ What it refuses, with nothing typed:
 Response:
 
 ```json
-{"result": {"type": "command_result", "session": "work", "window": "4f1c...", "cmdline": "go test ./...", "exit_code": 1, "duration_ms": 8123, "command_seq": 5, "output": "--- FAIL: TestX ...", "truncated": false}}
+{"result": {"type": "command_result", "session": "work", "window": "4f1c...", "cmdline": "go test ./...", "exit_code": 1, "duration_ms": 8123, "command_seq": 5, "command_id": "pty-id:5", "output": "--- FAIL: TestX ...", "truncated": false}}
 ```
 
 `exit_code` is omitted when the shell sent no status, which bash integrations
@@ -4468,9 +4468,11 @@ was cut or its start had already left the scrollback. `cmdline` is the command
 line as the shell showed it, cut to 512 bytes, with likely secrets masked the
 way an Inbox summary is.
 
-A timeout returns `timeout` with a hint naming `wait-for command-finished`
-with the `command_seq` from before the command, which matches as soon as it
-finishes, or at once if it already has.
+After a timeout, use the wait in the hint. A start mark gives an exact
+`command_id`. Without a start mark, the hint gives the earlier count
+`command_seq`. Check the pane before you run the command again.
+If a later command replaces the output, `run` returns `condition_failed`.
+If the shell omits the finish mark, `run` returns empty output with `truncated`.
 
 `run` grants nothing that `send-text` and `capture-pane` do not: a caller that
 can type into a pane and read it back can already do all of it. What it adds is
@@ -7208,6 +7210,35 @@ Response:
 `get-agent-state` and each `list-agents` entry carry the same `meta` object,
 and `subagents`, the count `meta`'s `subagents` key states, as a number.
 
+### report-result and preview-result
+
+A local tool can report one result per marked shell command. Read
+`command_id` from `list-windows` while the tool runs. Use the full
+`window_id`. Close the log. Send the record on standard input with
+`tuios call report-result -` from the same pane.
+
+```json
+{"session":"work","window":"pane-id","command_id":"pty-id:1","exit_code":7,"duration_ms":85,"log_path":"/work/build.log","log_bytes":6,"log_complete":true}
+```
+
+Omit `exit_code` for an unknown status. Set `log_complete` only if all
+writes and the close succeeded. An incomplete log leaves the exit code
+unchanged. The pane title shows the latest report until another report
+replaces it or the pane closes. The daemon keeps no report across a restart
+or live upgrade.
+
+Use an absolute path below the pane's starting folder or managed worktree.
+The pane needs the files grant. The daemon rejects links and checks the
+length. It records the file identity and a digest of the preview at report
+time. The tool owns the full log.
+
+Select **Open result log** in the command palette. The local client calls
+`preview-result` with the result ID and its attachment nonce. Files shows
+up to 256 KiB of UTF-8 text from the checked file. The daemon checks the
+identity, length and preview bytes again. If the log is missing or changed,
+the preview shows the report and a warning. The daemon does not add the log
+path or content to pane titles, notifications or history.
+
 ### report-program-status
 
 Apply one OSC 7501 report, the Program Status Protocol, to a pane. The daemon
@@ -9288,9 +9319,14 @@ including across restarts. It keeps up to 4096 IDs in total. When the
 history is full, the daemon removes the oldest ID of a sender with the
 most IDs.
 
-Omit `client_id` when you use `host`. Check `list-verbs` before sending
-`client_id` to an older daemon. A daemon that does not support the parameter
-returns `invalid_params`.
+With `host`, the daemon forwards your ID or creates one for the request.
+It tries once more with that ID if the reply is lost and time remains.
+A live upgrade carries the ID history with the queue.
+Linked mail uses `delivery_id` and keeps the last 2048 receipts.
+Use a unique ID for each message, even across sessions.
+
+If an older host rejects the ID parameter, the sender tries once without it.
+That send has no retry protection. Check the destination if its reply is lost.
 
 `host` names a machine from `[hosts]`: the message is for a pane there. This
 daemon passes it, with its parts, to that machine's daemon over the link, on
@@ -9840,7 +9876,7 @@ for `window-output`), `idle` (quiet-period milliseconds, for `window-idle`;
 default 500), `until` (agent state names, comma-separated, for `agent-state`),
 `thread` (any message id in a thread, to narrow `agent-message` to that
 thread), `any_session` (bool, for `agent-state` only: watch every session and
-take no `session` or `window`), `command_seq` (for `command-finished` with a
+take no `session` or `window`), `command_seq` or `command_id` (for `command-finished` with a
 `window`), `select` (a selector, for `agent-state` only:
 watch the agent panes it matches in every session, including panes that open
 during the wait; takes no `session`, `window` or `any_session`), `every` (bool,
@@ -9883,15 +9919,22 @@ Conditions:
   narrows either form to one thread. The result names the message (`message_id`,
   `kind`, `from`, `subject`) and never carries its body: read it with
   `read-agent-messages`.
-- `command-finished` resolves when a shell that marks its commands with OSC
-  133 finishes one. With `window` it watches that pane: the next command to
-  finish after the wait starts, or with `command_seq` N the first once the
-  pane has finished more than N, which matches at once when that already
-  happened. Read N from `list-windows` before starting the command and the
-  wait cannot miss it. It fails with `pty_not_found` if the pane's shell
-  exits. Without `window` any pane in the session matches, and `command_seq`
-  is `invalid_params`. The result carries `window`, `cmdline`, `exit_code`
-  (omitted when the shell sent none), `duration_ms` and `command_seq`.
+- `command-finished` waits for shell integration marks (OSC 133). Without
+  `window`, the next finish in the session matches. With `window`, give
+  at most one of these parameters.
+  - `command_seq` matches any count above the given count. If several
+    commands already finished, the daemon returns the latest one.
+  - `command_id` matches only the command with this ID. Copy it from
+    `list-windows` or `run`. The ID identifies a command the shell marked,
+    including one with an empty command line. `command_running` in
+    `list-windows` is true until the command ends. After a reconnect,
+    repeat the wait with the same ID. The next start expires the ID.
+    A different command or a replacement pane returns `condition_failed`.
+    The daemon does not reserve IDs for future commands.
+  - With neither parameter, the next finish in the pane matches.
+  A shell exit during the wait returns `pty_not_found`. The result includes
+  `window`, `cmdline`, `duration_ms`, `command_seq` and `command_id`.
+  The daemon omits `exit_code` when the shell sends no status.
 - `hold-released` resolves when no one holds the hold `name`: at once when it
   is free, else when its holder releases it, its ttl ends or its holder pane
   closes. The result carries `name` and `was_held`. A timeout names the holder

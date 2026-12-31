@@ -37,6 +37,8 @@ func (m *OS) FilesAction(act string) tea.Cmd {
 		m.FilesStartPrompt(false)
 	case config.ActionFilesFind:
 		return m.FilesFind()
+	case config.ActionFilesQuickLook:
+		return m.FilesToggleLook()
 	case config.ActionFilesFill:
 		if m.QuickLookOpen() {
 			m.QuickLookFullSize()

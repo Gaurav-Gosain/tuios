@@ -181,7 +181,11 @@ func fetchTimeLabels(req scrollbackCaptureRequest, clientSB int) ([]timemarks.La
 
 func (m *OS) handleTimeMarksMsg(msg timeMarksMsg) tea.Cmd {
 	p := m.timeMarks.panes[msg.window]
-	if p == nil || !m.Settings.TimeMarks {
+	if !m.Settings.TimeMarks {
+		delete(m.timeMarks.panes, msg.window)
+		return nil
+	}
+	if p == nil {
 		return nil
 	}
 	p.inFlight = false

@@ -72,6 +72,7 @@ func (s *Select) report(f *ui.Frame, r cell.Rect) {
 	}
 	if s.IsOpen() {
 		nd.Flags |= ui.NodeOpen
+		nd.Cursor = s.menu.Cursor
 	}
 	items := make([]ui.Item, min(len(s.Options), maxItems))
 	for i := range items {

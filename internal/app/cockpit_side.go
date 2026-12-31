@@ -483,10 +483,13 @@ func (m *OS) CockpitSideWanted() tea.Cmd {
 }
 
 func (m *OS) cockpitSideWantedRest() tea.Cmd {
-	if !m.Inbox.ck.cpWant && !m.Inbox.ck.cardWant {
-		return nil
+	ck := &m.Inbox.ck
+	load := ck.dispatchLoad
+	ck.dispatchLoad = nil
+	if !ck.cpWant && !ck.cardWant {
+		return load
 	}
-	return m.CockpitSideFetch()
+	return batchCmds(load, m.CockpitSideFetch())
 }
 
 func (m *OS) applyCheckpoints(msg ckCheckpointsMsg) {

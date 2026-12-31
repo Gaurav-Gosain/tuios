@@ -228,7 +228,7 @@ func (r *KeybindRegistry) leaderClashesFrom(bindings []Binding) []LeaderClash {
 	leaderForm := lookupForm(leader)
 	var out []LeaderClash
 	for _, b := range bindings {
-		if b.Unbound || b.Shadowed || lookupForm(b.Press) != leaderForm ||
+		if b.Unbound || (b.Shadowed && b.ShadowedBy != LeaderAction) || lookupForm(b.Press) != leaderForm ||
 			b.Scope != ScopeGlobal && b.Scope != ScopeWindowMode && b.Scope != ScopeTerminalMode {
 			continue
 		}

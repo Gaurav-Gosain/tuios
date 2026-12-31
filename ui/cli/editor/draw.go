@@ -28,6 +28,9 @@ func layout(w, h int, trying, panel, ask bool) geometry {
 	if h < 30 || w < 90 {
 		g.pad, g.top, g.hint = 1, 0, h-1
 		y, bottom = 1, h-1
+		if !trying {
+			y = 2
+		}
 		if h >= 24 {
 			y, bottom = 2, h-2
 		}
@@ -135,6 +138,9 @@ func (e *Editor) Draw(f *ui.Frame) {
 		}
 		e.drawSide()
 	}
+	if e.mode == building && e.geo.list.W == 0 && e.focus == onList && e.drag == nil && e.menu == nil {
+		e.drawList()
+	}
 	if e.hasWish() {
 		e.drawWish()
 	}
@@ -154,10 +160,18 @@ func (e *Editor) hit(r cell.Rect, id string, tile int, do func()) {
 func (e *Editor) drawTop() {
 	p, g, h := &e.p, e.geo, e.p.h
 	x := g.pad + 2
+	if e.naming() {
+		x += p.text(x, g.top, "App name", h.ink, true) + 2
+		p.field(e.typing.f, x, g.top, g.w-g.pad-x-2)
+		return
+	}
 	right := g.w - g.pad
+	compact := e.opt.Make != nil && g.w < 57
 	if e.opt.Make != nil {
 		label := "  Make my app  "
-		if g.w < 100 {
+		if compact {
+			label = " Make "
+		} else if g.w < 100 {
 			label = " Make my app "
 		}
 		right -= len(label) + 2
@@ -165,12 +179,22 @@ func (e *Editor) drawTop() {
 		e.hit(cell.Rect{X: right, Y: g.top, W: len(label) + 2, H: 1}, "make", -1, e.make)
 	}
 	mid, most := max(g.w/2-9, x+16), 24
-	if g.w < 100 {
+	modes := [...]string{" Build ", " Try it "}
+	if compact {
+		modes = [...]string{"Build", "Try"}
+		x, mid = g.pad+1, right-14
+	} else if g.w < 100 {
 		mid, most = max(mid, right-22), 12
 	}
 	state, ink := "saved", h.dim
-	if !e.saved {
+	w, _ := e.side.(*whenPressed)
+	switch {
+	case !e.saved:
 		state, ink = "not saved", h.coral
+	case e.pasting() || e.wish.look:
+		state = "preview"
+	case e.typing != nil || e.grid != nil && e.grid.f != nil || w != nil && w.f != nil:
+		state = "editing"
 	}
 	steps := []struct {
 		name string
@@ -181,7 +205,19 @@ func (e *Editor) drawTop() {
 		steps = nil
 	}
 	room := mid - x - len(state) - 4 - 8*len(steps)
-	x += p.text(x, g.top, cut(e.title(), room), h.ink, true) + 2
+	label := cut(e.title(), room)
+	if e.mode == building && e.side == nil && !e.wish.look {
+		r := cell.Rect{X: x, Y: g.top, W: ui.Width(label), H: 1}
+		e.hit(r, "title", -1, e.renameApp)
+		if inRect(r, e.mx, e.my) {
+			p.over(x, g.top, label, h.on, h.green, true)
+		} else {
+			p.text(x, g.top, label, h.ink, true)
+		}
+	} else {
+		p.text(x, g.top, label, h.ink, true)
+	}
+	x += ui.Width(label) + 2
 	if e.saved || e.opt.Save != nil {
 		p.text(x, g.top, state, ink, false)
 	}
@@ -196,7 +232,7 @@ func (e *Editor) drawTop() {
 		x += len(s.name) + 3
 	}
 	x = mid
-	for i, name := range []string{" Build ", " Try it "} {
+	for i, name := range modes {
 		on := (i == 1) == (e.mode == trying)
 		w := len(name) + 2
 		if on {
@@ -211,6 +247,12 @@ func (e *Editor) drawTop() {
 
 func (e *Editor) drawList() {
 	p, g, h := &e.p, e.geo, e.p.h
+	overlay := g.list.W == 0
+	if overlay {
+		g.list = g.pane
+		p.fill(g.list)
+		e.hit(g.list, "panel", -1, nil)
+	}
 	edge := h.line
 	if e.focus == onList && e.drag == nil {
 		edge = h.ink
@@ -219,8 +261,22 @@ func (e *Editor) drawList() {
 	if g.list.W < 24 {
 		title = "Drag it in"
 	}
+	if overlay {
+		title = "Parts"
+	}
 	p.box(g.list, edge, title, h.ink, solidLine)
-	for i, t := range parts {
+	first := 0
+	if room := g.list.H - 2; !overlay && room < len(parts) {
+		first = max(0, e.listAt-room+1)
+		if first > 0 {
+			p.text(g.list.X+g.list.W-4, g.list.Y, " ↑ ", h.dim, false)
+		}
+		if first+room < len(parts) {
+			p.text(g.list.X+g.list.W-4, g.list.Y+g.list.H-1, " ↓ ", h.dim, false)
+		}
+	}
+	for i := first; i < len(parts); i++ {
+		t := parts[i]
 		hot := e.hot == i && e.drag == nil || e.drag != nil && e.drag.tile == i || e.focus == onList && e.listAt == i && e.drag == nil
 		if g.tiles {
 			r := cell.Rect{X: g.list.X + 2 + (i%2)*17, Y: g.list.Y + 1 + (i/2)*6, W: 16, H: 6}
@@ -228,8 +284,17 @@ func (e *Editor) drawList() {
 			e.hit(r, "tile", i, nil)
 			continue
 		}
-		y := g.list.Y + 1 + i*g.step
-		if g.step == 2 {
+		x, w := g.list.X, g.list.W-2
+		pad, step := 0, g.step
+		y := g.list.Y + 1 + (i-first)*g.step
+		if overlay {
+			rows := (len(parts) + 1) / 2
+			step = min(2, (g.list.H-2)/rows)
+			w = (g.list.W - 2) / 2
+			x += w * (i / rows)
+			pad = (w - 17) / 2
+			y = g.list.Y + (g.list.H-(rows-1)*step)/2 + i%rows*step
+		} else if g.step == 2 {
 			y++
 		}
 		if y >= g.list.Y+g.list.H-1 {
@@ -238,11 +303,11 @@ func (e *Editor) drawList() {
 		ink, bold := h.ink, false
 		if hot {
 			ink, bold = h.green, true
-			p.text(g.list.X+1, y, "›", h.green, true)
+			p.text(x+pad+1, y, "›", h.green, true)
 		}
-		p.text(g.list.X+3, y, t.mini, []token.RGB{h.coral, h.yellow, h.green, h.pink, h.blue}[i%5], true)
-		p.text(g.list.X+6, y, t.name, ink, bold)
-		e.hit(cell.Rect{X: g.list.X + 1, Y: y, W: g.list.W - 2, H: g.step}, "tile", i, nil)
+		p.text(x+pad+3, y, t.mini, []token.RGB{h.coral, h.yellow, h.green, h.pink, h.blue}[i%5], true)
+		p.text(x+pad+6, y, t.name, ink, bold)
+		e.hit(cell.Rect{X: x + 1, Y: y, W: w, H: min(step, g.list.Y+g.list.H-1-y)}, "tile", i, nil)
 	}
 }
 
@@ -294,10 +359,17 @@ func (e *Editor) drawCanvas() {
 	}
 	if len(e.sc.units) > 0 {
 		e.drawAdd()
-	} else if e.drag == nil {
+	} else if e.drag == nil && e.menu == nil {
 		y := e.canvas.Y + e.canvas.H/2 - 1
-		p.center(e.canvas.X, y, e.canvas.W, "Click here or drag a part here", h.ink, true)
-		p.center(e.canvas.X, y+1, e.canvas.W, "A number, some bars, a list. You can move it later.", h.dim, false)
+		prompt, detail := "Click here or drag a part here", "A number, some bars, a list. You can move it later."
+		if e.geo.list.W == 0 {
+			prompt = "Click here to add a part"
+		}
+		if e.canvas.W < len(detail)+4 {
+			detail = "You can move it later."
+		}
+		p.center(e.canvas.X, y, e.canvas.W, prompt, h.ink, true)
+		p.center(e.canvas.X, y+1, e.canvas.W, detail, h.dim, false)
 		e.hit(e.canvas, "add", -1, func() { e.openAdd(e.canvas.X+e.canvas.W/2-8, e.canvas.Y+3) })
 	}
 }
@@ -494,15 +566,14 @@ func (e *Editor) drawBar(u unit, r cell.Rect) {
 		if width() > right-left {
 			act = strings.TrimSuffix(act, " number")
 		}
+		if width() > right-left {
+			do = nil
+		}
 	}
 	w := width()
 	x := max(min(max(r.X, left), right-w), left)
 	y := g.pane.Y - 1
 	places := []cell.Rect{{X: x, Y: r.Y - 1}, {X: x, Y: r.Y + r.H}, {X: r.X + r.W + 3, Y: r.Y + r.H/2}}
-	if y <= g.top {
-		y = r.Y + r.H
-		places = append(places, cell.Rect{X: x, Y: r.Y - 2}, cell.Rect{X: x, Y: r.Y + r.H + 1})
-	}
 	for _, at := range places {
 		at.W, at.H = w+1, 1
 		if e.empty(at, cell.Rect{}) {
@@ -605,13 +676,22 @@ func (e *Editor) drawMenu() {
 	if icons {
 		w += 3
 	}
-	r := cell.Rect{X: m.x, Y: m.y, W: w, H: len(m.items) + 2}
+	room := min(len(m.items), e.geo.h-4)
+	first := max(m.at-room+1, 0)
+	r := cell.Rect{X: m.x, Y: m.y, W: min(w, e.geo.w-2), H: room + 2}
 	r.X = max(min(r.X, e.geo.w-r.W-1), 0)
 	r.Y = max(min(r.Y, e.geo.h-r.H-1), 0)
 	p.fill(r)
 	p.box(r, h.ink, "", h.ink, solidLine)
-	for i, it := range m.items {
-		y := r.Y + 1 + i
+	if first > 0 {
+		p.text(r.X+r.W-4, r.Y, " ↑ ", h.dim, false)
+	}
+	if first+room < len(m.items) {
+		p.text(r.X+r.W-4, r.Y+r.H-1, " ↓ ", h.dim, false)
+	}
+	for i := first; i < first+room; i++ {
+		it := m.items[i]
+		y := r.Y + 1 + i - first
 		ink, bold := h.ink, false
 		if i == m.at {
 			ink, bold = h.green, true
@@ -626,7 +706,7 @@ func (e *Editor) drawMenu() {
 			p.text(x, y, it.mini, c, true)
 			x += 3
 		}
-		p.text(x, y, it.name, ink, bold)
+		p.text(x, y, cut(it.name, r.X+r.W-2-x), ink, bold)
 		row := cell.Rect{X: r.X, Y: y, W: r.W, H: 1}
 		e.hit(row, "menu", -1, it.do)
 	}
@@ -751,7 +831,7 @@ func (e *Editor) drawHints() {
 	}
 	var keys []string
 	switch {
-	case e.mode == trying:
+	case e.mode == trying && e.menu == nil:
 		keys = []string{"F5", "to go back and build"}
 		if e.opt.Command != nil && e.opt.Command() != "" {
 			e.command(e.opt.Command(), x, g.hint)
@@ -773,6 +853,9 @@ func (e *Editor) drawHints() {
 		keys = []string{"Let go", "to keep this size"}
 	case e.menu != nil:
 		keys = []string{"Arrows", "to look", "Enter", "to choose", "Esc", "to close"}
+		if g.w < 49 {
+			keys = []string{"Arrows", "move", "Enter", "pick", "Esc", "back"}
+		}
 	case e.side != nil:
 		keys = e.side.hints()
 		switch e.side.(type) {
@@ -780,6 +863,8 @@ func (e *Editor) drawHints() {
 		default:
 			keys = slices.Insert(slices.Clone(keys), 2, "F4", "for the buttons")
 		}
+	case e.focus == onList && g.list.W == 0:
+		keys = []string{"Arrows", "move", "Enter", "pick", "Esc", "back"}
 	case e.focus == onList:
 		keys = []string{"Arrows", "to look", "Enter", "to pick it up", "Tab", "to go to your app"}
 	case e.brokenPart():
@@ -791,6 +876,9 @@ func (e *Editor) drawHints() {
 }
 
 func (e *Editor) typeHints() []string {
+	if e.naming() {
+		return []string{"Enter", "to save the name", "Esc", "to cancel"}
+	}
 	from, to := e.typing.f.marked()
 	s, ok := e.spotNow()
 	num := ok && s.num
@@ -811,6 +899,9 @@ func (e *Editor) typeHints() []string {
 }
 
 func (e *Editor) mainHints() []string {
+	if t := e.targetAt(e.mx, e.my); t != nil && t.id == "title" {
+		return []string{"Click", "to rename your app"}
+	}
 	keys := []string{"Click", "a part to choose it", "Tab", "for the parts", "F4", "for the buttons", "F5", "to try it", "F6", "to make your app", "Ctrl+Z", "to undo", "Ctrl+C", "to leave", "F2", "for day or night"}
 	switch narrow := e.geo.w < 130; {
 	case e.sel != "" && narrow:
@@ -885,6 +976,25 @@ func (e *Editor) keys(keys []string, x, y int) {
 
 func (e *Editor) drawStart() {
 	p, h, w, height := &e.p, e.p.h, e.geo.w, e.geo.h
+	if height < 13 || w < 74 && height < 16 {
+		e.geo.cols = 1
+		x := (w - min(w-4, 38)) / 2
+		y := (height - len(ideas)) / 2
+		p.center(0, y-3, w, "Toffee", h.lilac, true)
+		p.center(0, y-2, w, "What do you want to make?", h.ink, true)
+		for i, it := range ideas {
+			ink := h.ink
+			if i == e.idea {
+				ink = h.green
+				p.text(x, y+i, "›", ink, true)
+			}
+			p.text(x+2, y+i, it.name, ink, true)
+			p.text(x+17, y+i, it.short, h.dim, false)
+			e.hit(cell.Rect{X: x, Y: y + i, W: w - 2*x, H: 1}, "idea", i, func() { e.start(i) })
+		}
+		e.startHints()
+		return
+	}
 	cardW, cardH, gapX, gapY := 42, 13, 4, 1
 	big := w >= 142 && height >= 42
 	y := 2
@@ -910,7 +1020,11 @@ func (e *Editor) drawStart() {
 	}
 	p.center(0, y-1, w, "Toffee", h.lilac, true)
 	p.center(0, y, w, "What do you want to make?", h.ink, true)
-	p.center(0, y+1, w, cut("Pick one and change it, or start with an empty page.", w-2), h.dim, false)
+	prompt := "Pick one and change it, or start with an empty page."
+	if w < len(prompt)+2 {
+		prompt = "Choose a page to change."
+	}
+	p.center(0, y+1, w, prompt, h.dim, false)
 	cols := e.geo.cols
 	y += 3
 	x0 := (w - cols*cardW - (cols-1)*gapX) / 2
@@ -940,9 +1054,18 @@ func (e *Editor) drawStart() {
 		}
 		e.hit(r, "idea", i, func() { e.start(i) })
 	}
+	e.startHints()
+}
+
+func (e *Editor) startHints() {
+	p, h, w := &e.p, e.p.h, e.geo.w
 	x := e.geo.pad + 2
 	if e.note != "" {
 		p.text(x, e.geo.hint, cut(e.note, w-x-2), h.coral, true)
+		return
+	}
+	if w < 60 {
+		e.keys([]string{"Arrows", "to choose", "Enter", "to start", "Ctrl+C", "to leave"}, x, e.geo.hint)
 		return
 	}
 	e.keys([]string{"Click", "to pick", "Arrows", "to look around", "Enter", "to start", "F2", "for day or night", "Ctrl+C", "to leave"}, x, e.geo.hint)

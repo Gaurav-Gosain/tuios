@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"slices"
+	"strings"
 )
 
 type dumpAction struct {
@@ -153,6 +154,9 @@ func genFileKeys() {
 			e.byte(1)
 			e.str(k.Path)
 			continue
+		}
+		if k.Section == "" {
+			k.Section, _, _ = strings.Cut(k.Path, ".")
 		}
 		e.byte(0)
 		e.str(k.Path)

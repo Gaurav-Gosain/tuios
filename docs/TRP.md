@@ -39,6 +39,8 @@ This example uses the name `build` for a machine at `buildbox`.
 addr = "buildbox"
 ```
 
+If the daemon on the client machine is running, run `tuios config apply`
+in a terminal outside tuios.
 Connect once over the SSH host link to get the server pin.
 
 ```bash
@@ -414,6 +416,8 @@ past that stays in the output.
 - Host links use SSH unless you set `transport = "trp"` in the host table.
   Connect once over SSH before you change the transport.
   For an SSH alias or a different port, set `trp_addr`.
+  If the daemon on the client machine is running, run `tuios config apply`
+  in a terminal outside tuios.
   See [the host settings](CONFIGURATION.md#the-hosts-table).
 - A client attaches to one machine. The client does not see the hosts of
   that machine.

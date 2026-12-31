@@ -138,7 +138,7 @@ func (d *Daemon) verbAgentMessageReceipts(cs *connState, params json.RawMessage)
 func (b *agentBus) receipts(match func(*AgentMessage) bool, live map[string]bool, limit int, preview bool) []mailReceipt {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	var rows []mailReceipt
+	rows := []mailReceipt{}
 	for _, mb := range b.boxes {
 		for _, m := range mb.msgs {
 			if m.Kind != agentMsgDirect || m.To == "" || !match(m) {

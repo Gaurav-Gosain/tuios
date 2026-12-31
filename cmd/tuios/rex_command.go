@@ -144,6 +144,13 @@ func findRexBlock(servers []session.RexServerRow, server, want string) (rexFound
 	return rexFound{}, errfmt.Errorf("%d Rex blocks match %q. Give the block id, or the server with --server", len(hits), want)
 }
 
+func rexFocusRequest(p *session.PaneRef, noFocus bool) map[string]any {
+	if noFocus {
+		return nil
+	}
+	return map[string]any{"session": p.Session, "window": p.Window}
+}
+
 func newRexOpenCommand() *cobra.Command {
 	var server, sess string
 	var noFocus bool
@@ -166,11 +173,13 @@ func newRexOpenCommand() *cobra.Command {
 				}
 			}
 			if hit.block.Pane != nil {
-				_, err := localVerb("focus-window", map[string]any{"session": hit.block.Pane.Session, "window": hit.block.Pane.Window}, 0, false)
-				if err == nil {
-					fmt.Printf("%s  %s\n", paneShort(hit.block.Pane.Window), hit.block.Name())
+				if params := rexFocusRequest(hit.block.Pane, noFocus); params != nil {
+					if _, err := localVerb("focus-window", params, 0, false); err != nil {
+						return err
+					}
 				}
-				return err
+				fmt.Printf("%s  %s\n", paneShort(hit.block.Pane.Window), hit.block.Name())
+				return nil
 			}
 			if hit.server.Status != "up" {
 				return errfmt.Errorf("the Rex server %s is %s. %s", hit.server.Name, hit.server.Status, hit.server.Reason)

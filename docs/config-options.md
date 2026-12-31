@@ -11,7 +11,7 @@ The defaults are the ones on Linux. Some defaults are different on macOS.
 
 | Option | Type | Default | Description |
 |---|---|---|---|
-| <a id="agents.acp_version"></a>`agents.acp_version` | int | `0` | The ACP version a pane start-agent --protocol acp opens asks the agent for: 1, or 2, a draft of the spec. An agent that speaks only version 1 still works when 2 is asked for. The daemon reads it when it starts a protocol pane Range: 1 to 2. |
+| <a id="agents.acp_version"></a>`agents.acp_version` | int | `0` | ACP version for panes that start-agent opens with --protocol acp. 0 uses the program default (1). Version 2 is a draft. The pane can still use version 1 if the agent requires it. The daemon reads this setting when it starts the pane. Range: 0 to 2. |
 | <a id="agents.answer_advance"></a>`agents.answer_advance` | bool | `true` | After an answer in the agents view, move the cursor to the next agent that needs you. Off keeps the cursor on the agent you answered. |
 | <a id="agents.ask_wait_seconds"></a>`agents.ask_wait_seconds` | int | `120` | Seconds ask-human waits for your answer when the agent names no timeout. The question stays after the wait. 0 uses 120 Range: 0 to 3600. |
 | <a id="agents.askpass"></a>`agents.askpass` | string | `on` | Whether ssh and git in a pane ask you for a passphrase in the Inbox when they have no terminal, as in an agent's command. A pane whose environment already names an SSH_ASKPASS program keeps it. The daemon reads it when it starts a pane Values: `on`, `off`. |
@@ -414,7 +414,7 @@ The defaults are the ones on Linux. Some defaults are different on macOS.
 | <a id="notifications.agent.quiet_hours"></a>`notifications.agent.quiet_hours` | string | empty | Hours when nothing alerts. Write it as HH:MM-HH:MM. |
 | <a id="notifications.agent.settle_seconds"></a>`notifications.agent.settle_seconds` | int | `2` | Seconds to wait. tuios drops the alert if the pane changes state. Range: 0 to 3600. |
 | <a id="notifications.agent.sound"></a>`notifications.agent.sound` | bool | `false` | Make an alert audible |
-| <a id="notifications.agent.sound_cooldown_seconds"></a>`notifications.agent.sound_cooldown_seconds` | int | `3` | Shortest gap between two sounds, in seconds. 0 uses 3. Range: 0 to 3600. |
+| <a id="notifications.agent.sound_cooldown_seconds"></a>`notifications.agent.sound_cooldown_seconds` | int | `3` | Set the minimum time between sounds in seconds. Use 0 to remove the delay. Range: 0 to 3600. |
 | <a id="notifications.agent.sound_mode"></a>`notifications.agent.sound_mode` | string | empty | How an alert sounds: a cue, a BEL, or both Values: `audio`, `bell`, `both`. |
 | <a id="notifications.agent.states.done"></a>`notifications.agent.states.done` | bool | `true` | Alert when an agent reports it finished. While you do not set this, only for an agent whose last prompt you typed. |
 | <a id="notifications.agent.states.errored"></a>`notifications.agent.states.errored` | bool | `true` | Alert when an agent stops on an error. While you do not set this, only for an agent whose last prompt you typed. |

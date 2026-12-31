@@ -717,7 +717,7 @@
       },
       {
         "name": "client_id",
-        "description": "Use a random ID of at most 128 bytes. Reuse it for a retry from the same sender to the same pane. The reply includes duplicate set to true. The daemon keeps up to 256 IDs per sender for 7 days across restarts. It keeps at most 4096 IDs in total. Omit client_id with host."
+        "description": "Use a random ID of at most 128 bytes. Reuse it only for the same message from the same sender to the same pane. Another message with a used ID is refused. The reply includes duplicate set to true. The daemon keeps up to 256 IDs per sender for 7 days across restarts. It keeps at most 4096 IDs in total. With host, the sender forwards the ID or creates one. Older hosts can accept the message without retry protection."
       },
       {
         "name": "host",

@@ -194,6 +194,14 @@ func (r *rexRail) fit(want, have int) {
 	_ = r.do(rexRailWait, "tuios_rail_view", "columns="+strconv.Itoa(want), "have="+strconv.Itoa(have))
 }
 
+func (r *rexRail) trackFocus(last *string, block string) bool {
+	if block == *last {
+		return false
+	}
+	*last = block
+	return block != "" && block != r.block
+}
+
 func (r *rexRail) watchFocus(ctx context.Context, send func(app.RailFocus)) {
 	sid := r.sessionID()
 	if sid == "" {
@@ -205,11 +213,9 @@ func (r *rexRail) watchFocus(ctx context.Context, send func(app.RailFocus)) {
 		mu.Lock()
 		defer mu.Unlock()
 		block := r.focusedBlock(sid)
-		if block == "" || block == r.block || block == last {
-			return
+		if r.trackFocus(&last, block) {
+			send(r.blockFocus(block))
 		}
-		last = block
-		send(r.blockFocus(block))
 	}
 	check()
 	cmd := childproc.CommandContext(ctx, r.bin, "--autostart=false", "events", "-s", sid, "--json")

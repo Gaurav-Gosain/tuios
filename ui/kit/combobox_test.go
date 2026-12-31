@@ -27,3 +27,14 @@ func TestComboboxFiltersAndPicks(t *testing.T) {
 		t.Fatalf("after a pick: open %v, text %q", c.IsOpen(), c.in.Value())
 	}
 }
+
+func TestComboboxFiltersPaste(t *testing.T) {
+	c := Combobox{Options: []string{"Go", "Rust"}, Value: -1}
+	c.Draw(testFrame(40, 20, token.TrueColor), cell.Rect{X: 1, Y: 1, W: 20, H: 1})
+	c.Update(ui.Click(3, 1))
+	c.Update(ui.Event{Kind: ui.PasteEvent, Text: "Rus"})
+	a := c.Update(ui.Key("enter"))
+	if a.Kind != ui.Change || a.Text != "Rust" || c.Value != 1 {
+		t.Fatalf("enter gave %+v with value %d", a, c.Value)
+	}
+}

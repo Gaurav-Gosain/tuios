@@ -41,7 +41,27 @@ and no new one, so one key can turn a log on and off. The pane title shows
 [log] while a pipe runs.
 
 ` + pipePanePrivacyNote,
-		Args: cobra.MaximumNArgs(1),
+		Args: cobra.MatchAll(cobra.MaximumNArgs(1), func(cmd *cobra.Command, args []string) error {
+			flags := cmd.Flags()
+			if flags.Changed("file") && file == "" {
+				return errfmt.Errorf("the log file name is empty. Give a file name after -f")
+			}
+			if len(args) > 0 && args[0] == "" {
+				return errfmt.Errorf("the pipe command is empty. Give a command or omit the argument to stop the pipe")
+			}
+			if flags.Changed("max-size") || flags.Changed("keep") {
+				if list || len(args) != 0 || (file == "" && !log) {
+					return errfmt.Errorf("--max-size and --keep require a log file. Use -f or --log")
+				}
+				if flags.Changed("keep") && (keep < 1 || keep > 20) {
+					return errfmt.Errorf("invalid --keep value. Give a number from 1 to 20")
+				}
+				if flags.Changed("max-size") && maxSize == "" {
+					return errfmt.Errorf("the log size is empty. Give a size such as 8MiB")
+				}
+			}
+			return nil
+		}),
 		RunE: func(_ *cobra.Command, args []string) error {
 			if list {
 				if len(args) > 0 || file != "" || log {
@@ -83,14 +103,10 @@ func runPipePane(sessionName, window, file, command, maxSize string, keep int, l
 	if command == "" && (input || output) {
 		return errfmt.Errorf("-I and -O apply to a command only")
 	}
-	if forms == 0 && (maxSize != "" || keep != 0) {
-		return errfmt.Errorf("--max-size and --keep apply to a log file only")
-	}
 	maxBytes, err := parseRecordSize(maxSize)
 	if err != nil {
 		return err
 	}
-	sessionName = paneSessionOr(sessionName)
 	t, err := dialTarget(sessionName, window)
 	if err != nil {
 		return err

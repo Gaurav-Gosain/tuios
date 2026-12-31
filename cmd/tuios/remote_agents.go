@@ -234,7 +234,7 @@ func runSetAgentMeta(sessionName, windowTarget string, args []string, source str
 	return nil
 }
 
-func runWaitFor(sessionName, windowTarget, condition, pattern, until string, idle int, thread uint64, timeout int, anySession bool, selector string, every, jsonOutput bool, commandSeq *uint64, fresh bool) error {
+func runWaitFor(sessionName, windowTarget, condition, pattern, until string, idle int, thread uint64, timeout int, anySession bool, selector string, every, jsonOutput bool, commandSeq *uint64, commandID string, fresh bool) error {
 	if fresh && condition != "window-output" {
 		return errors.New("--new goes with window-output")
 	}
@@ -277,6 +277,9 @@ func runWaitFor(sessionName, windowTarget, condition, pattern, until string, idl
 	}
 	if commandSeq != nil {
 		params["command_seq"] = *commandSeq
+	}
+	if commandID != "" {
+		params["command_id"] = commandID
 	}
 	if fresh {
 		params["new"] = true

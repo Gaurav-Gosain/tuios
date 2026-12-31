@@ -125,6 +125,11 @@ func (m *OS) locatePreviewLines(width int) []string {
 	}
 	pal := m.overlayUI()
 	p := m.locate.preview
+	if p.cut && row.hit.Line >= len(p.lines) {
+		p.problem = "This line is beyond the preview limit. Press Enter to open the file."
+	} else if len(p.lines) > 0 && row.hit.Line > len(p.lines) {
+		p.problem = "The file has fewer lines. Check the location."
+	}
 	head := overlay.Text(pal.Surface, pal.FgMute, overlay.Truncate(printableTitle(m.locateShownPath(p.path)), width))
 	height := 2*locateContext + 1
 	out := make([]string, 0, height+1)

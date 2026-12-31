@@ -125,7 +125,11 @@ func (m *OS) settingsOverlay(cats []settingsCategory, controls map[int]settingsC
 			}
 			line, control, stepless := m.settingsRow(&items[i], selected, bg, pal, width, extra)
 			if controls != nil {
-				controls[i] = settingsControl{width: lipgloss.Width(control), stepless: stepless}
+				span := lipgloss.Width(control)
+				if items[i].meter != nil && !(selected && m.SettingsEditingNumber()) {
+					span -= settingsMeterCells + 1
+				}
+				controls[i] = settingsControl{width: span, stepless: stepless}
 			}
 			return line
 		},

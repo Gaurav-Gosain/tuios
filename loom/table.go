@@ -8,6 +8,18 @@ import (
 	"tuios.dev/tml"
 )
 
+// FilterBoundRows applies the table's filter expression in the current scope.
+func FilterBoundRows(rows []any, expression *tml.Expr, env *tml.Env) []any {
+	if expression == nil {
+		return nil
+	}
+	v, err := expression.Eval(env)
+	if err != nil {
+		return nil
+	}
+	return filterRows(rows, tml.Stringify(v))
+}
+
 type tableWidget struct {
 	cols       []tableCol
 	rows       []any
@@ -66,12 +78,12 @@ func (s *Surface) buildTable(b *box, vars map[string]any) widget {
 		}
 	}
 	rows := s.data(n, "rows", vars)
-	filter, ok := lookup(s.view.Filter, b)
-	if !ok {
-		filter = s.str(n, "filter", vars)
-	}
 	source := rows
-	rows = filterRows(rows, filter)
+	if filter, ok := lookup(s.view.Filter, b); ok {
+		rows = filterRows(rows, filter)
+	} else if raw := n.AttrString("filter"); raw != "" {
+		rows = FilterBoundRows(rows, s.expr(n, "filter", raw), s.env(vars))
+	}
 	if spec, ok := lookup(s.view.Sort, b); ok {
 		w.sort = spec
 	} else {

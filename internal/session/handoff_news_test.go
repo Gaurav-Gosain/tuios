@@ -218,3 +218,16 @@ func TestHandoffV5UrgentNewsInOutbox(t *testing.T) {
 	}
 	checkUrgentNews(t, text.String())
 }
+
+func TestUpgradeKeepsTurnAcrossQuestion(t *testing.T) {
+	s, id := bareSessionWithWindow(t)
+	report(t, s, id, AgentStateWorking)
+	backdateTurn(t, s, id, agentMinTurn+time.Second)
+	report(t, s, id, AgentStateNeedsInput)
+	next := adoptNewsSession(t, s.handoffRecord())
+	report(t, next, id, AgentStateWorking)
+	report(t, next, id, AgentStateIdle)
+	if n := completionSeqOf(t, next, id); n != 1 {
+		t.Fatalf("The agent finished one turn. Got %d", n)
+	}
+}

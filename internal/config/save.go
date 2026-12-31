@@ -119,24 +119,21 @@ const configHeaderRest = "# Documentation: https://github.com/Gaurav-Gosain/tuio
 	"# ============================================================================\n" +
 	"# DOCK COMPONENTS\n" +
 	"# ============================================================================\n" +
-	"# The dock is three ordered lists of component names. Leave [dock] out\n" +
-	"# entirely and the bar draws what it always drew; write the lists to\n" +
-	"# reorder it, and omit a name to drop that segment.\n" +
+	"# The dock has a left, center and right list.\n" +
+	"# Omit a list to keep its default components.\n" +
+	"# This example adds a branch to the center.\n" +
+	"# If you already have a center list, add \"custom/branch\" to it.\n" +
 	"#\n" +
 	"#   [dock]\n" +
-	"#   left   = [\"mode\", \"workspaces\", \"trail\", \"tape\"]\n" +
-	"#   center = [\"windows\"]\n" +
-	"#   right  = [\"notifications\", \"copy-help\", \"cpu\", \"ram\", \"clock\", \"session-controls\"]\n" +
-	"#\n" +
-	"# A cell of your own is a command whose first line of stdout is the text:\n" +
+	"#   center = [\"windows\", \"custom/branch\"]\n" +
 	"#\n" +
 	"#   [dock.custom.branch]\n" +
 	"#   command = \"git branch --show-current\"\n" +
 	"#   refresh = \"event:after-focus-change\"   # or once, push, or \"30s\"\n" +
 	"#\n" +
-	"# and then \"custom/branch\" in one of the lists above. A component that\n" +
-	"# fails is hidden rather than left showing a stale value;\n" +
-	"# `tuios list-dock-components` says which and why.\n" +
+	"# The component shows the first line of command output.\n" +
+	"# If the command fails, tuios hides the component.\n" +
+	"# Run `tuios list-dock-components` to see why.\n" +
 	"# ============================================================================\n\n"
 
 func renderConfigFile(cfg *UserConfig, configPath string) ([]byte, error) {

@@ -76,7 +76,26 @@ func feedName(feed *tml.Node) string {
 	return "a program"
 }
 
+const errFeedField = plainSentence("The page already uses a field for the file status. Rename the rows in the TML file and try again.")
+
+func hasFeedFields(st record, key string) bool {
+	return st.vals[key+"_time"] != nil || st.vals[key+"_at"] != nil || st.vals[key+"_error"] != nil
+}
+
+func feedSlug(root *tml.Node, name string) string {
+	st := stateOf(root)
+	base := slug(root, name)
+	key := base
+	for i := 2; st.vals[key] != nil || hasFeedFields(st, key); i++ {
+		key = base + strconv.Itoa(i)
+	}
+	return key
+}
+
 func setFeed(d *edit.Doc, key, name string, t *rows.Table, now time.Time) error {
+	if _, n := feedOf(d.Root(), key); n == nil && hasFeedFields(stateOf(d.Root()), key) {
+		return errFeedField
+	}
 	if err := fillFeed(d, key, t, now); err != nil {
 		return err
 	}
@@ -118,7 +137,7 @@ func fillFeed(d *edit.Doc, key string, t *rows.Table, now time.Time) error {
 }
 
 func tableValue(s string) json.RawMessage {
-	if f, ok := rows.Number(s); ok {
+	if f, ok := rows.Exact(s); ok {
 		return json.RawMessage(strconv.FormatFloat(f, 'f', -1, 64))
 	}
 	return jsonText(tml.Sanitize(s))

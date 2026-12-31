@@ -6,6 +6,7 @@ import (
 
 	"tuios.dev/cell"
 	"tuios.dev/tml"
+	"tuios.dev/ui"
 	"tuios.dev/ui/kit"
 )
 
@@ -30,6 +31,7 @@ type navWidget struct {
 	items []string
 	at, n int
 	bind  string
+	pick  func(ui.Event) ui.Action
 }
 
 func (s *Surface) buildNav(b *box, vars map[string]any) widget {
@@ -76,13 +78,33 @@ func (w *navWidget) paint(s *Surface, b *box, c *canvas, r Rect) {
 	case "breadcrumb":
 		bc := kit.Breadcrumb{Items: w.items, At: w.at, Focused: focused}
 		bc.Draw(f, kitRect(r))
+		w.pick = bc.Update
 	case "pagination":
 		p := kit.Pagination{Page: w.at, Pages: w.n, Focused: focused}
 		p.Draw(f, kitRect(r))
+		w.pick = p.Update
 	case "steps":
 		st := kit.Steps{Items: w.items, At: w.at}
 		st.Draw(f, kitRect(r))
 	}
+}
+
+func (s *Surface) clickNav(b *box, w *navWidget, x, y int) (Result, error) {
+	if w.pick != nil {
+		a := w.pick(ui.Click(x, y))
+		switch a.Kind {
+		case ui.Change:
+			return s.put(b, w.bind, b.base, float64(a.Index+1), true)
+		case ui.Activate:
+			w.at = a.Index
+			s.view.Cursor[b.key] = strconv.Itoa(a.Index)
+			s.markView(b.key)
+			res, _, err := s.pickKey(b, "enter")
+			res.View = true
+			return res, err
+		}
+	}
+	return Result{View: true}, nil
 }
 
 type accordionWidget struct {

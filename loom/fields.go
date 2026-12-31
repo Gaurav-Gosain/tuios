@@ -19,6 +19,7 @@ import (
 type fieldWidget struct {
 	kind, label, value, placeholder string
 	options, tags                   []string
+	pick                            func(ui.Event) ui.Action
 	on, disabled, row               bool
 	num, lo, hi, step               float64
 	decimals, rows, most            int
@@ -27,6 +28,7 @@ type fieldWidget struct {
 	caret                           int
 	choice                          string
 	snug                            bool
+	number                          *kit.NumberInput
 }
 
 const (
@@ -159,6 +161,14 @@ func (w *fieldWidget) labelLines(maxW int) []line {
 	return wrap([]span{{text: w.label}}, max(maxW-2, 1), wrapWord)
 }
 
+func (w *fieldWidget) pickAt(x, y int) (string, bool) {
+	if w.pick == nil {
+		return "", false
+	}
+	action := w.pick(ui.Click(x, y))
+	return action.Text, action.Kind == ui.Change
+}
+
 func (w *fieldWidget) radio() *kit.RadioGroup {
 	g := &kit.RadioGroup{Value: slices.Index(w.options, w.choice), Disabled: w.disabled, Row: w.row}
 	for _, o := range w.options {
@@ -281,6 +291,7 @@ func (w *fieldWidget) paint(s *Surface, b *box, c *canvas, r Rect) {
 		cb.Draw(f, cr)
 	case "tags":
 		ti := kit.TagInput{Tags: w.tags, Placeholder: w.placeholder, Max: w.most, Disabled: w.disabled, Focused: focused}
+		ti.SetDraft(w.value, caret)
 		ti.Draw(f, cr)
 	case "toggle":
 		label := "off"
@@ -298,11 +309,13 @@ func (w *fieldWidget) paint(s *Surface, b *box, c *canvas, r Rect) {
 		nb := kit.NumberInput{Value: w.num, Min: w.lo, Max: w.hi, Step: w.step, Decimals: w.decimals, Unit: w.unit, Disabled: w.disabled, Focused: focused}
 		cr.W = min(cr.W, nb.Width())
 		nb.Draw(f, cr)
+		w.number = &nb
 	case "radio":
 		rg := w.radio()
 		rg.Focused = focused
 		cr.H = r.Max.Y - y
 		rg.Draw(f, cr)
+		w.pick = rg.Update
 	case "toggle-group":
 		tg := kit.ToggleGroup{Value: max(slices.Index(w.options, w.choice), 0), Disabled: w.disabled, Focused: focused}
 		for _, o := range w.options {
@@ -310,6 +323,7 @@ func (w *fieldWidget) paint(s *Surface, b *box, c *canvas, r Rect) {
 		}
 		cr.W = min(cr.W, tg.Width())
 		tg.Draw(f, cr)
+		w.pick = tg.Update
 	case "date":
 		cal := kit.Calendar{Value: w.day(), Focused: focused}
 		cr.H = kit.CalendarHeight

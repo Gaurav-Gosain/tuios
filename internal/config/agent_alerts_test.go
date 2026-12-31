@@ -29,3 +29,12 @@ func TestParseQuietHours(t *testing.T) {
 		}
 	}
 }
+
+func TestZeroSoundDelayMatchesHelp(t *testing.T) {
+	zero := 0
+	p := ResolveAgentAlerts(&AgentAlertsConfig{SoundCooldownSeconds: &zero})
+	o, ok := LookupOption("notifications.agent.sound_cooldown_seconds")
+	if !ok || p.SoundCooldown != 0 || o.Description != "Set the minimum time between sounds in seconds. Use 0 to remove the delay." {
+		t.Fatalf("delay %v, help %q", p.SoundCooldown, o.Description)
+	}
+}

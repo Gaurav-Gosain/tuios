@@ -118,7 +118,7 @@ func (t *Textarea) Update(ev ui.Event) ui.Action {
 	switch ev.Kind {
 	case ui.PasteEvent:
 		if t.Paste(ev.Text) {
-			return t.changed()
+			return t.result(behavior.Result{Changed: true})
 		}
 		return ui.Action{Kind: ui.Handled}
 	case ui.MouseEvent:
@@ -131,10 +131,10 @@ func (t *Textarea) Update(ev ui.Event) ui.Action {
 	switch {
 	case ev.Key == sk:
 		if sk == "enter" && t.backslashBreak() {
-			return t.changed()
+			return t.result(behavior.Result{Changed: true})
 		}
 		if t.StripInvisible && t.TextEdit.StripInvisible() > 0 {
-			return t.changed()
+			return t.result(behavior.Result{Changed: true})
 		}
 		v := t.Value()
 		if t.History != nil {
@@ -184,6 +184,9 @@ func (t *Textarea) page(key string) ui.Action {
 }
 
 func (t *Textarea) result(r behavior.Result) ui.Action {
+	if r.Changed && t.History != nil {
+		t.History.End()
+	}
 	switch r.Intent {
 	case behavior.IntentCopy:
 		return ui.Action{Kind: ui.Copy, Text: t.Clip()}
@@ -198,9 +201,6 @@ func (t *Textarea) result(r behavior.Result) ui.Action {
 		return ui.Action{Kind: ui.Handled}
 	}
 	if r.Changed {
-		if t.History != nil {
-			t.History.End()
-		}
 		return t.changed()
 	}
 	if r.Handled {

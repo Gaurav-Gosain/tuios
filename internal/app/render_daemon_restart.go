@@ -70,7 +70,8 @@ func (m *OS) renderDaemonRestart() (string, overlay.Geometry, []overlayRowHit) {
 		if room := m.panelRoomHeight() - 3 - len(rows); room > 0 && len(body) > room {
 			view := max(room-1, 1)
 			r.scrollMax, r.scrollPage = len(body)-view, view
-			top := min(r.scroll, r.scrollMax)
+			r.scroll = min(r.scroll, r.scrollMax)
+			top := r.scroll
 			where := "Lines " + strconv.Itoa(top+1) + " to " + strconv.Itoa(top+view) + " of " + strconv.Itoa(len(body)) + "."
 			if top < r.scrollMax {
 				where += " Scroll to see more."
@@ -78,6 +79,8 @@ func (m *OS) renderDaemonRestart() (string, overlay.Geometry, []overlayRowHit) {
 			at := pad + base.Foreground(pal.FgMute).Render(where)
 			body = append(body[top:top+view:top+view], chromekit.Fill(at, width, bg))
 			hints = []overlay.Hint{{Key: "pgup pgdn", Label: "scroll"}, {Key: "r", Label: "restart"}, cancel}
+		} else {
+			r.scroll = 0
 		}
 
 	case restartStopping, restartStarting, restartReattaching:

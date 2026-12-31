@@ -212,6 +212,26 @@ func windowTitleText(window *terminal.Window, markState string, position int, ma
 	if window.Logging {
 		indicator = joinTitleParts(indicator, paneLogBadge)
 	}
+	if window.ResultSummary != "" {
+		summary := printableTitle(window.ResultSummary)
+		exit, _, _ := strings.Cut(summary, " · ")
+		room := max(maxWidth-2, 0)
+		if lipgloss.Width(joinTitleParts(indicator, exit)) > room {
+			if lipgloss.Width(exit) <= room {
+				return exit
+			}
+			code := strings.TrimPrefix(exit, "Exit ")
+			if lipgloss.Width(code) <= room {
+				return code
+			}
+			return ""
+		}
+		head := joinTitleParts(indicator, exit)
+		indicator = overlay.Truncate(joinTitleParts(indicator, summary), room)
+		if !strings.HasPrefix(indicator, head) {
+			indicator = head
+		}
+	}
 
 	host := window.Host
 	if host != "" && window.HostLink != "" {

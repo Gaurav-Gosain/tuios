@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/serverscope"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 	"github.com/Gaurav-Gosain/tuios/skills"
@@ -46,6 +47,9 @@ func newRootCommandBase() *cobra.Command {
 	rootCmd.PersistentFlags().StringVar(&serverName, "server", "", "Use the daemon named NAME. It has its own socket and saved sessions")
 	rootCmd.PersistentPreRunE = func(cmd *cobra.Command, _ []string) error {
 		ranCommand = cmd
+		if cmd.Flags().Changed("config") {
+			config.SetConfigOverride(interfaceFlags.ConfigPath)
+		}
 		if !cmd.Flags().Changed("server") {
 			return nil
 		}

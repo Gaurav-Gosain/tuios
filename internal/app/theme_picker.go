@@ -67,26 +67,13 @@ func (m *OS) CloseThemePicker() {
 	m.themeList.Reset()
 }
 
-// CancelThemePicker restores the theme that was active when the picker opened
-// and closes it. Used for Esc, so live preview does not stick. It only persists
-// when a live preview actually changed the active theme, so a no-op cancel does
-// not rewrite config.toml (and cannot overwrite the configured theme).
+// CancelThemePicker restores the preview without changing the saved themes.
 func (m *OS) CancelThemePicker() tea.Cmd {
-	if !m.previewsLive() {
-		m.CloseThemePicker()
-		return nil
-	}
-	current := theme.CurrentThemeID()
-	if current == "" {
-		current = themeNone
-	}
-	m.applyTheme(m.ThemePickerOriginal)
-	var save tea.Cmd
-	if current != m.ThemePickerOriginal {
-		save = m.persistThemeSelection(m.ThemePickerOriginal)
+	if m.previewsLive() {
+		m.applyTheme(m.ThemePickerOriginal)
 	}
 	m.CloseThemePicker()
-	return save
+	return nil
 }
 
 func (m *OS) themePickerPreview() {

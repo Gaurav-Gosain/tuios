@@ -74,7 +74,8 @@ type Handshake struct {
 	Sessions int    `json:"sessions"`
 	// Load is the far machine's load as its hello said it, nil from a
 	// daemon too old to say.
-	Load *Load `json:"load,omitempty"`
+	Load *Load    `json:"load,omitempty"`
+	Held MailHeld `json:"mail_waiting,omitzero"`
 	// GroupsMissing names the groups the far user is in now that the far
 	// daemon lacks, so new panes there lack them too. Empty when none are
 	// missing, and from a daemon too old to say.
@@ -632,6 +633,7 @@ func (l *link) serve(ctx context.Context, m linkStreams, x11Off string, closed <
 	}
 	l.takeProbes()
 	l.set(StatusUp, "The host is answering.", "")
+	l.noteMailHeld(shake.Held.bounded())
 	go l.heartbeat(ctx, m, closed, closeAll, newSleepWatch().slept)
 
 	select {
@@ -655,6 +657,7 @@ func (l *link) serve(ctx context.Context, m linkStreams, x11Off string, closed <
 	<-muxDone
 
 	if ctx.Err() != nil {
+		l.noteMailHeld(MailHeld{})
 		return true
 	}
 	reason, detail := loss(m.Err())

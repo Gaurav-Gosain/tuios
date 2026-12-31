@@ -11,7 +11,10 @@ import (
 )
 
 func keybindsDoctor(asJSON bool, guest string) error {
-	userConfig := loadKeybindConfig()
+	userConfig, err := readKeybindConfig()
+	if err != nil {
+		return err
+	}
 	registry := config.NewKeybindRegistry(userConfig)
 	report := registry.Report(config.PaneFacts{Command: guest})
 
@@ -220,9 +223,9 @@ func printKeybindReport(rep config.KeybindReport) {
 }
 
 func keybindsExplain(key string, asJSON bool, guest string) error {
-	userConfig, err := config.LoadUserConfig()
+	userConfig, err := readKeybindConfig()
 	if err != nil {
-		userConfig = config.DefaultConfig()
+		return err
 	}
 	registry := config.NewKeybindRegistry(userConfig)
 	fate := registry.Fate(key, config.PaneFacts{Command: guest})

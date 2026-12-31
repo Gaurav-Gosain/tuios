@@ -240,3 +240,13 @@ func TestConfigTablesDecodedLazily(t *testing.T) {
 		t.Fatal("startup paths decoded actions.bin.gz or file_keys.bin.gz")
 	}
 }
+
+func TestRejectedNumberKeepsDefault(t *testing.T) {
+	cfg := DefaultConfig()
+	if err := SetFileKeyText(cfg, "notify.cooldown_seconds", "1m"); err == nil {
+		t.Fatal("accepted a duration in a number field")
+	}
+	if cfg.Notify.CooldownSeconds != nil || cfg.Notify.Cooldown() != 60 {
+		t.Fatalf("rejected edit changed the delay to %d", cfg.Notify.Cooldown())
+	}
+}

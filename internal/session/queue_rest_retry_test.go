@@ -15,6 +15,11 @@ func TestQueuedEnterAtRest(t *testing.T) {
 			d, sess, c, window, pty, path := startQueueClaudeStandIn(t, "stty raw -echo\n"+proofClaudeBox+
 				"IFS= read -r -d '~' start; IFS= read -r -d '~' line\nprintf '%s~%s~' \"$start\" \"$line\" > \"$out\"\n"+
 				full+"cat >> \"$out\"; :\n")
+			sent, drawn := make(chan struct{}), make(chan struct{})
+			draw := sync.OnceFunc(func() { close(drawn) })
+			defer draw()
+			firstEnter := sync.OnceFunc(func() { close(sent) })
+			d.queue.beforeWait = func(string) { firstEnter(); <-drawn }
 			if change == "mail" {
 				from := sess.GetState().Windows[0].ID
 				p := &mailPane{d: d, sess: sess, lead: from, window: window, pty: pty}
@@ -22,6 +27,13 @@ func TestQueuedEnterAtRest(t *testing.T) {
 			} else {
 				result(t, callP(c, t, "queue-prompt", map[string]any{"session": "work", "window": window, "text": "run the tests"}))
 			}
+			select {
+			case <-sent:
+			case <-time.After(5 * time.Second * testDeadlineScale):
+				t.Fatal("the first Enter was not sent")
+			}
+			eventually(t, "the box shows the text", 5*time.Second, func() bool { return d.ownTextInBox(sess, window) })
+			draw()
 			stalled := func() bool {
 				d.queue.mu.Lock()
 				defer d.queue.mu.Unlock()
@@ -34,9 +46,7 @@ func TestQueuedEnterAtRest(t *testing.T) {
 				return string(data)
 			}
 			want := bracketedPasteStart + "run the tests" + bracketedPasteEnd + "\r\r"
-			if got := read(); got != want {
-				t.Fatalf("before rest: got %q, want %q", got, want)
-			}
+			eventually(t, "the agent reads two Enters", 5*time.Second, func() bool { return read() == want })
 
 			rest := func() {
 				setAgentState(t, c, "work", window, "working", "", "")

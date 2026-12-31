@@ -69,7 +69,7 @@ func TestTellAgentPrintsOneLine(t *testing.T) {
 	}()
 	for _, want := range []string{"took the text", "could not confirm", "queued"} {
 		var out bytes.Buffer
-		err := runTellAgent(&out, "work", "agent", "test", 100, false)
+		err := runTellAgent(&out, "work", "agent", "", "test", 100, false)
 		select {
 		case sender := <-from:
 			if sender != "sender" {

@@ -35,20 +35,28 @@ func (m *OS) OpenKeybindPresets() {
 	p := &m.presetPicker
 	p.open = true
 	p.list.Scroll = 0
-	p.loses = presetLosses(m.currentPreset())
+	p.leader = ""
+	leaders := map[string]string{}
+	if m.UserConfig != nil {
+		leaders[m.currentPreset()] = m.UserConfig.Keybindings.LeaderKey
+	}
+	if s := m.presetSuggestion(); !m.LearnMode && s.preset == "tmux" && m.currentPreset() != "tmux" {
+		p.leader = s.leader
+		leaders["tmux"] = s.leader
+	}
+	p.loses = presetLosses(m.currentPreset(), leaders)
 	names := config.Presets()
 	p.about, p.leaders = make([]config.PresetAbout, len(names)), make([]string, len(names))
 	for i, name := range names {
 		p.about[i], _ = config.PresetInfo(name)
-		p.leaders[i] = config.DefaultKeybindingsFor(name).LeaderKey
+		p.leaders[i] = leaders[name]
+		if p.leaders[i] == "" {
+			p.leaders[i] = config.DefaultKeybindingsFor(name).LeaderKey
+		}
 	}
 	p.list.Cursor = max(slices.Index(names, m.currentPreset()), 0)
 	if s := m.presetSuggestion(); s.preset != "" {
 		p.list.Cursor = max(slices.Index(names, s.preset), 0)
-		p.leader = s.leader
-		if s.preset == "tmux" && s.leader != "" {
-			p.leaders[p.list.Cursor] = s.leader
-		}
 	}
 }
 
@@ -135,10 +143,13 @@ func (m *OS) currentPreset() string {
 	return m.UserConfig.Keybindings.Preset
 }
 
-func presetLosses(current string) map[string][]string {
+func presetLosses(current string, leaders map[string]string) map[string][]string {
 	swallowed := func(name string) map[string]string {
 		cfg := config.DefaultConfig()
 		cfg.Keybindings = config.DefaultKeybindingsFor(name)
+		if key := leaders[name]; key != "" {
+			cfg.Keybindings.LeaderKey = key
+		}
 		out := map[string]string{}
 		for _, s := range config.NewKeybindRegistry(cfg).TerminalModeSwallowed() {
 			out[config.CanonicalKey(s.Key)] = s.Key

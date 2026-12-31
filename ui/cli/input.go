@@ -1,8 +1,6 @@
 package cli
 
 import (
-	"fmt"
-
 	"tuios.dev/cell"
 	"tuios.dev/ui"
 	"tuios.dev/ui/hit"
@@ -62,8 +60,7 @@ func runInput(args []string, sio IO) int {
 	if !done {
 		return Cancel
 	}
-	fmt.Fprintln(sio.Out, in.Value())
-	return OK
+	return sio.answer(in.Value())
 }
 
 func runWrite(args []string, sio IO) int {
@@ -117,6 +114,5 @@ func runWrite(args []string, sio IO) int {
 	if !done {
 		return Cancel
 	}
-	fmt.Fprintln(sio.Out, t.Value())
-	return OK
+	return sio.answer(t.Value())
 }

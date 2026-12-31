@@ -44,7 +44,7 @@ read-agent-messages:session=S,to=P,unread=I,notices=I,peek=I,thread=I,limit=I,ar
 subscribe:session=S,window=P,types=I,queue=I,after_seq=I,boot_id=I,hosts=X
 stream-pane:session=S,session_id=D,window=P,from_seq=I,boot_id=I,lease_cols=I,lease_rows=I,fit=I,yield=I,repaint_on_resize=I,row_ids=I,images=I,cell_width=I,cell_height=I,viewer=I
 report-viewer:session=S,window=P,viewer=I
-wait-for:condition=I,session=S,window=P,any_session=X,pattern=I,source=I,new=I,idle=I,until=I,thread=I,command_seq=I,timeout=I,select=X,under=X,every=I,name=X,pid=X,path=X,conditions=X,after=X
+wait-for:condition=I,session=S,window=P,any_session=X,pattern=I,source=I,new=I,idle=I,until=I,thread=I,command_seq=I,command_id=I,timeout=I,select=X,under=X,every=I,name=X,pid=X,path=X,conditions=X,after=X
 list-tasks:session=S,stage=I,holder=P,open=I,project=X,hosts=X,all_sessions=X
 get-task:session=S,id=I
 send-text:session=S,window=P,text=I,paste=I,submit=I,wait=I,allow_blocked=I,expect=I

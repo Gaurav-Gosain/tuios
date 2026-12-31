@@ -282,6 +282,8 @@ func answerWords(p harness.Prompt, action string, reply harness.Reply) string {
 	return action
 }
 
+func leadThreadKey(lead, sessionID string) string { return lead + "\x00" + sessionID }
+
 func (d *Daemon) recordLeadAnswer(sess *Session, child *WindowState, lead string, prompt harness.Prompt, promptID, action string, reply harness.Reply, handed bool) {
 	leadSess := d.sessionHoldingWindow(lead)
 	if leadSess == nil {
@@ -313,9 +315,19 @@ func (d *Daemon) recordLeadAnswer(sess *Session, child *WindowState, lead string
 		fmt.Fprintf(&b, "\nTo stop this, run %s", setLeadCommand(leadSess.Name(), lead, 0))
 	}
 
+	key := leadThreadKey(lead, leadSess.ID)
 	d.leadMailMu.Lock()
-	thread := d.leadMail[lead]
+	thread, previous := d.leadMail[key], d.leadMail[lead]
 	d.leadMailMu.Unlock()
+	if thread == 0 && previous != 0 {
+		d.agents.mu.Lock()
+		if mb := d.agents.boxes[leadSess.ID]; mb != nil {
+			if _, known := mb.evictedThread[previous]; known || mb.find(previous) != nil {
+				thread = previous
+			}
+		}
+		d.agents.mu.Unlock()
+	}
 	stored, sent := d.sendMail(leadSess, AgentMessage{
 		Kind:      agentMsgDirect,
 		From:      lead,
@@ -333,7 +345,7 @@ func (d *Daemon) recordLeadAnswer(sess *Session, child *WindowState, lead string
 	if d.leadMail == nil {
 		d.leadMail = make(map[string]uint64)
 	}
-	d.leadMail[lead] = stored.ID
+	d.leadMail[key] = stored.ID
 	d.leadMailMu.Unlock()
 	d.broadcastToSession(leadSess.ID, MsgAgentMail, &AgentMailPayload{Message: stored}, "")
 	d.events.publish(streamEvent{Type: EventAgentMessage, Session: leadSess.Name(), Window: stored.To})

@@ -89,6 +89,9 @@ func (k *keeper) save(state map[string]any) (news map[string]any, err error) {
 		file, next := k.read(), map[string]any{}
 		for _, key := range k.keys {
 			next[key] = state[key]
+			if reflect.DeepEqual(state[key], k.last[key]) {
+				continue
+			}
 			if was, ok := file[key]; ok && !reflect.DeepEqual(was.Now, k.last[key]) {
 				if next[key] = joinRows(state[key], k.last[key], was.Now); !reflect.DeepEqual(next[key], state[key]) {
 					news[key] = next[key]

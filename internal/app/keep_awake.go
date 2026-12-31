@@ -211,6 +211,10 @@ func (m *OS) keepAwakeLines() []string {
 		if p.Mode == config.KeepAwakeBusy {
 			lines = append(lines, "The hold ends 15 seconds after the last busy pane stops.")
 		}
+	case p.Mode == config.KeepAwakeAgents:
+		lines = append(lines, "No agent is working. The computer can sleep.")
+	case p.Mode == config.KeepAwakeBusy && (p.Busy > 0 || p.Working > 0):
+		lines = append(lines, "A pane is busy. Keep awake waits three seconds before it starts.")
 	default:
 		lines = append(lines, "No pane is busy. The computer can sleep.")
 	}
@@ -244,6 +248,9 @@ func awakeSince(t time.Time) string {
 func awakeLidLine(p session.KeepAwakePayload) string {
 	switch p.OS {
 	case "darwin":
+		if !p.Held {
+			return ""
+		}
 		switch p.Power {
 		case "ac":
 			return "On the power adapter, the Mac stays awake with the lid closed."

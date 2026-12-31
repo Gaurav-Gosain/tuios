@@ -9,6 +9,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/composer"
+	"github.com/Gaurav-Gosain/tuios/internal/imagekind"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/pastequote"
 	"github.com/Gaurav-Gosain/tuios/internal/units"
@@ -343,4 +344,21 @@ func (m *OS) imagePasteRefusal(window string, err error) string {
 		return "Cannot paste the image. " + refusal
 	}
 	return ""
+}
+
+// PasteBinary handles a picture returned in place of clipboard text.
+func (m *OS) PasteBinary(content string) tea.Cmd {
+	w := m.GetFocusedWindow()
+	if w == nil || w.CopyModeVisible() {
+		return nil
+	}
+	if m.notThePersonsKey() {
+		m.ShowNotification(m.noNonceText()+".", "error", m.Settings.NotificationDuration*2)
+		return nil
+	}
+	if imagekind.Sniff([]byte(content)) == "" {
+		m.ShowNotification("The clipboard contains binary data. Copy text or a picture.", "warning", m.Settings.NotificationDuration)
+		return nil
+	}
+	return m.deliverImageCmd(w.ID, []byte(content), nil)
 }

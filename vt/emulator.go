@@ -1287,6 +1287,12 @@ func (e *Emulator) EncodeMouseEventAt(m Mouse, at MousePixel) string {
 
 // Resize resizes the terminal.
 func (e *Emulator) Resize(width int, height int) {
+	e.ResizeWithPositions(width, height, nil)
+}
+
+// ResizeWithPositions follows cells across a resize. Rows count from the
+// oldest history row. A negative row means the cell left the history.
+func (e *Emulator) ResizeWithPositions(width, height int, positions []uv.Position) {
 	if width < 1 {
 		width = 1
 	}
@@ -1328,7 +1334,7 @@ func (e *Emulator) Resize(width int, height int) {
 	}
 	var remap func(int) int
 	if reflowMain {
-		remap = e.reflowMain(width, height)
+		remap = e.reflowMain(width, height, positions)
 		if e.scr == main {
 			x = main.cur.X
 		}
@@ -1336,6 +1342,9 @@ func (e *Emulator) Resize(width int, height int) {
 		main.Resize(width, height)
 	}
 	if sb != nil && main.scrollback == sb {
+		for i := range positions {
+			positions[i].Y -= int(sb.base - oldBase)
+		}
 		if base := cursorNumber - int64(sb.Len()+main.cur.Y); base != sb.base {
 			sb.base = base
 			sb.epoch++
@@ -1382,7 +1391,7 @@ func (e *Emulator) reopenClusterAtCursor(open OpenCluster) {
 	e.RestoreOpenCluster(open)
 }
 
-func (e *Emulator) reflowMain(width, height int) func(int) int {
+func (e *Emulator) reflowMain(width, height int, positions []uv.Position) func(int) int {
 	main := &e.scrs[0]
 	sb := main.scrollback
 	var phantom *bool
@@ -1397,7 +1406,7 @@ func (e *Emulator) reflowMain(width, height int) func(int) int {
 	}
 
 	sb.holdTrims, sb.heldTrims = true, 0
-	remap := main.reflow(width, height, bottom, phantom, prompt, e.semanticMarkers, e.onReflow != nil)
+	remap := main.reflow(width, height, bottom, phantom, prompt, e.semanticMarkers, e.onReflow != nil, positions)
 	trimmed := sb.heldTrims
 	sb.holdTrims, sb.heldTrims = false, 0
 	onTrim := sb.onTrim

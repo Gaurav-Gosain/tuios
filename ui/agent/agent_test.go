@@ -391,3 +391,27 @@ func TestActReportsAStepTheAppIgnored(t *testing.T) {
 		t.Errorf("error %v", err)
 	}
 }
+
+func TestGeneratedRefsRespectNamedControls(t *testing.T) {
+	th := token.MustDerive(token.Seeds{Accent: token.Hex("#6b50ff")}).Fit(token.TrueColor)
+	f := ui.NewFrame(30, 6, th)
+	f.Begin(now)
+	var rec agent.Recorder
+	f.Reporter = &rec
+	for i, name := range []string{"row", "row", "row.2", "row"} {
+		f.Report(&ui.Node{ID: hit.Key(fmt.Sprintf("button%d", i)), Name: name, Kind: "button", Rect: cell.Rect{X: 1, Y: i, W: 4, H: 1}, Acts: ui.CanPress, Cursor: -1})
+	}
+	tree := rec.Tree(f)
+	if len(tree.Parts) != 4 {
+		t.Fatalf("Expected four buttons. Got %d.", len(tree.Parts))
+	}
+	for i, name := range []string{"row", "row.3", "row.2", "row.4"} {
+		if got := tree.Parts[i].Ref; got != name {
+			t.Errorf("Button %d has ID %q. Expected %q.", i, got, name)
+		}
+		evs, err := agent.Plan(&tree, agent.Step{Ref: name, Action: "press"})
+		if err != nil || len(evs) == 0 || evs[0].Mouse.Y != i {
+			t.Errorf("The press for %q missed row %d. Got %v and %v.", name, i, evs, err)
+		}
+	}
+}

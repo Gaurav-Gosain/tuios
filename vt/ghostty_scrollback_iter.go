@@ -198,7 +198,7 @@ func (t *GhosttyTerminal) CopyScrollback(from, end int) *ScrollbackCopy {
 		c := &ScrollbackCopy{}
 		for i := from; i < end; i++ {
 			c.push(t.readHistoryLine(src, i, width, pal),
-				wrapFlag(ghosttyRowWrap(src, gh.Point{Tag: gh.PointTagHistory, Y: uint32(i)})), end-from)
+				ghosttyRowFlags(src, i, width), end-from)
 		}
 		return c.sb
 	})
@@ -212,9 +212,19 @@ func (t *GhosttyTerminal) copyScrollbackLocked(from, end int) *ScrollbackCopy {
 	c := &ScrollbackCopy{}
 	for i := from; i < end; i++ {
 		c.push(t.readHistoryLineLocked(src, i),
-			wrapFlag(ghosttyRowWrap(src, gh.Point{Tag: gh.PointTagHistory, Y: uint32(t.historyStart + i)})), end-from)
+			ghosttyRowFlags(src, t.historyStart+i, t.width), end-from)
 	}
 	return c
+}
+
+func ghosttyRowFlags(src *gh.Terminal, y, width int) rowFlag {
+	if !ghosttyRowWrap(src, gh.Point{Tag: gh.PointTagHistory, Y: uint32(y)}) {
+		return 0
+	}
+	if ghosttySpacerHead(src, gh.Point{Tag: gh.PointTagHistory, X: uint16(max(width-1, 0)), Y: uint32(y)}) {
+		return rowWrapped | rowPadded
+	}
+	return rowWrapped
 }
 
 func decodeHistorySnapshot(data []byte, alt bool) *gh.Terminal {

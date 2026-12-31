@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"image/color"
 	"os"
 	"strings"
@@ -320,6 +321,9 @@ func (m *OS) writeProfile(name string, remove []config.ProfileOverride, note str
 		wn, err := drop()
 		if err != nil {
 			return welcomeSavedMsg{title: title, err: err, wrote: true}
+		}
+		if len(wn.Kept) > 0 {
+			return welcomeSavedMsg{title: title, err: errors.New(wn.Message()), wrote: true}
 		}
 		if msg := wn.Message(); msg != "" {
 			note += " " + msg

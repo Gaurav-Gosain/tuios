@@ -20,6 +20,7 @@ const (
 )
 
 type lastOutputMsg struct {
+	seq       uint64
 	text      string
 	truncated bool
 	reason    string
@@ -36,6 +37,8 @@ func (m *OS) CopyLastCommandOutput() tea.Cmd {
 		m.ShowNotification(lastOutputNoPane, "warning", m.Settings.NotificationDuration)
 		return nil
 	}
+	m.CancelPendingCopy()
+	seq := m.selectionSeq
 	if m.IsDaemonSession && m.DaemonClient != nil {
 		req := scrollbackCaptureRequest{
 			Session: m.SessionName,
@@ -43,14 +46,18 @@ func (m *OS) CopyLastCommandOutput() tea.Cmd {
 			Host:    m.AttachedHost,
 			Build:   m.DaemonClient.ClientVersion(),
 		}
-		return func() tea.Msg { return captureLastOutput(req) }
+		return func() tea.Msg {
+			msg := captureLastOutput(req)
+			msg.seq = seq
+			return msg
+		}
 	}
 	w.RLockIO()
 	text, truncated, ok := session.LastCommandText(w.Terminal, true)
 	marks := w.Terminal.SemanticMarkers()
 	hasMarks := marks != nil && marks.Len() > 0
 	w.RUnlockIO()
-	msg := lastOutputMsg{text: text, truncated: truncated}
+	msg := lastOutputMsg{seq: seq, text: text, truncated: truncated}
 	switch {
 	case !ok && hasMarks:
 		msg.reason = lastOutputNoCommand
@@ -92,6 +99,9 @@ func captureLastOutput(req scrollbackCaptureRequest) lastOutputMsg {
 }
 
 func (m *OS) applyLastOutput(msg lastOutputMsg) tea.Cmd {
+	if msg.seq != m.selectionSeq {
+		return nil
+	}
 	dur := m.Settings.NotificationDuration
 	switch {
 	case msg.err != nil:

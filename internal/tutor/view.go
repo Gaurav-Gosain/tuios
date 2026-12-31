@@ -42,7 +42,7 @@ func (m *Model) View() tea.View {
 			"You are inside tuios. The outer tuios takes ctrl+b.",
 			"Press ctrl+b then enter to give every key to the tutor.",
 			"F12 gives the keys back.",
-		}, []row{{label: "Start", do: func() tea.Cmd { m.scr, m.sel = scrMenu, 0; return nil }}}, "enter start    q leave")
+		}, []row{{label: "Start", do: m.startAfterIntro}}, "enter start    q leave")
 	case scrMenu:
 		s := m.styles()
 		lines := []string{
@@ -414,6 +414,9 @@ func (m *Model) finishView() tea.View {
 		summary += ", " + itoa(skipped) + " skipped"
 	}
 	lines := []string{s.titleText(f.track.Title + ": done"), "", summary}
+	if m.saveErr != "" {
+		lines = append(lines, s.paint(s.warn, "The tutor did not save your progress. Check the track menu."))
+	}
 	if f.line != "" {
 		lines = append(lines, "", s.titleText("Tilly: ")+s.paint(s.text, f.line))
 	}

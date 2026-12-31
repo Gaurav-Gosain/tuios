@@ -15,16 +15,17 @@ import (
 )
 
 func newQueueCommand() *cobra.Command {
-	var sessionName, window string
+	var sessionName, window, requestID string
 	var jsonOutput bool
 	cmd := &cobra.Command{
 		Use:   "queue [flags] TEXT...",
 		Short: "Queue a message for an agent, typed when it comes to rest",
 		Args:  cobra.MinimumNArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
-			return runQueuePrompt(sessionName, window, strings.Join(args, " "), jsonOutput)
+			return runQueuePrompt(sessionName, window, requestID, strings.Join(args, " "), jsonOutput)
 		},
 	}
+	addRequestID(cmd, &requestID)
 	addSessionFlag(cmd, &sessionName)
 	addWindowFlag(cmd, &window, "The agent's pane, by name or id (default: the focused pane)")
 	addJSONFlag(cmd, &jsonOutput)
@@ -78,7 +79,10 @@ func newQueueRemoveCommand() *cobra.Command {
 	return cmd
 }
 
-func runQueuePrompt(sessionName, window, text string, jsonOutput bool) error {
+func runQueuePrompt(sessionName, window, requestID, text string, jsonOutput bool) error {
+	if err := checkRequestID(requestID, sessionName, window); err != nil {
+		return err
+	}
 	t, err := dialTarget(sessionName, window)
 	if err != nil {
 		return err
@@ -87,6 +91,9 @@ func runQueuePrompt(sessionName, window, text string, jsonOutput bool) error {
 	params := t.params(map[string]any{"text": text})
 	if t.window != "" {
 		params["window"] = t.window
+	}
+	if requestID != "" {
+		params["client_id"] = requestID
 	}
 	raw, err := t.client.Call("queue-prompt", params)
 	if err != nil {

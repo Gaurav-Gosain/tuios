@@ -90,6 +90,9 @@ func (d *markdownDemo) Draw(f *ui.Frame, r cell.Rect) {
 	foot := cell.Rect{X: area.X, Y: area.Y + area.H - 1, W: area.W, H: 1}
 	body := cell.Rect{X: area.X + 2, Y: area.Y + 1, W: area.W - 4, H: area.H - 3}
 	d.split = body.W >= 100
+	if !d.split && d.editing {
+		d.focus(false)
+	}
 	d.srcR = cell.Rect{}
 	d.docR = body
 	if d.split {
@@ -154,7 +157,7 @@ func (d *markdownDemo) Update(ev ui.Event) ui.Action {
 			case ev.Is("esc"):
 				d.focus(false)
 				return ui.Action{Kind: ui.Handled}
-			case ev.Is("ctrl+t", "ctrl+d", "ctrl+k", "ctrl+c"):
+			case ev.Is("ctrl+t", "ctrl+d", "ctrl+k"):
 				return ui.Action{}
 			case ev.Is("tab"):
 				d.src.Insert("  ")

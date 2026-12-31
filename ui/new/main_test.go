@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"go/format"
 	"io"
 	"os"
@@ -54,5 +55,20 @@ func TestRefusesABadNameAndAnExistingFolder(t *testing.T) {
 	}
 	if code := run([]string{"--no-tidy", dir}, io.Discard, io.Discard); code != 1 {
 		t.Errorf("an existing folder gave exit %d, want 1", code)
+	}
+}
+
+func TestNoTidyInstructions(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "demo")
+	var out bytes.Buffer
+	if code := run([]string{"--no-tidy", dir}, &out, io.Discard); code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	readme, err := os.ReadFile(filepath.Join(dir, "README.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(out.Bytes(), []byte("go mod tidy && go run .")) || !bytes.Contains(readme, []byte("go mod tidy\ngo run .")) {
+		t.Fatal("show the dependency step before go run")
 	}
 }

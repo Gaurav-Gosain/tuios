@@ -45,7 +45,8 @@ func handleMultiCopyKey(msg tea.KeyPressMsg, o *app.OS, focused *terminal.Window
 		inVisual := leadState.InVisual()
 		pipe, isPipe := copyPipeKey(msg, o, lcm)
 		exitYank := inVisual && copyModeAction(msg, o) == config.ActionCopyModeExit
-		wholeSet := isPipe || exitYank || k == "tab" || k == "y" || k == "Y" || (k == "c" && inVisual)
+		appendAll := copyModeAction(msg, o) == config.ActionCopyModeAppend
+		wholeSet := appendAll || isPipe || exitYank || k == "tab" || k == "y" || k == "Y" || (k == "c" && inVisual)
 		if wholeSet {
 			for _, w := range windows {
 				if w.CopyMode != nil {
@@ -77,9 +78,15 @@ func handleMultiCopyKey(msg tea.KeyPressMsg, o *app.OS, focused *terminal.Window
 			cmd := yankMultiCopy(o, panes, reads, skipped, nil)
 			o.ExitMultiCopyMode()
 			return o, cmd
-		case k == "y" || (k == "c" && inVisual):
+		case appendAll || k == "y" || (k == "c" && inVisual):
 			panes, reads, skipped, selected := collectMultiCopy(o, windows)
-			cmd := yankMultiCopy(o, panes, reads, skipped, nil)
+			var cmd tea.Cmd
+			if appendAll && len(panes) != 0 {
+				o.NoteAction(config.ActionCopyModeAppend)
+				cmd = o.AppendMultiCopy(panes, reads, leadState == terminal.CopyModeVisualLine)
+			} else {
+				cmd = yankMultiCopy(o, panes, reads, skipped, nil)
+			}
 			for _, w := range selected {
 				w.CopyMode.State = terminal.CopyModeNormal
 				w.InvalidateCache()
@@ -102,7 +109,8 @@ func handleMultiCopyKey(msg tea.KeyPressMsg, o *app.OS, focused *terminal.Window
 		}
 		if o.MultiCopyParked(w.ID) && (w != lead || allParked) {
 			takes := leadState == terminal.CopyModeSearch ||
-				(leadState == terminal.CopyModeNormal && (parkedCopyKeys[k] || copyModeAction(msg, o) == config.ActionCopyModeExit))
+				(leadState == terminal.CopyModeNormal && (parkedCopyKeys[k] || copyModeAction(msg, o) == config.ActionCopyModeExit)) ||
+				(leadState.InVisual() && (k == "/" || k == "?" || k == "ctrl+c" || w.CopyMode.State.InVisual() && (k == "esc" || k == "q")))
 			if !takes {
 				continue
 			}

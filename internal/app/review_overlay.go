@@ -142,6 +142,7 @@ type reviewState struct {
 	diff          *reviewDiffResult
 	notes         []review.Note
 	notesVersion  uint64
+	noteAttempt   uint64
 	files         []reviewFileEntry
 	file          int
 	listFocus     bool
@@ -169,6 +170,7 @@ type reviewState struct {
 	origins       map[*review.File]int
 	originsOf     *reviewDiffResult
 	index         *review.Index
+	indexRead     uint64
 	stageMarks    map[*review.File][]review.HunkStage
 	staging       bool
 	queued        []func() tea.Cmd
@@ -199,6 +201,7 @@ func (r *reviewState) clearDiff(listFocus bool) {
 	r.diff, r.notes, r.files, r.editor, r.loadErr = nil, nil, nil, nil, ""
 	r.hunks, r.xOff = nil, 0
 	r.index, r.stageMarks = nil, nil
+	r.noteAttempt++
 	r.resetPlace(listFocus)
 }
 
@@ -233,14 +236,16 @@ type ReviewDiffMsg struct {
 
 // ReviewNotesMsg is a review-note answer.
 type ReviewNotesMsg struct {
-	Gen    uint64
-	Action string
-	Notes  []review.Note
-	Err    error
+	Gen     uint64
+	attempt uint64
+	Action  string
+	Notes   []review.Note
+	Err     error
 }
 
 // ReviewSentMsg is a send-review answer.
 type ReviewSentMsg struct {
+	attempt        uint64
 	Gen            uint64
 	Who            string
 	Notes          int
@@ -627,6 +632,9 @@ func (r *reviewState) rebuildFiles() {
 				break
 			}
 		}
+		if !found && r.reviewFiltered() {
+			found = slices.ContainsFunc(r.diff.Files, func(f review.File) bool { return f.Path == n.Path })
+		}
 		if !found {
 			r.files = append(r.files, reviewFileEntry{path: n.Path})
 		}
@@ -952,12 +960,12 @@ func (m *OS) reviewNonce() (string, bool) {
 func (m *OS) reviewNoteCmd(action string, params map[string]any) tea.Cmd {
 	r := &m.review
 	call := m.reviewCaller()
-	gen := r.gen
+	gen, attempt := r.gen, r.noteAttempt
 	params["action"] = action
 	params["session"] = r.diff.Session
 	params["window"] = r.diff.Window
 	return func() tea.Msg {
-		msg := ReviewNotesMsg{Gen: gen, Action: action}
+		msg := ReviewNotesMsg{Gen: gen, attempt: attempt, Action: action}
 		raw, err := call("review-note", params, reviewVerbTimeout)
 		if err != nil {
 			msg.Err = err
@@ -981,7 +989,7 @@ func (m *OS) reviewNoteCmd(action string, params map[string]any) tea.Cmd {
 
 func (m *OS) applyReviewNotes(msg ReviewNotesMsg) {
 	r := &m.review
-	if msg.Gen != r.gen || !r.open {
+	if msg.Gen != r.gen || msg.attempt != r.noteAttempt || !r.open {
 		return
 	}
 	if msg.Action == "remove" {
@@ -1041,10 +1049,10 @@ func (m *OS) ReviewSend() tea.Cmd {
 		return nil
 	}
 	call := m.reviewCaller()
-	gen, who := r.gen, r.who
+	gen, who, attempt := r.gen, r.who, r.noteAttempt
 	params := map[string]any{"session": r.diff.Session, "window": r.diff.Window, "human_nonce": nonce}
 	return func() tea.Msg {
-		msg := ReviewSentMsg{Gen: gen, Who: who}
+		msg := ReviewSentMsg{Gen: gen, attempt: attempt, Who: who}
 		raw, err := call("send-review", params, reviewVerbTimeout)
 		if err != nil {
 			msg.Err = err
@@ -1076,7 +1084,8 @@ func (m *OS) applyReviewSent(msg ReviewSentMsg) {
 		m.reviewNotify("The notes were not sent: "+reviewErrorText(msg.Err), "error", m.Settings.NotificationDuration*2)
 		return
 	}
-	if msg.Gen == r.gen {
+	current := msg.Gen == r.gen && msg.attempt == r.noteAttempt
+	if current {
 		r.notesVersion++
 		now := time.Now().UnixNano()
 		for i := range r.notes {
@@ -1085,7 +1094,7 @@ func (m *OS) applyReviewSent(msg ReviewSentMsg) {
 			}
 		}
 	}
-	if len(msg.Messages) == 1 && msg.Gen == r.gen && r.diff != nil && msg.Messages[0].Window != r.diff.Window {
+	if len(msg.Messages) == 1 && current && r.diff != nil && msg.Messages[0].Window != r.diff.Window {
 		msg.Who = m.reviewReceiverName(msg.Messages[0].Window)
 	}
 	notes := reviewCount(msg.Notes, "note")
@@ -1096,7 +1105,7 @@ func (m *OS) applyReviewSent(msg ReviewSentMsg) {
 		parts := make([]string, len(msg.Messages))
 		for i, s := range msg.Messages {
 			to := s.Window
-			if msg.Gen == r.gen && r.diff != nil && to == r.diff.Window {
+			if current && r.diff != nil && to == r.diff.Window {
 				to = ""
 			}
 			name := m.reviewReceiverName(to)

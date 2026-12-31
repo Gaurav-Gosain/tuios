@@ -203,7 +203,7 @@ func (w *Window) AppendScrollbackSelection(buf *strings.Builder, fromLine, fromC
 // ScrollbackSoftWrapped reports whether history line index carries on to the
 // next line by autowrap. known is false when the backend cannot tell.
 func (w *Window) ScrollbackSoftWrapped(index int) (wrapped, known bool) {
-	if w.Terminal == nil {
+	if w.Terminal == nil || index < 0 {
 		return false, false
 	}
 	if span := w.remoteLines(); index < span.n {
@@ -218,7 +218,7 @@ func (w *Window) ScrollbackSoftWrapped(index int) (wrapped, known bool) {
 // ScrollbackPadded reports whether the last column of history line index is
 // padding left by a wide character that wrapped, and not text.
 func (w *Window) ScrollbackPadded(index int) bool {
-	if w.Terminal == nil {
+	if w.Terminal == nil || index < 0 {
 		return false
 	}
 	if span := w.remoteLines(); index < span.n {

@@ -31,8 +31,14 @@ func keybindsUnbind(action, key string) error {
 	var removed []config.Removal
 	if key == "" {
 		removed, _ = cfg.Keybindings.UnbindAction(section, action)
-	} else if r, ok := cfg.Keybindings.UnbindKey(section, action, key); ok {
-		removed = []config.Removal{r}
+	} else {
+		for _, name := range cfg.Keybindings.SectionNamesFor() {
+			if r, ok := cfg.Keybindings.UnbindKey(name, action, key); ok {
+				section = name
+				removed = []config.Removal{r}
+				break
+			}
+		}
 	}
 
 	if len(removed) == 0 {
@@ -44,6 +50,9 @@ func keybindsUnbind(action, key string) error {
 		return nil
 	}
 
+	for _, r := range removed {
+		cfg.EditMenuKey(r.Section, r.Action, r.Key, false)
+	}
 	note, err := config.SaveUserConfig(cfg)
 	if err != nil {
 		return errfmt.Errorf("failed to save config: %w", err)
@@ -73,6 +82,9 @@ func keybindsFree(key string) error {
 	removed := cfg.Keybindings.FreeKey(key)
 
 	if len(removed) > 0 {
+		for _, r := range removed {
+			cfg.EditMenuKey(r.Section, r.Action, r.Key, false)
+		}
 		note, err := config.SaveUserConfig(cfg)
 		if err != nil {
 			return errfmt.Errorf("failed to save config: %w", err)
@@ -83,7 +95,7 @@ func keybindsFree(key string) error {
 			fmt.Printf("  %-28s [keybindings.%s]%s\n", r.Action, r.Section, unboundNote(r))
 		}
 	} else {
-		fmt.Printf("No action was bound to %s.\n", key)
+		fmt.Printf("The command removed no binding for %s.\n", key)
 	}
 
 	registry.Reload(cfg)

@@ -2055,10 +2055,10 @@
     "path": "agents.acp_version",
     "type": "int",
     "section": "agents",
-    "description": "The ACP version a pane start-agent --protocol acp opens asks the agent for: 1, or 2, a draft of the spec. An agent that speaks only version 1 still works when 2 is asked for. The daemon reads it when it starts a protocol pane",
+    "description": "ACP version for panes that start-agent opens with --protocol acp. 0 uses the program default (1). Version 2 is a draft. The pane can still use version 1 if the agent requires it. The daemon reads this setting when it starts the pane.",
     "default": "",
-    "min": 1,
-    "max": 2
+    "max": 2,
+    "zero": 1
   },
   {
     "path": "agents.max_depth",
@@ -2702,7 +2702,7 @@
     "path": "notifications.agent.sound_cooldown_seconds",
     "type": "int",
     "section": "notifications",
-    "description": "Shortest gap between two sounds, in seconds. 0 uses 3.",
+    "description": "Set the minimum time between sounds in seconds. Use 0 to remove the delay.",
     "default": "3",
     "max": 3600
   },

@@ -192,7 +192,7 @@ func (m *Model) onKey(k tea.KeyPressMsg) (bool, tea.Cmd) {
 	case scrNested:
 		switch key {
 		case "enter", "space":
-			m.scr, m.sel = scrMenu, 0
+			return true, m.startAfterIntro()
 		case "q", "ctrl+c", "esc":
 			return true, m.leave()
 		}
@@ -219,6 +219,14 @@ func (m *Model) onKey(k tea.KeyPressMsg) (bool, tea.Cmd) {
 	return false, nil
 }
 
+func (m *Model) startAfterIntro() tea.Cmd {
+	if m.track != nil {
+		return m.start(m.track)
+	}
+	m.scr, m.sel = scrMenu, 0
+	return nil
+}
+
 func (m *Model) onMenuKey(key string) tea.Cmd {
 	rows := m.rows()
 	switch key {
@@ -236,7 +244,7 @@ func (m *Model) onMenuKey(key string) tea.Cmd {
 		}
 	case "esc", "f2":
 		if m.scr == scrPause {
-			m.scr = scrLesson
+			return m.resumeLesson()
 		}
 	case "q", "ctrl+c":
 		return m.leave()
@@ -259,13 +267,22 @@ type row struct {
 	do     func() tea.Cmd
 }
 
+func (m *Model) resumeLesson() tea.Cmd {
+	m.scr, m.sel = scrLesson, 0
+	if m.finished != nil {
+		m.scr = scrFinish
+	}
+	return nil
+}
+
 func (m *Model) rows() []row {
 	switch m.scr {
 	case scrPause:
 		return []row{
-			{label: "Continue", do: func() tea.Cmd { m.scr = scrLesson; return nil }},
+			{label: "Continue", do: m.resumeLesson},
 			{label: "Back one step", do: func() tea.Cmd {
-				m.scr = scrLesson
+				m.scr, m.finished = scrLesson, nil
+				m.finishGen++
 				_, _ = m.lessons.Command("back")
 				return nil
 			}},
@@ -428,6 +445,7 @@ func (m *Model) onFinish(d map[string]any) tea.Cmd {
 			results = append(results, s)
 		}
 	}
+	m.saveErr = ""
 	if err := m.store.markFinished(m.track.ID, seconds); err != nil {
 		m.saveErr = "Progress not saved: " + err.Error()
 	}

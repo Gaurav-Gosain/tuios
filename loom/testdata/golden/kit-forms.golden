@@ -298,7 +298,7 @@ f: bold reverse
 |Rollout          slow  normal  fast                                     |
 |                                                                        |
 |                                                                        |
-|Canary share   [ −    10 %  + ]                                         |
+|Canary share   [ -    10 %  + ]                                         |
 |                                                                        |
 |              +--------------------------------------------------------+|
 |Region        | Pick a region                                        v ||

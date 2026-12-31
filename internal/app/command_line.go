@@ -39,7 +39,15 @@ type CommandLineRanMsg struct {
 
 func commandLineQuery(query string) (string, bool) {
 	rest, ok := strings.CutPrefix(strings.TrimLeft(query, " "), CommandLineToken)
-	return strings.TrimSpace(rest), ok
+	rest = strings.TrimLeft(rest, " \t")
+	end := len(strings.TrimRight(rest, " \t"))
+	if end < len(rest) {
+		slashes := end - len(strings.TrimRight(rest[:end], "\\"))
+		if slashes%2 != 0 {
+			end++
+		}
+	}
+	return rest[:end], ok
 }
 
 // OpenCommandLine opens the palette with the command line token typed.

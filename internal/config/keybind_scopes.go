@@ -314,7 +314,7 @@ func ScopesFor(kb *KeybindingsConfig) []Scope {
 		}
 	}
 	scopes = append(scopes, menuScopes(kb, scopes)...)
-	return append(scopes, modeScopes(kb)...)
+	return append(scopes, modeScopes(kb, scopes)...)
 }
 
 func (k *KeybindingsConfig) section(name string) map[string][]string {

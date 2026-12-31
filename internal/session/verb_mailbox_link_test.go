@@ -258,3 +258,53 @@ func TestAnAskFromAnotherMachineIsRecordedWithItsOrigin(t *testing.T) {
 		t.Errorf("ASSERTION: the ask record does not say it came from another machine: %v", msgs[0])
 	}
 }
+
+func TestPeekWhileMailSleeps(t *testing.T) {
+	d, sp := startTestDaemon(t)
+	_, pane, _ := twoWindowSession(t, d, "work")
+	c := dialVerb(t, sp)
+	result(t, sendJSON(t, c, 1, map[string]any{"session": "work", "from": pane, "to": AgentInboxHuman, "text": "Ready"}))
+	id := openItems(t, d.attention)[0].ID
+	if err := snooze(t, d.attention, id, SnoozeUntilChange); err != nil {
+		t.Fatal(err)
+	}
+	res := result(t, callVerb(t, c, "read-agent-messages", map[string]any{"session": "work", "to": AgentInboxHuman, "peek": true}))
+	if res["marked_seen"] != float64(1) {
+		t.Fatalf("The peek must mark one message as seen. Got %v", res)
+	}
+	if it, ok := d.attentionItemAnywhere(id); !ok || it.SnoozedUntil == 0 || it.Seen != 1 {
+		t.Errorf("Expected the snoozed item to show one seen message. Got %v", it)
+	}
+	it, err := d.attention.restore(id)
+	if err != nil || it.Seen != 1 || it.Count != 1 {
+		t.Fatalf("The item lost the seen count on wake. Got %v and %v", it, err)
+	}
+}
+
+func TestSeenMailReachesHostInbox(t *testing.T) {
+	src, events := recordingAttention()
+	hub, _ := recordingAttention()
+	src.noteMail(AgentMessage{Kind: agentMsgDirect, Session: "work", From: "a", To: AgentInboxHuman, ThreadID: 4, Text: "Ready"})
+	hub.hostReplace("build", openItems(t, src))
+	n := len(*events)
+	src.noteMailSeen("work", 4, 1)
+	for _, ev := range (*events)[n:] {
+		hub.hostApply("build", ev.Action, *ev.Attention)
+	}
+	check := func(a *attentionStore) {
+		t.Helper()
+		items := openItems(t, a)
+		if len(items) != 1 || items[0].Seen != 1 || items[0].Count != 1 {
+			t.Errorf("Expected one seen message. Got %v", items)
+		}
+	}
+	check(hub)
+	fresh, _ := recordingAttention()
+	fresh.hostReplace("build", openItems(t, src))
+	check(fresh)
+	row := openItems(t, src)[0]
+	row.Seen = 10
+	row.Seq++
+	fresh.hostApply("build", AttentionUpdated, row)
+	check(fresh)
+}

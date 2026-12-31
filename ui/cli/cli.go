@@ -66,7 +66,7 @@ func init() {
 func Main(name string, args []string, io IO) int {
 	io.prog = name
 	if len(args) == 0 || args[0] == "-h" || args[0] == "--help" || args[0] == "help" {
-		if len(args) > 1 {
+		if len(args) > 1 && args[1] != "help" && args[1] != "--help" && args[1] != "-h" {
 			return Main(name, []string{args[1], "--help"}, io)
 		}
 		usage(name, io.Out)
@@ -100,4 +100,17 @@ func usage(name string, w io.Writer) {
 	fmt.Fprintf(&b, "  %s spin --title 'Running tests' -- go test ./...\n", name)
 	fmt.Fprintf(&b, "\nRun %s COMMAND --help for the flags of a command.\n", name)
 	_, _ = io.WriteString(w, b.String())
+}
+
+func (sio IO) answer(value string) int {
+	_, err := fmt.Fprintln(sio.Out, value)
+	return sio.writeStatus(err)
+}
+
+func (sio IO) writeStatus(err error) int {
+	if err != nil {
+		fmt.Fprintf(sio.Err, "Kit cannot write the answer (%v). Check the output file and try again.\n", err)
+		return No
+	}
+	return OK
 }

@@ -38,6 +38,7 @@ func (k *kitLayers) begin(id string, w, h int, pal *chromekit.Palette, nerd bool
 	f := s.frame
 	if f.Buf.W != w || f.Buf.H != h {
 		f.Buf.Resize(w, h)
+		s.blank = ""
 	}
 	f.Theme = th
 	f.Motion = motion.Off

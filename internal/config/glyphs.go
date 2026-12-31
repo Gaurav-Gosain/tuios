@@ -229,6 +229,7 @@ func (s *Settings) ResolvedGlyphs() map[string]string {
 		"arrow_left":      s.GetDockWorkspaceMoreLeft(),
 		"arrow_right":     s.GetDockWorkspaceMoreRight(),
 		"focus":           s.GetRailFocusMark(),
+		"marker":          s.GetRailMarker(),
 		"attention":       s.GetRailAttentionMark(),
 		"bullet":          s.GetRailBullet(),
 		"add":             s.GetRailAddGlyph(),
@@ -246,6 +247,9 @@ func (s *Settings) ResolvedGlyphs() map[string]string {
 		"ellipsis":        chromekit.Ellipsis(),
 		"sigil":           chromekit.SigilMark(),
 		"dash_rule":       chromekit.DashRuleGlyph(),
+	}
+	for _, section := range []string{"sessions", "terminals", "agents", "files", "git"} {
+		out["section_"+section] = s.GetRailSectionIcon(section)
 	}
 	for state := range agentMarkDefaults {
 		out["state_"+state] = AgentStateMark(state, s.UseASCIIOnly)

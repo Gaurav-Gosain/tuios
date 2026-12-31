@@ -5,7 +5,6 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/Gaurav-Gosain/tuitest"
 )
@@ -40,6 +39,7 @@ func TestClearScrollback(t *testing.T) {
 
 			var term *tuitest.Terminal
 			if daemon {
+				t.Setenv("PS1", "$ ")
 				killDaemon(t, base)
 				if o, err := tuiosCLI(t, base, "new", sess, "--detach"); err != nil {
 					t.Fatalf("create session: %v\n%s", err, o)
@@ -59,7 +59,13 @@ func TestClearScrollback(t *testing.T) {
 				enterTerminalMode(t, term)
 				runInShell(t, term, loop, "row-"+strconv.Itoa(rows), shellTimeout)
 			}
-			time.Sleep(300 * time.Millisecond)
+			last := "row-" + strconv.Itoa(rows)
+			if err := term.WaitFor(func(s tuitest.Screen) bool {
+				row := lastRowWith(s, last)
+				return row >= 0 && lastRowWith(s, "$") > row
+			}, uiTimeout); err != nil {
+				t.Fatalf("the prompt did not appear below %s\n%s", last, term.Snapshot())
+			}
 
 			top := firstRowMatching(term.Screen(), anyRow)
 			if top < 0 {
@@ -90,7 +96,9 @@ func TestClearScrollback(t *testing.T) {
 			}
 			waitExit(t, term, "after leader d")
 			term = attachClear(t, base, sess, opts)
-			time.Sleep(300 * time.Millisecond)
+			if err := term.WaitForText("AFTER", uiTimeout); err != nil {
+				t.Fatalf("the second client did not show the output after the clear\n%s", term.Snapshot())
+			}
 			if s := term.Screen().Text(); anyRow.MatchString(s) {
 				t.Fatalf("the attach after the clear shows the old rows again\n%s", term.Snapshot())
 			}
@@ -165,7 +173,16 @@ func copyTop(t *testing.T, term *tuitest.Terminal) {
 		t.Fatalf("send prefix+[: %v", err)
 	}
 	waitCopyCursor(t, term, "prefix+[")
-	sendEach(t, term, "g", "g")
+	left, top := windowTopLeft(t, term)
+	if err := term.SendKeys("g", "g"); err != nil {
+		t.Fatalf("send gg: %v", err)
+	}
+	if err := term.WaitFor(func(s tuitest.Screen) bool {
+		row, col, ok := copyCursorCell(s)
+		return ok && row == top+1 && col == left+1
+	}, uiTimeout); err != nil {
+		t.Fatalf("gg did not move the copy cursor to the first cell\n%s", term.Snapshot())
+	}
 }
 
 func checkPromptOnTop(t *testing.T, term *tuitest.Terminal, top int, marker string) {
@@ -181,11 +198,18 @@ func checkPromptOnTop(t *testing.T, term *tuitest.Terminal, top int, marker stri
 func checkNoHistory(t *testing.T, term *tuitest.Terminal, when string) {
 	t.Helper()
 	copyTop(t, term)
-	time.Sleep(300 * time.Millisecond)
 	if s := term.Screen().Text(); anyRow.MatchString(s) {
 		t.Fatalf("copy mode at the top shows old rows %s\n%s", when, term.Snapshot())
 	}
-	sendEach(t, term, "q")
+	quitCopyMode(t, term)
+}
+
+func quitCopyMode(t *testing.T, term *tuitest.Terminal) {
+	t.Helper()
+	if err := term.SendKeys("q"); err != nil {
+		t.Fatalf("send q: %v", err)
+	}
+	waitNoCopyCursor(t, term, "q")
 }
 
 // TestClearKeepsScrollback runs what clear prints (ED 2 then ED 3) in a daemon
@@ -247,7 +271,7 @@ func TestClearKeepsScrollback(t *testing.T) {
 				t.Fatalf("copy mode at the top does not show row-1 after clear\n%s", term.Snapshot())
 			}
 			saveFrame(t, term, "clear-keeps-scrollback")
-			sendEach(t, term, "q")
+			quitCopyMode(t, term)
 		})
 	}
 }

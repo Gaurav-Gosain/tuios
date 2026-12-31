@@ -229,3 +229,12 @@ func TestVerbConcurrentClients(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+func TestEmptyReceiptsAreAnArray(t *testing.T) {
+	d, sock := startTestDaemon(t)
+	w := makeSessionWithWindow(t, d, "crew").GetState().Windows[0]
+	res := result(t, callVerb(t, dialVerb(t, sock), "agent-message-receipts", map[string]any{"window": w.ID}))
+	if rows, ok := res["receipts"].([]any); !ok || len(rows) != 0 {
+		t.Errorf("The reply contains %v. Check that receipts is an empty array.", res)
+	}
+}

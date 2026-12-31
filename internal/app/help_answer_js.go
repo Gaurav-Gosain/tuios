@@ -37,3 +37,7 @@ func (m *OS) HelpAnswerKey(string) tea.Cmd { return nil }
 func (m *OS) renderHelpAnswer() (string, overlay.Geometry, []overlayRowHit) {
 	return "", overlay.Geometry{}, nil
 }
+
+func helpEmpty(string) string {
+	return "This session cannot search the help. Run 'tuios help TOPIC' in a terminal."
+}

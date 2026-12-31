@@ -106,7 +106,7 @@ func (d *Daemon) adopt(fd int, fb *adoptFallback, kept map[int]int) error {
 	d.agents.restore(m.Daemon.Mail, ids)
 	d.restoreHolds(m.Daemon.Holds)
 	queueNotices := m.Daemon.prepareLegacyQueue()
-	d.queue.restore(m.Daemon.Queue)
+	d.restoreQueues(&m.Daemon)
 	d.restoreBuffers(m.Daemon.Buffers)
 	d.restoreWindowRecords(m.Daemon)
 	listeners := map[string]net.Listener{}
@@ -527,6 +527,9 @@ func (s *Session) adoptState(st *SessionState, rec handoffSession) {
 		if !ok {
 			continue
 		}
+		if t := a.Turn; t != nil {
+			s.setTurnLocked(w.ID, agentTurn{since: t.Since, workEnd: t.WorkEnd, overJob: t.OverJob, counted: t.Counted, byJob: t.ByJob, none: t.None})
+		}
 		if a.Source != "" {
 			claim := agentClaim{source: a.Source, harness: w.AgentHarness, auto: a.Auto, sawProcess: a.SawProcess}
 			if clocks := a.Working; clocks != nil {
@@ -555,6 +558,11 @@ func (s *Session) adoptState(st *SessionState, rec handoffSession) {
 		}
 	}
 	s.crew.adopt(rec.Crew, rec.CrewBegan, rec.CrewMarks)
+	for id := range s.crew.starts() {
+		if !hasWindow(st.Windows, id) {
+			s.crew.takePane(id)
+		}
+	}
 	s.completionSeen = maps.Clone(rec.CompletionSeen)
 	s.returnTo = maps.Clone(rec.ReturnTo)
 	s.workspaceTrail = slices.Clone(rec.WorkspaceTrail)

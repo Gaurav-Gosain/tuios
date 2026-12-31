@@ -44,6 +44,11 @@ func (w *Window) RestoreCopyView(v CopyView) {
 // change both ends of the visible history independently. The offset counts
 // back from the screen, while selection positions count from the oldest row.
 func (w *Window) ApplyScrollAnchor() bool {
+	reflowed := w != nil && w.applySelectionReflow()
+	return w.applyScrollAnchor() || reflowed
+}
+
+func (w *Window) applyScrollAnchor() bool {
 	if w == nil || !w.scrollAnchor.tracked || !w.ioMu.TryRLock() {
 		return false
 	}
@@ -170,7 +175,15 @@ func (w *Window) HoldScrollAnchorAt(sbLen int) {
 	if w == nil || !w.scrollAnchor.tracked {
 		return
 	}
-	if want := w.anchoredOffset(w.TopRowNumber(), sbLen); want != 0 && want != w.ScrollbackOffset {
+	w.applySelectionReflow()
+	w.holdAnchor(w.TopRowNumber(), sbLen)
+}
+
+func (w *Window) holdAnchor(top, n int) {
+	if !w.scrollAnchor.tracked {
+		return
+	}
+	if want := w.anchoredOffset(top, n); want != 0 && want != w.ScrollbackOffset {
 		w.setAnchoredOffset(want)
 	}
 }
@@ -181,6 +194,9 @@ func (w *Window) HoldScrollAnchorAt(sbLen int) {
 // Keep the requested offset until an update or draw can resolve it.
 func (w *Window) RecordScrollAnchor() {
 	w.recordScrollAnchor(w.RowNumbersSync)
+	if w != nil && w.streamOwnsSize.Load() {
+		w.followSelection()
+	}
 }
 
 // RecordScrollAnchorLocked records the rows a copy command just used.

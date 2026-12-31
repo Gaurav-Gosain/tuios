@@ -563,6 +563,12 @@ func (kn *KeyNormalizer) ValidateKey(key string) (bool, string) {
 // modifier. The left and right buttons are not accepted, because "left" and
 // "right" are the arrow keys.
 func (kn *KeyNormalizer) ValidateSectionKey(section, key string) (bool, string) {
+	if strings.HasPrefix(section, ModeSectionPrefix) {
+		switch CanonicalKey(key) {
+		case "esc", "escape":
+			return false, "Esc closes the current key mode. Choose another key"
+		}
+	}
 	parts := strings.Split(strings.ToLower(strings.TrimSpace(key)), "+")
 	if parts[len(parts)-1] != middleButton {
 		return kn.ValidateKey(key)

@@ -13,5 +13,5 @@ The command also adds a tuios row to the Omarchy menu. See
 [docs/OMARCHY.md](../../docs/OMARCHY.md).
 
 `tuios.agents/` is the plugin as install writes it, with the `command` and
-`menu` defaults and the `tuios=` line of `tuios-menu` set to full paths. A copy is in
-`internal/integration/assets/omarchy`, and a test keeps the two the same.
+`menu` defaults and the `tuios=` line of `tuios-menu` set to full paths.
+After you edit the plugin, run `go generate ./internal/integration` from the repository root.

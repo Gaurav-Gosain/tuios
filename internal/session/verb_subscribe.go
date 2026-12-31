@@ -366,6 +366,7 @@ type waitParams struct {
 	Timeout    int               `json:"timeout"`
 	AnySession bool              `json:"any_session"`
 	CommandSeq *uint64           `json:"command_seq"`
+	CommandID  json.RawMessage   `json:"command_id"`
 	Select     string            `json:"select"`
 	Every      bool              `json:"every"`
 	Under      string            `json:"under"`
@@ -391,6 +392,8 @@ func (d *Daemon) verbWaitFor(cs *connState, params json.RawMessage) (any, *verbE
 	conditions := p.Conditions
 	if p.Condition != "any" {
 		conditions = []json.RawMessage{params}
+	} else if p.CommandID != nil {
+		return nil, invalidParam("command_id", "Put command_id on the command-finished condition.")
 	} else if len(conditions) < 2 || len(conditions) > 32 {
 		return nil, invalidParam("conditions", "Give 2 to 32 conditions.")
 	}
@@ -494,6 +497,12 @@ func (d *Daemon) prepareWait(ctx context.Context, cs *connState, p waitParams) (
 	if p.Conditions != nil || p.Condition == "any" {
 		return nil, invalidParam("conditions", "Use conditions only with any. Do not nest waits.")
 	}
+	var id string
+	if p.CommandID != nil {
+		if p.Condition != waitCommandFinished || p.Window == "" || p.CommandSeq != nil || jsonx.Unmarshal(p.CommandID, &id) != nil || id == "" {
+			return nil, invalidParam("command_id", "Give one command ID with command-finished and a window. Omit command_seq.")
+		}
+	}
 	if p.After != "" && p.Condition != waitChanged && p.Condition != waitPid {
 		return nil, invalidParam("after", "Use after only with file-changed or pid.")
 	}
@@ -595,7 +604,7 @@ func (d *Daemon) prepareWait(ctx context.Context, cs *connState, p waitParams) (
 	case "agent-message":
 		return d.prepareAgentMessage(cs, p.Session, p.Window, p.Thread, deadline)
 	case waitCommandFinished:
-		return d.prepareCommandFinished(cs, p.Session, p.Window, p.CommandSeq, deadline)
+		return d.prepareCommandFinished(cs, p.Session, p.Window, p.CommandSeq, id, deadline)
 	case "hold-released":
 		name, verr := holdName(p.Name)
 		if verr != nil {

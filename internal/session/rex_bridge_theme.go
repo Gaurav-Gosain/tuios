@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
+	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/rexclient"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 )
@@ -78,9 +79,11 @@ func (l *rexLink) importTheme(id string) {
 	if l.imported == id {
 		return
 	}
-	if b, err := os.ReadFile(rexImportedPath()); err == nil && strings.TrimSpace(string(b)) == id {
-		l.imported = id
-		return
+	var previous map[string]string
+	if b, err := os.ReadFile(rexImportedPath()); err == nil {
+		if jsonx.Unmarshal(b, &previous) != nil {
+			previous = nil
+		}
 	}
 	if !l.ctl.Supports("client.perform") || !l.ctl.Supports("client.list") {
 		return
@@ -91,10 +94,14 @@ func (l *rexLink) importTheme(id string) {
 		return
 	}
 	asked := map[string]string{}
+	done := map[string]string{}
 	var targets []rexclient.ClientInfo
 	for _, a := range apps {
 		switch {
 		case strings.HasPrefix(a.Info.Name, "tuios"):
+		case previous[a.ID] == id:
+			done[a.ID] = id
+			asked[a.ID] = id
 		case l.tried[a.ID] == id:
 			asked[a.ID] = id
 		default:
@@ -104,6 +111,9 @@ func (l *rexLink) importTheme(id string) {
 	}
 	l.tried = asked
 	if len(targets) == 0 {
+		if len(done) > 0 {
+			l.imported = id
+		}
 		return
 	}
 	path, err := writeRexTheme(id)
@@ -115,6 +125,7 @@ func (l *rexLink) importTheme(id string) {
 	for _, a := range targets {
 		err := l.ctl.Perform(a.ID, "client.theme.import", map[string]string{"path": path}, rexImportWait)
 		if err == nil {
+			done[a.ID] = id
 			imported = true
 			continue
 		}
@@ -125,8 +136,8 @@ func (l *rexLink) importTheme(id string) {
 	}
 	l.imported = id
 	p := rexImportedPath()
-	if os.MkdirAll(filepath.Dir(p), 0o700) == nil {
-		_ = os.WriteFile(p, []byte(id+"\n"), 0o600)
+	if data, err := jsonx.Marshal(done); err == nil && os.MkdirAll(filepath.Dir(p), 0o700) == nil {
+		_ = os.WriteFile(p, data, 0o600)
 	}
 	logPrintf("[REX] The Rex app imported the theme %s.", id)
 }

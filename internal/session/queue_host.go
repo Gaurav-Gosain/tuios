@@ -2,10 +2,13 @@ package session
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 
+	"github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 	"github.com/Gaurav-Gosain/tuios/internal/federation"
+	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 )
 
 const queueHostBudget = pasteHostedBudget
@@ -53,19 +56,28 @@ func (d *Daemon) queuePromptToHost(cs *connState, p queuePromptParams) (any, *ve
 	}
 	ctx, cancel := context.WithTimeout(d.ctx, queueHostBudget)
 	defer cancel()
+	if p.ClientID != "" {
+		params["client_id"] = p.ClientID
+	}
+	send := func(fields map[string]any) (json.RawMessage, error) {
+		var raw json.RawMessage
+		err := (fileEnd{d: d, host: p.Host}).callTimeout(ctx, "queue-prompt", fields, &raw, queueHostBudget)
+		if far, ok := errors.AsType[*VerbCallError](err); ok && far.Code == ErrVerbForbidden && fields["parts"] != nil && p.Text != "" && !hasImageParts(p.Parts) && strings.Contains(far.Message, "does not allow files") {
+			delete(fields, "parts")
+			err = (fileEnd{d: d, host: p.Host}).callTimeout(ctx, "queue-prompt", fields, &raw, queueHostBudget)
+		}
+		return raw, err
+	}
+	raw, err := daemonclient.LinkedSend("queue-prompt", params, send, func(error) bool { return ctx.Err() == nil })
 	var out map[string]any
-	err := (fileEnd{d: d, host: p.Host}).callTimeout(ctx, "queue-prompt", params, &out, queueHostBudget)
-	if far, ok := errors.AsType[*VerbCallError](err); ok && far.Code == ErrVerbForbidden && p.Parts != nil && p.Text != "" &&
-		!hasImageParts(p.Parts) && strings.Contains(far.Message, "does not allow files") {
-		delete(params, "parts")
-		out = nil
-		err = (fileEnd{d: d, host: p.Host}).callTimeout(ctx, "queue-prompt", params, &out, queueHostBudget)
+	if err == nil {
+		err = jsonx.Unmarshal(raw, &out)
 	}
 	if err != nil {
 		if far, ok := errors.AsType[*VerbCallError](err); ok {
 			return nil, hintedVerbError(far.Code, "queue-prompt on "+p.Host+": "+far.Message, refusedOn(far.Hint, p.Host))
 		}
-		return nil, verbErrDetail(ErrVerbHostUnreachable, "queue-prompt: the reply did not reach "+p.Host+": "+err.Error(), "Nothing was queued. Check that the link to "+p.Host+" is up and that its tuios is current.")
+		return nil, verbErrDetail(ErrVerbHostUnreachable, "The host "+p.Host+" did not confirm the prompt. Check the queue and conversation before you send it again.", err.Error())
 	}
 	if out == nil {
 		out = map[string]any{}

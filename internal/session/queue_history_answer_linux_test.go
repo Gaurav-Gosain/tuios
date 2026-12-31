@@ -10,7 +10,7 @@ import (
 
 func TestQueueHistoryDisplacedAnswer(t *testing.T) {
 	for _, mode := range []string{"control", "stalled"} {
-		t.Run(mode, func(t *testing.T) {
+		runHistoryCase(t, mode, func(t *testing.T) {
 			h := newCodexQueueTest(t)
 			h.connect()
 			quiet, traffic := historyPane(h, 1), historyPane(h, 2)
@@ -19,13 +19,11 @@ func TestQueueHistoryDisplacedAnswer(t *testing.T) {
 			if mode == "stalled" {
 				stop = historyStall(h, head)
 			} else {
-				h.accept(head.req, head.id)
-				historyFinish(h, head)
+				historyAnswer(h, head)
 				eventually(t, "retire first prompt", time.Second, func() bool { return h.d.queue.count(head.window) == 0 })
 			}
 			c := historyStart(quiet, "quiet question")
-			quiet.accept(c.req, c.id)
-			historyFinish(quiet, c)
+			historyAnswer(quiet, c)
 			want := []codexStart{{0, 3, head.body, head.id}, {1, 3, c.body, c.id}}
 			check := func(phase string) string {
 				result, err := h.d.verbReadAgent(nil, mustJSON(map[string]string{"session": h.s.Name(), "window": c.window, "turn": c.ticket}))
@@ -42,8 +40,7 @@ func TestQueueHistoryDisplacedAnswer(t *testing.T) {
 			}
 			for i := 1; i <= 255; i++ {
 				fresh := historyStart(traffic, fmt.Sprintf("traffic-%03d", i))
-				traffic.accept(fresh.req, fresh.id)
-				historyFinish(traffic, fresh)
+				historyAnswer(traffic, fresh)
 				want = append(want, codexStart{2, i + 2, fresh.body, fresh.id})
 				if i == 254 && check("before") != PromptAnswerAnswered {
 					t.Fatal("the answer was not available before displacement")

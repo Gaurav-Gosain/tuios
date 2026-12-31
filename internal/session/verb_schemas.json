@@ -787,6 +787,11 @@
     "s": "*"
   },
   {
+    "n": "preview-result",
+    "p": "session;*window;*result_id;*human_nonce",
+    "r": "text;truncated:bool"
+  },
+  {
     "n": "prompt",
     "p": "kind;title;placeholder;default;items:[]object;multiple:bool=false;allow_other:bool=false;timeout:int=120000",
     "r": "status;request_id;value;ids:[]string;other;answered_by"
@@ -892,6 +897,11 @@
     "r": "window_id;program_status:[]object"
   },
   {
+    "n": "report-result",
+    "p": "session;*window;*command_id;exit_code:int;*duration_ms:int;log_path;*log_bytes:int;log_complete:bool=false",
+    "r": "result_id;summary;log_complete:bool"
+  },
+  {
     "n": "report-viewer",
     "p": "session;window;viewer:object",
     "r": "session;window"
@@ -994,7 +1004,7 @@
   {
     "n": "run",
     "p": "session;window;command;args:[]string;timeout:int=30000;lines:int",
-    "r": "exit_code:int;output;truncated:bool;cmdline;duration_ms:int;command_seq:int;window;session"
+    "r": "exit_code:int;output;truncated:bool;cmdline;duration_ms:int;command_seq:int;command_id;window;session"
   },
   {
     "n": "run-command",
@@ -1409,8 +1419,8 @@
   },
   {
     "n": "wait-for",
-    "p": "condition@wait_conditions;session;window;any_session:bool=false;pattern;source=recent{visible|recent};new:bool=false;idle:int=500;until@agent_states;thread:int;command_seq:int;timeout:int=30000;select;under;every:bool=false;name;pid:int;path;conditions:object[];after",
-    "r": "condition;window;exit_code:int;signal:int;new:bool;index:int;name"
+    "p": "condition@wait_conditions;session;window;any_session:bool=false;pattern;source=recent{visible|recent};new:bool=false;idle:int=500;until@agent_states;thread:int;command_seq:int;command_id;timeout:int=30000;select;under;every:bool=false;name;pid:int;path;conditions:object[];after",
+    "r": "condition;window;exit_code:int;command_id;signal:int;new:bool;index:int;name"
   },
   {
     "n": "zoom-window",

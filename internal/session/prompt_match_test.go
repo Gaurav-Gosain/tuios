@@ -236,3 +236,28 @@ func TestPromptProtocolTruncation(t *testing.T) {
 		}
 	}
 }
+
+func TestPromptAnswerFromLongRecordedQuestion(t *testing.T) {
+	for _, question := range []string{
+		strings.Repeat("word ", 2000) + "end",
+		strings.Repeat("word ", 3276) + "abc界 end",
+	} {
+		path := filepath.Join(t.TempDir(), "turns.jsonl")
+		if err := os.WriteFile(path, []byte(ccRecord(t, "turn", question, "done")), 0600); err != nil {
+			t.Fatal(err)
+		}
+		file := conversationFile{path: path, harness: "claude-code", format: transcriptview.FormatClaude}
+		turns, _, err := file.read(func([]ReadAgentTurn) bool { return false })
+		if err != nil || len(turns) != 1 {
+			t.Fatalf("Read %d turns with error %v", len(turns), err)
+		}
+		var sent sentPrompts
+		sent.add(sentPrompt{ID: "q1"})
+		sent.typingAt("q1", question, time.UnixMilli(1), promptPosition{Path: path})
+		var restored []sentPrompt
+		roundTripJSON(t, sent.handoff(), &restored)
+		if answeringTurn(restored, "q1", turns, false) != 0 {
+			t.Errorf("No match for a recorded question of %d bytes", len(question))
+		}
+	}
+}

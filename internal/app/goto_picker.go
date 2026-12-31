@@ -293,10 +293,18 @@ func (m *OS) gotoRows() []gotoRow {
 	nodeOf := map[string]sessiontree.Node{}
 	for _, s := range tree {
 		if s.Kind == sessiontree.KindSession {
-			nodeOf[s.Host+"\x00"+s.ID] = s
+			name := s.ID
+			if s.Host != "" {
+				name = remoteSessionName(s)
+			}
+			nodeOf[s.Host+"\x00"+name] = s
 		}
 	}
-	for _, e := range m.agentEntries(tree) {
+	entries := m.agentEntries(tree)
+	if m.agentsOn() {
+		entries = append(entries, m.remoteAgentEntries()...)
+	}
+	for _, e := range entries {
 		s := nodeOf[e.Host+"\x00"+e.SessionID]
 		r := gotoSessionRow(s)
 		r.kind = gotoAgent
@@ -623,7 +631,7 @@ func (m *OS) gotoRecentAt(r *gotoRow) int {
 		if p == g.here {
 			continue
 		}
-		if p.session == r.session && p.window == r.window && p.host == r.host {
+		if p.session == r.session && p.window == r.window && p.host == cmp.Or(r.host, m.AttachedHost) {
 			return at
 		}
 		at++

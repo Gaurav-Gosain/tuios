@@ -16,6 +16,32 @@ import (
 	"time"
 )
 
+func TestFirstHelloReportsHeldMail(t *testing.T) {
+	stub := startStubDaemon(t, func(string, json.RawMessage) (any, *RemoteError) {
+		return map[string]any{
+			"protocol": 1, "min_protocol": 1,
+			"mail_waiting": map[string]any{"count": 2, "status": StatusApproval},
+		}, nil
+	})
+	opts := testOptions(proxyDialer(t, stub))
+	opts.Heartbeat = time.Hour
+	received := make(chan MailHeld, 2)
+	opts.OnMailHeld = func(_ string, held MailHeld) { received <- held }
+	m := managerFor(t, opts, Host{Name: "build", Addr: "unused"})
+	waitForStatus(t, m, "build", StatusUp)
+	if !m.Disconnect("build") {
+		t.Fatal("Could not disconnect the host")
+	}
+	select {
+	case held := <-received:
+		if held.Count != 2 || held.Status != StatusApproval {
+			t.Fatalf("Expected two messages pending sign-in. Got %+v", held)
+		}
+	default:
+		t.Fatal("The first hello did not report the pending messages")
+	}
+}
+
 // TestHostThatAcceptsThenHangsDoesNotBlock is the failure the whole design
 // worries about: a machine that answers the TCP connect and then says nothing.
 // A build that waited on the preamble would park a goroutine forever and the
@@ -277,9 +303,21 @@ func TestOversizedRemoteResponseIsRefused(t *testing.T) {
 	if r := m.Reports(ctx)[0]; r.Status != StatusUp {
 		t.Fatalf("status is %q (%s), want up", r.Status, r.Reason)
 	}
+	l := m.link("build")
+	l.mu.Lock()
+	old := l.ctrl.rw.(*Stream)
+	l.mu.Unlock()
 	_, err := m.Call(ctx, "build", "list-sessions", nil)
 	if !errors.Is(err, ErrResponseTooLarge) {
 		t.Fatalf("an oversized response returned %v, want ErrResponseTooLarge", err)
+	}
+	select {
+	case <-old.closed:
+	default:
+		t.Error("The old stream is still open after the oversized reply")
+	}
+	if _, err := m.Call(ctx, "build", "hello", nil); err != nil {
+		t.Fatalf("The next call failed. Got %v", err)
 	}
 }
 
@@ -399,5 +437,27 @@ func TestAListingTheCallerGaveUpOnDoesNotEndListings(t *testing.T) {
 
 	if _, err := m.Call(ctx, "build", "list-sessions", nil); err != nil {
 		t.Fatalf("ASSERTION: a listing after one the caller gave up on failed: %v", err)
+	}
+}
+
+func TestDisconnectClearsHeldMail(t *testing.T) {
+	stub := startStubDaemon(t, helloOK("1", 1))
+	opts := testOptions(proxyDialer(t, stub))
+	opts.Heartbeat = time.Hour
+	counts := make(chan int, 2)
+	opts.OnMailHeld = func(_ string, held MailHeld) { counts <- held.Count }
+	m := managerFor(t, opts, Host{Name: "build", Addr: "unused"})
+	waitForStatus(t, m, "build", StatusUp)
+	m.link("build").noteMailHeld(MailHeld{Count: 1})
+	if <-counts != 1 || !m.Disconnect("build") {
+		t.Fatal("Could not disconnect the host with pending mail")
+	}
+	select {
+	case n := <-counts:
+		if n != 0 {
+			t.Fatalf("The host still reports %d messages", n)
+		}
+	default:
+		t.Fatal("The host did not clear its mail count")
 	}
 }

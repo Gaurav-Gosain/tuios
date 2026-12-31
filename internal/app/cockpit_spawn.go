@@ -80,19 +80,20 @@ type spawnMachine struct {
 type spawnSheet struct {
 	task, model, branch, base  *composer.Model
 	folderEd                   *composer.Model
+	fixedFolder                bool
 	folderItems                []spawnItem
 	startWhenRead              bool
 	startNonce                 string
 	field                      spawnField
 	agents                     []spawnAgent
 	agent                      int
+	agentPicked                bool
 	list                       bool
 	listFor                    spawnField
 	dd                         *dropdown
 	models                     map[string][]string
 	branches                   []string
 	starting                   bool
-	shown                      int
 	at, atX                    [spFields]int
 	worktree                   bool
 	taskWires                  draftWires
@@ -111,6 +112,7 @@ type spawnSheet struct {
 	gen                        uint64
 	card                       *spawnCard
 	reading                    *spawnPrompt
+	placeSeq                   uint64
 	place                      *session.PlaceAnswer
 	placeErr                   string
 	placing, placed            bool
@@ -119,6 +121,7 @@ type spawnSheet struct {
 
 type spawnPlacedMsg struct {
 	gen   uint64
+	seq   uint64
 	ans   *session.PlaceAnswer
 	err   error
 	start bool
@@ -200,7 +203,12 @@ func (m *OS) CockpitNewAgent() tea.Cmd {
 	s.field, s.list, s.notice, s.card, s.reading = spTask, false, "", nil, nil
 	ck.spawnGen++
 	s.gen = ck.spawnGen
-	s.folder = m.spawnFolder()
+	if folder := m.spawnFolder(); folder != s.folder {
+		s.folder, s.read = folder, false
+		s.repo, s.head, s.origin, s.dirty, s.branches = "", "", "", 0, nil
+		s.place, s.placeErr = nil, ""
+		s.base.Clear()
+	}
 	s.startWhenRead, s.placing = false, false
 	s.folderItems = m.spawnFolderItems(s.folder)
 	m.spawnWireTask(s)
@@ -210,7 +218,7 @@ func (m *OS) CockpitNewAgent() tea.Cmd {
 	m.cockpitTouch()
 	if m.LearnMode && m.learnSpawn != nil {
 		info := m.learnSpawn()
-		s.folder = info.Folder
+		s.folder, s.fixedFolder = info.Folder, true
 		s.folderEd.SetText(spawnFolderText(s.folder))
 		return m.learnSpawnInfoCmd(s.gen, info)
 	}
@@ -230,6 +238,14 @@ func (m *OS) spawnPlaceCmd(s *spawnSheet, start bool) tea.Cmd {
 	if len(s.machines) == 0 || !s.machines[0].any || s.agent >= len(s.agents) || m.LearnMode {
 		return nil
 	}
+	if !start {
+		if s.starting {
+			return nil
+		}
+		s.place, s.placeErr = nil, ""
+	}
+	s.placeSeq++
+	seq := s.placeSeq
 	params := map[string]any{"agent": s.agents[s.agent].cmd, "reserve": start}
 	if s.origin != "" {
 		params["repo_url"], params["local_origin"] = s.origin, s.origin
@@ -245,15 +261,15 @@ func (m *OS) spawnPlaceCmd(s *spawnSheet, start bool) tea.Cmd {
 	return func() tea.Msg {
 		ans, err := placeCall(call, params)
 		if err != nil {
-			return spawnPlacedMsg{gen: gen, err: err, start: start}
+			return spawnPlacedMsg{gen: gen, seq: seq, err: err, start: start}
 		}
-		return spawnPlacedMsg{gen: gen, ans: &ans, start: start}
+		return spawnPlacedMsg{gen: gen, seq: seq, ans: &ans, start: start}
 	}
 }
 
 func (m *OS) applySpawnPlaced(msg spawnPlacedMsg) tea.Cmd {
 	s := m.Inbox.ck.spawn
-	if s == nil || s.gen != msg.gen {
+	if s == nil || s.gen != msg.gen || s.placeSeq != msg.seq {
 		return nil
 	}
 	s.placing = false
@@ -453,7 +469,7 @@ func (m *OS) spawnSeen(s *spawnSheet) {
 
 func (m *OS) spawnSortAgents(s *spawnSheet) {
 	picked := m.Inbox.ck.spawnLast
-	if s.agent < len(s.agents) && s.read {
+	if s.agent < len(s.agents) && (s.read || s.agentPicked) {
 		picked = s.agents[s.agent].id
 	}
 	vary := make([]string, len(s.vary))
@@ -686,7 +702,7 @@ func (m *OS) applySpawnInfo(msg spawnInfoMsg) tea.Cmd {
 	s.read = true
 	s.repo, s.head, s.origin, s.dirty, s.branches = msg.repo, msg.head, msg.origin, msg.dirty, msg.branches
 	if s.repo == "" {
-		s.worktree = false
+		s.worktree = s.host() != "" && s.host() != m.AttachedHost
 		s.attempts, s.vary = 1, nil
 	}
 	if s.base.Empty() && s.head != "" {
@@ -740,6 +756,9 @@ func (s *spawnSheet) host() string {
 func (s *spawnSheet) stops() []spawnField {
 	out := make([]spawnField, 0, spFields)
 	for f := range spFields {
+		if f == spFolder && s.fixedFolder {
+			continue
+		}
 		if (f == spBranch || f == spBase) && !s.worktree {
 			continue
 		}
@@ -779,7 +798,7 @@ func (s *spawnSheet) editor() *composer.Model {
 // the task, a pasted image path becomes the image, as in a reply.
 func (m *OS) CockpitSpawnPaste(text string) tea.Cmd {
 	s := m.Inbox.ck.spawn
-	if s == nil {
+	if s == nil || s.starting {
 		return nil
 	}
 	ed := s.editor()
@@ -799,7 +818,7 @@ func (m *OS) CockpitSpawnPaste(text string) tea.Cmd {
 // the agent asks "Any machine" again, since the pick depends on it.
 func (m *OS) CockpitSpawnKey(msg tea.KeyPressMsg) tea.Cmd {
 	s := m.Inbox.ck.spawn
-	if s == nil {
+	if s == nil || s.starting && msg.String() != "esc" {
 		return nil
 	}
 	s.spawnStopWait()
@@ -810,6 +829,12 @@ func (m *OS) CockpitSpawnKey(msg tea.KeyPressMsg) tea.Cmd {
 		return batchCmds(cmd, m.spawnPlaceCmd(s, false))
 	}
 	return cmd
+}
+
+func (s *spawnSheet) pickAgent(i int) {
+	if i >= 0 && i < len(s.agents) {
+		s.agent, s.agentPicked = i, true
+	}
 }
 
 func (s *spawnSheet) agentID() string {
@@ -876,9 +901,9 @@ func (m *OS) spawnKey(s *spawnSheet, msg tea.KeyPressMsg) tea.Cmd {
 	case spAgent:
 		switch {
 		case left:
-			s.agent = (s.agent - 1 + len(s.agents)) % max(len(s.agents), 1)
+			s.pickAgent((s.agent - 1 + len(s.agents)) % max(len(s.agents), 1))
 		case right:
-			s.agent = (s.agent + 1) % max(len(s.agents), 1)
+			s.pickAgent((s.agent + 1) % max(len(s.agents), 1))
 		case key == "space" || down:
 			s.openList(spAgent)
 		}
@@ -1052,7 +1077,7 @@ func (m *OS) pickList(s *spawnSheet, i int) tea.Cmd {
 	}
 	switch s.listFor {
 	case spAgent:
-		s.agent = i
+		s.pickAgent(i)
 	case spModel:
 		s.model.SetText(items[i].value)
 	case spEffort:
@@ -1227,7 +1252,7 @@ func spawnNoWorktree(s *spawnSheet) string {
 }
 
 func (m *OS) spawnPickMachine(s *spawnSheet, i int) {
-	if i < 0 || i >= len(s.machines) || !s.machines[i].up || (s.shown > 0 && i >= s.shown) {
+	if i < 0 || i >= len(s.machines) || !s.machines[i].up {
 		return
 	}
 	s.machine, s.notice = i, ""
@@ -1280,6 +1305,7 @@ func (s *spawnSheet) attemptAgent(i int) int {
 func (m *OS) spawnClose() {
 	ck := &m.Inbox.ck
 	if ck.spawn != nil {
+		ck.spawn.starting = false
 		if d := ck.spawnDraft; d == nil || !d.starting || !ck.spawn.task.Empty() {
 			ck.spawnDraft = ck.spawn
 		}
@@ -1324,8 +1350,10 @@ func (m *OS) spawnStartAs(nonce string) tea.Cmd {
 		if !ok {
 			return nil
 		}
-		s.startWhenRead, s.startNonce, s.notice = true, nonce, spawnReadsAgents
-		return cmd
+		if cmd != nil {
+			s.startWhenRead, s.startNonce, s.notice = true, nonce, spawnReadsAgents
+			return cmd
+		}
 	}
 	if r := s.reading; r != nil && s.task.Text() == r.title {
 		r.start, s.startNonce = true, nonce
@@ -1433,8 +1461,8 @@ func (m *OS) spawnStartAs(nonce string) tea.Cmd {
 	}
 	m.Inbox.ck.spawnLast = s.agents[s.agent].id
 	m.spawnRememberFolder(s.folder)
-	s.starting, s.notice = true, ""
 	m.spawnClose()
+	s.starting, s.notice = true, ""
 	where := ""
 	if host != "" {
 		where = " on " + host
@@ -1574,9 +1602,13 @@ func (m *OS) applySpawnStarted(msg spawnStartedMsg) {
 func (m *OS) spawnClick(x, y int) tea.Cmd {
 	s := m.Inbox.ck.spawn
 	s.spawnStopWait()
-	field := s.field
+	before, field := s.agentID(), s.field
 	cmd := m.spawnClickAt(s, x, y)
-	return batchCmds(cmd, m.spawnFolderLeft(s, field))
+	cmd = batchCmds(cmd, m.spawnFolderLeft(s, field))
+	if m.Inbox.ck.spawn == s && s.agentID() != before && !s.starting {
+		return batchCmds(cmd, m.spawnPlaceCmd(s, false))
+	}
+	return cmd
 }
 
 func (m *OS) spawnClickAt(s *spawnSheet, x, y int) tea.Cmd {
@@ -1596,12 +1628,16 @@ func (m *OS) spawnClickAt(s *spawnSheet, x, y int) tea.Cmd {
 			continue
 		}
 		name, arg, _ := strings.Cut(h.action, ":")
+		if s.starting && name != "cancel" && name != "close" {
+			return nil
+		}
 		n, _ := strconv.Atoi(arg)
 		switch name {
 		case "field":
 			s.field, s.list = spawnField(n), false
 		case "agent":
-			s.field, s.agent, s.list = spAgent, n, false
+			s.field, s.list = spAgent, false
+			s.pickAgent(n)
 		case "list":
 			if s.list && s.listFor == spawnField(n) {
 				s.list = false

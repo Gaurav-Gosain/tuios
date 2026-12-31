@@ -550,9 +550,9 @@ func (r *handoffRun) writeManifest(sessions []*Session, refs []handoffPaneRef) e
 		Stats:        r.stats,
 		FarHolds:     d.remoteHolds.far(),
 		Holds:        d.holds.handoffState(),
-		Queue:        d.queue.handoffState(),
 		Buffers:      d.handoffBuffers(),
 	}
+	d.captureQueues(&dr)
 	dr.MessageLog, _ = d.log.state()
 	d.capturePendingStores(&dr)
 	r.mailID = dr.Mail.NextID
@@ -773,7 +773,8 @@ func (s *Session) handoffRecord() handoffSession {
 	now := time.Now()
 	for i, w := range st.Windows {
 		h, c, g := s.agentHarnessPIDs[w.ID], s.agentClaims[w.ID], s.agentSharedGuards[w.ID]
-		if h.pid == 0 && c.source == "" && g.owner == "" {
+		turn, hasTurn := s.agentTurns[w.ID]
+		if h.pid == 0 && c.source == "" && g.owner == "" && !hasTurn {
 			continue
 		}
 		if rec.Agents == nil {
@@ -793,6 +794,9 @@ func (s *Session) handoffRecord() handoffSession {
 				activity = a.Working.QuietAt
 			}
 			st.Windows[i].AgentStateAt = max(w.AgentStateAt, activity)
+		}
+		if hasTurn {
+			a.Turn = &handoffTurn{Since: turn.since, WorkEnd: turn.workEnd, OverJob: turn.overJob, Counted: turn.counted, ByJob: turn.byJob, None: turn.none}
 		}
 		rec.Agents[w.ID] = a
 	}

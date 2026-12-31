@@ -1,12 +1,15 @@
 package session
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"os"
 	"slices"
 	"strconv"
 	"sync"
 	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/testknob"
 )
 
@@ -41,22 +44,47 @@ type queueDedup struct {
 }
 
 type queueDedupEntry struct {
-	res queuedResult
-	at  time.Time
+	res    queuedResult
+	at     time.Time
+	digest string
 }
 
-func (q *queueDedup) once(key queueDedupKey, now time.Time, queue func() (queuedResult, *verbError)) (res queuedResult, repeat bool, verr *verbError) {
+func requestDigest(fields ...any) string {
+	raw, err := jsonx.Marshal(fields)
+	if err != nil {
+		return ""
+	}
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:16])
+}
+
+func queueDigest(text string, parts []queuePart) string {
+	blocks := slices.DeleteFunc(slices.Clone(parts), func(p queuePart) bool { return p.Kind == queuePartText })
+	return requestDigest(text, slices.Concat([]queuePart{}, blocks))
+}
+
+func requestIDReused(param, stored, digest string) *verbError {
+	if stored == "" || digest == "" || stored == digest {
+		return nil
+	}
+	return verbErrParam(ErrVerbInvalidParams, param+" already belongs to another message", param, "Nothing was sent. Use a new ID for a new message. Repeat an ID only with the same message.")
+}
+
+func (q *queueDedup) once(key queueDedupKey, digest string, now time.Time, queue func() (queuedResult, *verbError)) (res queuedResult, repeat bool, verr *verbError) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	old, known := q.seen[key]
 	if known && now.Sub(old.at) < queueDedupAge {
+		if verr := requestIDReused("client_id", old.digest, digest); verr != nil {
+			return queuedResult{}, false, verr
+		}
 		return old.res, true, nil
 	}
 	res, verr = queue()
 	if verr != nil {
 		return res, false, verr
 	}
-	q.keepLocked(key, queueDedupEntry{res: res, at: now})
+	q.keepLocked(key, queueDedupEntry{res: res, at: now, digest: digest})
 	return res, false, nil
 }
 
@@ -115,16 +143,24 @@ func (k queueDedupKey) client() *logClient {
 }
 
 func (q *queueDedup) savedRows(now time.Time) (rows []*logRow) {
+	for _, c := range q.clients(now) {
+		rows = append(rows, &logRow{Op: rowClient, Client: c})
+	}
+	return rows
+}
+
+func (q *queueDedup) clients(now time.Time) (clients []*logClient) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	for _, k := range q.order {
 		if e := q.seen[k]; now.Sub(e.at) < queueDedupAge {
 			c := k.client()
 			c.Prompt, c.Position, c.At = e.res.ID, e.res.Position, e.at.UnixNano()
-			rows = append(rows, &logRow{Op: rowClient, Client: c})
+			c.Delivering, c.Parts, c.Digest = e.res.Delivering, e.res.Parts, e.digest
+			clients = append(clients, c)
 		}
 	}
-	return rows
+	return clients
 }
 
 func (q *queueDedup) restore(clients []*logClient) {
@@ -134,7 +170,7 @@ func (q *queueDedup) restore(clients []*logClient) {
 		k := queueDedupKey{kind: c.Kind, peer: c.Peer, window: c.Window, target: c.Target, id: c.ID}
 		at := time.Unix(0, c.At)
 		if prev, known := q.seen[k]; !known || at.After(prev.at) {
-			q.keepLocked(k, queueDedupEntry{res: queuedResult{ID: c.Prompt, Position: c.Position, Queued: c.Position}, at: at})
+			q.keepLocked(k, queueDedupEntry{res: queuedResult{ID: c.Prompt, Position: c.Position, Queued: c.Position, Delivering: c.Delivering, Parts: c.Parts}, at: at, digest: c.Digest})
 		}
 	}
 }
@@ -149,4 +185,14 @@ func queueDedupNow() time.Time {
 		}
 	}
 	return now
+}
+
+func (d *Daemon) captureQueues(dr *handoffDaemon) {
+	dr.Queue = d.queue.handoffState()
+	dr.QueueClients = d.queueDedup.clients(queueDedupNow())
+}
+
+func (d *Daemon) restoreQueues(dr *handoffDaemon) {
+	d.queue.restore(dr.Queue)
+	d.queueDedup.restore(dr.QueueClients)
 }

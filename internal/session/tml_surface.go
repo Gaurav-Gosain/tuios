@@ -476,6 +476,12 @@ func (d *Daemon) verbTMLOpen(cs *connState, params json.RawMessage) (any, *verbE
 	}
 	uri := TMLURIPrefix + s.id
 	s.caller = d.tmlCallerKey(cs)
+	var sub *eventSub
+	var baseline uint64
+	if p.Events {
+		sub, baseline, _ = d.events.subscribeFrom(eventFilter{types: map[string]bool{EventTML: true}, surface: s.id}, 0, nil)
+		defer func() { d.events.unsubscribe(sub) }()
+	}
 	d.tml.mu.Lock()
 	if d.tml.surfaces == nil {
 		d.tml.surfaces = map[string]*tmlSurface{}
@@ -540,11 +546,11 @@ func (d *Daemon) verbTMLOpen(cs *connState, params json.RawMessage) (any, *verbE
 			"target":    target,
 			"workspace": win.Workspace,
 		}
-		if p.Events {
-			sub, baseline, _ := d.events.subscribeFrom(eventFilter{types: map[string]bool{EventTML: true}, surface: s.id}, 0, nil)
+		if sub != nil {
 			cs.mu.Lock()
 			cs.eventSub, cs.pendingStream, cs.streaming = sub, sub, true
 			cs.mu.Unlock()
+			sub = nil
 			res["seq"], res["boot_id"] = baseline, d.events.bootIdentity()
 		}
 		return res, nil

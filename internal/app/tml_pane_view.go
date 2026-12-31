@@ -13,6 +13,7 @@ import (
 	"tuios.dev/loom"
 	"tuios.dev/tml"
 
+	"github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
@@ -70,6 +71,7 @@ type TMLPaneView struct {
 	err    error
 
 	later      any
+	readAgain  bool
 	frameArmed bool
 	clockArmed bool
 }
@@ -104,6 +106,9 @@ func (t *TMLPaneView) Err() error { return t.err }
 func (t *TMLPaneView) Init() tea.Cmd { return t.refresh() }
 
 func (t *TMLPaneView) read() tea.Cmd {
+	if t.v.surface == nil {
+		t.note = ""
+	}
 	call, id := t.o.Call, t.o.Surface
 	return func() tea.Msg {
 		raw, err := call("tml-get", map[string]any{"surface": id}, tmlInputTimeout)
@@ -133,17 +138,26 @@ func (t *TMLPaneView) update(msg tea.Msg) tea.Cmd {
 		t.w, t.h = msg.Width, msg.Height
 		v.content = ""
 	case tmlPaneGot:
+		v.refreshing = false
+		again := t.readAgain
+		t.readAgain = false
 		if msg.err != nil {
 			var verr *session.VerbCallError
 			if errors.As(msg.err, &verr) && verr.Code == session.ErrVerbNoSurface {
 				t.closed = true
 				return nil
 			}
-			v.refreshing = false
+			if again {
+				return t.refresh()
+			}
 			t.note = "Could not read the surface: " + msg.err.Error()
 			return nil
 		}
-		return t.load(msg.p)
+		cmd := t.load(msg.p)
+		if again {
+			return batchCmds(cmd, t.refresh())
+		}
+		return cmd
 	case TMLPanePush:
 		if msg.Closed {
 			t.closed = true
@@ -160,6 +174,8 @@ func (t *TMLPaneView) update(msg tea.Msg) tea.Cmd {
 			v.acked = msg.version
 		}
 		switch {
+		case daemonclient.VerbReplyLost(msg.err):
+			t.note = "No reply. Check the result before you try again."
 		case msg.err != nil:
 			t.note = "The surface could not send what you did: " + msg.err.Error()
 		case msg.failed != "":
@@ -210,6 +226,7 @@ func (t *TMLPaneView) update(msg tea.Msg) tea.Cmd {
 
 func (t *TMLPaneView) refresh() tea.Cmd {
 	if t.v.refreshing {
+		t.readAgain = true
 		return nil
 	}
 	t.v.refreshing = true
@@ -218,11 +235,11 @@ func (t *TMLPaneView) refresh() tea.Cmd {
 
 func (t *TMLPaneView) push(p TMLPanePush) tea.Cmd {
 	v := t.v
-	if v.surface == nil {
-		return t.refresh()
-	}
-	if p.Version <= v.version {
+	if v.surface != nil && p.Version <= v.version {
 		return nil
+	}
+	if v.surface == nil || v.refreshing {
+		return t.refresh()
 	}
 	if p.DocVersion == v.docVersion {
 		if v.inflight > 0 {
@@ -243,7 +260,6 @@ func (t *TMLPaneView) push(p TMLPanePush) tea.Cmd {
 func (t *TMLPaneView) load(p *session.TMLSurfacePayload) tea.Cmd {
 	v := t.v
 	if v.surface != nil && p.Version <= v.version {
-		v.refreshing = false
 		return nil
 	}
 	if v.surface != nil && p.DocVersion == v.docVersion {
@@ -252,7 +268,6 @@ func (t *TMLPaneView) load(p *session.TMLSurfacePayload) tea.Cmd {
 			return nil
 		}
 		if p.Version < v.acked {
-			v.refreshing = false
 			return nil
 		}
 	}
@@ -260,19 +275,16 @@ func (t *TMLPaneView) load(p *session.TMLSurfacePayload) tea.Cmd {
 		lim := tml.PersonLimits()
 		doc, err := tml.Parse(p.Doc, &tml.ParseOptions{Limits: &lim})
 		if err != nil {
-			v.refreshing = false
 			t.note = "The surface's document does not parse: " + err.Error()
 			return nil
 		}
 		v.doc = doc
 	}
 	if err := tmlMount(v, p.State, t.m.tmlPalette, t.m.tmlPaletteKey()); err != nil {
-		v.refreshing = false
 		t.note = err.Error()
 		return nil
 	}
 	v.title, v.owner = p.Title, p.Owner
-	v.refreshing = false
 	v.version, v.docVersion = p.Version, p.DocVersion
 	v.content = ""
 	return nil
@@ -282,6 +294,9 @@ func (t *TMLPaneView) readOnly() bool { return t.o.NoInput != "" }
 
 func (t *TMLPaneView) key(key string) tea.Cmd {
 	v := t.v
+	if v.surface == nil && key == "r" && !v.refreshing && t.note != "" {
+		return t.refresh()
+	}
 	if v.surface == nil || t.readOnly() {
 		return nil
 	}
@@ -411,6 +426,9 @@ func (t *TMLPaneView) timers() tea.Cmd {
 }
 
 func (t *TMLPaneView) noteText() string {
+	if t.v.surface == nil && t.note != "" {
+		return "Press r to retry. " + t.note
+	}
 	if t.note != "" {
 		return t.note
 	}

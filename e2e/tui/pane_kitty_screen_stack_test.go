@@ -57,7 +57,7 @@ func TestPaneKittyFlagsPerScreen(t *testing.T) {
 				body := "stty raw -echo min 0 time 40\n" +
 					"printf '\\033[>1u" + step.enter + "'\n" +
 					"printf 'KITTY%sREADY\\r\\n' " + step.name + "\n" +
-					"cat > " + out + "\n" +
+					paneProbeCommand(t, out) +
 					"printf '" + step.leave + "\\033[<u'\n" +
 					"stty sane\n" +
 					"echo " + splitMarker("PROBEDONE"+step.name) + "\n"
@@ -71,6 +71,7 @@ func TestPaneKittyFlagsPerScreen(t *testing.T) {
 					t.Fatalf("the %s probe never started: %v\n%s", step.name, err, term.Snapshot())
 				}
 				sendRaw(t, term, ctrlA)
+				sendRaw(t, term, paneProbeEnd)
 				if err := term.WaitForText("PROBEDONE"+step.name, shellTimeout); err != nil {
 					t.Fatalf("the %s probe never finished: %v\n%s", step.name, err, term.Snapshot())
 				}

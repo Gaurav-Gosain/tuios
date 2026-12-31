@@ -2577,7 +2577,7 @@
     ]
   },
   "list-windows": {
-    "description": "List the windows in a session. The list carries shell, the base name of the shell a new pane in the session runs. Each window carries a host when its process runs on another machine, and omits it when the process is on this one. A window whose shell marks its commands with OSC 133 also carries at_prompt, command_seq, marks_commands (the shell has sent a command-start mark), prompt_marks_only when it ran a command without one, running_cmdline while a command runs, and last_cmdline, last_exit_code and last_duration_ms once one has finished. A pane given grants of its own carries them as grants; a pane on the default of [agents.permissions] omits it. A pane whose process runs on this machine carries pid, the process it started, and tty, its terminal device. A zoomed window carries zoomed, and a floating window carries floating. A window in a stack carries stack, the key its members share, and stack_index, its zero-based place in the stack. Of the members, only the open one is not minimized; the others show as title rows. Minimizing the open member opens the nearest hidden member and takes the minimized one out of the stack, and restoring a hidden member takes it out of the stack too. An exited window carries exited, exit_code and signal; one kept open after exit carries keep_open. With foreground set, each window also carries foreground_state, which says what holds the pane's terminal: shell when the pane's own shell does and runs nothing in its group, which is a pane at its prompt; program when something else does; and unknown when the kernel did not say, which is not an idle pane. It is read from the kernel for the call, so it needs no attached client and no shell integration. foreground_process_group_id and foreground_processes come with it: the processes of that group, each with pid and name, and with argv, argv0, cmdline and cwd for a caller that may type into the pane.",
+    "description": "List the windows in a session. The list carries shell, the base name of the shell a new pane in the session runs. Each window carries a host when its process runs on another machine, and omits it when the process is on this one. A window whose shell marks its commands with OSC 133 also carries at_prompt, command_seq, marks_commands (the shell has sent a command-start mark), prompt_marks_only when it ran a command without one, running_cmdline while a command runs, and last_cmdline, last_exit_code and last_duration_ms once one has finished. The command_id identifies the running command or the last one that finished. The command_running flag distinguishes them. A pane given grants of its own carries them as grants; a pane on the default of [agents.permissions] omits it. A pane whose process runs on this machine carries pid, the process it started, and tty, its terminal device. A zoomed window carries zoomed, and a floating window carries floating. A window in a stack carries stack, the key its members share, and stack_index, its zero-based place in the stack. Of the members, only the open one is not minimized; the others show as title rows. Minimizing the open member opens the nearest hidden member and takes the minimized one out of the stack, and restoring a hidden member takes it out of the stack too. An exited window carries exited, exit_code and signal; one kept open after exit carries keep_open. With foreground set, each window also carries foreground_state, which says what holds the pane's terminal: shell when the pane's own shell does and runs nothing in its group, which is a pane at its prompt; program when something else does; and unknown when the kernel did not say, which is not an idle pane. It is read from the kernel for the call, so it needs no attached client and no shell integration. foreground_process_group_id and foreground_processes come with it: the processes of that group, each with pid and name, and with argv, argv0, cmdline and cwd for a caller that may type into the pane.",
     "params": [
       {
         "name": "session",
@@ -4520,6 +4520,94 @@
       "{\"id\":1,\"verb\":\"report-agent-activity\",\"params\":{\"session\":\"work\",\"window\":\"build\",\"harness\":\"claude-code\",\"agent_session_id\":\"5f1c\",\"activity\":{\"event\":\"subagent_start\",\"agent_id\":\"a3f09c2e71d4b5a68\",\"agent_type\":\"Explore\"}}}"
     ]
   },
+  "preview-result": {
+    "description": "Read up to 256 KiB of the selected local result log for Files. The daemon checks the file identity, length and preview content.",
+    "params": [
+      {
+        "name": "session",
+        "description": "The local session. The default is the session of the caller."
+      },
+      {
+        "name": "window",
+        "description": "The full window ID."
+      },
+      {
+        "name": "result_id",
+        "description": "The result ID from the pane."
+      },
+      {
+        "name": "human_nonce",
+        "description": "The nonce of a local client attached to this session."
+      }
+    ],
+    "returns": [
+      {
+        "name": "text",
+        "description": "The verified UTF-8 excerpt."
+      },
+      {
+        "name": "truncated",
+        "description": "True if the log continues."
+      }
+    ],
+    "examples": [
+      "{\"id\":1,\"verb\":\"preview-result\",\"params\":{\"session\":\"work\",\"window\":\"pane-id\",\"result_id\":\"pty-id:1\",\"human_nonce\":\"example\"}}"
+    ]
+  },
+  "report-result": {
+    "description": "Report one tool result from the local pane that ran the command. Close the log first. The pane title shows the latest report. Use Open result log in the palette to preview the log.",
+    "params": [
+      {
+        "name": "session",
+        "description": "The local session. The default is the session of the caller."
+      },
+      {
+        "name": "window",
+        "description": "The full window ID."
+      },
+      {
+        "name": "command_id",
+        "description": "The observed command ID from list-windows. A new command expires the ID."
+      },
+      {
+        "name": "exit_code",
+        "description": "The program exit code. Omit it if unknown."
+      },
+      {
+        "name": "duration_ms",
+        "description": "How long the program ran, in milliseconds."
+      },
+      {
+        "name": "log_path",
+        "description": "The absolute log path under the start folder or managed worktree of this pane. The pane needs the files grant."
+      },
+      {
+        "name": "log_bytes",
+        "description": "The number of bytes the tool wrote."
+      },
+      {
+        "name": "log_complete",
+        "description": "Set this only after all writes and the close succeed."
+      }
+    ],
+    "returns": [
+      {
+        "name": "result_id",
+        "description": "The ID for this result."
+      },
+      {
+        "name": "summary",
+        "description": "The exit code, duration, byte count and any log warning."
+      },
+      {
+        "name": "log_complete",
+        "description": "True if the daemon could check the complete log."
+      }
+    ],
+    "examples": [
+      "{\"id\":1,\"verb\":\"report-result\",\"params\":{\"session\":\"work\",\"window\":\"pane-id\",\"command_id\":\"pty-id:1\",\"exit_code\":7,\"duration_ms\":85,\"log_path\":\"/work/build.log\",\"log_bytes\":6,\"log_complete\":true}}"
+    ]
+  },
   "report-program-status": {
     "description": "Apply one OSC 7501 report (the Program Status Protocol) to a pane, as if the pane's emulator read it from the pane's output. tuios status sends it when the process has no terminal, such as an agent's shell tool. The report gets the same checks, records and lifetime as one the pane writes. A pane may report only for itself, as with set-agent-state.",
     "params": [
@@ -5071,6 +5159,10 @@
         "description": "How many commands the pane has finished, this one included."
       },
       {
+        "name": "command_id",
+        "description": "The ID of this command. Use it with wait-for command-finished until the next command starts."
+      },
+      {
         "name": "window",
         "description": "Id of the pane the command ran in."
       },
@@ -5243,7 +5335,7 @@
       },
       {
         "name": "delivery_id",
-        "description": "The sending daemon supplies this ID over a link. The receiver remembers the last 2048 deliveries across restarts."
+        "description": "For linked mail, reuse the same unique ID of up to 80 bytes when you retry the same message. Another message with a used ID is refused. The receiver remembers 2048 deliveries across restarts. At the limit it forgets the oldest delivery of the machine with the most."
       },
       {
         "name": "subject",
@@ -7745,6 +7837,10 @@
         "description": "For command-finished with a window: match once the pane has finished more commands than this, which is already true when the command finished before the wait. Read it from list-windows or a run timeout. Without it, the next command to finish after the wait starts matches."
       },
       {
+        "name": "command_id",
+        "description": "With command-finished and a window, wait only for this command. Copy command_id from list-windows. Omit command_seq. A later command or a replacement pane causes condition_failed."
+      },
+      {
         "name": "timeout",
         "description": "Milliseconds to wait before failing with the timeout code, at most 86400000 (24 hours). The wait also ends when the caller closes the connection."
       },
@@ -7793,6 +7889,10 @@
       {
         "name": "exit_code",
         "description": "For window-exit and command-finished: the exit status, -1 when a signal ended the process. Omitted when it is not known, such as for a window on another machine, or on Linux before 6.15 for a program whose parent died before a live upgrade's keeper brought the daemon back."
+      },
+      {
+        "name": "command_id",
+        "description": "For command-finished, the ID of the command that finished."
       },
       {
         "name": "signal",

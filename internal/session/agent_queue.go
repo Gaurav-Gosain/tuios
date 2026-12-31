@@ -128,6 +128,7 @@ type agentQueues struct {
 	rest       time.Duration
 	quiet      time.Duration
 	beforeType func(window string)
+	beforeWait func(window string)
 	closed     bool
 	typing     int
 	idle       chan struct{}
@@ -272,6 +273,7 @@ type queuedResult struct {
 	ID         string
 	Position   int
 	Queued     int
+	Parts      int
 	Delivering bool
 }
 
@@ -332,17 +334,18 @@ func (d *Daemon) queuePrompt(sess *Session, target *WindowState, e *queueEntry) 
 	if len(pq.entries) == 1 && rest.unknown {
 		e.waitsFor(queueUnknown)
 	}
-	res := queuedResult{ID: e.id, Position: len(pq.entries), Queued: len(pq.entries)}
+	res := queuedResult{ID: e.id, Position: len(pq.entries), Queued: len(pq.entries), Parts: len(e.parts)}
+	stamp := q.typed[target.ID].at
+	if res.Position == 1 && !pq.delivering && rest.ready && (stamp == 0 || rest.stateAt > stamp) {
+		res.Delivering = true
+	}
 	if !e.mailWake {
 		rec := e.handoffRecord()
 		if e.client != nil {
 			e.client.Prompt, e.client.Position, e.client.At = e.id, res.Position, e.at
+			e.client.Delivering, e.client.Parts = res.Delivering, res.Parts
 		}
 		q.log.add(&logRow{Op: rowQueue, Session: pq.sid, Window: target.ID, Entry: &rec, Client: e.client})
-	}
-	stamp := q.typed[target.ID].at
-	if res.Position == 1 && !pq.delivering && rest.ready && (stamp == 0 || rest.stateAt > stamp) {
-		res.Delivering = true
 	}
 	if !pq.delivering && pq.entries[0].state == queueWaiting {
 		if _, wait, look := q.restLocked(rest, stamp, now); look {
@@ -593,13 +596,33 @@ func (q *agentQueues) dropWindow(window string) (touched []string, dropped []*qu
 	return touched, dropped, notices
 }
 
-func (d *Daemon) forgetQueuedSession(name string) {
+func (d *Daemon) forgetQueuedSession(name string, closing *Session) {
 	q := &d.queue
 	if q.total.Load() == 0 && q.stamped.Load() == 0 {
 		return
 	}
 	var touched []string
 	var dropped []*queueEntry
+	windows := make(map[string]bool)
+	if closing != nil {
+		windows = closing.liveWindowIDs()
+	} else {
+		for _, sess := range d.manager.AllSessions() {
+			for id := range sess.liveWindowIDs() {
+				windows[id] = true
+			}
+		}
+	}
+	dropSender := func(e *queueEntry) bool {
+		o := e.origin
+		if o.kind != "pane" {
+			return false
+		}
+		if closing != nil {
+			return windows[o.window]
+		}
+		return o.session == name && !windows[o.window]
+	}
 	q.mu.Lock()
 	for id, st := range q.typed {
 		if st.session == name {
@@ -612,7 +635,7 @@ func (d *Daemon) forgetQueuedSession(name string) {
 			q.removeLocked(id, pq, func(*queueEntry) bool { return true })
 			continue
 		}
-		if gone := q.removeLocked(id, pq, func(e *queueEntry) bool { return e.origin.kind == "pane" && e.origin.session == name }); len(gone) > 0 {
+		if gone := q.removeLocked(id, pq, dropSender); len(gone) > 0 {
 			touched = append(touched, id)
 			dropped = append(dropped, gone...)
 		}

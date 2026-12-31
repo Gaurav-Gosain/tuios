@@ -6,6 +6,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/Gaurav-Gosain/tuios/internal/envvars"
+	"github.com/Gaurav-Gosain/tuios/internal/federation"
 )
 
 const sessionFlagUsage = "Target session (default: this pane's session, else the most recently active)"
@@ -38,5 +39,9 @@ func paneSessionOr(session string) string {
 	if session != "" {
 		return session
 	}
-	return os.Getenv(envvars.Session)
+	name := os.Getenv(envvars.Session)
+	if federation.ParseSessionTarget(name).Qualified {
+		return federation.LocalHostName + ":" + name
+	}
+	return name
 }

@@ -245,7 +245,11 @@ func (r *reviewState) reviewLastRevert(path string) *reviewRevertStep {
 	if len(r.undo) == 0 {
 		return nil
 	}
-	s := r.undo[len(r.undo)-1].revert
+	last := &r.undo[len(r.undo)-1]
+	if !r.reviewIndexable() || last.session != r.diff.Session || last.window != r.diff.Window {
+		return nil
+	}
+	s := last.revert
 	if s == nil || s.path != path {
 		return nil
 	}
@@ -288,7 +292,12 @@ func (m *OS) ReviewOpenEditor() tea.Cmd {
 	}
 	line := 0
 	if row, ok := m.reviewRowUnderCursor(); ok && row.hunk >= 0 && row.hunk < len(e.file.Hunks) {
-		line = reviewOpenLine(e.file.Hunks[row.hunk], row)
+		h := e.file.Hunks[row.hunk]
+		if row.kind == reviewRowLine && row.line >= 0 && row.line < len(h.Lines) && h.Lines[row.line].Op == "" {
+			m.reviewNotify("This line is still loading. Try again in a moment.", "info", m.Settings.NotificationDuration)
+			return nil
+		}
+		line = reviewOpenLine(h, row)
 	}
 	full := filepath.Join(r.diff.Worktree, filepath.FromSlash(e.file.Path))
 	editor := m.Settings.SidebarEditor

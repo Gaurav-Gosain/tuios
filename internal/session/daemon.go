@@ -1034,7 +1034,7 @@ func (d *Daemon) onSessionCreated(s *Session) {
 	if !d.adopting.Load() {
 		if s.config == nil || s.config.restoreID == "" {
 			d.agents.archive.forget(name)
-			d.forgetQueuedSession(name)
+			d.forgetQueuedSession(name, nil)
 		}
 		d.events.publish(streamEvent{Type: EventSessionCreated, Session: name})
 	}
@@ -1273,6 +1273,7 @@ func (d *Daemon) onSessionRenamed(s *Session, old string) {
 	name := s.Name()
 	d.attention.renameSession(old, name)
 	d.renameQueuedSession(old, name)
+	d.renameDispatchBoard(old, name)
 	d.manager.grants.renameSession(old, name)
 	d.agents.rename(s.ID, name)
 	d.events.publish(streamEvent{Type: EventSessionClosed, Session: old})
@@ -1294,6 +1295,10 @@ func (d *Daemon) onSessionRenamed(s *Session, old string) {
 }
 
 func (d *Daemon) onSessionDeleted(s *Session) {
+	for _, w := range s.GetState().Windows {
+		d.releaseRemoteHolds(w.ID, taskReleasePaneClosed)
+		d.noteHoldPaneClosed(w.ID)
+	}
 	for id := range s.liveWindowIDs() {
 		d.closeCheckpoints(id)
 	}
@@ -1309,7 +1314,7 @@ func (d *Daemon) onSessionDeleted(s *Session) {
 	d.agents.forget(s.ID, s.Name())
 	d.activity.forgetSession(s.ID)
 	d.attention.closeSession(s.Name())
-	d.forgetQueuedSession(s.Name())
+	d.forgetQueuedSession(s.Name(), s)
 	d.stash.forget(s.ID)
 	d.forgetLauncher(s)
 	d.forgetFanJudge(s.ID)
@@ -1438,7 +1443,7 @@ func (d *Daemon) loadStores(inherited *handoffDaemon) {
 	d.agents.loadDeliveries()
 	d.outbox.load(outboxPath())
 	d.loadMessages(inherited)
-	d.dispatch.load(dispatchPath())
+	d.loadDispatch(dispatchPath())
 	for _, s := range d.manager.AllSessions() {
 		d.resumeVerifies(s)
 	}

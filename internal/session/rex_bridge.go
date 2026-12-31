@@ -268,6 +268,7 @@ func (rexGoneError) Error() string { return "the Rex server closed the connectio
 var errRexGone error = rexGoneError{}
 
 func (l *rexLink) reload() {
+	l.imported = ""
 	for id := range l.views {
 		if v, err := l.ctl.SessionView(id, rexCallWait); err == nil {
 			l.views[id] = v
@@ -451,6 +452,7 @@ func (l *rexLink) rexEvent(ev rexclient.Event) {
 			l.popupBlockClosed(p.BlockID)
 		}
 	case "client_connected":
+		l.imported = ""
 		l.paint()
 	case "session_destroyed":
 		var p struct {

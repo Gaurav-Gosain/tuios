@@ -9,10 +9,12 @@ import (
 	"syscall"
 	"time"
 
+	"tuios.dev/tml/edit"
 	"tuios.dev/ui/cli/editor"
 )
 
 var errChangedOutside = errors.New("another program changed the file")
+var errFileBusy = errors.New("another save is in progress")
 
 func (a *appFile) save(title string, src []byte) error {
 	if err := a.write(title, src); err != nil {
@@ -27,6 +29,8 @@ func (a *appFile) wayOut(err error, src []byte) error {
 	}}
 	words := "Your app cannot be saved here."
 	switch {
+	case errors.Is(err, errFileBusy):
+		return &editor.SaveError{Words: "Another save is in progress. Try again.", Fixes: []editor.Fix{again}}
 	case errors.Is(err, errChangedOutside):
 		return &editor.SaveError{Words: "Another program changed this file.", Fixes: []editor.Fix{
 			{Name: "Keep mine", Do: a.keepMine}, {Name: "Use the other", Do: a.useOther}}}
@@ -97,6 +101,12 @@ func (a *appFile) useOther(_ string, src []byte) ([]byte, string, error) {
 	if err != nil {
 		return nil, "", a.wayOut(err, src)
 	}
+	if _, err := edit.Open(other); err != nil {
+		return nil, "", &editor.SaveError{
+			Words: "Toffee cannot open the other version. Fix the file or choose Keep mine.",
+			Fixes: []editor.Fix{{Name: "Keep mine", Do: a.keepMine}, {Name: "Use the other", Do: a.useOther}},
+		}
+	}
 	a.last = other
 	a.may.own(isMine(a.path, other))
 	return other, "This is the other version. Press Ctrl+Z to get yours back.", nil
@@ -114,11 +124,12 @@ func locked(file string, do func() error) error {
 			}
 			continue
 		}
-		if err == nil {
-			_ = f.Close()
-			defer func() { _ = os.Remove(lock) }()
+		if err != nil {
+			return err
 		}
+		_ = f.Close()
+		defer func() { _ = os.Remove(lock) }()
 		return do()
 	}
-	return do()
+	return errFileBusy
 }

@@ -126,10 +126,6 @@ func (m *OS) drawSpawnSheet(c *ckCanvas, l ckLook, top int) {
 	t := spawnTones(l)
 	s.hits = s.hits[:0]
 	p := spawnPlan(s, c.w, c.h, m.composerRows(spawnTaskBoxRows))
-	s.shown = p.shown
-	if s.machine >= p.shown {
-		s.machine = 0
-	}
 	hit := func(x0, y0, x1, y1 int, action string) {
 		s.hits = append(s.hits, ckHit{x0: x0, y0: top + y0, x1: x1, y1: top + y1, kind: ckHitAction, action: action})
 	}
@@ -151,7 +147,9 @@ func (m *OS) drawSpawnSheet(c *ckCanvas, l ckLook, top int) {
 	hit(ex, y, right, y+1, "close")
 	lx := c.text(x, y, ex-2, ckSeg{t: "New agent", fg: pal.Fg, attrs: ckBold}) + 3
 	m.spawnLabel(c, l, s, spFolder, lx, y, "Folder")
-	hit(lx, y, lx+6, y+1, "field:"+strconv.Itoa(int(spFolder)))
+	if !s.fixedFolder {
+		hit(lx, y, lx+6, y+1, "field:"+strconv.Itoa(int(spFolder)))
+	}
 	hx := lx + 8
 	room := ex - 2 - hx
 	hw := min(spawnFolderFieldMax, room)
@@ -159,7 +157,7 @@ func (m *OS) drawSpawnSheet(c *ckCanvas, l ckLook, top int) {
 		hw = min(hw, max(room-ckWidth(ckSeg{t: from})-2, spawnFolderFieldMin))
 	}
 	if hw >= spawnFolderFieldMin {
-		m.spawnInput(c, l, t, s, spFolder, s.folderEd, hx, y, hw, "The pane's folder", "", true, len(s.folderItems) > 0, top)
+		m.spawnInput(c, l, t, s, spFolder, s.folderEd, hx, y, hw, "The pane's folder", "", !s.fixedFolder, len(s.folderItems) > 0, top)
 		if from != "" {
 			c.text(hx+hw+2, y, ex-2, ckSeg{t: ckTrunc(from, ex-4-hx-hw), fg: pal.FgMute})
 		}
@@ -601,7 +599,9 @@ func (m *OS) drawSpawnMachines(c *ckCanvas, l ckLook, t spawnTone, p spawnLayout
 		agent = s.agents[s.agent].cmd
 	}
 	missing := ""
-	for i, mc := range s.machines[:p.shown] {
+	first := max(0, min(s.machine+1, len(s.machines))-p.shown)
+	for i := first; i < first+p.shown; i++ {
+		mc := s.machines[i]
 		picked := i == s.machine
 		ground := t.field
 		if picked {

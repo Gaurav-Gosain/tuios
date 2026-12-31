@@ -174,13 +174,17 @@ func (a *attentionStore) askSession(requestID string) (string, bool) {
 }
 
 func (a *attentionStore) joinAsk(requestID string) (*askHold, askOutcome, bool, error) {
+	return a.lookupAsk(requestID, true)
+}
+
+func (a *attentionStore) lookupAsk(requestID string, wait bool) (*askHold, askOutcome, bool, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if h, ok := a.asks[requestID]; ok {
 		if h.waiting {
 			return nil, askOutcome{}, false, errAskBusy
 		}
-		h.waiting = true
+		h.waiting = wait
 		return h, askOutcome{}, false, nil
 	}
 	if out, ok := a.askSettled[requestID]; ok {
@@ -364,7 +368,7 @@ func (d *Daemon) rejoinAsk(cs *connState, requestID string, fromPane bool, own s
 	if fromPane && window != own {
 		return nil, verbErrParamOnly(ErrVerbForbidden, "a caller inside a pane may come back only for its own pane's questions", "request_id")
 	}
-	hold, out, settled, err := d.attention.joinAsk(requestID)
+	hold, out, settled, err := d.attention.lookupAsk(requestID, wait)
 	switch {
 	case errors.Is(err, errAskBusy):
 		return nil, invalidParam("request_id", "another call is already waiting on this question")
@@ -374,7 +378,6 @@ func (d *Daemon) rejoinAsk(cs *connState, requestID string, fromPane bool, own s
 		return askResult(requestID, out), nil
 	}
 	if !wait {
-		d.attention.leaveAsk(hold)
 		return askResult(requestID, askOutcome{}), nil
 	}
 	return d.awaitAsk(cs, hold, timeout, fromPane), nil

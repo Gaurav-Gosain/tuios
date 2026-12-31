@@ -201,6 +201,11 @@ func (s *Surface) formValues(form *tml.Node, formPtr string, vars map[string]any
 		if v == nil {
 			v, _ = s.value(n, "value", vars)
 		}
+		if v == nil && (n.Type == "select" || n.Type == "toggle-group") {
+			if options := s.data(n, "options", vars); len(options) > 0 {
+				v = tml.Stringify(options[0])
+			}
+		}
 		if str, ok := v.(string); ok {
 			switch n.Type {
 			case "toggle", "checkbox":

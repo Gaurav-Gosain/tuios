@@ -351,3 +351,32 @@ func TestHostRefreshesWhenAnotherClientReadsATurn(t *testing.T) {
 	sess.MarkCompletionUnseen(win)
 	waitSeen(false)
 }
+
+func TestHiddenMailTracksLinkChanges(t *testing.T) {
+	for _, muted := range []bool{true, false} {
+		a, _, clock := lifecycleStore(t)
+		a.hostApply("build", AttentionOpened, AttentionItem{ID: "m", Session: "work", Kind: AttentionMail, Seq: 1})
+		for _, down := range []bool{true, false} {
+			if muted {
+				a.setHostMuted("build", true)
+			} else if err := snooze(t, a, "build:m", clock.now().Add(time.Minute).UnixNano()); err != nil {
+				t.Fatal(err)
+			}
+			if down {
+				a.hostStale("build", 42)
+			} else {
+				a.hostFresh("build")
+			}
+			if muted {
+				a.setHostMuted("build", false)
+			} else {
+				clock.add(2 * time.Minute)
+				a.wakeDue()
+			}
+			rows := openItems(t, a)
+			if len(rows) != 1 || rows[0].Stale != down || (rows[0].SeenAt == 42) != down {
+				t.Fatalf("Host down %t, muted %t, got %v", down, muted, rows)
+			}
+		}
+	}
+}

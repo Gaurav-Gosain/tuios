@@ -30,18 +30,24 @@ type TrackProgress struct {
 }
 
 type progressStore struct {
-	path string
-	p    Progress
+	path    string
+	p       Progress
+	loadErr error
 }
 
 func loadProgress(path string) *progressStore {
 	s := &progressStore{path: path, p: Progress{Version: progressVersion, Tracks: map[string]*TrackProgress{}}}
 	raw, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return s
+	}
 	if err != nil {
+		s.loadErr = err
 		return s
 	}
 	var p Progress
 	if jsonx.Unmarshal(raw, &p) != nil || p.Version != progressVersion {
+		s.loadErr = errors.New("the tutor cannot read this version of tutor.json. Back up the file and check its contents")
 		return s
 	}
 	for id, t := range p.Tracks {
@@ -88,6 +94,9 @@ func (s *progressStore) markFinished(track string, seconds int) error {
 }
 
 func (s *progressStore) save() error {
+	if s.loadErr != nil {
+		return s.loadErr
+	}
 	raw, err := json.MarshalIndent(s.p, "", "  ")
 	if err != nil {
 		return err

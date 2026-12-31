@@ -27,6 +27,18 @@ const (
 	locateMaxHits    = 10000
 )
 
+func newLocation(seen map[string]bool, hit locate.Hit) bool {
+	if len(seen) > locateMaxHits {
+		return false
+	}
+	key := hit.Key()
+	if seen[key] {
+		return false
+	}
+	seen[key] = true
+	return len(seen) <= locateMaxHits
+}
+
 func newLocateCommand() *cobra.Command {
 	var sessionName string
 	cmd := &cobra.Command{
@@ -63,8 +75,12 @@ func runLocate(sessionName string, argv []string) error {
 		title = strings.Join(argv, " ")
 	}
 	id := uuid.New().String()
-	if _, err := locateCall(client, sessionName, "open", id, dir, title); err != nil {
+	opened, err := locateCall(client, sessionName, "open", id, dir, title)
+	if err != nil {
 		return err
+	}
+	if sessionName == "" {
+		sessionName, _ = opened["session"].(string)
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -77,6 +93,7 @@ func runLocate(sessionName string, argv []string) error {
 		if err != nil {
 			return err
 		}
+		defer func() { _ = pr.Close() }()
 		cmd.Stdout, cmd.Stderr = pw, pw
 		if err := cmd.Start(); err != nil {
 			_ = pw.Close()
@@ -88,7 +105,9 @@ func runLocate(sessionName string, argv []string) error {
 	}
 
 	hits := make(chan locate.Hit, locateBatch)
-	go readLocations(src, os.Stdout, hits)
+	readDone := make(chan error, 1)
+	go func() { readDone <- readLocations(src, os.Stdout, hits) }()
+	var deliveryErr error
 	closed := false
 	var pending []locate.Hit
 	var flush <-chan time.Time
@@ -100,12 +119,15 @@ func runLocate(sessionName string, argv []string) error {
 		b, _ := jsonx.Marshal(pending)
 		pending = pending[:0]
 		data, err := locateCall(client, sessionName, "add", id, string(b))
+		if err != nil {
+			deliveryErr = err
+		}
 		if err != nil || data["open"] != true || data["full"] == true {
 			closed = true
 		}
 		return !closed
 	}
-	count := 0
+	seen := make(map[string]bool)
 	for done := false; !done; {
 		select {
 		case h, ok := <-hits:
@@ -113,10 +135,9 @@ func runLocate(sessionName string, argv []string) error {
 				done = true
 				break
 			}
-			if closed || count >= locateMaxHits {
+			if closed || !newLocation(seen, h) {
 				continue
 			}
-			count++
 			pending = append(pending, h)
 			if len(pending) >= locateBatch {
 				if !send() {
@@ -135,32 +156,54 @@ func runLocate(sessionName string, argv []string) error {
 	}
 	send()
 	exit := ""
+	if len(seen) > locateMaxHits {
+		exit = "more locations omitted"
+	}
 	if cmd != nil {
 		var ee *exec.ExitError
 		if err := cmd.Wait(); errors.As(err, &ee) && !closed {
-			exit = "exit " + strconv.Itoa(ee.ExitCode())
+			if exit != "" {
+				exit += ", "
+			}
+			exit += "exit " + strconv.Itoa(ee.ExitCode())
 		}
 	}
 	if !closed {
-		_, _ = locateCall(client, sessionName, "end", id, exit)
+		_, deliveryErr = locateCall(client, sessionName, "end", id, exit)
 	}
-	return nil
+	return errors.Join(<-readDone, deliveryErr)
 }
 
-func readLocations(r io.Reader, echo io.Writer, out chan<- locate.Hit) {
+func readLocations(r io.Reader, echo io.Writer, out chan<- locate.Hit) error {
 	defer close(out)
 	br := bufio.NewReaderSize(r, 32<<10)
 	var p locate.Parser
+	var outputErr error
+	skip := false
 	for {
-		line, err := br.ReadString('\n')
-		if line != "" {
-			_, _ = io.WriteString(echo, line)
-			if h, ok := p.Feed(line); ok {
-				out <- h
+		line, err := br.ReadSlice('\n')
+		if len(line) > 0 {
+			if outputErr == nil {
+				n, writeErr := echo.Write(line)
+				if writeErr == nil && n != len(line) {
+					writeErr = io.ErrShortWrite
+				}
+				if writeErr != nil {
+					outputErr = errfmt.Errorf("cannot write the command output. Check the output file or pipe. %w", writeErr)
+				}
+			}
+			if !skip && len(line) <= locate.MaxLine {
+				if h, ok := p.Feed(string(line)); ok {
+					out <- h
+				}
 			}
 		}
-		if err != nil {
-			return
+		skip = err == bufio.ErrBufferFull
+		if err != nil && !skip {
+			if err == io.EOF {
+				return outputErr
+			}
+			return errors.Join(outputErr, errfmt.Errorf("cannot read the command output. Check the input pipe. %w", err))
 		}
 	}
 }
@@ -188,7 +231,7 @@ func locateCall(client *session.Client, sessionName string, args ...string) (map
 		return nil, err
 	}
 	if !result.Success {
-		return nil, errfmt.Errorf("the picker did not open: %s", result.Message)
+		return nil, errfmt.Errorf("the picker command failed. Check the attached session. %s", result.Message)
 	}
 	return result.Data, nil
 }

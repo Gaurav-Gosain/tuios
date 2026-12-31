@@ -101,6 +101,10 @@ func main() {
 	if len(names) == 0 {
 		fail(fmt.Errorf("no test names on stdin: run go test -list with TUIOS_E2E set"))
 	}
+	const idleLink = "TestTRPHostLinkStaysUpWhenIdleOverTCP"
+	if os.Getenv("TUIOS_E2E_LONG_WAITS") == "1" && slices.Contains(names, idleLink) {
+		known[idleLink] = max(known[idleLink], 195)
+	}
 	used := *shards
 	if *fill > 0 && *shard > 0 {
 		used = shardsNeeded(names, known, groups, builds, alone, *fill, *shards, *lanes)
@@ -171,7 +175,12 @@ func main() {
 	}
 }
 
-func shardsNeeded(names []string, known map[string]float64, groups [][]string, builds, alone map[string]bool, fill time.Duration, shards, lanes int) int {
+type testGroup struct {
+	names     []string
+	buildOnce bool
+}
+
+func shardsNeeded(names []string, known map[string]float64, groups []testGroup, builds, alone map[string]bool, fill time.Duration, shards, lanes int) int {
 	s := pack(names, known, groups, builds, alone, 1, 1, 1)[0]
 	total := s.lanes[0].load / float64(lanes)
 	n := int(math.Ceil(total / fill.Seconds()))
@@ -196,7 +205,7 @@ func (s shardLoad) load() float64 {
 	return longest + s.alone.load
 }
 
-func pack(names []string, known map[string]float64, groups [][]string, builds, alone map[string]bool, shards, lanes, isolated int) []shardLoad {
+func pack(names []string, known map[string]float64, groups []testGroup, builds, alone map[string]bool, shards, lanes, isolated int) []shardLoad {
 	fallback := 1.0
 	if len(known) > 0 {
 		sum := 0.0
@@ -232,11 +241,16 @@ func pack(names []string, known map[string]float64, groups [][]string, builds, a
 	var units []unit
 	for _, group := range groups {
 		var u unit
-		for _, name := range group {
+		for _, name := range group.names {
+			if group.buildOnce {
+				u.load = max(u.load, estimate(name))
+			}
 			if selected[name] && !grouped[name] {
 				grouped[name] = true
 				u.names = append(u.names, name)
-				u.load += estimate(name)
+				if !group.buildOnce {
+					u.load += estimate(name)
+				}
 				u.alone = u.alone || alone[name]
 				u.builds = max(u.builds, building(name))
 			}
@@ -311,7 +325,7 @@ func readAlone(path string) (map[string]bool, error) {
 	return alone, nil
 }
 
-func readGroups(path string) ([][]string, error) {
+func readGroups(path string) ([]testGroup, error) {
 	data, err := os.ReadFile(path)
 	if os.IsNotExist(err) {
 		return nil, nil
@@ -319,11 +333,12 @@ func readGroups(path string) ([][]string, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read groups: %w", err)
 	}
-	var groups [][]string
+	var groups []testGroup
 	for line := range strings.SplitSeq(string(data), "\n") {
 		line, _, _ = strings.Cut(line, "#")
+		line, once := strings.CutPrefix(strings.TrimSpace(line), "build-once ")
 		if fields := strings.Fields(line); len(fields) > 1 {
-			groups = append(groups, fields)
+			groups = append(groups, testGroup{names: fields, buildOnce: once})
 		}
 	}
 	return groups, nil

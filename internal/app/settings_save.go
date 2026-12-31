@@ -11,6 +11,7 @@ type settingsSaveQueue struct {
 	next    uint64
 	pending []queuedSettingsSave
 	done    map[uint64]settingsSaveResult
+	lastErr error
 }
 
 type queuedSettingsSave struct {
@@ -39,12 +40,7 @@ func (m *OS) queueSettingsSave(write func() (config.WriteNote, error)) func() (c
 func (q *settingsSaveQueue) run(seq uint64) (config.WriteNote, error) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	for len(q.pending) > 0 && q.pending[0].seq <= seq {
-		s := q.pending[0]
-		q.pending = q.pending[1:]
-		note, err := s.write()
-		q.done[s.seq] = settingsSaveResult{note: note, err: err}
-	}
+	q.drainLocked(seq)
 	r := q.done[seq]
 	delete(q.done, seq)
 	for k := range q.done {
@@ -55,11 +51,21 @@ func (q *settingsSaveQueue) run(seq uint64) (config.WriteNote, error) {
 	return r.note, r.err
 }
 
-func (q *settingsSaveQueue) flush() {
+func (q *settingsSaveQueue) drainLocked(seq uint64) {
+	for len(q.pending) > 0 && q.pending[0].seq <= seq {
+		s := q.pending[0]
+		q.pending = q.pending[1:]
+		note, err := s.write()
+		q.lastErr = err
+		q.done[s.seq] = settingsSaveResult{note: note, err: err}
+	}
+}
+
+func (q *settingsSaveQueue) flush() error {
 	q.mu.Lock()
-	seq := q.next
-	q.mu.Unlock()
-	_, _ = q.run(seq)
+	defer q.mu.Unlock()
+	q.drainLocked(q.next)
+	return q.lastErr
 }
 
 const settingsSaveKeep = 64

@@ -2,8 +2,10 @@ package app
 
 import (
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"strings"
+	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -14,6 +16,7 @@ import (
 // PasteBufferAppendedMsg is the end of AppendToNewestBuffer: the buffer that
 // got the text, and all of its text after the append.
 type PasteBufferAppendedMsg struct {
+	seq   uint64
 	Name  string
 	Data  string
 	Added int
@@ -34,35 +37,48 @@ func (m *OS) AppendToNewestBuffer(text string, line bool) tea.Cmd {
 		var b pastebuf.Buffer
 		var err error
 		if newest, gerr := store.Get("", 0, nil); gerr == nil && newest.Name != "" {
-			b, err = store.Set(newest.Name, appendSep(newest.Data, line)+text, true, pastebuf.Owner{}, nil)
+			text = appendSep(newest.Data, line) + text
+			b, err = store.Set(newest.Name, text, true, pastebuf.Owner{}, nil)
 		} else {
 			b, err = store.Add(text, pastebuf.Owner{})
 		}
-		return m.handlePasteBufferAppended(PasteBufferAppendedMsg{Name: b.Name, Data: b.Data, Added: len(text), Err: err})
+		return m.handlePasteBufferAppended(PasteBufferAppendedMsg{seq: m.selectionSeq, Name: b.Name, Data: b.Data, Added: utf8.RuneCountInString(text), Err: err})
 	}
+	seq := m.selectionSeq
 	call := m.bufferCall()
 	return func() tea.Msg {
 		var res struct {
-			Name    string `json:"name"`
-			Data    string `json:"data"`
-			DataB64 string `json:"data_b64"`
+			Name    string  `json:"name"`
+			Data    *string `json:"data"`
+			DataB64 *string `json:"data_b64"`
 		}
+		var prev string
 		if raw, err := call("show-buffer", map[string]any{"encoding": "base64"}); err == nil {
-			_ = jsonx.Unmarshal(raw, &res)
+			if err := jsonx.Unmarshal(raw, &res); err != nil {
+				return PasteBufferAppendedMsg{Err: err}
+			}
+			if res.Name == "" || res.Data == nil && res.DataB64 == nil {
+				return PasteBufferAppendedMsg{Err: errors.New("the buffer reply is incomplete")}
+			}
+			if res.Data != nil {
+				prev = *res.Data
+			}
+			if res.DataB64 != nil && *res.DataB64 != "" {
+				b, err := base64.StdEncoding.DecodeString(*res.DataB64)
+				if err != nil {
+					return PasteBufferAppendedMsg{Err: err}
+				}
+				prev = string(b)
+			}
 		} else if !isNoBufferErr(err) {
 			return PasteBufferAppendedMsg{Err: err}
 		}
-		if res.DataB64 != "" {
-			if b, err := base64.StdEncoding.DecodeString(res.DataB64); err == nil {
-				res.Data = string(b)
-			}
-		}
 		params := map[string]any{"data": text}
-		whole := text
+		add, whole := text, text
 		if res.Name != "" {
-			add := appendSep(res.Data, line) + text
+			add = appendSep(prev, line) + text
 			params = map[string]any{"name": res.Name, "data": add, "append": true}
-			whole = res.Data + add
+			whole = prev + add
 		}
 		raw, err := call("set-buffer", params)
 		if err != nil {
@@ -72,7 +88,7 @@ func (m *OS) AppendToNewestBuffer(text string, line bool) tea.Cmd {
 			Name string `json:"name"`
 		}
 		_ = jsonx.Unmarshal(raw, &set)
-		return PasteBufferAppendedMsg{Name: set.Name, Data: whole, Added: len(text)}
+		return PasteBufferAppendedMsg{seq: seq, Name: set.Name, Data: whole, Added: utf8.RuneCountInString(add)}
 	}
 }
 
@@ -90,5 +106,8 @@ func (m *OS) handlePasteBufferAppended(msg PasteBufferAppendedMsg) tea.Cmd {
 		return nil
 	}
 	m.ShowNotification(fmt.Sprintf("Added %d chars to buffer %s.", msg.Added, msg.Name), "success", d)
+	if msg.seq != m.selectionSeq {
+		return nil
+	}
 	return tea.SetClipboard(msg.Data)
 }

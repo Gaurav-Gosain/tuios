@@ -171,7 +171,7 @@ func overlayPresetSection(defaults, preset map[string][]string) map[string][]str
 // DefaultKeybindingsFor is the default keybindings under a preset: what
 // fillMissingKeybinds fills a config from, and what a reset goes back to.
 func DefaultKeybindingsFor(preset string) KeybindingsConfig {
-	kb := DefaultConfig().Keybindings
+	kb := defaultKeybindings()
 	_ = applyPreset(&kb, preset)
 	return kb
 }

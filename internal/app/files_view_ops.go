@@ -42,6 +42,23 @@ func filesTargetDirs(entries []fileEntry) map[string]bool {
 	return dirs
 }
 
+func (c filesChange) lostTarget(list fileListing) bool {
+	if list.Err != "" || len(c.isDir) == 0 {
+		return false
+	}
+	left := maps.Clone(c.isDir)
+	for _, en := range list.Entries {
+		if dir, ok := left[en.Name]; ok && dir != en.Dir {
+			return true
+		}
+		delete(left, en.Name)
+		if len(left) == 0 {
+			return false
+		}
+	}
+	return !list.Capped
+}
+
 func (m *OS) filesStartChange(prompt filesPrompt, input string, entries []fileEntry) {
 	e, s := &m.explorer, m.filesCur()
 	e.prompt, e.input = prompt, input
@@ -618,7 +635,15 @@ func (m *OS) filesRereadDirs(host string, dirs []string) tea.Cmd {
 			}
 			for _, d := range dirs {
 				if d != "" && s.isDir(d) {
-					cmds = append(cmds, m.filesReadSide(s, filesSideDir(s), ""))
+					if s.loading && s.want != "" && !s.isDir(s.want) {
+						s.refreshOnError = true
+						break
+					}
+					pick := ""
+					if s.loading && s.isDir(s.want) {
+						pick = s.pick
+					}
+					cmds = append(cmds, m.filesReadSide(s, filesSideDir(s), pick))
 					break
 				}
 			}

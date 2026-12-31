@@ -28,6 +28,10 @@ import (
 //     altogether, so it is the level 2 step that has to read CSI 27;
 //   - level 1 and level 2 could be the same, so Ctrl+A tells them apart.
 //
+// Each key and mouse probe sends a plain z after its last input. None of
+// the reports contains z. Reading up to that key keeps excess bytes in the
+// comparison and leaves the four-second tty timeout for missing input.
+//
 // Negative control: with the EncodeModifyOtherKeys call cut from paneKeyBytes
 // in internal/input/pane_key.go, the level1 and level2 steps fail in both
 // subtests, and the plain and kitty steps pass.
@@ -67,7 +71,7 @@ func TestPaneModifyOtherKeys(t *testing.T) {
 				body := "stty raw -echo min 0 time 40\n" +
 					"printf '" + step.setup + "'\n" +
 					"printf 'KEYS%sREADY\\r\\n' " + step.name + "\n" +
-					"cat > " + out + "\n" +
+					paneProbeCommand(t, out) +
 					"printf '\\033[>4;0m\\033[<u'\n" +
 					"stty sane\n" +
 					"echo " + splitMarker("PROBEDONE"+step.name) + "\n"
@@ -83,6 +87,7 @@ func TestPaneModifyOtherKeys(t *testing.T) {
 				for _, k := range []string{ctrlEnter, ctrlSemi, ctrlA} {
 					sendRaw(t, term, k)
 				}
+				sendRaw(t, term, paneProbeEnd)
 				if err := term.WaitForText("PROBEDONE"+step.name, shellTimeout); err != nil {
 					t.Fatalf("the %s probe never finished: %v\n%s", step.name, err, term.Snapshot())
 				}

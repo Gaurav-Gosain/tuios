@@ -217,3 +217,20 @@ func TestFilesSectionReachableFromTheKeyboard(t *testing.T) {
 		t.Errorf("a rail with the section switched off is still drawing a listing:\n%s", out)
 	}
 }
+
+func TestStandaloneRailOpensFoldersWithoutAPane(t *testing.T) {
+	root := fileViewTree(t)
+	for _, style := range []string{config.SidebarFilesList, config.SidebarFilesTree} {
+		for _, mode := range []string{config.SidebarFolderClickCd, config.SidebarFolderClickBoth} {
+			m := &OS{Settings: config.DefaultSettings(), railFilesDir: root}
+			m.Settings.SidebarFilesStyle = style
+			m.Settings.SidebarFolderClick = mode
+			NewRailView(m, nil, RailOptions{})
+			m.loadFileViewNow(t, root)
+			cmd := m.fileViewEnterRow(0, "apple")
+			if cmd == nil || m.railNote != "" {
+				t.Errorf("Style %s and mode %s scheduled a folder read %t. The rail says %q.", style, mode, cmd != nil, m.railNote)
+			}
+		}
+	}
+}

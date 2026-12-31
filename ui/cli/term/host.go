@@ -57,6 +57,7 @@ type Host struct {
 	enc           *cell.Encoder
 	out           []byte
 	events        chan uv.Event
+	initial       []ui.Event
 	posted        chan ui.Event
 	gone          chan struct{}
 	cancel        context.CancelFunc
@@ -125,6 +126,12 @@ func Open(opt Options) (*Host, error) {
 	b = append(b, "\x1b]11;?\x07\x1b[c"...)
 	_, _ = screen.Write(b)
 
+	ground := h.readStartup()
+	h.Frame = ui.NewFrame(w, rows, opt.Theme(ground))
+	return h, nil
+}
+
+func (h *Host) readStartup() color.Color {
 	var ground color.Color
 	deadline := time.NewTimer(40 * time.Millisecond)
 	defer deadline.Stop()
@@ -137,6 +144,10 @@ wait:
 				ground = e.Color
 			case uv.CursorPositionEvent:
 				h.top = e.Y
+			case uv.KeyPressEvent, uv.PasteEvent:
+				if input, ok := h.event(e); ok {
+					h.initial = append(h.initial, input)
+				}
 			case uv.PrimaryDeviceAttributesEvent:
 				break wait
 			}
@@ -146,8 +157,7 @@ wait:
 			break wait
 		}
 	}
-	h.Frame = ui.NewFrame(w, rows, opt.Theme(ground))
-	return h, nil
+	return ground
 }
 
 func appendInt(b []byte, n int) []byte {
@@ -178,6 +188,14 @@ func (h *Host) Run(draw func(f *ui.Frame), update func(ev ui.Event) bool) error 
 		if timer != nil {
 			timer.Stop()
 			tick = nil
+		}
+		if len(h.initial) > 0 {
+			ev := h.initial[0]
+			h.initial = h.initial[1:]
+			if update(ev) {
+				return nil
+			}
+			continue
 		}
 		if ok {
 			timer = time.NewTimer(max(time.Until(at), 0))

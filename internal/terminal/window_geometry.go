@@ -4,6 +4,7 @@ import (
 	"sync/atomic"
 
 	"github.com/Gaurav-Gosain/tuios/internal/ptyspawn"
+	uv "github.com/charmbracelet/ultraviolet"
 )
 
 // PixelInsets is the room a pixel renderer keeps around each pane's text for
@@ -235,7 +236,7 @@ func (w *Window) Resize(width, height int) {
 	if !w.streamOwnsSize.Load() {
 		w.ioMu.Lock()
 		if w.Terminal != nil {
-			w.Terminal.Resize(termWidth, termHeight)
+			w.resizeGridLocked(termWidth, termHeight)
 		}
 		w.ioMu.Unlock()
 	}
@@ -247,6 +248,59 @@ func (w *Window) Resize(width, height int) {
 
 	w.MarkPositionDirty()
 	w.MarkContentDirty()
+}
+
+func (w *Window) resizeGridLocked(width, height int) {
+	grid, ok := w.Terminal.(interface {
+		ResizeWithPositions(int, int, []uv.Position)
+	})
+	cm := w.CopyMode
+	if !ok || !w.InCopyMode() || cm.SelectionState() != CopyModeVisualChar ||
+		w.remote.Load() != nil || w.Terminal.IsAltScreen() || w.Terminal.Width() == width {
+		w.Terminal.Resize(width, height)
+		return
+	}
+	n := w.ScrollbackLen()
+	w.HoldScrollAnchorAt(n)
+	if cm.SelectionState() != CopyModeVisualChar {
+		w.Terminal.Resize(width, height)
+		return
+	}
+	top := n - w.ScrollbackOffset
+	points := []uv.Position{
+		uv.Position(cm.VisualStart), uv.Position(cm.VisualEnd),
+		{Y: top}, {X: cm.CursorX, Y: top + cm.CursorY},
+	}
+	grid.ResizeWithPositions(width, height, points)
+	w.placeSelection(points, w.TopRowNumber(), w.ScrollbackLen(), width, height)
+}
+
+func (w *Window) placeSelection(points []uv.Position, top, n, width, height int) {
+	cm := w.CopyMode
+	state, ret := cm.State, cm.SearchReturn
+	w.holdAnchor(top, n)
+	if min(points[0].Y, points[1].Y) < 0 {
+		cm.VisualStart, cm.VisualEnd = Position{}, Position{}
+		if cm.State == CopyModeSearch {
+			cm.SearchReturn = CopyModeNormal
+		} else {
+			cm.State = CopyModeNormal
+		}
+	} else {
+		cm.State, cm.SearchReturn = state, ret
+		cm.VisualStart, cm.VisualEnd = Position(points[0]), Position(points[1])
+	}
+	cursor := points[3]
+	row := min(max(points[2].Y, 0), n)
+	if cursor.Y >= 0 {
+		row = min(max(row, cursor.Y-height+1), cursor.Y, n)
+		cm.CursorX, cm.CursorY = cursor.X, cursor.Y-row
+	}
+	cm.CursorX = min(cm.CursorX, width-1)
+	cm.CursorY = min(cm.CursorY, height-1)
+	w.setAnchoredOffset(n - row)
+	w.scrollAnchor = scrollAnchor{}
+	w.recordScrollAnchor(func() (int, int) { return top - n, top })
 }
 
 // ResizeVisual updates the window dimensions without triggering PTY resize.
@@ -269,7 +323,7 @@ func (w *Window) ResizeVisual(width, height int) {
 		termWidth, termHeight := w.contentSize(width, height)
 		w.ioMu.Lock()
 		if w.Terminal != nil {
-			w.Terminal.Resize(termWidth, termHeight)
+			w.resizeGridLocked(termWidth, termHeight)
 		}
 		w.ioMu.Unlock()
 	}

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"tuios.dev/tml"
@@ -25,6 +26,10 @@ func setKept(d *edit.Doc, keys []string) error {
 
 func newKept(d *edit.Doc, name string, rows json.RawMessage) (string, error) {
 	key := slug(d.Root(), name)
+	st := stateOf(d.Root())
+	for i := 2; st.vals[key+typedKey] != nil; i++ {
+		key = slug(d.Root(), name+strconv.Itoa(i))
+	}
 	if err := addState(d, key, rows); err != nil {
 		return "", err
 	}
@@ -79,9 +84,10 @@ func ownKept(d *edit.Doc, ptr string) error {
 
 func settleKept(d *edit.Doc) error {
 	keys := keptKeys(d.Root())
+	src := d.Source()
 	left := slices.DeleteFunc(slices.Clone(keys), func(key string) bool {
 		parts, _ := usesKey(d.Root(), key)
-		return len(parts) == 0
+		return len(parts) == 0 && !regexp.MustCompile(`state\.`+regexp.QuoteMeta(key)+`\b`).Match(src)
 	})
 	if len(left) == len(keys) {
 		return nil

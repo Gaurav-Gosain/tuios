@@ -125,7 +125,11 @@ func openRemotePane(ctx context.Context, fed paneFederation, host string, spec h
 		return nil, err
 	}
 
+	stop := context.AfterFunc(ctx, func() { _ = stream.Close() })
 	opened, br, err := openPaneReply(stream, spec)
+	if !stop() {
+		return nil, ctx.Err()
+	}
 	if err != nil {
 		_ = stream.Close()
 		return nil, errfmt.Errorf("tuios on %s could not start a pane: %w", host, err)
@@ -551,7 +555,9 @@ func (p *remotePane) reconnect(cause error) error {
 			p.setLink(remotePaneLinkReconnecting, deadline)
 			LogBasic("Pane %s on %s lost its link; reattaching for up to %s", shortID(p.id), p.host, p.grace)
 		}
-		opened, stream, br, final := p.reattachOnce()
+		ctx, cancel := context.WithTimeout(context.Background(), min(remotePaneOpenBudget, time.Until(deadline)))
+		opened, stream, br, final := p.reattachOnce(ctx)
+		cancel()
 		why := remoteEndedForgotten
 		if stream != nil {
 			p.mu.Lock()
@@ -620,10 +626,8 @@ func (p *remotePane) endedWhy() string {
 
 var errPaneGone = errors.New("the pane's process on the other machine is gone")
 
-func (p *remotePane) reattachOnce() (paneOpened, io.ReadWriteCloser, *bufio.Reader, bool) {
-	ctx, cancel := context.WithTimeout(context.Background(), remotePaneOpenBudget)
+func (p *remotePane) reattachOnce(ctx context.Context) (paneOpened, io.ReadWriteCloser, *bufio.Reader, bool) {
 	stream, err := p.fed.OpenConnection(ctx, p.host)
-	cancel()
 	if err != nil {
 		return paneOpened{}, nil, nil, false
 	}
@@ -632,7 +636,11 @@ func (p *remotePane) reattachOnce() (paneOpened, io.ReadWriteCloser, *bufio.Read
 	p.mu.Unlock()
 	spec := hostedPaneSpec{Resume: &hostedResume{Pane: p.id, Token: p.resumeToken, Offset: offset}}
 	br := bufio.NewReader(stream)
+	stop := context.AfterFunc(ctx, func() { _ = stream.Close() })
 	resp, err := sendOpenPane(stream, br, spec)
+	if !stop() {
+		return paneOpened{}, nil, nil, false
+	}
 	if err != nil {
 		_ = stream.Close()
 		return paneOpened{}, nil, nil, false

@@ -178,6 +178,34 @@ func (r *crewTrail) starts() map[string]int64 {
 	return maps.Clone(r.began)
 }
 
+func (r *crewTrail) takePane(id string) (int64, []CrewMark) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	began, marks := r.began[id], r.marks[id]
+	delete(r.began, id)
+	delete(r.marks, id)
+	return began, marks
+}
+
+func (r *crewTrail) putPane(id string, began int64, marks []CrewMark) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	delete(r.began, id)
+	delete(r.marks, id)
+	if began != 0 {
+		if r.began == nil {
+			r.began = make(map[string]int64)
+		}
+		r.began[id] = began
+	}
+	if len(marks) > 0 {
+		if r.marks == nil {
+			r.marks = make(map[string][]CrewMark)
+		}
+		r.marks[id] = marks
+	}
+}
+
 func (r *crewTrail) lifecycle(ev SessionEvent) {
 	none := AgentStateNone.Name()
 	if ev.Type != EventAgentState && ev.Type != EventWindowClosed {
@@ -337,6 +365,21 @@ func (d *Daemon) crewSnapshot(cs *connState, single *Session) CrewMap {
 	pa := d.paneAuthority(cs)
 	person := pa == nil && d.mayActAsHuman(cs) && (cs == nil || cs.scope.Load() == nil)
 	mail := person && (cs == nil || !cs.viaLink || d.linkPolicy(cs).Allows(config.LinkAllowMail))
+	refs := make(map[string]*PaneRef)
+	liveRef := func(ref *PaneRef) *PaneRef {
+		if ref == nil {
+			return nil
+		}
+		if known := refs[ref.Window]; known != nil {
+			return known
+		}
+		if name := d.sessionOfWindow(ref.Window); name != "" {
+			live := &PaneRef{Session: name, Window: ref.Window}
+			refs[ref.Window] = live
+			return live
+		}
+		return ref
+	}
 	titles := map[string]string{}
 	now := d.evidenceNow().UnixNano()
 	for _, s := range sessions {
@@ -398,9 +441,9 @@ func (d *Daemon) crewSnapshot(cs *connState, single *Session) CrewMap {
 				a.Since, a.Reason, a.Message = w.AgentStateAt, cmp.Or(reason, agentBlockedBy(*w)), w.AgentMessage
 				a.Model, a.Plan, a.Cost = meta[integration.MetaModel], meta[integration.MetaPlan], meta[integration.MetaCost]
 				a.Context = agentContextOf(meta)
-				a.Parent = w.StartedBy
+				a.Parent = liveRef(w.StartedBy)
 				if w.AgentLink != nil && w.StartedBy != nil {
-					a.Root = &w.AgentLink.Root
+					a.Root = liveRef(&w.AgentLink.Root)
 				}
 				if l := w.LinkLead; l != nil {
 					a.LinkLead = &LinkLead{Machine: l.Machine, Window: l.Window, Pinned: l.Pinned}

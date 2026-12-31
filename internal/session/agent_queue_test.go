@@ -386,6 +386,7 @@ func startQueueClaudeStandIn(t *testing.T, body string) (*Daemon, *Session, *ver
 	d, _, sess, c, _, b := queueFixture(t)
 	d.queue.quiet = 50 * time.Millisecond
 	d.promptStallOverride = 200 * time.Millisecond
+	d.queue.log = &messageLog{}
 	got := filepath.Join(t.TempDir(), "got")
 	script := filepath.Join(t.TempDir(), "agent.sh")
 	if err := os.WriteFile(script, []byte("out=$1\n"+body), 0o700); err != nil {
@@ -579,4 +580,49 @@ func TestQueueWithholdsEnterWhenInterruptedDuringPaste(t *testing.T) {
 			return strings.Contains(s, "clean-queued") && strings.HasSuffix(s, "\r")
 		})
 	})
+}
+
+func TestQueueKeepsAPromptFromAMovedSender(t *testing.T) {
+	d, _, work, c, sender, worker := queueFixture(t)
+	if _, err := work.AddDaemonWindow("spare", nil); err != nil {
+		t.Fatal(err)
+	}
+	review := makeSessionWithWindow(t, d, "review")
+	leads := makeSessionWithWindow(t, d, "leads")
+	setAgentState(t, c, "work", worker, "working", "", "")
+	target, ok := findWindowStatePtr(work.GetState(), worker)
+	if !ok {
+		t.Fatal("the worker is missing")
+	}
+	entry := &queueEntry{text: "check", by: sender, origin: queueOrigin{kind: "pane", window: sender, session: work.Name()}}
+	ticket, verr := d.queuePrompt(work, target, entry)
+	if verr != nil {
+		t.Fatal(verr)
+	}
+	if _, err := d.moveWindowToSession(work, leads, sender, 1, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.moveWindowToSession(work, review, worker, 1, false); err != nil {
+		t.Fatal(err)
+	}
+	check := func() {
+		t.Helper()
+		state, _ := d.queue.entryOf(worker, ticket.ID)
+		if state != queueWaiting {
+			t.Fatalf("the pending entry %s has state %q", ticket.ID, state)
+		}
+	}
+	check()
+	if err := d.manager.DeleteSession("work"); err != nil {
+		t.Fatal(err)
+	}
+	check()
+	makeSessionWithWindow(t, d, "work")
+	check()
+	if err := d.manager.DeleteSession("leads"); err != nil {
+		t.Fatal(err)
+	}
+	if d.queue.count(worker) != 0 {
+		t.Fatal("the prompt remains after its sender has gone")
+	}
 }

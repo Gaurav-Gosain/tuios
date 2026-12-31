@@ -560,6 +560,7 @@ func (s *screen) DisableScrollback() {
 func (s *screen) ClearScrollback() {
 	if s.scrollback != nil {
 		s.scrollback.Clear()
+		s.scrollback.epoch++
 	}
 }
 

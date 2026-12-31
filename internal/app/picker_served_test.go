@@ -121,3 +121,19 @@ func TestServedPickerCannotDeleteThemeFiles(t *testing.T) {
 		})
 	}
 }
+
+func TestCancelLightPreviewKeepsBothThemes(t *testing.T) {
+	withTheme(t, "catppuccin_latte")
+	m := &OS{Settings: config.Global, Width: 120, Height: 40, Client: ClientLocal, UserConfig: config.DefaultConfig()}
+	m.UserConfig.Appearance.Theme = "dracula"
+	m.UserConfig.Appearance.ThemeLight = "catppuccin_latte"
+	m.OpenThemePicker()
+	m.applyTheme("nord")
+	if save := m.CancelThemePicker(); save != nil {
+		t.Error("Cancel queued a save.")
+	}
+	a := m.UserConfig.Appearance
+	if a.Theme != "dracula" || a.ThemeLight != "catppuccin_latte" || theme.CurrentThemeID() != a.ThemeLight {
+		t.Fatalf("dark %q, light %q, active %q", a.Theme, a.ThemeLight, theme.CurrentThemeID())
+	}
+}

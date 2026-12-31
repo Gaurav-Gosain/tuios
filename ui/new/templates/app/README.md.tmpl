@@ -3,7 +3,8 @@
 A terminal app on [tuios.dev/ui](https://tuios.dev/ui).
 
 ```sh
-go run .
+{{if .NoTidy}}go mod tidy
+{{end}}go run .
 ```
 
 Press the arrow keys to move, space to mark an item done, and q to quit.

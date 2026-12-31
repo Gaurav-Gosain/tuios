@@ -63,13 +63,15 @@ func (r Rect) Contains(x, y int) bool {
 // Node is one part of the tree. ID stays the same while the part is on
 // screen, so a bridge keeps one object for it from frame to frame.
 type Node struct {
-	ID     string
-	Role   Role
-	Name   string
-	Desc   string
-	States States
-	Rect   Rect
-	Kids   []Node
+	ID   string
+	Role Role
+	// TextReady distinguishes an empty pane from one the app could not read.
+	TextReady bool
+	Name      string
+	Desc      string
+	States    States
+	Rect      Rect
+	Kids      []Node
 	// Pos is the node's place among its peers, such as "Pane 2 of 3". A
 	// bridge speaks it with the name when the focus moves.
 	Pos string

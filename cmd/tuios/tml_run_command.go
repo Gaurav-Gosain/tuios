@@ -6,7 +6,7 @@ import (
 )
 
 func newTMLRunCommand() *cobra.Command {
-	return &cobra.Command{
+	c := &cobra.Command{
 		Use:                "run FILE",
 		Short:              "Run a TML file as an app in this terminal",
 		DisableFlagParsing: true,
@@ -22,4 +22,8 @@ func newTMLRunCommand() *cobra.Command {
 			return nil
 		},
 	}
+	c.Flags().Bool("events", false, "Print each emit action as one line of JSON")
+	c.Flags().Bool("no-commands", false, "Show the app without running its commands")
+	c.Flags().Bool("allow-commands", false, "Allow commands from a trusted file without asking")
+	return c
 }

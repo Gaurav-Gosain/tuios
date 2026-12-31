@@ -37,7 +37,7 @@ func FuzzCockpitMarkdown(f *testing.F) {
 			for _, ln := range lines {
 				segs += len(ln.segs)
 				if w := ckSegsWidth(ln.segs) + ckSegsWidth(ln.right); w > width+12 {
-					t.Fatalf("a line is %d cells at width %d: %q", w, width, ln.segs)
+					t.Fatalf("a line is %d cells at width %d: %+v", w, width, ln.segs)
 				}
 			}
 			if len(lines) > 4*len(src)+64 || segs > 16*len(src)+4096 {

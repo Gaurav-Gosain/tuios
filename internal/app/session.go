@@ -874,6 +874,7 @@ func (m *OS) updateWindowFromState(w *terminal.Window, ws *session.WindowState) 
 	w.ScreenStopped = ws.ScreenStopped
 	w.Recording = ws.Recording
 	w.Logging = ws.Logging
+	w.ResultID, w.ResultSummary = ws.ResultID, ws.ResultSummary
 	w.CustomName = ws.CustomName
 	if adoptGeometry {
 		w.X = ws.X
@@ -1008,6 +1009,7 @@ func (m *OS) newWindowFromState(ws *session.WindowState) *terminal.Window {
 	window.ScreenStopped = ws.ScreenStopped
 	window.Recording = ws.Recording
 	window.Logging = ws.Logging
+	window.ResultID, window.ResultSummary = ws.ResultID, ws.ResultSummary
 
 	caps := m.hostCaps()
 	if caps.CellWidth > 0 && caps.CellHeight > 0 {

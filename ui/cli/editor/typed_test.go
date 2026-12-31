@@ -151,3 +151,15 @@ func TestAnAppWithNoNumbersAsksNothingAboutThem(t *testing.T) {
 		t.Fatalf("the to-do app has no numbers:\n%s", s)
 	}
 }
+
+func TestNewTextBoxKeepsAnExistingDraftKey(t *testing.T) {
+	src := []byte(`<tml version="1" id="tuios-app" state='{"todo_new":"Invoice"}'><col><text>{state.todo_new}</text></col></tml>`)
+	e, h := host(t, Options{Source: src}, 120, 44)
+	putPart(t, e, h, "Text box")
+	if got := string(stateOf(e.doc.Root()).vals["todo_new"]); got != `"Invoice"` {
+		t.Fatalf("todo_new = %s", got)
+	}
+	if keys := keptKeys(e.doc.Root()); len(keys) != 1 || keys[0] == "todo" {
+		t.Fatalf("keys = %v", keys)
+	}
+}

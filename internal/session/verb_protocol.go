@@ -425,6 +425,8 @@ func buildVerbRegistry() map[string]verbEntry {
 		{name: "resolve-pane", scope: scopeDeny, grant: scopeOpen, link: needList, handler: (*Daemon).verbResolvePane},
 		{name: "set-agent-quiet", scope: scopeDeny, link: needWrite | needRespond, rules: ruleAgent, handler: (*Daemon).verbSetAgentQuiet},
 		{name: "set-agent-meta", scope: scopeSelf, link: needWrite, rules: ruleAgent, hosted: "window", handler: (*Daemon).verbSetAgentMeta},
+		{name: "report-result", scope: scopeSelf, link: needWrite, handler: (*Daemon).verbReportResult},
+		{name: "preview-result", scope: scopeDeny, link: needFiles, handler: (*Daemon).verbPreviewResult},
 		{name: "report-program-status", scope: scopeSelf, link: needWrite, hosted: "window", handler: (*Daemon).verbReportProgramStatus},
 		{name: "explain-agent-detect", scope: scopeDeny, link: needList, rules: ruleAgent, handler: (*Daemon).verbExplainAgentDetect},
 		{name: "explain-agent-screen", scope: scopeRead, link: needList, rules: ruleAgent, handler: (*Daemon).verbExplainAgentScreen},

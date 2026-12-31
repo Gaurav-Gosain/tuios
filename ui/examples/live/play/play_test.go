@@ -68,3 +68,15 @@ func TestPlayerDrawsAndRunsNoCommand(t *testing.T) {
 		t.Fatal("a broken document checked OK")
 	}
 }
+
+func TestBrowserColumns(t *testing.T) {
+	const prefix = "<tml version=\"1\">\n<text>é\U00010400</text>"
+	_, bad := Check([]byte(prefix + `<chart-bar/></tml>`))
+	if len(bad.Problems) == 0 || bad.Problems[0].Line != 2 || bad.Problems[0].Col != 17 {
+		t.Fatalf("Expected the error at line 2, column 17. Got %+v", bad)
+	}
+	_, good := Check([]byte(prefix + `<data bind="state.files" cmd="ls" format="lines"/></tml>`))
+	if !good.OK || len(good.Notes) != 1 || good.Notes[0].Line != 2 || good.Notes[0].Col != 17 {
+		t.Fatalf("Expected the note at line 2, column 17. Got %+v", good)
+	}
+}

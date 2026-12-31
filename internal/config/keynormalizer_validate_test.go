@@ -64,3 +64,20 @@ func TestValidateKeyDoesNotAllocateForAPlainBinding(t *testing.T) {
 		}
 	}
 }
+
+func TestEscOnlyLeavesKeyModes(t *testing.T) {
+	cfg := loadTOML(t, `[keybindings.modes.resize.keys]
+new_window = ["esc", "escape", "n"]
+`)
+	dropped := DropUnreadableKeys(cfg, nil)
+	if len(dropped) != 2 {
+		t.Fatalf("dropped %v", dropped)
+	}
+	r := NewKeybindRegistry(cfg)
+	if r.GetModeAction("resize", "esc") != "" || r.GetModeAction("resize", "n") != "new_window" {
+		t.Fatal("expected only n to run new_window")
+	}
+	if ok, msg := NewKeyNormalizer().ValidateSectionKey(SectionPrefixMode, "esc"); !ok {
+		t.Fatal(msg)
+	}
+}

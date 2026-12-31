@@ -20,7 +20,6 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/envvars"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
-	"github.com/Gaurav-Gosain/tuios/internal/federation"
 	"github.com/Gaurav-Gosain/tuios/internal/inspect"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
@@ -127,7 +126,7 @@ func inspectWatch(ctx context.Context, out, errOut io.Writer, src inspect.Source
 		}
 		seen++
 		if asJSON {
-			if err := inspectJSON(out, map[string]any{"hash": hash, "changes": changes}); err != nil {
+			if err := json.NewEncoder(out).Encode(map[string]any{"hash": hash, "changes": changes}); err != nil {
 				return err
 			}
 			continue
@@ -139,6 +138,11 @@ func inspectWatch(ctx context.Context, out, errOut io.Writer, src inspect.Source
 		}
 	}
 	return nil
+}
+
+func writeInspectPart(w io.Writer, t *inspect.Tree, n *inspect.Node) error {
+	_, err := fmt.Fprintf(w, "%s\n  %s\n", t.Path(n.ID), inspect.Line(n))
+	return err
 }
 
 func newInspectFindCommand(fl *inspectFlags) *cobra.Command {
@@ -165,7 +169,9 @@ func newInspectFindCommand(fl *inspectFlags) *cobra.Command {
 				}
 			} else {
 				for _, n := range found {
-					fmt.Fprintf(c.OutOrStdout(), "%s\n  %s\n", t.Path(n.ID), inspect.Line(n))
+					if err := writeInspectPart(c.OutOrStdout(), &t, n); err != nil {
+						return err
+					}
 				}
 			}
 			if len(found) == 0 {
@@ -185,7 +191,15 @@ func newInspectActCommand(fl *inspectFlags) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "act ID ACTION [VALUE...]",
 		Short: "Press, focus or fill a part",
-		Args:  cobra.MinimumNArgs(2),
+		Args: func(cmd *cobra.Command, args []string) error {
+			if err := cobra.MinimumNArgs(2)(cmd, args); err != nil {
+				return err
+			}
+			if len(args) == 2 && (args[1] == inspect.ActFill || args[1] == inspect.ActType) {
+				return errfmt.Errorf("%s needs a value: give the text after the action", args[1])
+			}
+			return nil
+		},
 		RunE: func(c *cobra.Command, args []string) error {
 			src, err := inspectSource(*fl)
 			if err != nil {
@@ -225,8 +239,7 @@ func newInspectPickCommand(fl *inspectFlags) *cobra.Command {
 			if fl.json {
 				return inspectJSON(c.OutOrStdout(), map[string]any{"path": t.Path(id), "node": n})
 			}
-			fmt.Fprintf(c.OutOrStdout(), "%s\n  %s\n", t.Path(id), inspect.Line(n))
-			return nil
+			return writeInspectPart(c.OutOrStdout(), &t, n)
 		},
 	}
 	addJSONFlag(cmd, &fl.json, "Print the part as JSON")
@@ -242,19 +255,30 @@ func inspectJSON(w io.Writer, v any) error {
 	return err
 }
 
+func inspectTarget(fl inspectFlags) (string, string, error) {
+	host, name, window, err := resolveTarget(fl.session, fl.window)
+	if err != nil {
+		return "", "", err
+	}
+	if host != "" {
+		return "", "", errfmt.Errorf("tuios inspect reads trees on this machine only. Run it on %s", host)
+	}
+	return name, window, nil
+}
+
 func inspectSource(fl inspectFlags) (inspect.Source, error) {
-	st := federation.ParseSessionTarget(fl.session)
-	if st.Qualified && st.Host != federation.LocalHostName {
-		return nil, errfmt.Errorf("tuios inspect reads trees on this machine only. Run it on %s", st.Host)
+	name, window, err := inspectTarget(fl)
+	if err != nil {
+		return nil, err
 	}
 	if err := requireDaemon(); err != nil {
 		return nil, err
 	}
-	chrome := &chromeSource{session: st.Session}
+	chrome := &chromeSource{session: name}
 	if fl.window == "" {
 		return chrome, nil
 	}
-	id, err := inspectWindowID(st.Session, fl.window)
+	id, err := inspectWindowID(name, window)
 	if err != nil {
 		return nil, err
 	}
@@ -270,20 +294,20 @@ func inspectSource(fl inspectFlags) (inspect.Source, error) {
 }
 
 func inspectWindowID(sessionName, window string) (string, error) {
-	t, err := dialTarget(sessionName, window)
+	client, err := dialVerb()
 	if err != nil {
 		return "", err
 	}
-	defer t.Close()
-	raw, err := t.client.Call("get-window", t.params(map[string]any{"session": sessionName, "window": window}))
+	defer func() { _ = client.Close() }()
+	raw, err := client.Call("get-window", map[string]any{"session": sessionName, "window": window})
 	if err != nil {
-		return "", t.explain("get-window", err)
+		return "", explainVerbError("get-window", err)
 	}
 	var data struct {
 		WindowID string `json:"window_id"`
 		ID       string `json:"id"`
 	}
-	if err := jsonx.Unmarshal(t.result(raw), &data); err != nil || cmp.Or(data.WindowID, data.ID) == "" {
+	if err := jsonx.Unmarshal(raw, &data); err != nil || cmp.Or(data.WindowID, data.ID) == "" {
 		return "", errfmt.Errorf("no pane %q was found", window)
 	}
 	return cmp.Or(data.WindowID, data.ID), nil

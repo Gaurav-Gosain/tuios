@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf16"
 
 	uv "github.com/charmbracelet/ultraviolet"
 
@@ -26,7 +27,7 @@ import (
 // Note is the text that a run action writes into its output path.
 const Note = "Runs in your terminal: "
 
-// Problem is one problem with a document, at a line and column.
+// Problem gives a line and a UTF-16 column for the browser editor.
 type Problem struct {
 	Line       int    `json:"line,omitempty"`
 	Col        int    `json:"col,omitempty"`
@@ -58,12 +59,29 @@ func Check(src []byte) (*tml.Node, Report) {
 		return nil, r
 	}
 	doc, problems, err := tml.Check(src, &tml.ValidateOptions{Limits: &limits})
+	var lines []string
+	column := func(line, col int) int {
+		if line < 1 || col < 2 {
+			return col
+		}
+		if lines == nil {
+			lines = strings.Split(string(src), "\n")
+		}
+		if line > len(lines) || col-1 > len(lines[line-1]) {
+			return col
+		}
+		units := 1
+		for _, r := range lines[line-1][:col-1] {
+			units += utf16.RuneLen(r)
+		}
+		return units
+	}
 	for _, p := range problems {
 		sev := string(p.Severity)
 		if sev == "" {
 			sev = "error"
 		}
-		r.Problems = append(r.Problems, Problem{Line: p.Line, Col: p.Col, Message: p.Message, Severity: sev, DidYouMean: p.DidYouMean})
+		r.Problems = append(r.Problems, Problem{Line: p.Line, Col: column(p.Line, p.Col), Message: p.Message, Severity: sev, DidYouMean: p.DidYouMean})
 	}
 	if err != nil {
 		if len(problems) == 0 {
@@ -73,7 +91,7 @@ func Check(src []byte) (*tml.Node, Report) {
 	}
 	doc.Walk(func(n *tml.Node, _ string) bool {
 		if n.Type == "data" {
-			r.Notes = append(r.Notes, Problem{Line: n.Pos.Line, Col: n.Pos.Col, Message: Note + n.AttrString("cmd") + n.AttrString("file")})
+			r.Notes = append(r.Notes, Problem{Line: n.Pos.Line, Col: column(n.Pos.Line, n.Pos.Col), Message: Note + n.AttrString("cmd") + n.AttrString("file")})
 		}
 		return true
 	})

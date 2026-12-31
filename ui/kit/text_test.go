@@ -316,3 +316,37 @@ func TestDrawDoesNotAllocateWhenWarm(t *testing.T) {
 		t.Fatalf("%v allocations per warm draw", n)
 	}
 }
+
+func TestEditingHistoryWithPasteOrCut(t *testing.T) {
+	for _, multiline := range []bool{false, true} {
+		for _, paste := range []bool{false, true} {
+			h := &behavior.History{}
+			h.AddText("older")
+			in := &Input{History: h}
+			update, edit := in.Update, &in.TextEdit
+			if multiline {
+				area := NewTextarea()
+				area.History = h
+				update, edit = area.Update, &area.TextEdit
+			}
+			edit.SetWidth(40)
+			edit.SetValue("draft")
+			update(ui.Key("up"))
+			if edit.Value() != "older" || !h.Walking() {
+				t.Fatal("could not recall the previous draft")
+			}
+			want := "olde"
+			if paste {
+				update(ui.Event{Kind: ui.PasteEvent, Text: "!"})
+				want = "older!"
+			} else {
+				update(ui.Key("shift+left"))
+				update(ui.Key("ctrl+x"))
+			}
+			update(ui.Key("down"))
+			if got := edit.Value(); got != want {
+				t.Errorf("multiline=%v paste=%v: got %q, want %q", multiline, paste, got, want)
+			}
+		}
+	}
+}

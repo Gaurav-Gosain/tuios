@@ -36,13 +36,13 @@ var handoffFields = []struct {
 		"settled by the upgrade before it writes": `deliveryHold quiesced termClosed frozen frozenW frozenH frozenCellW frozenCellH winsizeHeld heldWidth
 			heldHeight winsizeClosed vtClosed closedLive screenStopped termClosePending vtPending vtDraining vtCloseDone`,
 		"read again from the pane, the config or the session":       "vtSize sessionID home host cmd debug ownShell expectsMarks statusSeen focusReporting sshOffer recording logging",
-		"lost, and back with the next report of the program":        "answered boxSeen agentProgress lastProgress agentNotify progStatusOutside runClaim dnd",
+		"lost, and back with the next report of the program":        "answered boxSeen agentProgress lastProgress agentNotify progStatusOutside runClaim dnd result",
 		"local fault history and the stopped state of the emulator": "vtFaults vtFrozen",
 		"a draft check for the old pane":                            "priorDraft stalledHint typedSeq stoppingTurn keepingDraft",
 	}},
 	{Session{}, `ID name startDir startDirs ptys reportBgHex reportFgHex reportBg reportFg reportPalHex reportPal state
 		workspaceTrail returnTo crew tabKeys width height Created lastActive lastUsed agentClaims agentHarnessPIDs
-		agentSharedGuards completionSeen protocolPanes transcripts`, map[string]string{
+		agentSharedGuards agentTurns completionSeen protocolPanes transcripts`, map[string]string{
 		"a lock, a channel, a timer or a callback, made new": `agentPlacementMu fileClipMu agentDirsMu attachMu optionApplyMu persistMu ptysMu spawning zoomSyncMu
 			cwdCacheMu stopResurrection stateMu afterUnlock exitedAloneMu recountMu wakes stateWake stateWakeMu
 			eventSink eventSinkMu paneMarkSink stateSink stateSinkMu pushMu sizeMu activeMu config harnessNamedMu
@@ -57,11 +57,11 @@ var handoffFields = []struct {
 			savedWindows stateDirty saveStale saverWakes usedMarked liveFactsPushQueued liveFactsPushedAt`,
 		"worked out again from the state and the panes": `warmNext places cwdCache cwdReadAt stopped renumberedAt existed hadPanes panesAt selfEmptied gaps
 			closeUpPending exitedAlone offerProbe harnessNamed restoring`,
-		"lost, and back with the next report of the agent": "agentDirs talked askShows agentSubagents subagentShownAt agentHolds agentTurns completionAt",
+		"lost, and back with the next report of the agent": "agentDirs talked askShows agentSubagents subagentShownAt agentHolds completionAt",
 		"lost": "preselect layoutCycle fileClip startingWindows",
 	}},
 	{Daemon{}, `manager listener linkListener linkHumanListener herdrListener prev keeper lastHandoff events remoteHolds
-		plugins agents attention holds log buffers queue mailWake protocolPanes reviewNotes startLock paneCreators
+		plugins agents attention holds log buffers queue queueDedup mailWake protocolPanes reviewNotes startLock paneCreators
 		programOffers ends childWaits protoTurns leadMail replyHistory`, map[string]string{
 		"a lock, a channel, a timer or a callback, made new": `slowCmds sigCh x11HoldsMu acceptWG handoffArgs handoffMu requests sessionOrderMu prevMu keeperMu ctx cancel
 			clientsMu hostFocusMu readBudgetOnce peerConnsMu layoutMu pendingRequestsMu hooks agentHooks hostDial
@@ -77,7 +77,7 @@ var handoffFields = []struct {
 			dispatchReady execTimeout askWait dropKeepAge dropKeepBytes hostHeartbeat hostHeartbeatTimeout
 			hostCallTimeout silent agentDetectInterval agentMatcher agentsOff machineOfferOff taskAutoOff lifecycleOff
 			agentMaxDepth machineCap attachLimit openedKeep newsRank resumeAgents rig`,
-		"read again from its file": "dispatch outbox transfers conversations trustedRepos access olderRan queueDedup stash linkKeys closedFile closedData asleep",
+		"read again from its file": "dispatch outbox transfers conversations trustedRepos access olderRan stash linkKeys closedFile closedData asleep",
 		"belongs to a connection, which ends": `x11Holds acceptPaused herdrConns clients hostRelays openConns openLinkConns openHerdrConns openPeerConns
 			peerConns refusalsTold connRefusals connRefusedLog latest viewerLead attachCount pendingRequests hostedPanes
 			hostedPanesShut askTurns linkFiles uploads bundles personBudget peerBudget slowLine prompts tml`,
@@ -118,7 +118,7 @@ var handoffFields = []struct {
 	}},
 	{shellTrack{}, "shellRecord", map[string]string{
 		"a lock":                       "mu",
-		"belongs to a run, which ends": "dropped",
+		"belongs to a run, which ends": "dropped implicit",
 	}},
 	{eventHub{}, "eventCounters ring ringStart", map[string]string{
 		"a lock": "mu",
@@ -140,7 +140,7 @@ var handoffFields = []struct {
 	}},
 	{harnessProc{}, "pid start exe timed gone", nil},
 	{agentQueues{}, "panes seq bytes typed total sent mailing", map[string]string{
-		"a lock, a channel or a callback":         "mu beforeType idle log",
+		"a lock, a channel or a callback":         "mu beforeType beforeWait idle log",
 		"read again from the config":              "max rest quiet",
 		"settled by the upgrade before it writes": "closed typing",
 		"worked out again":                        "stamped questions",
@@ -178,9 +178,8 @@ var handoffFields = []struct {
 	{sharedGuard{}, "harness owner history", map[string]string{
 		"lost, and back with the next report of the agent": "armedAt",
 	}},
-	{agentMailbox{}, "closed sid name msgs bytes evicted evictedUnread evictedUnreadGone", map[string]string{
+	{agentMailbox{}, "closed sid name msgs bytes evicted evictedUnread evictedUnreadGone evictedThread evictedOrder", map[string]string{
 		"counts the sends of this process": "buckets",
-		"lost":                             "evictedThread evictedOrder",
 	}},
 	{agentBus{}, "deliveries boxes nextID noticed leaseSeq", map[string]string{
 		"settled before the snapshot":   "pendingCloses closesDone",

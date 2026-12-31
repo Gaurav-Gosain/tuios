@@ -1,6 +1,7 @@
 package editor
 
 import (
+	"encoding/csv"
 	"encoding/json"
 	"path"
 	"slices"
@@ -209,7 +210,7 @@ func (l *pasted) askAt(col int) int {
 
 func (l *pasted) key1(i int) string {
 	c := l.t.Columns[l.asks[i].col]
-	if !l.linked() && (!l.t.Header || strings.EqualFold(c.Key, l.asks[i].key)) {
+	if l.asks[i].attr == "" || !l.linked() && (!l.t.Header || strings.EqualFold(c.Key, l.asks[i].key)) {
 		return l.asks[i].key
 	}
 	return c.Key
@@ -268,7 +269,7 @@ func (l *pasted) list() []record {
 func cellValue(s string, number bool) json.RawMessage {
 	s = strings.TrimSpace(s)
 	if number {
-		if _, ok := rows.Number(s); ok {
+		if _, ok := rows.Exact(s); ok {
 			return gridNumberLiteral(s)
 		}
 	}
@@ -289,7 +290,7 @@ func (l *pasted) apply(d *edit.Doc) error {
 				key = k
 			} else if key == "" {
 				name := baseName(l.file)
-				key = slug(root, strings.TrimSuffix(name, path.Ext(name)))
+				key = feedSlug(root, strings.TrimSuffix(name, path.Ext(name)))
 			}
 			if err := d.Set(l.in, rowsAttr(n), "state."+key); err != nil {
 				return err
@@ -401,6 +402,10 @@ func (l *pasted) show() {
 	l.failed = false
 	if err := l.apply(&d); err != nil {
 		l.failed = true
+		if err == errFeedField {
+			l.e.fail(err)
+			return
+		}
 		l.e.note, l.e.bad = "These rows are too much for one app. Paste fewer rows.", true
 		return
 	}
@@ -671,9 +676,25 @@ func (l *pasted) name(col, x, y int) {
 func (l *pasted) header() {
 	l.end(true)
 	h := !l.t.Header
-	was := l.t
+	was := l.text
+	if len(l.steps) != 0 {
+		var buf strings.Builder
+		w := csv.NewWriter(&buf)
+		w.Comma = '\t'
+		records := l.t.Rows
+		if l.t.Header {
+			first := make([]string, len(l.t.Columns))
+			copy(first, l.t.HeaderRow)
+			records = append([][]string{first}, records...)
+		}
+		if err := w.WriteAll(records); err != nil {
+			l.e.fail(sentence(err))
+			return
+		}
+		l.text = buf.String()
+	}
 	if !l.read(&h) {
-		l.t = was
+		l.text = was
 		return
 	}
 	l.show()

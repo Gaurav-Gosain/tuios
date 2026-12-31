@@ -53,14 +53,34 @@ func TestAncestorsHoldTheParent(t *testing.T) {
 func TestCarryKeepsWhatWasNotRead(t *testing.T) {
 	tree := func(text string, out ...string) a11y.Tree {
 		return a11y.Tree{Focus: "p", Output: out, Say: out, Root: a11y.Node{ID: "app", Kids: []a11y.Node{
-			{ID: "p", Role: a11y.RoleTerminal, Text: text}}}}
+			{ID: "p", Role: a11y.RoleTerminal, Text: text, TextReady: text != ""}}}}
 	}
 	got := carry(tree("$ l", "one"), tree("", "two"), true)
 	n, _, _ := got.Find("p")
+	if !n.TextReady {
+		t.Fatal("the busy pane lost its last successful read")
+	}
 	if n.Text != "$ l" || !slices.Equal(got.Output, []string{"one", "two"}) || !slices.Equal(got.Say, got.Output) {
 		t.Fatalf("text %q, output %q, messages %q", n.Text, got.Output, got.Say)
 	}
 	if got := carry(tree("$ l", "one"), tree("$ ls", "two"), false); !slices.Equal(got.Output, []string{"two"}) {
 		t.Fatalf("a read tree is read again: %q", got.Output)
+	}
+}
+
+func TestCarryAcceptsEmptyPane(t *testing.T) {
+	frame := func() a11y.Tree {
+		return a11y.Tree{Focus: "p", Root: a11y.Node{ID: "p", Role: a11y.RoleTerminal, TextReady: true}}
+	}
+	old := frame()
+	old.Root.Text, old.Root.Caret, old.Root.Top = "abc", 3, 5
+	cleared := carry(old, frame(), false)
+	busy := frame()
+	busy.Root.TextReady = false
+	for _, got := range []a11y.Tree{cleared, carry(cleared, busy, true)} {
+		n := got.Root
+		if !n.TextReady || n.Text != "" || n.Caret != 0 || n.Top != 0 {
+			t.Errorf("cleared pane has text %q, caret %d, top %d, ready %t", n.Text, n.Caret, n.Top, n.TextReady)
+		}
 	}
 }

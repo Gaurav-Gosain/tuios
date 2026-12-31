@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	"image"
 	"strconv"
 	"strings"
 	"time"
@@ -139,6 +140,15 @@ func (m *OS) inspectAct(args []string) (tea.Cmd, error) {
 		return nil, errors.New("no node " + strconv.Quote(args[0]) + " is on the screen")
 	}
 	action := args[1]
+	if id, pane := strings.CutPrefix(n.ID, "pane:"); pane && action == inspect.ActPress {
+		if m.ContextMenuActive() || m.PathPickerOpen() || m.PanelOwnsKeyboard() || m.ReviewOpen() || m.CaptureActive() {
+			return nil, errors.New("A panel takes the click. Close it before pressing the pane.")
+		}
+		x, y, _ := m.PointerToLayout(n.Rect.X+n.Rect.W/2, n.Rect.Y+n.Rect.H/2)
+		if i := m.WindowAt(x, y); i < 0 || m.Windows[i].ID != id {
+			return nil, errors.New("The center of the pane is hidden. Bring it into view first.")
+		}
+	}
 	if !n.Can(action) {
 		if len(n.Actions) == 0 {
 			return nil, errors.New(n.Label() + " takes no action")
@@ -147,6 +157,9 @@ func (m *OS) inspectAct(args []string) (tea.Cmd, error) {
 	}
 	if win, isPane := strings.CutPrefix(n.ID, "pane:"); isPane && action == inspect.ActFocus {
 		return nil, m.FocusWindowByID(win)
+	}
+	if n.Rect.W <= 0 || n.Rect.H <= 0 {
+		return nil, errors.New("The part is outside the view. Bring it into view first.")
 	}
 	x, y := n.Rect.X+n.Rect.W/2, n.Rect.Y+n.Rect.H/2
 	click := tea.Mouse{X: x, Y: y, Button: tea.MouseLeft}
@@ -190,6 +203,11 @@ func (m *OS) inspectSetOutline(args []string) error {
 		off := w.BorderOffset()
 		r.X += w.X + off
 		r.Y += w.Y + off
+		if v := m.sessionView; v.on && r.W > 0 && r.H > 0 {
+			x, y := v.toScreen(r.X, r.Y)
+			box := image.Rect(x, y, x+r.W, y+r.H).Intersect(v.clip)
+			r = a11y.Rect{X: box.Min.X, Y: box.Min.Y, W: box.Dx(), H: box.Dy()}
+		}
 	}
 	label := ""
 	if len(args) > 5 {
@@ -280,6 +298,18 @@ func (m *OS) inspectEndPick(err error) {
 	m.MarkAllDirty()
 }
 
+func (m *OS) inspectAt(t *inspect.Tree, x, y int) (*inspect.Node, bool) {
+	n, ok := t.At(x, y)
+	if !ok || !strings.HasPrefix(n.ID, "pane:") {
+		return n, ok
+	}
+	lx, ly, _ := m.PointerToLayout(x, y)
+	if i := m.WindowAt(lx, ly); i >= 0 {
+		n, _, ok = t.Find("pane:" + m.Windows[i].ID)
+	}
+	return n, ok
+}
+
 func (m *OS) inspectPickInput(msg tea.Msg) bool {
 	if len(m.inspect.pickers) == 0 {
 		if _, up := msg.(tea.MouseReleaseMsg); up && m.inspect.swallowUp {
@@ -291,7 +321,7 @@ func (m *OS) inspectPickInput(msg tea.Msg) bool {
 	switch mm := msg.(type) {
 	case tea.MouseMotionMsg:
 		t := m.inspectTree()
-		if n, ok := t.At(mm.X, mm.Y); ok {
+		if n, ok := m.inspectAt(&t, mm.X, mm.Y); ok {
 			r := a11y.Rect{X: n.Rect.X, Y: n.Rect.Y, W: n.Rect.W, H: n.Rect.H}
 			if o := m.inspect.outline; o == nil || o.rect != r {
 				m.inspect.outline = &inspectOutline{rect: r, label: n.Label(), until: time.Now().Add(inspectPickMax), pick: true}
@@ -305,7 +335,7 @@ func (m *OS) inspectPickInput(msg tea.Msg) bool {
 			return true
 		}
 		t := m.inspectTree()
-		n, ok := t.At(mm.X, mm.Y)
+		n, ok := m.inspectAt(&t, mm.X, mm.Y)
 		data := inspectData(&t)
 		data["x"], data["y"] = mm.X, mm.Y
 		if ok {
@@ -323,7 +353,8 @@ func (m *OS) inspectPickInput(msg tea.Msg) bool {
 					if i >= 0 {
 						w := m.Windows[i]
 						data["pane"] = win
-						data["px"], data["py"] = mm.X-w.X-w.BorderOffset(), mm.Y-w.Y-w.BorderOffset()
+						x, y, _ := m.PointerToLayout(mm.X, mm.Y)
+						data["px"], data["py"] = x-w.X-w.BorderOffset(), y-w.Y-w.BorderOffset()
 					}
 				}
 			}

@@ -84,16 +84,48 @@ func (k *KeybindingsConfig) modeSection(section string) (map[string][]string, bo
 	return m.Keys, ok
 }
 
-func modeScopes(kb *KeybindingsConfig) []Scope {
+func modeScopes(kb *KeybindingsConfig, scopes []Scope) []Scope {
 	names := kb.ModeNames()
+	if len(names) == 0 {
+		return nil
+	}
+	chords := make(map[string]string, len(names))
+	for depth := 0; depth < MaxKeyModes && len(scopes) != 0; depth++ {
+		var next []Scope
+		for _, scope := range scopes {
+			if strings.HasPrefix(scope.Chord, OpenMenuPrefix) {
+				continue
+			}
+			for _, section := range scope.Sections {
+				table := kb.section(section)
+				for _, name := range names {
+					if chords[name] != "" {
+						continue
+					}
+					for _, key := range table[EnterModeAction(name)] {
+						if key = strings.TrimSpace(key); key != "" {
+							chords[name] = press(scope.Chord, ResolveMod(key))
+							next = append(next, Scope{Chord: chords[name], Sections: []string{ModeSectionPrefix + name}})
+							break
+						}
+					}
+				}
+			}
+		}
+		scopes = next
+	}
 	out := make([]Scope, 0, len(names))
 	for _, name := range names {
 		reach := ReachSteals
 		if kb.Modes[name].Exclusive {
 			reach = ReachModal
 		}
+		chord := chords[name]
+		if chord == "" {
+			chord = EnterModeAction(name)
+		}
 		out = append(out, Scope{
-			ID: "mode." + name, Name: kb.ModeTitle(name) + " mode", Chord: EnterModeAction(name),
+			ID: "mode." + name, Name: kb.ModeTitle(name) + " mode", Chord: chord,
 			Sections: []string{ModeSectionPrefix + name},
 			Reaches:  reach,
 		})

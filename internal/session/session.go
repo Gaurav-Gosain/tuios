@@ -180,7 +180,9 @@ type WindowState struct {
 	// Logging is set while pipe-pane sends the pane's output to a file or a
 	// command. The pane title carries a badge, so a person sees that what
 	// the pane prints leaves it. A live fact, like Recording. See pane_log.go.
-	Logging bool `json:"logging,omitempty"`
+	Logging       bool   `json:"logging,omitempty"`
+	ResultID      string `json:"result_id,omitempty"`
+	ResultSummary string `json:"result_summary,omitempty"`
 	// Cwd is the working directory of the window's shell process, captured on the
 	// daemon side when saving resurrection state. On cold-start restore a fresh
 	// shell is respawned here. Empty for live state syncs (clients do not set it).
@@ -1274,6 +1276,7 @@ type PTY struct {
 	screenStopped  atomic.Bool
 	recording      atomic.Bool
 	logging        atomic.Bool
+	result         atomic.Pointer[paneResult]
 	faultNotices   faultNoticeQueue
 	focusReporting bool
 	hasFocus       func() bool
@@ -2768,6 +2771,7 @@ func (s *Session) fillWindowLiveFactsLocked(w *WindowState, pty *PTY, cwd string
 	w.ScreenStopped = false
 	w.Recording = false
 	w.Logging = false
+	w.ResultID, w.ResultSummary = "", ""
 	w.CwdHost = ""
 	w.Branch = ""
 	w.DnDAccepts, w.DnDOffers, w.DnDID, w.DnDOwner = false, false, 0, 0
@@ -2820,6 +2824,9 @@ func (s *Session) fillWindowLiveFactsLocked(w *WindowState, pty *PTY, cwd string
 	w.ScreenStopped = pty.screenStopped.Load()
 	w.Recording = pty.recording.Load()
 	w.Logging = pty.logging.Load()
+	if r := pty.result.Load(); r != nil && r.session == s.ID && r.window == w.ID && w.Host == "" {
+		w.ResultID, w.ResultSummary = r.id, r.summary
+	}
 }
 
 func (s *Session) resolveWindow(target string) (WindowState, *PTY, string, error) {
@@ -3231,6 +3238,7 @@ func (s *Session) ResurrectionState() *SessionState {
 	now := time.Now()
 	for i := range state.Windows {
 		state.Windows[i].ProgramResume, state.Windows[i].PaneProofs = nil, nil
+		state.Windows[i].ResultID, state.Windows[i].ResultSummary = "", ""
 		if s.config != nil && s.config.savedProofs != nil && state.Windows[i].Host == "" {
 			state.Windows[i].PaneProofs = s.config.savedProofs(state.Windows[i].ID)
 		}

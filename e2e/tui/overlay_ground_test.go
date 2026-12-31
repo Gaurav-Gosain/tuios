@@ -445,8 +445,7 @@ func TestEveryOverlayOwnsItsGround(t *testing.T) {
 							st.check(t, s)
 						}
 						if len(st.close) > 0 {
-							sendKeys(t, term, st.close...)
-							waitGone(t, term, st.name, st.want[0])
+							closeAndWait(t, term, st.name, st.want[0], st.close...)
 						}
 					}
 					if i := bytes.IndexByte([]byte(out.String()), '\t'); i >= 0 {
@@ -458,6 +457,19 @@ func TestEveryOverlayOwnsItsGround(t *testing.T) {
 			}
 		}
 	}
+}
+
+func closeAndWait(t *testing.T, term *tuitest.Terminal, what, text string, keys ...any) {
+	t.Helper()
+	if len(keys) == 1 {
+		castKey(t, term, keys[0])
+		if err := term.SendKeys(keys[0]); err != nil {
+			t.Fatalf("close %s: %v", what, err)
+		}
+	} else {
+		sendKeys(t, term, keys...)
+	}
+	waitGone(t, term, what, text)
 }
 
 func waitGone(t *testing.T, term *tuitest.Terminal, what, text string) {

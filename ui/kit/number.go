@@ -245,7 +245,11 @@ func (n *NumberInput) Draw(f *ui.Frame, r cell.Rect) {
 	}
 	n.minus = cell.Rect{X: r.X + 1, Y: r.Y, W: 3, H: 1}
 	n.plus = cell.Rect{X: r.X + r.W - 4, Y: r.Y, W: 3, H: 1}
-	n.button(f, n.minus, numberMinus, 0, n.bounded() && n.Value <= n.Min)
+	minus := numberMinus
+	if f.Glyph == &ui.ASCIIGlyphs {
+		minus = '-'
+	}
+	n.button(f, n.minus, minus, 0, n.bounded() && n.Value <= n.Min)
 	n.button(f, n.plus, numberPlus, 1, n.bounded() && n.Value >= n.Max)
 	text := n.format(n.Value)
 	if n.typing {

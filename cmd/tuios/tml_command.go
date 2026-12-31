@@ -47,7 +47,16 @@ func newTMLShowCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "show FILE",
 		Short: "Show a TML document as a popup or a pane",
-		Args:  cobra.ExactArgs(1),
+		Args: cobra.MatchAll(cobra.ExactArgs(1), func(_ *cobra.Command, _ []string) error {
+			const maxWait = (1<<63 - 1 - 10*time.Second) / time.Millisecond
+			if o.timeout < 0 || int64(o.timeout) > int64(maxWait) {
+				return errfmt.Errorf("invalid timeout. Give --timeout a value from 0 to %d milliseconds", int64(maxWait))
+			}
+			if o.timeout != 0 && !o.wait {
+				return errfmt.Errorf("--timeout needs --wait. Add --wait or omit --timeout")
+			}
+			return nil
+		}),
 		RunE: func(_ *cobra.Command, args []string) error {
 			return runTMLShow(args[0], o, os.Stdin, os.Stdout)
 		},
@@ -60,7 +69,7 @@ func newTMLShowCommand() *cobra.Command {
 	cmd.Flags().StringVar(&o.height, "height", "", "Popup height in cells or percent (default: 60%)")
 	cmd.Flags().IntVar(&o.workspace, "workspace", 0, "Workspace to open it on (default: the current one)")
 	cmd.Flags().BoolVar(&o.wait, "wait", false, "Wait for the surface to close. With --json, check reason before you use value")
-	cmd.Flags().IntVar(&o.timeout, "timeout", 0, "Set the wait in milliseconds. If you omit --timeout or set it to zero, the client waits up to 24 hours")
+	cmd.Flags().IntVar(&o.timeout, "timeout", 0, "With --wait, set the time in milliseconds. The default and zero mean up to 24 hours")
 	addJSONFlag(cmd, &o.jsonOut)
 	cmd.Flags().BoolVar(&o.events, "events", false, "Print the surface's events as JSON lines until it closes")
 	cmd.MarkFlagsMutuallyExclusive("popup", "pane")
@@ -90,15 +99,20 @@ func readTMLSource(name string, stdin io.Reader) ([]byte, error) {
 }
 
 func checkTMLSource(name string, src []byte, w io.Writer) error {
+	_, err := checkedTMLDocument(name, src, w)
+	return err
+}
+
+func checkedTMLDocument(name string, src []byte, w io.Writer) (*tml.Node, error) {
 	lim := tml.PersonLimits()
-	_, problems, err := tml.Check(src, &tml.ValidateOptions{Limits: &lim})
+	doc, problems, err := tml.Check(src, &tml.ValidateOptions{Limits: &lim})
 	for _, p := range problems {
 		fmt.Fprintf(w, "%s:%s\n", name, p.String())
 	}
 	if err != nil {
-		return errfmt.Errorf("%s is not a valid TML document: %w", name, err)
+		return nil, errfmt.Errorf("%s is not a valid TML document: %w", name, err)
 	}
-	return nil
+	return doc, nil
 }
 
 func runTMLShow(name string, o tmlShowOptions, stdin io.Reader, stdout io.Writer) error {
@@ -106,10 +120,11 @@ func runTMLShow(name string, o tmlShowOptions, stdin io.Reader, stdout io.Writer
 	if err != nil {
 		return err
 	}
-	if err := checkTMLSource(name, src, os.Stderr); err != nil {
+	doc, err := checkedTMLDocument(name, src, os.Stderr)
+	if err != nil {
 		return err
 	}
-	if doc, err := tml.Parse(src, nil); err == nil && tml.HasCommands(doc) {
+	if tml.HasCommands(doc) {
 		fmt.Fprintln(os.Stderr, "This document has commands. tuios tml show does not run them. To run a file you trust, use tuios tml run FILE.")
 	}
 	if o.session, err = localSession("tml show", o.session); err != nil {
@@ -159,9 +174,13 @@ func runTMLShow(name string, o tmlShowOptions, stdin io.Reader, stdout io.Writer
 	if o.events {
 		return streamTMLEvents(client, raw, stdout)
 	}
+	return writeTMLShowResult(stdout, raw, o)
+}
+
+func writeTMLShowResult(stdout io.Writer, raw json.RawMessage, o tmlShowOptions) error {
 	if o.jsonOut {
-		fmt.Fprintln(stdout, string(raw))
-		return nil
+		_, err := fmt.Fprintln(stdout, string(raw))
+		return err
 	}
 	var res struct {
 		Surface  string          `json:"surface"`
@@ -173,14 +192,16 @@ func runTMLShow(name string, o tmlShowOptions, stdin io.Reader, stdout io.Writer
 		return errfmt.Errorf("failed to parse response: %w", err)
 	}
 	if !o.wait {
-		fmt.Fprintf(stdout, "%s  %s\n", res.Surface, shortWindowID(res.WindowID))
-		return nil
+		_, err := fmt.Fprintf(stdout, "%s  %s\n", res.Surface, shortWindowID(res.WindowID))
+		return err
 	}
 	value := res.Value
 	if len(value) == 0 {
 		value = json.RawMessage("null")
 	}
-	fmt.Fprintln(stdout, string(value))
+	if _, err := fmt.Fprintln(stdout, string(value)); err != nil {
+		return err
+	}
 	switch res.Reason {
 	case session.TMLDismissed:
 		return &statusError{code: 1}
@@ -209,7 +230,8 @@ func newTMLCloseCommand() *cobra.Command {
 				return err
 			}
 			if jsonOut {
-				fmt.Println(string(raw))
+				_, err = fmt.Println(string(raw))
+				return err
 			}
 			return nil
 		},
@@ -251,8 +273,8 @@ func newTMLValidateCommand() *cobra.Command {
 			if err != nil {
 				return errfmt.Errorf("%s: %w", args[0], err)
 			}
-			fmt.Print(out)
-			return nil
+			_, err = fmt.Print(out)
+			return err
 		},
 	}
 	cmd.Flags().StringVar(&layout, "layout", "", "Print the place and size of each box at this size, such as 80x24")
@@ -273,17 +295,21 @@ func parseCellSize(s string) (w, h int, ok bool) {
 }
 
 func streamTMLEvents(client *session.VerbClient, raw json.RawMessage, stdout io.Writer) error {
-	fmt.Fprintln(stdout, string(raw))
+	if _, err := fmt.Fprintln(stdout, string(raw)); err != nil {
+		return err
+	}
 	for {
 		line, err := client.ReadEventLine(0)
 		if err != nil {
 			return errfmt.Errorf("the event stream ended: %w", err)
 		}
-		fmt.Fprintln(stdout, string(line))
+		if _, err := fmt.Fprintln(stdout, string(line)); err != nil {
+			return err
+		}
 		var ev struct {
 			TML *session.TMLEvent `json:"tml"`
 		}
-		if jsonx.Unmarshal(line, &ev) == nil && ev.TML != nil && ev.TML.Name == "close" {
+		if jsonx.Unmarshal(line, &ev) == nil && ev.TML != nil && ev.TML.Name == "close" && ev.TML.Reason != "" {
 			return nil
 		}
 	}
@@ -294,8 +320,8 @@ func tmlCall(verb string, params map[string]any) error {
 	if err != nil {
 		return err
 	}
-	fmt.Println(string(raw))
-	return nil
+	_, err = fmt.Println(string(raw))
+	return err
 }
 
 func readTMLArg(arg string) ([]byte, error) {

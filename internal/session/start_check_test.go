@@ -213,6 +213,7 @@ func TestABoardHoldsItsAgentsToTheOneThatSetIt(t *testing.T) {
 	t.Chdir(repo)
 	d, sp := callerWithLevel(t, harness.PermissionAsk)
 	d.dispatchReady = 200 * time.Millisecond
+	d.dispatch.file.write = func(string, []byte) error { return nil }
 	sess := d.manager.GetSession("a")
 	if root, err := worktree.Root(d.autoFolder(sess)); err != nil || root != repo {
 		t.Fatalf("the board would work in %s, want the repository of the test: %v", root, err)

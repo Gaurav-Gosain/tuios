@@ -60,12 +60,22 @@ func (m *OS) QuickLookMouseCopy() (*terminal.CopyMode, terminal.CopyGrid, bool) 
 // the file says it: the rows of one paragraph joined with a space. ok is
 // false over text, which the pane's own reading copies.
 func (m *OS) QuickLookCopyText() (string, bool) {
-	q := m.quickLook.copy
-	if q == nil || q.md == nil {
+	read := m.QuickLookCopyReader()
+	if read == nil {
 		return "", false
 	}
-	cm := &q.cm
-	return ckCopyRowsText(q.md, q.w, cm.VisualStart, cm.VisualEnd, cm.State == terminal.CopyModeVisualLine, cm.State == terminal.CopyModeVisualBlock), true
+	cm := &m.quickLook.copy.cm
+	return read(cm.VisualStart, cm.VisualEnd, cm.State == terminal.CopyModeVisualLine, cm.State == terminal.CopyModeVisualBlock), true
+}
+
+func (m *OS) QuickLookCopyReader() func(start, end terminal.Position, line, block bool) string {
+	q := m.quickLook.copy
+	if q == nil || q.md == nil {
+		return nil
+	}
+	return func(start, end terminal.Position, line, block bool) string {
+		return ckCopyRowsText(q.md, q.w, start, end, line, block)
+	}
 }
 
 // QuickLookCopyFinish copies text, a mouse selection's, when

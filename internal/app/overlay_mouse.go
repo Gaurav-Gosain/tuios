@@ -61,13 +61,11 @@ func (m *OS) OverlayMouseClick(x, y int, right bool) (bool, tea.Cmd) {
 
 	h, part, ok := m.overlayPartAt(x, y)
 	if !ok || h.Kind == "inbox" && m.inboxCovered() || h.Kind == overlayKindFiles && m.filesCovered() {
-		m.closeOverlay(m.topmostOverlayKind())
-		return true, nil
+		return true, m.closeOverlay(m.topmostOverlayKind())
 	}
 
 	if h.Kind == "navigator" && m.navigatorCovered() {
-		m.closeOverlay(m.topmostOverlayKind())
-		return true, nil
+		return true, m.closeOverlay(m.topmostOverlayKind())
 	}
 
 	m.raiseOverlay(h.Kind)
@@ -87,6 +85,9 @@ func (m *OS) OverlayMouseClick(x, y int, right bool) (bool, tea.Cmd) {
 		return true, m.FilesClick(x, y)
 	}
 
+	if !right && h.Kind == "settings" && m.SettingsEditing {
+		return true, nil
+	}
 	if !right && m.draftClick(h.Kind, x, y) {
 		return true, nil
 	}
@@ -169,6 +170,9 @@ func (m *OS) OverlayMouseMotion(x, y int) bool {
 	if !ok {
 		return false
 	}
+	if h.Kind == "settings" && m.SettingsEditing {
+		return true
+	}
 	if h.Kind == "inbox" {
 		if !m.inboxCovered() {
 			m.CockpitHover(x, y)
@@ -190,9 +194,15 @@ func (m *OS) OverlayMouseMotion(x, y int) bool {
 	return true
 }
 
+func (m *OS) TakePickerWork() tea.Cmd {
+	cmd := m.pickerWork
+	m.pickerWork = nil
+	return cmd
+}
+
 func (m *OS) overlayRowHover(kind string, idx int) {
 	if p := listPickerOfKind(kind); p != nil {
-		_ = p.hover(m, idx)
+		m.pickerWork = p.hover(m, idx)
 		return
 	}
 	switch kind {
@@ -271,7 +281,7 @@ func (m *OS) OverlayMouseWheel(x, y int, up bool) bool {
 	m.wheelMoving = true
 	defer func() { m.wheelMoving = false }()
 	if p := listPickerOfKind(h.Kind); p != nil {
-		_ = p.wheel(m, up)
+		m.pickerWork = p.wheel(m, up)
 		return true
 	}
 	switch h.Kind {
@@ -282,7 +292,9 @@ func (m *OS) OverlayMouseWheel(x, y int, up bool) bool {
 			m.HelpScrollOffset += 2
 		}
 	case "settings":
-		m.SettingsMove(wheelDelta(up))
+		if !m.SettingsEditing {
+			m.SettingsMove(wheelDelta(up))
+		}
 	case "keybinds":
 		m.KeybindMove(wheelDelta(up))
 	case "dockeditor":
@@ -347,6 +359,7 @@ func (m *OS) setOverlayTab(kind string, i int) {
 		m.HelpCategory = i
 		m.HelpScrollOffset = 0
 	case "settings":
+		m.clearSettingsPages()
 		m.settingsSearch = settingsSearchState{}
 		m.SettingsCategory = i
 		m.settingsList.Cursor = 0
@@ -381,12 +394,7 @@ func (m *OS) overlayRowClick(kind string, row overlayRowHit, lx, ly int) tea.Cmd
 		items := m.settingsCurrentItems()
 		if row.Idx < len(items) {
 			switch items[row.Idx].Control {
-			case controlString:
-				m.SettingsBeginEdit()
-				return nil
-			case controlStatus:
-				return m.SettingsActivate()
-			case controlColor:
+			case controlString, controlStatus, controlColor:
 				return m.SettingsActivate()
 			}
 		}
@@ -495,10 +503,9 @@ func (m *OS) layoutPickerActivate(idx int) {
 	m.CloseLayoutPicker()
 }
 
-func (m *OS) closeOverlay(kind string) {
+func (m *OS) closeOverlay(kind string) tea.Cmd {
 	if p := listPickerOfKind(kind); p != nil {
-		_ = p.close(m)
-		return
+		return p.close(m)
 	}
 	switch kind {
 	case "help":
@@ -571,4 +578,5 @@ func (m *OS) closeOverlay(kind string) {
 	if m.OverlayDrag.Kind == kind {
 		m.OverlayDrag.Active = false
 	}
+	return nil
 }

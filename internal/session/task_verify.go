@@ -195,7 +195,7 @@ func (t *taskVerifies) stop(key string, token int64) {
 	}
 }
 
-func verifyKey(session, id string) string { return session + "/" + id }
+func verifyKey(sess *Session, id string) string { return sess.ID + "/" + id }
 
 func (d *Daemon) startTaskVerify(sess *Session, id string) {
 	tk, ok := sess.taskByID(id)
@@ -209,7 +209,7 @@ func (d *Daemon) startTaskVerify(sess *Session, id string) {
 	token := tk.Verify.StartedAt
 	command, timeout := d.dispatch.verifyOf(dispatchBoardKey(sess.Name(), tk.Project))
 	ctx, cancel := context.WithCancel(d.ctx)
-	key := verifyKey(sess.Name(), id)
+	key := verifyKey(sess, id)
 	done := make(chan struct{})
 	if !d.verifies.put(key, token, cancel, done) {
 		cancel()

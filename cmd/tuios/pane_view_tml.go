@@ -26,11 +26,20 @@ func paneViewTMLTarget(o paneViewOptions) (paneViewTMLWindow, bool) {
 	if o.host != "" || o.window == "" {
 		return paneViewTMLWindow{}, false
 	}
+	client, err := dialVerb()
+	if err != nil {
+		return paneViewTMLWindow{}, false
+	}
+	defer func() { _ = client.Close() }()
+	return lookupTMLWindow(o, client.CallWithTimeout)
+}
+
+func lookupTMLWindow(o paneViewOptions, call func(string, any, time.Duration) (json.RawMessage, error)) (paneViewTMLWindow, bool) {
 	params := map[string]any{"window": o.window}
 	if o.session != "" {
 		params["session"] = o.session
 	}
-	raw, err := localVerb("get-window", params, paneViewTMLLookup, false)
+	raw, err := call("get-window", params, paneViewTMLLookup)
 	if err != nil {
 		return paneViewTMLWindow{}, false
 	}
@@ -41,7 +50,7 @@ func paneViewTMLTarget(o paneViewOptions) (paneViewTMLWindow, bool) {
 		return paneViewTMLWindow{}, false
 	}
 	delete(params, "window")
-	raw, err = localVerb("list-windows", params, paneViewTMLLookup, false)
+	raw, err = call("list-windows", params, paneViewTMLLookup)
 	if err != nil {
 		return paneViewTMLWindow{}, false
 	}
@@ -64,7 +73,7 @@ func paneViewTMLTarget(o paneViewOptions) (paneViewTMLWindow, bool) {
 			return paneViewTMLWindow{}, false
 		}
 		win := paneViewTMLWindow{id: w.WindowID, surface: w.Surface, session: o.session, popup: w.Popup}
-		if raw, err := localVerb("session-info", params, paneViewTMLLookup, false); err == nil {
+		if raw, err := call("session-info", params, paneViewTMLLookup); err == nil {
 			var info struct {
 				Name string `json:"session_name"`
 			}
@@ -137,6 +146,9 @@ func (c *tmlPaneConn) call(verb string, params map[string]any, timeout time.Dura
 		}
 		_ = c.client.Close()
 		c.client = nil
+		if verb == "tml-input" && !session.VerbNotSent(err) {
+			return nil, err
+		}
 	}
 	return nil, err
 }

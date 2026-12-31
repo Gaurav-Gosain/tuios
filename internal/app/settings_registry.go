@@ -87,7 +87,7 @@ func (m *OS) optionEffective(path string) string {
 			return o.Accepted[0]
 		}
 	case config.OptionInt:
-		if value == "0" && o.Default != "0" {
+		if value == "0" && o.Default != "0" && !config.FileKeyIsSet(m.UserConfig, path) {
 			return o.Default
 		}
 	}

@@ -83,8 +83,12 @@ func (m *OS) a11yChrome() a11y.Tree {
 	}
 	for i, w := range panes {
 		name, path := m.a11yPaneName(w)
+		r, visible := m.paneOnScreen(w)
 		n := a11y.Node{ID: "pane:" + w.ID, Role: a11y.RoleTerminal, Name: name, Desc: path, States: shown.With(a11y.Focusable),
-			Rect: a11y.Rect{X: w.X, Y: w.Y, W: w.Width, H: w.Height}}
+			Rect: a11y.Rect{X: r.Min.X, Y: r.Min.Y, W: r.Dx(), H: r.Dy()}}
+		if !visible {
+			n.States &^= a11y.States(0).With(a11y.Showing)
+		}
 		if len(panes) > 1 {
 			n.Pos = "Pane " + strconv.Itoa(i+1) + " of " + strconv.Itoa(len(panes))
 		}
@@ -166,7 +170,12 @@ func (m *OS) a11yFrameName() string {
 }
 
 func (m *OS) a11yPaneName(w *terminal.Window) (name, path string) {
-	path = w.CWD()
+	if m.paneIsLocal(w) && !w.ProcessElsewhere() {
+		path = w.CWD()
+	}
+	if path == "" {
+		path = w.Cwd
+	}
 	if path == "" {
 		path = a11yTitlePath(w.Title())
 	}

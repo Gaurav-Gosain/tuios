@@ -284,15 +284,16 @@ func (d *Daemon) verbSetTaskDispatch(cs *connState, params json.RawMessage) (any
 		}
 		reason = board + " verify"
 	case dispatchActionQuiet:
-		if p.Quiet != "" && p.Quiet != "off" {
+		if p.Quiet == "off" {
+			p.Quiet = ""
+		}
+		if p.Quiet != "" {
 			if _, _, ok := parseQuietHours(p.Quiet); !ok {
 				ds.mu.Unlock()
 				return nil, invalidParam("quiet", "quiet is a span of local time such as 22:00-07:00, or off")
 			}
-			ds.f.Quiet = p.Quiet
-		} else {
-			ds.f.Quiet = ""
 		}
+		d.setDispatchQuietLocked(p.Quiet)
 	}
 	ds.saveLocked()
 	ds.mu.Unlock()

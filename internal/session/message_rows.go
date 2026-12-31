@@ -48,14 +48,17 @@ type logRow struct {
 }
 
 type logClient struct {
-	Kind     string `json:"kind"`
-	Peer     string `json:"peer,omitempty"`
-	Window   string `json:"window,omitempty"`
-	Target   string `json:"target"`
-	ID       string `json:"id"`
-	Prompt   string `json:"prompt"`
-	Position int    `json:"position,omitempty"`
-	At       int64  `json:"at"`
+	Kind       string `json:"kind"`
+	Peer       string `json:"peer,omitempty"`
+	Window     string `json:"window,omitempty"`
+	Target     string `json:"target"`
+	ID         string `json:"id"`
+	Digest     string `json:"digest,omitempty"`
+	Prompt     string `json:"prompt"`
+	Position   int    `json:"position,omitempty"`
+	Delivering bool   `json:"delivering,omitempty"`
+	Parts      int    `json:"parts,omitempty"`
+	At         int64  `json:"at"`
 }
 
 func (r *logRow) isMail() bool {
@@ -150,6 +153,8 @@ func (s *savedMessages) apply(r *logRow) {
 	case rowBox:
 		if r.Box != nil && r.Session != "" {
 			mb := s.box(r.Session)
+			mb.evictedThread, mb.evictedOrder = nil, nil
+			mb.restoreEvictedThreads(r.Box.EvictedThreads)
 			mb.evicted, mb.evictedUnread, mb.evictedUnreadGone = r.Box.Evicted, r.Box.EvictedUnread, r.Box.EvictedUnreadGone
 		}
 	case rowNext:
@@ -300,10 +305,7 @@ func appendDeliveryRecord(list []deliveryRecord, r deliveryRecord) []deliveryRec
 		}
 	}
 	list = append(list, r)
-	if len(list) > deliveryHistory {
-		list = list[len(list)-deliveryHistory:]
-	}
-	return list
+	return trimDeliveryRecords(list)
 }
 
 func mailRows(mail *handoffMail, wakes []handoffWake, now time.Time) (rows []*logRow, oldest int64) {

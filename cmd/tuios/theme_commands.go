@@ -236,7 +236,7 @@ func runThemeReload(jsonOutput bool) error {
 
 func runThemeExport(id, format string, full bool) error {
 	if id == "" {
-		cfg, err := config.LoadUserConfig()
+		cfg, err := config.LoadExistingUserConfig()
 		if err != nil {
 			return errfmt.Errorf("read config.toml for the theme: %w", err)
 		}

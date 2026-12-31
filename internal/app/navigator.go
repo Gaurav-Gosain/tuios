@@ -186,6 +186,7 @@ func (m *OS) OpenNavigator() tea.Cmd {
 	m.navigator = navigatorState{
 		open:      true,
 		gen:       m.navigator.gen,
+		deepGen:   m.navigator.deepGen + 1,
 		expanded:  map[string]bool{},
 		sessions:  m.navigatorSessions(),
 		layout:    m.navigatorLayoutChoice(),
@@ -217,7 +218,7 @@ func (m *OS) navigatorLayoutChoice() string {
 // the next time the navigator opens.
 func (m *OS) NavigatorCycleLayout() {
 	nav := &m.navigator
-	before, had := m.navigatorSelectedKey()
+	r, s, had := m.navigatorTarget()
 	i := slices.Index(config.NavigatorLayouts, nav.layout)
 	if i+1 == len(config.NavigatorLayouts) {
 		nav.layout = navLayoutGrid
@@ -227,10 +228,28 @@ func (m *OS) NavigatorCycleLayout() {
 	nav.gridVisible = nil
 	m.navLayoutPick = nav.layout
 	nav.list.Cursor, nav.list.Scroll = 0, 0
-	switch {
-	case had && m.navigatorHasKey(before):
-		m.navigatorSelectKey(before)
-	case !m.navSearch():
+	if had {
+		if !m.navFlat() && r.Kind == navRowPane {
+			nav.expanded[s.key()] = true
+			parent := navRow{Kind: navRowWorkspace, Session: r.Session, Workspace: r.Workspace}
+			nav.expanded[m.navRowKey(parent)] = true
+		}
+		if m.navFlat() && r.Kind != navRowPane {
+			best := -1
+			for j, p := range s.Panes {
+				if r.Kind == navRowWorkspace && p.Workspace != r.Workspace {
+					continue
+				}
+				if best < 0 || p.Focused {
+					best = j
+				}
+			}
+			if best >= 0 {
+				r.Kind, r.Pane = navRowPane, best
+			}
+		}
+		m.navigatorSelectKey(m.navRowKey(r))
+	} else if !m.navSearch() {
 		m.navigatorCursorToCurrent()
 	}
 	m.MarkAllDirty()
@@ -783,11 +802,21 @@ func (m *OS) navigatorHasKey(key string) bool {
 }
 
 func (m *OS) navigatorSelectKey(key string) {
+	first := -1
 	for i, r := range m.navigatorRows() {
 		if m.navRowKey(r) == key {
 			m.navigator.list.Cursor = i
 			return
 		}
+		s := &m.navigator.sessions[r.Session]
+		if r.Kind == navRowPane && s.key() == key {
+			if first < 0 || s.Panes[r.Pane].Focused {
+				first = i
+			}
+		}
+	}
+	if first >= 0 {
+		m.navigator.list.Cursor = first
 	}
 }
 
@@ -853,15 +882,19 @@ func (m *OS) navigatorSearchRows() []navRow {
 	var mt fuzzy.Matcher
 	for si := range m.navigator.sessions {
 		s := &m.navigator.sessions[si]
+		label := s.Title
+		if s.Name != s.Title {
+			label += " " + s.Name
+		}
 		if len(s.Panes) == 0 {
-			fields := s.Title + " " + s.Name + " " + s.Host
+			fields := label + " " + s.Host
 			if r, ok := mt.Find(q, fields); ok {
 				hits = append(hits, scored{navRow{Kind: navRowSession, Session: si}, 2*r.Score + 1, strings.Contains(strings.ToLower(fields), lq)})
 			}
 			continue
 		}
 		for pi, p := range s.Panes {
-			fields := strings.Join([]string{p.Name, p.Title, p.Command, p.Cwd, s.Title, s.Host, s.WorkspaceNames[p.Workspace]}, " ")
+			fields := strings.Join([]string{p.Name, p.Title, p.Command, p.Cwd, label, s.Host, s.WorkspaceNames[p.Workspace]}, " ")
 			row := navRow{Kind: navRowPane, Session: si, Workspace: p.Workspace, Pane: pi}
 			best, found, literal := 0, false, false
 			if r, ok := mt.Find(q, fields); ok {
@@ -1095,7 +1128,11 @@ func (m *OS) NavigatorQuickKey(key string) bool {
 		}
 		m.navigator.list.Scroll = m.navigator.list.Cursor / count * count
 	} else {
-		m.navigator.list.Fit(len(m.navigatorRows()), m.navigatorVisibleRows())
+		visible := m.navigatorVisibleRows()
+		m.navigator.list.Fit(len(m.navigatorRows()), visible)
+		if i >= visible {
+			return true
+		}
 	}
 	if row := m.navigator.list.Scroll + i; row < len(m.navigatorRows()) {
 		m.NavigatorActivate(row)

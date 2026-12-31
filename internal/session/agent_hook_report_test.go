@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"testing"
+	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/procinfo"
 )
@@ -261,5 +262,55 @@ func TestAgentOwnerAfterUpgradeAndCrash(t *testing.T) {
 	_ = child.Wait()
 	if _, ok, reason, err := next.applyAgentReport(id, r); err != nil || !ok {
 		t.Fatalf("replacement refused: %s %v", reason, err)
+	}
+}
+
+func TestFirstAgentReportWaitsForItsWindow(t *testing.T) {
+	for _, add := range []bool{true, false} {
+		name := "registered"
+		if !add {
+			name = "failed"
+		}
+		t.Run(name, func(t *testing.T) {
+			d, _ := startTestDaemon(t)
+			sess := makeSessionWithWindow(t, d, "first")
+			other := sess.GetState().FocusedWindowID
+			if err := sess.RenameDaemonWindow(other, "starting"); err != nil {
+				t.Fatal(err)
+			}
+			added := make(chan struct{})
+			sess.startingWindows.Store("starting", added)
+			done := make(chan *verbError, 1)
+			go func() {
+				_, verr := d.verbSetAgentState(nil, []byte(`{"session":"first","window":"starting","state":"idle","message":"ready"}`))
+				done <- verr
+			}()
+			select {
+			case <-done:
+				t.Fatal("the report returned before registration finished")
+			case <-time.After(100 * time.Millisecond):
+			}
+			if add {
+				if err := sess.mutateState(func(st *SessionState) error {
+					st.Windows = append(st.Windows, WindowState{ID: "starting", Workspace: 1})
+					return nil
+				}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			sess.startingWindows.Delete("starting")
+			close(added)
+			verr := <-done
+			if add {
+				if verr != nil || agentStateOf(t, sess, "starting") != AgentStateIdle {
+					t.Errorf("the new pane did not receive idle: %v", verr)
+				}
+			} else if verr == nil || verr.Code != ErrVerbWindowNotFound {
+				t.Errorf("a failed add should give window_not_found, got %v", verr)
+			}
+			if agentStateOf(t, sess, other) != AgentStateNone {
+				t.Error("the report changed the pane named after the new pane's ID")
+			}
+		})
 	}
 }

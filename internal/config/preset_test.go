@@ -187,6 +187,24 @@ func TestMacAltWarningsExcludePresetBindings(t *testing.T) {
 	}
 }
 
+func TestCopyModeYieldsOnlyToUserBindings(t *testing.T) {
+	defaults := DefaultKeybindingsFor(PresetTuios).CopyMode
+	keys := map[string][]string{}
+	if yielded := fillCopyModeDefaults(keys, defaults); len(yielded) != 0 {
+		t.Fatalf("empty table displaced keys %v", yielded)
+	}
+	for action, want := range defaults {
+		if got, ok := keys[action]; !ok || !slices.Equal(got, want) {
+			t.Fatalf("%s keys %v, want %v", action, got, want)
+		}
+	}
+	keys = map[string][]string{ActionCopyModeLeft: {"v"}}
+	yielded := fillCopyModeDefaults(keys, defaults)
+	if len(yielded) != 1 || yielded[0].Action != ActionCopyModeSelect || len(keys[ActionCopyModeSelect]) != 0 {
+		t.Fatalf("custom v did not displace the select key: %v", yielded)
+	}
+}
+
 func TestI3TerminalPreset(t *testing.T) {
 	r := NewKeybindRegistry(presetConfig(t, "i3", ""))
 	base := NewKeybindRegistry(DefaultConfig())

@@ -275,6 +275,12 @@ func (mb *agentMailbox) noteEvictedThreads(gone []*AgentMessage) {
 	}
 }
 
+func (mb *agentMailbox) restoreEvictedThreads(pairs [][2]uint64) {
+	for _, pair := range pairs {
+		mb.noteEvictedThreads([]*AgentMessage{{ID: pair[0], ThreadID: pair[1]}})
+	}
+}
+
 // SetMailArchive applies [agents.mail] archive.
 func (d *Daemon) SetMailArchive(on bool) {
 	d.agents.archive.setOn(on)

@@ -61,8 +61,8 @@ func (d *Daemon) reportHostFocus(sessionID string, focused bool) {
 	if sess == nil {
 		return
 	}
-	pty := sess.focusedPTY()
-	if pty == nil || !pty.FocusReportingOn() {
+	pty, window := sess.focusedPTY()
+	if pty == nil || sess.viewerFocusOn(window) || !pty.FocusReportingOn() {
 		return
 	}
 	report := focusOutReport

@@ -86,6 +86,7 @@ func (c *caller) call(ctx context.Context, verb string, params any, failed func(
 			}
 			return raw, err
 		}
+		_ = c.rw.Close()
 		if failed != nil {
 			failed(err)
 		}

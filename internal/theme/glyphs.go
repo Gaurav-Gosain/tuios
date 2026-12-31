@@ -122,13 +122,14 @@ type GlyphSet struct {
 	// so a mark may be a wide emoji; every surface lays its rows out against
 	// the widest mark the set draws. Waiting is display-only: an agent at
 	// rest whose subagents still run.
-	StateWorking    string `json:"state_working,omitempty"`
-	StateNeedsInput string `json:"state_needs_input,omitempty"`
-	StateIdle       string `json:"state_idle,omitempty"`
-	StateDone       string `json:"state_done,omitempty"`
-	StateErrored    string `json:"state_errored,omitempty"`
-	StateUnknown    string `json:"state_unknown,omitempty"`
-	StateWaiting    string `json:"state_waiting,omitempty"`
+	StateWorking      string `json:"state_working,omitempty"`
+	StateNeedsInput   string `json:"state_needs_input,omitempty"`
+	StateIdle         string `json:"state_idle,omitempty"`
+	StateDone         string `json:"state_done,omitempty"`
+	StateErrored      string `json:"state_errored,omitempty"`
+	StateUnknown      string `json:"state_unknown,omitempty"`
+	StateWaiting      string `json:"state_waiting,omitempty"`
+	StateLimitReached string `json:"state_limit_reached,omitempty"`
 
 	ScrollbarThumb string `json:"scrollbar_thumb,omitempty"`
 	ScrollbarTrack string `json:"scrollbar_track,omitempty"`
@@ -186,6 +187,7 @@ var builtinGlyphSets = map[string]*GlyphSet{
 		PillLeft: "[", PillRight: "]",
 		Rule: "-", Separator: " | ", ArrowLeft: "<", ArrowRight: ">",
 		Focus: ">", Attention: "!", Bullet: ".", Marker: ">",
+		SectionSessions: "S", SectionTerminals: "T", SectionAgents: "A", SectionFiles: "F", SectionGit: "G",
 		Add: "+", Collapse: "<<", Expand: ">>",
 		TreeBranch: "|- ", TreeLast: "`- ",
 		FoldOpen: "v", FoldShut: ">",
@@ -193,7 +195,7 @@ var builtinGlyphSets = map[string]*GlyphSet{
 		ScrollbarThumb: "|", ScrollbarTrack: ".",
 		Ellipsis: "...", Sigil: ">", DashRule: "-",
 		StateWorking: "*", StateNeedsInput: "!", StateIdle: "o", StateDone: "#",
-		StateErrored: "x", StateUnknown: "?", StateWaiting: "%",
+		StateErrored: "x", StateUnknown: "?", StateWaiting: "%", StateLimitReached: "=",
 	},
 }
 
@@ -333,6 +335,7 @@ var glyphRoles = []glyphRole{
 	{"state_errored", func(g *GlyphSet) *string { return &g.StateErrored }, markWidth},
 	{"state_unknown", func(g *GlyphSet) *string { return &g.StateUnknown }, markWidth},
 	{"state_waiting", func(g *GlyphSet) *string { return &g.StateWaiting }, markWidth},
+	{"state_limit_reached", func(g *GlyphSet) *string { return &g.StateLimitReached }, markWidth},
 	{"scrollbar_thumb", func(g *GlyphSet) *string { return &g.ScrollbarThumb }, 1},
 	{"scrollbar_track", func(g *GlyphSet) *string { return &g.ScrollbarTrack }, 1},
 	{"ellipsis", func(g *GlyphSet) *string { return &g.Ellipsis }, 0},
@@ -439,6 +442,8 @@ func (g *GlyphSet) StateMark(state string) string {
 		return g.StateUnknown
 	case "waiting":
 		return g.StateWaiting
+	case "limit_reached":
+		return g.StateLimitReached
 	}
 	return ""
 }

@@ -1,6 +1,7 @@
 package input
 
 import (
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -54,6 +55,11 @@ func hintKeyPress(key string) (tea.KeyPressMsg, bool) {
 			press.Text = " "
 		}
 		return press, true
+	}
+	if digits, ok := strings.CutPrefix(key, "f"); ok && digits != "" && digits[0] != '0' {
+		if n, err := strconv.Atoi(digits); err == nil && n >= 1 && n <= int(tea.KeyF63-tea.KeyF1)+1 {
+			return tea.KeyPressMsg{Code: tea.KeyF1 + rune(n-1), Mod: mod}, true
+		}
 	}
 	r, size := utf8.DecodeRuneInString(key)
 	if r == utf8.RuneError || size != len(key) {

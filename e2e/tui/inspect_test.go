@@ -15,6 +15,7 @@ type inspectNode struct {
 	ID      string                   `json:"id"`
 	Role    string                   `json:"role"`
 	Name    string                   `json:"name"`
+	Value   string                   `json:"value"`
 	States  []string                 `json:"states"`
 	Actions []string                 `json:"actions"`
 	Rect    struct{ X, Y, W, H int } `json:"rect"`
@@ -278,5 +279,29 @@ func TestInspectActPressesButton(t *testing.T) {
 	}
 	if err := term.SendKeys(tuitest.Esc); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestInspectFillPreservesKeyOrder(t *testing.T) {
+	const sess = "e2e-inspect-order"
+	base, term := startInspectSession(t, sess)
+	id, err := tuiosCLI(t, base, "new-window", "-s", sess, "--print-id", "inspector", "--", tuiosBin, "inspect")
+	if err != nil {
+		t.Fatalf("Could not open the inspector. Got %v and %s.", err, id)
+	}
+	pane := strings.TrimSpace(id)
+	if err := term.WaitForText("p  Pick", bootTimeout); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"123456789012345678901234567890", "87654321"} {
+		out, err := tuiosCLI(t, base, "inspect", "act", "-s", sess, "-w", pane, "search", "fill", want)
+		if err != nil {
+			t.Fatalf("Could not fill the search field. Got %v and %s.", err, out)
+		}
+		tr := inspectTreeJSON(t, base, "-s", sess, "-w", pane)
+		field := tr.Root.find(func(n *inspectNode) bool { return n.ID == "search" })
+		if field == nil || field.Value != want {
+			t.Fatalf("Expected %q in the search field. Got %+v.", want, field)
+		}
 	}
 }

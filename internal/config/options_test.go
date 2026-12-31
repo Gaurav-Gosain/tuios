@@ -209,6 +209,7 @@ func TestSetOptionValueRoundTrips(t *testing.T) {
 		{"appearance.sidebar.enabled", "false", "false"},
 		{"appearance.scrollback_lines", "500", "500"},
 		{"notifications.agent.settle_seconds", "0", "0"},
+		{"agents.acp_version", "0", "0"},
 		{"appearance.border_style", "double", "double"},
 		{"appearance.word_characters", "", ""},
 		{"appearance.sidebar.position", "right", "right"},

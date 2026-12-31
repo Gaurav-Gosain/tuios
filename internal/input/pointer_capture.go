@@ -24,6 +24,9 @@ func pointerCaptureOwner(o *app.OS) *terminal.Window {
 	if o.PointerCaptureOwner == "" {
 		return nil
 	}
+	if w := o.SidebarSessionWindow(); w != nil && w.ID == o.PointerCaptureOwner && w.Terminal != nil && w.PointerCapture() {
+		return w
+	}
 	for _, w := range o.Windows {
 		if w.ID == o.PointerCaptureOwner && w.Terminal != nil && w.PointerCapture() {
 			return w

@@ -58,7 +58,7 @@ func ckCopyOf(l ckLook, lines []ckLine, ids []string, w int) []ckCopyRow {
 		} else {
 			x := ln.indent
 			for _, sg := range ln.segs {
-				if t := strings.TrimSpace(sg.t); glyphs[t] || ckChromeGlyph(t) {
+				if t := strings.TrimSpace(sg.t); !sg.source && (glyphs[t] || ckChromeGlyph(t)) {
 					x += cellstr.Width(sg.t)
 					continue
 				}

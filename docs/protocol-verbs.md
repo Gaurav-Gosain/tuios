@@ -166,6 +166,7 @@ It also has more about the verbs that need it.
 - [`plugin-notify`](#plugin-notify)
 - [`popup`](#popup)
 - [`port-connect`](#port-connect)
+- [`preview-result`](#preview-result)
 - [`prompt`](#prompt)
 - [`queue-prompt`](#queue-prompt)
 - [`rail-pane`](#rail-pane)
@@ -187,6 +188,7 @@ It also has more about the verbs that need it.
 - [`reply-history`](#reply-history)
 - [`report-agent-activity`](#report-agent-activity)
 - [`report-program-status`](#report-program-status)
+- [`report-result`](#report-result)
 - [`report-viewer`](#report-viewer)
 - [`request-access`](#request-access)
 - [`request-approval`](#request-approval)
@@ -3325,7 +3327,7 @@ List every supported verb with its parameter schema and examples, plus the proto
 
 ### `list-windows`
 
-List the windows in a session. The list carries shell, the base name of the shell a new pane in the session runs. Each window carries a host when its process runs on another machine, and omits it when the process is on this one. A window whose shell marks its commands with OSC 133 also carries at_prompt, command_seq, marks_commands (the shell has sent a command-start mark), prompt_marks_only when it ran a command without one, running_cmdline while a command runs, and last_cmdline, last_exit_code and last_duration_ms once one has finished. A pane given grants of its own carries them as grants; a pane on the default of [agents.permissions] omits it. A pane whose process runs on this machine carries pid, the process it started, and tty, its terminal device. A zoomed window carries zoomed, and a floating window carries floating. A window in a stack carries stack, the key its members share, and stack_index, its zero-based place in the stack. Of the members, only the open one is not minimized; the others show as title rows. Minimizing the open member opens the nearest hidden member and takes the minimized one out of the stack, and restoring a hidden member takes it out of the stack too. An exited window carries exited, exit_code and signal; one kept open after exit carries keep_open. With foreground set, each window also carries foreground_state, which says what holds the pane's terminal: shell when the pane's own shell does and runs nothing in its group, which is a pane at its prompt; program when something else does; and unknown when the kernel did not say, which is not an idle pane. It is read from the kernel for the call, so it needs no attached client and no shell integration. foreground_process_group_id and foreground_processes come with it: the processes of that group, each with pid and name, and with argv, argv0, cmdline and cwd for a caller that may type into the pane.
+List the windows in a session. The list carries shell, the base name of the shell a new pane in the session runs. Each window carries a host when its process runs on another machine, and omits it when the process is on this one. A window whose shell marks its commands with OSC 133 also carries at_prompt, command_seq, marks_commands (the shell has sent a command-start mark), prompt_marks_only when it ran a command without one, running_cmdline while a command runs, and last_cmdline, last_exit_code and last_duration_ms once one has finished. The command_id identifies the running command or the last one that finished. The command_running flag distinguishes them. A pane given grants of its own carries them as grants; a pane on the default of [agents.permissions] omits it. A pane whose process runs on this machine carries pid, the process it started, and tty, its terminal device. A zoomed window carries zoomed, and a floating window carries floating. A window in a stack carries stack, the key its members share, and stack_index, its zero-based place in the stack. Of the members, only the open one is not minimized; the others show as title rows. Minimizing the open member opens the nearest hidden member and takes the minimized one out of the stack, and restoring a hidden member takes it out of the stack too. An exited window carries exited, exit_code and signal; one kept open after exit carries keep_open. With foreground set, each window also carries foreground_state, which says what holds the pane's terminal: shell when the pane's own shell does and runs nothing in its group, which is a pane at its prompt; program when something else does; and unknown when the kernel did not say, which is not an idle pane. It is read from the kernel for the call, so it needs no attached client and no shell integration. foreground_process_group_id and foreground_processes come with it: the processes of that group, each with pid and name, and with argv, argv0, cmdline and cwd for a caller that may type into the pane.
 
 | Param | Type | Required | Default | Description |
 |---|---|---|---|---|
@@ -4261,6 +4263,26 @@ The connection stays open after the reply.
 {"id":1,"verb":"port-connect","params":{"port":8080}}
 ```
 
+### `preview-result`
+
+Read up to 256 KiB of the selected local result log for Files. The daemon checks the file identity, length and preview content.
+
+| Param | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `session` | string |  |  | The local session. The default is the session of the caller. |
+| `window` | string | yes |  | The full window ID. |
+| `result_id` | string | yes |  | The result ID from the pane. |
+| `human_nonce` | string | yes |  | The nonce of a local client attached to this session. |
+
+| Result field | Type | Description |
+|---|---|---|
+| `text` | string | The verified UTF-8 excerpt. |
+| `truncated` | bool | True if the log continues. |
+
+```json
+{"id":1,"verb":"preview-result","params":{"session":"work","window":"pane-id","result_id":"pty-id:1","human_nonce":"example"}}
+```
+
 ### `prompt`
 
 Show a text field or a list in the command palette of every client attached on this machine, and wait for the answer. The first answer from any client wins, and the prompt closes on the others. One prompt shows at a time. Plugins, actions and scripts call it; only the person at a client can answer. It works with the agent features off. Refused over a link.
@@ -4306,7 +4328,7 @@ Queue a message for the agent in a pane, typed as a prompt once the agent has be
 | `check_images` | bool |  |  | Set true to check whether the link and agent accept pictures. Omit text, parts, client_id and host. This check queues nothing. |
 | `human_nonce` | string |  |  | The attached client's nonce, to queue as the person (by human). One that does not verify is refused with not_human. |
 | `from` | string |  |  | The window the message is from. From a pane, its own; omit it there. human needs human_nonce. |
-| `client_id` | string |  |  | Use a random ID of at most 128 bytes. Reuse it for a retry from the same sender to the same pane. The reply includes duplicate set to true. The daemon keeps up to 256 IDs per sender for 7 days across restarts. It keeps at most 4096 IDs in total. Omit client_id with host. |
+| `client_id` | string |  |  | Use a random ID of at most 128 bytes. Reuse it only for the same message from the same sender to the same pane. Another message with a used ID is refused. The reply includes duplicate set to true. The daemon keeps up to 256 IDs per sender for 7 days across restarts. It keeps at most 4096 IDs in total. With host, the sender forwards the ID or creates one. Older hosts can accept the message without retry protection. |
 | `host` | string |  |  | A machine from [hosts]: queue for a pane there. This daemon passes the message to that machine's daemon over the link, where it is queued by link:THIS-MACHINE and typed. Session and window name the pane there. Only a caller outside every pane may send one; the far machine's policy for this one must allow write, and files for a block or an image. |
 | `expect` | object |  |  | Use this object with window. The daemon checks the conditions before it acts. A failed check returns condition_failed. The hint names the condition. The harness must match the pane record. For a pane with an agent, harness and at_rest reject a shell prompt, a missing program or a different known harness. An unknown program passes this check. The daemon compares agent_session_id only when both sides know it. Use no_question to refuse an open question. The at_rest check requires an idle or done agent without a question. In a pane without an agent, it requires a shell prompt. The queue checks the agent and conversation again before delivery. If the pane closes or the agent leaves, the Inbox reports a failure only when the daemon knows the message is unsent. |
 | `replace_id` | string |  |  | Edit this waiting reply in place. Specify the pane and the human nonce. Use plain text. |
@@ -4816,6 +4838,31 @@ Apply one OSC 7501 report (the Program Status Protocol) to a pane, as if the pan
 
 ```json
 {"id":1,"verb":"report-program-status","params":{"session":"work","report":"state=done:app=build:msg=QnVpbHQ="}}
+```
+
+### `report-result`
+
+Report one tool result from the local pane that ran the command. Close the log first. The pane title shows the latest report. Use Open result log in the palette to preview the log.
+
+| Param | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `session` | string |  |  | The local session. The default is the session of the caller. |
+| `window` | string | yes |  | The full window ID. |
+| `command_id` | string | yes |  | The observed command ID from list-windows. A new command expires the ID. |
+| `exit_code` | int |  |  | The program exit code. Omit it if unknown. |
+| `duration_ms` | int | yes |  | How long the program ran, in milliseconds. |
+| `log_path` | string |  |  | The absolute log path under the start folder or managed worktree of this pane. The pane needs the files grant. |
+| `log_bytes` | int | yes |  | The number of bytes the tool wrote. |
+| `log_complete` | bool |  | `false` | Set this only after all writes and the close succeed. |
+
+| Result field | Type | Description |
+|---|---|---|
+| `result_id` | string | The ID for this result. |
+| `summary` | string | The exit code, duration, byte count and any log warning. |
+| `log_complete` | bool | True if the daemon could check the complete log. |
+
+```json
+{"id":1,"verb":"report-result","params":{"session":"work","window":"pane-id","command_id":"pty-id:1","exit_code":7,"duration_ms":85,"log_path":"/work/build.log","log_bytes":6,"log_complete":true}}
 ```
 
 ### `report-viewer`
@@ -5377,6 +5424,7 @@ Type one command line at a pane's shell prompt, wait for the shell to report it 
 | `cmdline` | string | The command line as the shell showed it, cut to 512 bytes with likely secrets masked. |
 | `duration_ms` | int | How long the command ran, from the shell's marks. |
 | `command_seq` | int | How many commands the pane has finished, this one included. |
+| `command_id` | string | The ID of this command. Use it with wait-for command-finished until the next command starts. |
 | `window` | string | Id of the pane the command ran in. |
 | `session` | string | The session the pane is in. |
 
@@ -5516,7 +5564,7 @@ Leave a message in a session's agent ring, addressed to one window's inbox or, w
 | `to` | string |  |  | Recipient window id or name, or human for the person at the attached client. Omit to post a notice everyone in the session can read. |
 | `from` | string |  |  | The sending window, normally $TUIOS_PANE_ID. It is a claim the daemon cannot verify, and it is what the rate cap and the loop guards are keyed on. From another machine it is kept as a label and not resolved. human from a process inside a pane of this daemon is refused with forbidden. |
 | `from_host` | string |  |  | The name of the machine the sender is on, normally $TUIOS_HOST. Kept only for a send that arrived over a link, as the sender's own claim. |
-| `delivery_id` | string |  |  | The sending daemon supplies this ID over a link. The receiver remembers the last 2048 deliveries across restarts. |
+| `delivery_id` | string |  |  | For linked mail, reuse the same unique ID of up to 80 bytes when you retry the same message. Another message with a used ID is refused. The receiver remembers 2048 deliveries across restarts. At the limit it forgets the oldest delivery of the machine with the most. |
 | `subject` | string |  |  | Optional one-line summary, at most 120 characters. |
 | `text` | string |  |  | The message body, at most 8 KiB. Required without parts. With parts it is ignored. |
 | `parts` | []object |  |  | The message in ordered parts, as queue-prompt takes them: text, paste and image. When the whole message fits 8 KiB and holds no image, the blocks are put in their place. Otherwise each paste and image is written to the paste folder on this machine, kept for 24 hours, attached to the message, and named in the body: [Pasted text #1: PATH, 42 lines], [Image #1: PATH]. The attachments, given and written, are at most 8. From a linked machine, writing a file needs files in its policy. |
@@ -7587,6 +7635,7 @@ Wait for one condition or use any to wait for the first match. All conditions sh
 | `until` | string |  |  | Agent state(s) to wait for, comma-separated, required by agent-state. With no window, any window in the session reaching one of them matches. idle and done do not match an agent that waits on its own background job, and the timeout then says what it waits on. One of `none`, `working`, `needs_input`, `idle`, `done`, `errored`, `unknown` or `limit_reached`. |
 | `thread` | int |  |  | Narrow agent-message to one thread. Pass any message id in the thread. A thread the ring holds nothing from never matches. |
 | `command_seq` | int |  |  | For command-finished with a window: match once the pane has finished more commands than this, which is already true when the command finished before the wait. Read it from list-windows or a run timeout. Without it, the next command to finish after the wait starts matches. |
+| `command_id` | string |  |  | With command-finished and a window, wait only for this command. Copy command_id from list-windows. Omit command_seq. A later command or a replacement pane causes condition_failed. |
 | `timeout` | int |  | `30000` | Milliseconds to wait before failing with the timeout code, at most 86400000 (24 hours). The wait also ends when the caller closes the connection. |
 | `select` | string |  |  | A selector: space-separated key:value terms, all of which must match, each with comma-separated alternatives. Keys: harness (id or program name), state, needs:you, session (glob), group (fan-out group, glob), host (local or a host name, glob), name (window name, glob), cwd (the directory or under it; ~ is home), task (a task card the pane holds, by id, glob), stage (the stage of a card the pane holds), parent and root (the parent agent pane, or the first of its chain, by window id or a start of it). For agent-state only: watch the agent panes it matches, in every session, including panes that open during the wait. Takes no session, window or any_session. Put the state to wait for in until, not in the selector. |
 | `under` | string |  |  | With select: watch only the panes that this window started, and the panes they started, by window id. A pane with the fan grant and without admin always waits under its own window. |
@@ -7602,6 +7651,7 @@ Wait for one condition or use any to wait for the first match. All conditions sh
 | `condition` | string | The condition that matched. |
 | `window` | string | The window that matched, for a condition about a window. |
 | `exit_code` | int | For window-exit and command-finished: the exit status, -1 when a signal ended the process. Omitted when it is not known, such as for a window on another machine, or on Linux before 6.15 for a program whose parent died before a live upgrade's keeper brought the daemon back. |
+| `command_id` | string | For command-finished, the ID of the command that finished. |
 | `signal` | int | For window-exit: the signal that ended the process. Omitted when it exited on its own. |
 | `new` | bool | For window-output: true when the wait matched only output written after it started. |
 | `index` | int | For any, the position of the match in conditions. The first position is 0. |

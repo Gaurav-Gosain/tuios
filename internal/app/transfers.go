@@ -326,6 +326,10 @@ func newerTransferRow(a, b session.TransferRow) session.TransferRow {
 		return a
 	case be && !ae:
 		return b
+	case ae && be && a.Ended > b.Ended && b.Ended > 0:
+		return a
+	case ae && be && b.Ended > a.Ended && a.Ended > 0:
+		return b
 	}
 	if b.Done >= a.Done {
 		return b
@@ -364,6 +368,13 @@ func (m *OS) applyTransfersSnapshot(msg transfersSnapshotMsg) {
 	if lastEnd > 0 {
 		if at := time.UnixMilli(lastEnd); at.After(st.lastEnd) {
 			st.lastEnd = at
+		}
+	}
+	for _, j := range m.explorer.jobs {
+		if !j.noticed && !j.move && len(j.names) == 1 && len(j.ids) == 1 {
+			if r, ok := byID[j.ids[j.names[0]]]; ok && r.Kind == "dir" && transferEnded(r.State) {
+				m.filesJobMaybeEnded(j)
+			}
 		}
 	}
 	m.transfersChanged()
@@ -448,6 +459,13 @@ func (m *OS) applyTransferRow(row session.TransferRow, progress bool) tea.Cmd {
 	}
 	if j := m.filesJobOfCopy(row.ID); j != nil {
 		return batchCmds(landed, m.filesJobMaybeEnded(j))
+	}
+	if row.Kind == "dir" && !row.Move {
+		for _, j := range m.explorer.jobs {
+			if !j.noticed && !j.move && len(j.names) == 1 && len(j.ids) == 0 {
+				j.earlyNotices = append(j.earlyNotices, row.ID)
+			}
+		}
 	}
 	m.transferEndNotice(row)
 	return landed
@@ -538,37 +556,24 @@ func (m *OS) transferEndNotice(row session.TransferRow) {
 		place := transferPlace(row.Dst.Host)
 		text, kind := verb+" "+name+" to "+place+".", "success"
 		copied, skipped := transferCounts(row)
+		partial := filesCopyResult(row) == "partial"
 		switch {
-		case skipped > 0 && copied > 0:
+		case copied > 0 && (skipped > 0 || partial):
 			text = verb + " " + countOf(copied, "file") + " of " + name + " to " + place + "."
+		case partial:
+			text = "TUIOS did not copy all items from " + name + " to " + place + "."
 		case skipped > 0 && row.Kind == "dir":
 			text, kind = skippedAllText(countOf(skipped, "file")+" of "+name, skipped, place), "info"
 		case skipped > 0:
 			text, kind = skippedAllText(name, 1, place), "info"
 		}
-		if filesCopyResult(row) == "partial" {
+		if partial {
 			kind = "warning"
-			if copied == 0 || skipped == 0 {
-				text = "TUIOS did not copy all items from " + name + " to " + place + "."
-			}
 		} else if row.Verified && (skipped == 0 || copied > 0) {
 			text += " Checked."
 		}
-		if row.Skipped > 0 {
-			text += " TUIOS skipped " + countOf(row.Skipped, "item") + "."
-		}
-		if skipped > 0 && copied > 0 {
-			text += skippedSomeText(skipped)
-		}
-		if row.FailedFiles > 0 {
-			text += " " + countOf(row.FailedFiles, "file") + " did not copy."
-		}
-		if row.Denied > 0 {
-			were := " were"
-			if row.Denied == 1 {
-				were = " was"
-			}
-			text += " " + countOf(row.Denied, "item") + were + " not copied. A linked machine may not read keys or credentials."
+		if partial || copied > 0 {
+			text += transferOmissions(row, skipped)
 		}
 		if kind == "warning" {
 			text += " Check the destination."
@@ -576,11 +581,43 @@ func (m *OS) transferEndNotice(row session.TransferRow) {
 		m.ShowNotification(text, kind, d)
 	case "failed":
 		text := transferFailedText(row)
+		if row.Kind == "dir" && !row.Move {
+			copied, skipped := transferCounts(row)
+			if copied > 0 {
+				text += " Copied " + countOf(copied, "file") + "."
+			}
+			text += transferOmissions(row, skipped) + " Check the destination."
+		}
 		if how := m.transfersRetryHow(); how != "" {
 			text += " " + how
 		}
 		m.ShowNotification(text, "error", d*2)
 	}
+}
+
+func transferOmissions(row session.TransferRow, skipped int) string {
+	text := ""
+	if row.Skipped > 0 {
+		text += " TUIOS skipped " + countOf(row.Skipped, "item") + "."
+	}
+	if skipped > 0 {
+		text += skippedSomeText(skipped)
+	}
+	if row.FailedFiles > 0 {
+		if row.State == "failed" {
+			text += " " + countOf(row.FailedFiles, "item") + " failed."
+		} else {
+			text += " " + countOf(row.FailedFiles, "file") + " did not copy."
+		}
+	}
+	if row.Denied > 0 {
+		were := " were"
+		if row.Denied == 1 {
+			were = " was"
+		}
+		text += " " + countOf(row.Denied, "item") + were + " not copied. A linked machine may not read keys or credentials."
+	}
+	return text
 }
 
 func transferCounts(row session.TransferRow) (copied, skipped int) {

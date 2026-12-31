@@ -163,3 +163,12 @@ func TestLookTakeOverPreview(t *testing.T) {
 		t.Fatalf("the old gap still overrides the look: %q, %v", data, err)
 	}
 }
+
+func TestLookShotKeepsTarget(t *testing.T) {
+	for _, name := range []string{"demo", ""} {
+		params := lookShotParams(name, "look.png")
+		if params["session"] != name || params["out"] != "look.png" || params["format"] != "png" {
+			t.Fatal(params)
+		}
+	}
+}

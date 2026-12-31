@@ -47,11 +47,13 @@ const (
 )
 
 type quickLookTarget struct {
+	result *resultTarget
 	host   string
 	path   string
 	name   string
 	dir    bool
 	up     bool
+	source bool
 	refuse string
 }
 
@@ -174,6 +176,7 @@ type quickLookState struct {
 	dirStats                      map[string]quickLookStat
 	dirStatsFor                   *quickLookResult
 	dirStatsGen                   int
+	dirExpires                    time.Time
 	dirStatOut                    bool
 	dirStatFailed                 bool
 	run                           *quickLookRun
@@ -359,6 +362,9 @@ func (m *OS) dropQuickLook() {
 // is one comparison while the preview is closed.
 func (m *OS) QuickLookSync() tea.Cmd {
 	ql := &m.quickLook
+	if key := ql.target.result; key != nil && !m.resultCurrent(key) {
+		m.dropQuickLook()
+	}
 	if ql.files || !ql.open && m.explorer.open && m.explorer.look {
 		return m.quickLookFilesSync()
 	}
@@ -422,8 +428,12 @@ func (m *OS) quickLookRowTarget(row sidebarNavRow) (quickLookTarget, bool) {
 }
 
 func (m *OS) quickLookShow(t quickLookTarget) tea.Cmd {
+	if t.result != nil {
+		return nil
+	}
 	ql := &m.quickLook
 	if ql.target != t {
+		m.QuickLookCopyEnd()
 		m.quickLookDropPages()
 		ql.quickLookZoomReset()
 		ql.view, ql.viewScroll, ql.details, ql.column, ql.mdOpen = "", 0, nil, 0, false
@@ -432,14 +442,14 @@ func (m *OS) quickLookShow(t quickLookTarget) tea.Cmd {
 		}
 		ql.dirSel = 0
 		ql.quickLookRunEnd()
-		ql.runProbed = false
+		ql.run, ql.runProbed = nil, false
 		ql.res = nil
 	}
 	ql.target = t
 	ql.scroll = 0
 	ql.cursorTo(0, 0)
 	ql.jump = quickLookNoMove
-	if !ql.walked {
+	if !ql.walked && !ql.free {
 		ql.inside = false
 	}
 	ql.prompt, ql.query, ql.status = quickLookNoPrompt, "", ""
@@ -499,7 +509,7 @@ func (m *OS) quickLookFetch(t quickLookTarget) tea.Cmd {
 		if isPDF || quickLookClipExt(ext) {
 			want.Page = 1
 		}
-		want.Format = ext == ".json"
+		want.Format = ext == ".json" && !t.source
 		return func() tea.Msg {
 			ctx, cancel := context.WithTimeout(context.Background(), quickLookTimeout)
 			defer cancel()
@@ -578,7 +588,7 @@ func quickLookDecode(t quickLookTarget, raw json.RawMessage, err error, ascii bo
 	}
 	switch r.Kind {
 	case "text", "svg":
-		if isMarkdownName(t.name) {
+		if !t.source && isMarkdownName(t.name) {
 			res.kind = "markdown"
 			res.md, res.more = r.Text, r.Truncated
 			if len(res.md) > quickLookMarkdownMax {
@@ -597,7 +607,7 @@ func quickLookDecode(t quickLookTarget, raw json.RawMessage, err error, ascii bo
 		}
 		res.lines, res.spans, res.cutLong = quickLookLines(t.path, text, ascii)
 		res.more = r.Truncated
-		if comma, ok := quickLookIsCSV(t.name); ok {
+		if comma, ok := quickLookIsCSV(t.name); ok && !t.source {
 			if res.table = quickLookParseTable(text, comma, r.Truncated, ascii); res.table != nil {
 				res.kind = "table"
 				return res
@@ -670,13 +680,26 @@ func isMarkdownName(name string) bool {
 
 func (m *OS) applyQuickLook(msg quickLookMsg) tea.Cmd {
 	ql := &m.quickLook
+	if msg.res != nil && msg.res.target.result != nil {
+		key := msg.res.target.result
+		if ql.target.result != key {
+			return nil
+		}
+		if !m.resultCurrent(key) {
+			m.dropQuickLook()
+			return nil
+		}
+		ql.target = msg.res.target
+	}
 	ql.fetching = false
 	if !ql.open || msg.res == nil {
 		return nil
 	}
 	if msg.res.target == ql.target {
 		ql.res = msg.res
-		if ql.view == "" && len(msg.res.previewers) > 0 {
+		if ql.target.source && quickLookText(msg.res) {
+			ql.quickLookSetView(quickLookViewMain)
+		} else if ql.view == "" && len(msg.res.previewers) > 0 {
 			ql.quickLookSetView(quickLookViewRun + msg.res.previewers[0])
 		}
 		if quickLookPaged(msg.res) || msg.res.kind == "pdf" {
@@ -923,6 +946,9 @@ func (m *OS) quickLookLook(pal *chromekit.Palette) (ckLook, *diffview.Theme) {
 
 func (m *OS) renderQuickLook() (string, int, int) {
 	ql := &m.quickLook
+	if !ql.dirExpires.IsZero() && !time.Now().Before(ql.dirExpires) {
+		ql.framed.ok = false
+	}
 	pal := m.overlayUI()
 	innerW, bodyH := m.quickLookSize()
 	l, dv := m.quickLookLook(pal)
@@ -946,7 +972,7 @@ func (m *OS) renderQuickLook() (string, int, int) {
 	var geo overlay.Geometry
 	var pic quickLookPic
 	if k := &ql.framed; ql.copy == nil && k.ok && k.look == f.look && k.res == f.res && k.target == f.target && k.scroll == f.scroll && k.cur == f.cur && k.inside == f.inside &&
-		k.prompt == f.prompt && k.input == f.input && k.query == f.query && k.status == f.status && k.wrap == f.wrap && k.view == f.view && k.mdOpen == f.mdOpen && k.mdGen == f.mdGen && k.dirSel == f.dirSel && k.dirStats == f.dirStats && k.run == f.run && k.viewScroll == f.viewScroll && k.column == f.column && k.details == f.details &&
+		k.prompt == f.prompt && k.input == f.input && k.inputAt == f.inputAt && k.query == f.query && k.status == f.status && k.wrap == f.wrap && k.view == f.view && k.mdOpen == f.mdOpen && k.mdGen == f.mdGen && k.dirSel == f.dirSel && k.dirStats == f.dirStats && k.run == f.run && k.viewScroll == f.viewScroll && k.column == f.column && k.details == f.details &&
 		k.innerW == f.innerW && k.bodyH == f.bodyH && k.files == f.files && k.key == f.key && k.seekKey == f.seekKey && k.insideKey == f.insideKey && k.border == f.border &&
 		k.canvas == f.canvas && k.fgMute == f.fgMute && k.frame == f.frame && k.accent == f.accent &&
 		k.accentBright == f.accentBright && k.fgDim == f.fgDim && k.gitDraw == f.gitDraw {
@@ -954,6 +980,7 @@ func (m *OS) renderQuickLook() (string, int, int) {
 	} else {
 		ql.stripPics = ql.stripPics[:0]
 		c := (*ckCanvas)(nil).reset(innerW, bodyH, ckColor(pal.Canvas))
+		ql.dirExpires = time.Time{}
 		pic = m.drawQuickLook(c, l, dv, innerW, bodyH)
 		title := printableTitle(ql.target.name)
 		if ql.target.dir && !strings.HasSuffix(title, "/") {
@@ -1195,16 +1222,16 @@ func (m *OS) drawQuickLook(c *ckCanvas, l ckLook, dv *diffview.Theme, w, h int) 
 	case "markdown":
 		width := max(w-3, 4)
 		ql.textX, ql.textY, ql.textW, ql.bodyRows = 1, bodyTop, width, bodyRows
-		mk := quickLookMDKey{gen: ql.mdGen, res: r, width: width, rows: bodyRows, look: ql.lookKey, open: ql.mdOpen}
-		if ql.mdKey != mk || ql.mdLines == nil {
-			ql.mdLines, ql.mdKey = m.quickLookMDLayout(l, r, width, ql.mdOpen), mk
-		}
 		if q := ql.copy; q != nil && q.md != nil {
-			if q.w == width && q.h == bodyRows {
+			if q.res == r && q.w == width && q.h == bodyRows {
 				m.drawQuickLookMDCopy(c, q, 1, bodyTop)
 				break
 			}
 			m.QuickLookCopyEnd()
+		}
+		mk := quickLookMDKey{gen: ql.mdGen, res: r, width: width, rows: bodyRows, look: ql.lookKey, open: ql.mdOpen}
+		if ql.mdKey != mk || ql.mdLines == nil {
+			ql.mdLines, ql.mdKey = m.quickLookMDLayout(l, r, width, ql.mdOpen), mk
 		}
 		from := scrollTo(len(ql.mdLines))
 		for i := 0; i < bodyRows && from+i < len(ql.mdLines); i++ {
@@ -1436,7 +1463,7 @@ func (m *OS) quickLookHints(closeKey string) []overlay.Hint {
 			}
 			return appendHint(h, closeKey, "close")
 		}
-		if ql.walked || ql.free {
+		if ql.walked || ql.free && ql.target.result == nil {
 			h = appendHint(h, firstTableKey(reg, tbl, "parent"), "folder")
 		}
 		if ql.res != nil && ql.res.table != nil {
@@ -1479,7 +1506,7 @@ func (m *OS) quickLookHints(closeKey string) []overlay.Hint {
 			}
 			h = appendHint(h, firstTableKey(reg, tbl, "wrap"), wrap)
 			h = appendHint(h, firstTableKey(reg, tbl, "go_to"), "go to line")
-			if ql.target.host == "" {
+			if ql.target.host == "" && ql.target.path != "" {
 				h = appendHint(h, firstTableKey(reg, tbl, "open_editor"), "editor")
 			}
 			h = appendHint(h, firstTableKey(reg, tbl, config.ActionCopyMode), "copy mode")

@@ -7,7 +7,6 @@ import (
 	"regexp"
 	"strconv"
 	"testing"
-	"time"
 
 	"github.com/Gaurav-Gosain/tuitest"
 )
@@ -88,7 +87,7 @@ func TestPaneMouseReportEncoding(t *testing.T) {
 				body := "stty raw -echo min 0 time 40\n" +
 					"printf '" + step.modes + "'\n" +
 					"printf 'MOUSE%sREADY\\r\\n' " + step.name + "\n" +
-					"cat > " + out + "\n" +
+					paneProbeCommand(t, out) +
 					"printf '\\033[?1000l\\033[?1005l\\033[?1006l\\033[?1015l'\n" +
 					"stty sane\n" +
 					"echo " + splitMarker("PROBEDONE"+step.name) + "\n"
@@ -102,6 +101,7 @@ func TestPaneMouseReportEncoding(t *testing.T) {
 				for _, x := range cols {
 					mouseClick(t, term, col+x, row, tuitest.MouseLeft, 0)
 				}
+				sendRaw(t, term, paneProbeEnd)
 				if err := term.WaitForText("PROBEDONE"+step.name, shellTimeout); err != nil {
 					t.Fatalf("the %s probe never finished: %v\n%s", step.name, err, term.Snapshot())
 				}
@@ -149,5 +149,3 @@ func reportRow(encoding string, raw []byte) (int, bool) {
 		return int(raw[5]) - 33, true
 	}
 }
-
-var _ = time.Second

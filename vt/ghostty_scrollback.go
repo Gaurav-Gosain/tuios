@@ -48,6 +48,7 @@ func (t *GhosttyTerminal) clearHistoryLocked() {
 	}
 	t.releaseAnchorLocked()
 	t.historyBase += int64(t.mainSbLen)
+	t.historyEpoch++
 	t.semanticMarkers.AdjustForScrollbackTrim(t.mainSbLen)
 	t.mainSbLen, t.historyStart = 0, 0
 }

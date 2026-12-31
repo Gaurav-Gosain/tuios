@@ -113,14 +113,24 @@ func printPrompt(out, errs io.Writer, raw json.RawMessage, jsonOut bool) error {
 	if err := jsonx.Unmarshal(raw, &res); err != nil {
 		return errfmt.Errorf("failed to parse response: %w", err)
 	}
+	write := func(s string) error {
+		if _, err := fmt.Fprintln(out, s); err != nil {
+			return errfmt.Errorf("TUIOS cannot write the prompt result (%w). Check the output file and try again", err)
+		}
+		return nil
+	}
 	if jsonOut {
 		var fields map[string]any
 		if err := jsonx.Unmarshal(raw, &fields); err != nil {
 			return errfmt.Errorf("failed to parse response: %w", err)
 		}
 		delete(fields, "type")
-		if b, err := json.MarshalIndent(fields, "", "  "); err == nil {
-			_, _ = fmt.Fprintln(out, jsonSafe(string(b)))
+		b, err := json.MarshalIndent(fields, "", "  ")
+		if err != nil {
+			return errfmt.Errorf("TUIOS cannot encode the prompt result (%w). Try again without --json", err)
+		}
+		if err := write(jsonSafe(string(b))); err != nil {
+			return err
 		}
 	}
 	if res.Status == session.PromptAnswered {
@@ -128,13 +138,15 @@ func printPrompt(out, errs io.Writer, raw json.RawMessage, jsonOut bool) error {
 			return nil
 		}
 		for _, id := range res.IDs {
-			fmt.Fprintln(out, id)
+			if err := write(id); err != nil {
+				return err
+			}
 		}
 		switch {
 		case res.Other != "":
-			fmt.Fprintln(out, res.Other)
+			return write(res.Other)
 		case res.IDs == nil:
-			fmt.Fprintln(out, res.Value)
+			return write(res.Value)
 		}
 		return nil
 	}

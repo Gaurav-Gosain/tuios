@@ -45,6 +45,7 @@ func (m *OS) QuickLookOnFolder() bool { return m.quickLook.quickLookOnFolder() }
 func (m *OS) quickLookWalk(t quickLookTarget, want string) tea.Cmd {
 	ql := &m.quickLook
 	m.quickLookStartWalk()
+	t.source, ql.wantLine = false, 0
 	cmd := m.quickLookShow(t)
 	ql.inside = true
 	ql.dirWant = want
@@ -104,6 +105,14 @@ func (m *OS) QuickLookRevealInRail() tea.Cmd {
 		if ql.dirSel >= 0 && ql.dirSel < len(ql.res.folder.Entries) {
 			name = ql.res.folder.Entries[ql.dirSel].Name
 		}
+	}
+	railHost := m.AttachedHost
+	if w := m.windowByID(m.filesView.Origin); !ql.free && w != nil && w.Host != "" {
+		railHost = w.Host
+	}
+	if railHost != t.host {
+		m.ShowNotification("The sidebar uses a different machine. Open Files on the machine that shows the preview.", "info", m.Settings.NotificationDuration)
+		return nil
 	}
 	if ql.free {
 		if m.filesView.Host != "" || m.AttachedHost != "" || !m.OpenFileView(dir) {
@@ -185,6 +194,20 @@ func (m *OS) drawQuickLookDir(c *ckCanvas, pal *chromekit.Palette, r *quickLookR
 		}
 		c.draw(0, y, right, m.sidebarFileRow(fileRowSpec{Kind: sidebarRowFileEntry, Name: e.Name, Dir: e.Dir, Icon: e.Icon}, right, pal, st))
 		if st, ok := ql.dirStats[e.Name]; cols && ok && st.known {
+			if st.mtime > 0 {
+				stamp := time.UnixMilli(st.mtime)
+				age := now.Sub(stamp)
+				step := time.Minute
+				if age >= 24*time.Hour {
+					step = 24 * time.Hour
+				} else if age >= time.Hour {
+					step = time.Hour
+				}
+				next := stamp.Add((max(age/step, 0) + 1) * step)
+				if ql.dirExpires.IsZero() || next.Before(ql.dirExpires) {
+					ql.dirExpires = next
+				}
+			}
 			c.textR(w-1, y, ckSeg{t: agentElapsed("file", st.mtime*int64(time.Millisecond), now), fg: pal.FgMute})
 			if !st.dir {
 				c.textR(w-2-quickLookDirAgeW, y, ckSeg{t: units.Bytes(st.size), fg: pal.FgMute})
@@ -223,12 +246,15 @@ func (m *OS) quickLookFolderClick(x, y int) (tea.Cmd, bool) {
 
 func (m *OS) quickLookDirStatsRead() tea.Cmd {
 	ql := &m.quickLook
-	if !ql.quickLookOnFolder() || ql.dirStatOut {
+	if !ql.quickLookOnFolder() {
 		return nil
 	}
 	r := ql.res
 	if ql.dirStatsFor != r {
 		ql.dirStats, ql.dirStatsFor, ql.dirStatFailed = nil, r, false
+	}
+	if ql.dirStatOut {
+		return nil
 	}
 	innerW, bodyH := m.quickLookSize()
 	if ql.dirStatFailed || innerW < quickLookDirColsMin {

@@ -254,7 +254,7 @@ func (d *Daemon) fireAgentStateHook(sess *Session, ev SessionEvent) {
 		if d.findTUIClient(sessionID) == nil {
 			return false
 		}
-		if d.sessionHostFocus(sessionID) == HostFocusUnfocused {
+		if !d.sessionShown(sessionID) {
 			return false
 		}
 		live := d.manager.GetSessionByID(sessionID)

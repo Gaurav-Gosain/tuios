@@ -292,6 +292,17 @@ func (s *Store) set(name, data string, appendTo bool, owner Owner, change Filter
 	if len(data) > s.maxBytes {
 		return Buffer{}, errfmt.Errorf("%w: %d bytes, the cap is %d", ErrTooLarge, len(data), s.maxBytes)
 	}
+	if name == "" && len(data) > s.maxBytes-s.bytes {
+		room := s.maxBytes
+		for _, b := range s.bufs {
+			if !b.Automatic {
+				room -= len(b.Data)
+			}
+		}
+		if len(data) > room {
+			return Buffer{}, ErrTooLarge
+		}
+	}
 	b := Buffer{Name: name, Data: data, Created: time.Now(), Owner: owner, Version: newVersion()}
 	if idx >= 0 {
 		s.remove(idx)

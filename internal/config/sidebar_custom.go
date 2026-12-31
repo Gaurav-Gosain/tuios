@@ -159,6 +159,10 @@ func validateSidebarCustom(cfg *UserConfig, result *ValidationResult) {
 	if !placed && custom.HasCommand() {
 		warn("command", `a command is set but "custom" is not in appearance.sidebar.sections, so it never runs`)
 	}
+	validateSidebarSource(custom, warn)
+}
+
+func validateSidebarSource(custom SidebarCustomConfig, warn func(string, string)) {
 	if s := strings.TrimSpace(custom.Source); s != "" && !strings.EqualFold(s, custom.ResolvedSource()) {
 		warn("source", fmt.Sprintf("source %q is not one of %s. The section reads text", s, strings.Join(SidebarCustomSources(), ", ")))
 	}
@@ -168,7 +172,7 @@ func validateSidebarCustom(cfg *UserConfig, result *ValidationResult) {
 	}
 	if custom.ResolvedSource() == SidebarCustomSourceStream {
 		if r := strings.TrimSpace(custom.Refresh); r != "" && r != "once" {
-			warn("refresh", fmt.Sprintf("refresh %q has no effect on a stream source: the stream writes a row set when its rows change", r))
+			warn("refresh", fmt.Sprintf("The stream ignores refresh %q. Remove the refresh setting.", r))
 		}
 		return
 	}

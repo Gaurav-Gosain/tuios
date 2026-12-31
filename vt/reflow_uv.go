@@ -333,7 +333,7 @@ func (g *grid) loadUVPlan(p *uvReflowPlan, top, total, width, height int) {
 	*g = next
 }
 
-func (s *screen) reflowUV(width, height int, bottom bool, phantom *bool, prompt int, marks *SemanticMarkerList, wantRemap bool) (remap func(abs int) int) {
+func (s *screen) reflowUV(width, height int, bottom bool, phantom *bool, prompt int, marks *SemanticMarkerList, wantRemap bool, positions []uv.Position) (remap func(abs int) int) {
 	sb := s.scrollback
 	n0 := sb.Len()
 	h0 := s.buf.Height()
@@ -425,6 +425,7 @@ func (s *screen) reflowUV(width, height int, bottom bool, phantom *bool, prompt 
 	taken := len(rows)
 	savR, savC := p.locate(screenRow+s.saved.Y, s.saved.X)
 	marks.remapFrom(from, taken, width, p.locate)
+	remapPositions(positions, from, taken, width, p.locate)
 	if wantRemap {
 		rowLine := slices.Clone(p.src.rowLine)
 		rowStart := slices.Clone(p.src.rowStart)

@@ -141,9 +141,12 @@ type actionRow struct {
 }
 
 func loadActions() ([]actionRow, *config.UserConfig, error) {
-	cfg, err := config.LoadUserConfig()
+	cfg, err := config.LoadExistingUserConfig()
 	if err != nil {
 		return nil, nil, errfmt.Errorf("failed to read config.toml: %w", err)
+	}
+	if cfg == nil {
+		cfg = config.DefaultConfig()
 	}
 	return actionRows(cfg), cfg, nil
 }
@@ -291,11 +294,11 @@ func newActionsRunCommand() *cobra.Command {
 				given[k] = v
 			}
 			a, user := cfg.UserActionFor(r.Action)
+			if err := checkActionValues(a, r.Name, given); err != nil {
+				return err
+			}
 			if dry {
 				return dryRunAction(f, window, cfg, r, given)
-			}
-			if !user && len(given) > 0 {
-				return errfmt.Errorf("the action %s takes no arguments", r.Name)
 			}
 			t, err := dialSessionTarget(f.session)
 			if err != nil {
@@ -337,6 +340,21 @@ func newActionsRunCommand() *cobra.Command {
 	cmd.Flags().StringVarP(&window, "window", "w", "", "With --dry-run, the pane whose facts fill the placeholders (default: the focused pane)")
 	cmd.Flags().BoolVar(&dry, "dry-run", false, "Print what the action would run, and run nothing")
 	return cmd
+}
+
+func checkActionValues(a config.UserAction, name string, given map[string]string) error {
+	names := a.ArgNames()
+	for k, v := range given {
+		if !slices.Contains(names, k) {
+			return errfmt.Errorf("the action %s has no argument %s. Remove %s or check the argument name", name, k, k)
+		}
+		checked, err := a.CheckArg(k, v)
+		if err != nil {
+			return err
+		}
+		given[k] = checked
+	}
+	return nil
 }
 
 func typedArgs(a config.UserAction, values map[string]string) map[string]any {

@@ -187,7 +187,7 @@ func TestChromeLooksAndFooters(t *testing.T) {
 				}
 				s := term.Screen()
 				saveArtifact(t, term, dir, st.name)
-				savePNG(t, s, host, dir, st.name)
+				saveChromePNG(t, s, host, dir, st.name)
 
 				titleRow := rowWith(s, st.want[0])
 				var x0, x1 int
@@ -208,8 +208,7 @@ func TestChromeLooksAndFooters(t *testing.T) {
 				if st.name == "palette" {
 					checkPaletteCount(t, term, s, colour)
 				}
-				sendKeys(t, term, st.close...)
-				waitGone(t, term, st.name, st.want[0])
+				closeAndWait(t, term, st.name, st.want[0], st.close...)
 			}
 			if colour {
 				checkScrim(t, term, base, run.look, host)
@@ -217,6 +216,20 @@ func TestChromeLooksAndFooters(t *testing.T) {
 			t.Logf("frames in %s", dir)
 		})
 	}
+}
+
+func saveChromePNG(t *testing.T, s tuitest.Screen, host *shot.Palette, dir, name string) {
+	t.Helper()
+	grid := screenGrid(s, host)
+	if os.Getenv("TUIOS_E2E_FRAMES") != "" || os.Getenv("TUIOS_E2E_QA") != "" {
+		saveGridPNG(t, grid, dir, name)
+		return
+	}
+	t.Cleanup(func() {
+		if t.Failed() {
+			saveGridPNG(t, grid, dir, name)
+		}
+	})
 }
 
 func isLight(c color.Color) bool {
@@ -451,7 +464,7 @@ func checkScrim(t *testing.T, term *tuitest.Terminal, base string, look chromeLo
 	s = term.Screen()
 	dir := artifactDir(t)
 	saveArtifact(t, term, dir, "palette-dimmed")
-	savePNG(t, s, host, dir, "palette-dimmed")
+	saveChromePNG(t, s, host, dir, "palette-dimmed")
 	after := s.Cell(col, row)
 	groundAt := groundOutsidePalette(t, term, s, rows)
 	groundBefore := closed[groundAt[1]][groundAt[0]]

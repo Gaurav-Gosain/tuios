@@ -188,6 +188,8 @@ func (m *OS) applyReviewPage(msg ReviewPageMsg) {
 		return
 	}
 	if msg.Err != nil {
+		r.pages[k] = reviewPageStale
+		m.reviewNotify("Review could not load these lines. Move the cursor to try again.", "warning", m.Settings.NotificationDuration)
 		return
 	}
 	r.reviewPagedLines(f)

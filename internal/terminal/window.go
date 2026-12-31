@@ -323,6 +323,7 @@ type Window struct {
 	renderCostNanos atomic.Int64
 
 	queuedBytes atomic.Int64
+	outputRoom  atomic.Pointer[chan struct{}]
 	lagReport   atomic.Pointer[func()]
 	lagSent     atomic.Bool
 	drawnReport atomic.Pointer[func(seq int64)]
@@ -337,6 +338,10 @@ type Window struct {
 	streamChunk atomic.Bool
 
 	streamOwnsSize atomic.Bool
+
+	selectionMu     sync.Mutex
+	selection       *selectionReflow
+	selectionShared bool
 
 	lastScrollbackLen atomic.Int64
 
@@ -473,7 +478,8 @@ type Window struct {
 	Recording bool
 	// Logging is set while the daemon sends this pane's output to a file or
 	// a command (pipe-pane). The title carries a badge.
-	Logging bool
+	Logging                 bool
+	ResultID, ResultSummary string
 
 	KittyPassthroughFunc func(cmd *vt.KittyCommand, rawData []byte)
 	SixelPassthroughFunc func(cmd *vt.SixelCommand, cursorX, cursorY, absLine int)

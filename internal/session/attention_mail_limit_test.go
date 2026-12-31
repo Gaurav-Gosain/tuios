@@ -119,3 +119,21 @@ func TestASessionKeepsItsOnlyMail(t *testing.T) {
 		}
 	}
 }
+
+func TestNewMailWakesSnoozedThreadWithSameSubject(t *testing.T) {
+	for _, subject := range []string{"Build", "Build failed"} {
+		a, _, _ := lifecycleStore(t)
+		msg := AgentMessage{Kind: agentMsgDirect, ID: 4, ThreadID: 4, Session: "work", From: "w1", To: AgentInboxHuman, Subject: "Build", Text: "Started"}
+		a.noteMail(msg)
+		first := openItems(t, a)[0]
+		if err := snooze(t, a, first.ID, SnoozeUntilChange); err != nil {
+			t.Fatal(err)
+		}
+		msg.ID, msg.ReplyTo, msg.Subject, msg.Text = 5, 4, subject, "Failed"
+		a.noteMail(msg)
+		items := openItems(t, a)
+		if len(items) != 1 || items[0].ID != first.ID || items[0].Count != 2 || items[0].Summary != subject {
+			t.Errorf("Expected both messages in the open thread. Got %v", items)
+		}
+	}
+}

@@ -379,3 +379,45 @@ func TestApplyUserHooksCarriesBothSpellings(t *testing.T) {
 		t.Error("a nil user config produced a hook table")
 	}
 }
+
+func TestStreamFocusAllowsAlertsFromAnotherPane(t *testing.T) {
+	d, sp := startTestDaemonWith(t, &DaemonConfig{
+		Hooks:       map[string]any{string(hooks.AfterAgentState): "true"},
+		AgentAlerts: &config.AgentAlertsConfig{SettleSeconds: new(0), SuppressFocused: new(true)},
+	})
+	rec := &hookRecorder{}
+	d.hooks.SetRunner(rec.add)
+	sess, first, second := twoWindowSession(t, d, "work")
+	attachTUI(t, sp, "work")
+	if err := sess.FocusDaemonWindow(first); err != nil {
+		t.Fatal(err)
+	}
+	cs := d.findTUIClient(sess.ID)
+	if cs == nil {
+		t.Fatal("The test client did not attach")
+	}
+	msg, err := NewMessage(MsgClientFocus, &ClientFocusPayload{Focused: false})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := d.handleClientFocus(cs, msg); err != nil {
+		t.Fatal(err)
+	}
+	if d.sessionHostFocus(sess.ID) != HostFocusUnfocused || sess.GetState().FocusedWindowID != first {
+		t.Fatal("The client must lose focus while the first pane is selected")
+	}
+	w, _ := findWindowState(sess.GetState(), second)
+	ps := &paneStream{d: d, sess: sess, window: second, pty: sess.GetPTY(w.PTYID), subID: "viewer"}
+	if err := ps.show([]byte{2}); err != nil {
+		t.Fatal(err)
+	}
+	if d.sessionHostFocus(sess.ID) != HostFocusFocused || !sess.paneHasFocus(second) || sess.paneHasFocus(first) {
+		t.Error("Only the second pane should have focus")
+	}
+	c := dialVerb(t, sp)
+	setAgentState(t, c, "work", first, "working", "", "")
+	setAgentState(t, c, "work", first, "done", "", "Finished")
+	if got := rec.await(t, hooks.AfterAgentState, 1)[0]; got.AgentState != "done" {
+		t.Fatalf("Expected the hook for done. Got %v", got)
+	}
+}

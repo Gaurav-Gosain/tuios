@@ -68,6 +68,7 @@ func TestWindowModeIndicator(t *testing.T) {
 
 func windowModeIndicatorAt(t *testing.T, depth string, env []string) {
 	t.Run("bar", func(t *testing.T) {
+		t.Parallel()
 		term, marker, _ := wmiStart(t, "bar", env)
 		leaveTerminalMode(t, term)
 		stayTrue(t, "the marker keeps its colour in window mode under bar", time.Second, func() (bool, string) {
@@ -83,6 +84,7 @@ func windowModeIndicatorAt(t *testing.T, depth string, env []string) {
 	})
 
 	t.Run("border", func(t *testing.T) {
+		t.Parallel()
 		term, _, termBorder := wmiStart(t, "border", env)
 		leaveTerminalMode(t, term)
 		waitUntil(t, "the focused border to wear the mode pill's window mode colour", uiTimeout, func() (bool, string) {
@@ -100,6 +102,7 @@ func windowModeIndicatorAt(t *testing.T, depth string, env []string) {
 	})
 
 	t.Run("tint", func(t *testing.T) {
+		t.Parallel()
 		term, marker, _ := wmiStart(t, "tint", env)
 		leaveTerminalMode(t, term)
 		waitUntil(t, "the marker to dim in window mode", uiTimeout, func() (bool, string) {

@@ -1244,23 +1244,33 @@ func (ps *paneStream) show(payload []byte) *verbError {
 }
 
 func (ps *paneStream) setShownLocked(v byte) {
+	if v != 2 && ps.shownSess == nil {
+		ps.shown = v
+		return
+	}
+	home, moved := ps.updateViewerFocus(v)
+	if v == 2 && ps.d.mayActAsHuman(ps.cs) {
+		home.noteViewerLooked(ps.window, moved)
+	}
+}
+
+func (ps *paneStream) updateViewerFocus(v byte) (*Session, bool) {
+	ps.d.hostFocusMu.Lock()
+	defer ps.d.hostFocusMu.Unlock()
 	home := ps.home()
 	moved := v == 2 && (ps.shown != 2 || ps.shownSess != home)
-	if ps.shownSess != nil && (v != 2 || moved) {
-		ps.d.setViewerFocus(ps.shownSess, ps.subID, "")
-		ps.shownSess = nil
+	if ps.shownSess != nil && ps.shownSess != home {
+		ps.d.setViewerFocusLocked(ps.shownSess, ps.subID, "")
 	}
 	ps.shown = v
 	if v != 2 {
-		return
-	}
-	if moved {
+		ps.d.setViewerFocusLocked(home, ps.subID, "")
+		ps.shownSess = nil
+	} else if moved {
 		ps.shownSess = home
-		ps.d.setViewerFocus(home, ps.subID, ps.window)
+		ps.d.setViewerFocusLocked(home, ps.subID, ps.window)
 	}
-	if ps.d.mayActAsHuman(ps.cs) {
-		home.noteViewerLooked(ps.window, moved)
-	}
+	return home, moved
 }
 
 func (ps *paneStream) home() *Session {

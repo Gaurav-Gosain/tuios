@@ -62,6 +62,7 @@ type filesSide struct {
 	want           string
 	gen            uint64
 	loading        bool
+	refreshOnError bool
 	loadingAt      time.Time
 	pageTotal      int
 	filterEdited   bool
@@ -304,6 +305,8 @@ func (m *OS) HandleFilesList(msg filesListMsg) tea.Cmd {
 	if !e.open || s == nil || msg.gen != s.gen {
 		return nil
 	}
+	refresh := s.refreshOnError
+	s.refreshOnError = false
 	if s.homeIfMissing {
 		s.homeIfMissing = false
 		if msg.l.Err != "" {
@@ -312,6 +315,10 @@ func (m *OS) HandleFilesList(msg filesListMsg) tea.Cmd {
 	}
 	s.loading = false
 	e.gen++
+	if msg.l.Err != "" && refresh && s.Dir != "" {
+		s.Err = msg.l.Err
+		return m.filesReadSide(s, s.Dir, "")
+	}
 	if msg.l.Err != "" && len(s.Entries) > 0 {
 		s.Err = msg.l.Err
 		return nil
@@ -337,6 +344,9 @@ func (m *OS) HandleFilesList(msg filesListMsg) tea.Cmd {
 	if s.Dir == "" {
 		s.Dir = s.want
 	}
+	if c := e.change; c.side == s.id && c.host == m.filesHostOf(s) && c.dir == s.Dir && c.lostTarget(s.fileListing) {
+		e.change = filesChange{}
+	}
 	if msg.home != "" {
 		s.home = msg.home
 	}
@@ -354,7 +364,7 @@ func (m *OS) HandleFilesList(msg filesListMsg) tea.Cmd {
 	if moved {
 		s.cursor, s.scroll = 0, 0
 		s.marks = nil
-		s.landed = nil
+		s.landed, s.settle = nil, 0
 	} else if pick == "" {
 		pick = keep
 	}
@@ -846,11 +856,11 @@ func (m *OS) FilesToggleLook() tea.Cmd {
 }
 
 func (m *OS) filesLookTarget() (quickLookTarget, bool) {
-	en, _, ok := m.filesCursorEntry()
+	en, info, ok := m.filesCursorEntry()
 	if !ok {
 		return quickLookTarget{}, false
 	}
-	t := quickLookTarget{path: m.filesJoin(en.Name), name: en.Name, dir: en.Dir}
+	t := quickLookTarget{path: m.filesJoin(en.Name), name: en.Name, dir: en.Dir || info.LinkKind == "dir"}
 	host := m.filesCur().host
 	switch {
 	case host != "" && m.AttachedHost != "" && host != m.AttachedHost:

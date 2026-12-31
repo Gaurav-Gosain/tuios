@@ -2,6 +2,8 @@ package config
 
 import (
 	"fmt"
+	"maps"
+	"math"
 	"reflect"
 	"slices"
 	"strings"
@@ -11,8 +13,9 @@ import (
 )
 
 type tomlEdit struct {
-	lines []string
-	crlf  bool
+	lines          []string
+	crlf           bool
+	noFinalNewline bool
 }
 
 type docHeader struct {
@@ -37,7 +40,11 @@ type docScan struct {
 
 func newTOMLEdit(data []byte) *tomlEdit {
 	s := string(data)
-	e := &tomlEdit{crlf: strings.Contains(s, "\r\n")}
+	crlf := strings.Count(s, "\r\n")
+	e := &tomlEdit{
+		crlf:           crlf > 0 && crlf == strings.Count(s, "\n"),
+		noFinalNewline: s != "" && !strings.HasSuffix(s, "\n"),
+	}
 	if e.crlf {
 		s = strings.ReplaceAll(s, "\r\n", "\n")
 	}
@@ -47,6 +54,9 @@ func newTOMLEdit(data []byte) *tomlEdit {
 
 func (e *tomlEdit) bytes() []byte {
 	s := joinLines(e.lines)
+	if e.noFinalNewline {
+		s = strings.TrimSuffix(strings.TrimSuffix(s, "\n"), "\r")
+	}
 	if e.crlf {
 		s = strings.ReplaceAll(s, "\n", "\r\n")
 	}
@@ -220,6 +230,9 @@ func (e *tomlEdit) setLeaf(path []string, v any) {
 		if k.comment != "" {
 			line += " " + k.comment
 		}
+		if strings.HasSuffix(e.lines[k.end-1], "\r") {
+			line += "\r"
+		}
 		e.splice(k.start, k.end, []string{line})
 		return
 	}
@@ -254,6 +267,19 @@ func (e *tomlEdit) setLeaf(path []string, v any) {
 		}
 		e.splice(at, at, []string{line})
 		return
+	}
+	for _, k := range slices.Backward(d.keys) {
+		if k.inArray || len(k.path) <= len(parent) || !slices.Equal(k.path[:len(parent)], parent) {
+			continue
+		}
+		start := 0
+		if k.header >= 0 {
+			start = len(d.headers[k.header].path)
+		}
+		if start < len(parent) {
+			e.splice(k.end, k.end, []string{dottedKey(parent[start:]) + "." + line})
+			return
+		}
 	}
 	e.appendBlock(append([]string{"[" + dottedKey(parent) + "]"}, line))
 }
@@ -451,7 +477,23 @@ func editFile(data []byte, changes []configChange) (out []byte, want map[string]
 	}
 	out = e.bytes()
 	got, perr := parseLayer(out)
-	return out, want, perr == nil && reflect.DeepEqual(got, want), nil
+	return out, want, perr == nil && sameTOMLValue(got, want), nil
+}
+
+func sameTOMLValue(a, b any) bool {
+	switch x := a.(type) {
+	case map[string]any:
+		y, ok := b.(map[string]any)
+		return ok && (x == nil) == (y == nil) && maps.EqualFunc(x, y, sameTOMLValue)
+	case []any:
+		y, ok := b.([]any)
+		return ok && (x == nil) == (y == nil) && slices.EqualFunc(x, y, sameTOMLValue)
+	case float64:
+		y, ok := b.(float64)
+		return ok && (x == y || math.IsNaN(x) && math.IsNaN(y))
+	default:
+		return reflect.DeepEqual(a, b)
+	}
 }
 
 func shadowEntry(m map[string]any, path []string) {

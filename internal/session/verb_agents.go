@@ -361,6 +361,7 @@ type sendAgentMessageParams struct {
 	Select      string      `json:"select"`
 	Confirm     string      `json:"confirm"`
 	raw         json.RawMessage
+	digest      string
 }
 
 func (d *Daemon) sendAgentMessageSelect(cs *connState, p sendAgentMessageParams) (any, *verbError) {
@@ -484,7 +485,7 @@ func (d *Daemon) sendAgentMessage(cs *connState, p sendAgentMessageParams, fromA
 		msg.Origin = AgentOriginLink
 		msg.OriginHost = printableClaim(p.FromHost, agentMsgMaxHostName)
 		msg.OriginLink = cs.linkPeer
-		msg.DeliveryID = p.DeliveryID
+		msg.DeliveryID, msg.DeliveryDigest = p.DeliveryID, p.digest
 		if p.From == AgentInboxHuman {
 			msg.From, msg.FromLabel = AgentInboxHuman, AgentInboxHuman
 		} else {
@@ -629,9 +630,17 @@ func (d *Daemon) sendAgentMessage(cs *connState, p sendAgentMessageParams, fromA
 		}
 	}
 
-	out := map[string]any{
+	out := sentMailReply(sess.Name(), stored)
+	if wait != nil {
+		out["wait"] = wait
+	}
+	return out, nil
+}
+
+func sentMailReply(session string, stored AgentMessage) map[string]any {
+	return map[string]any{
 		"type":             "agent_message_sent",
-		"session":          sess.Name(),
+		"session":          session,
 		"message_id":       stored.ID,
 		"kind":             stored.Kind,
 		"to":               stored.To,
@@ -648,10 +657,6 @@ func (d *Daemon) sendAgentMessage(cs *connState, p sendAgentMessageParams, fromA
 		"held":             stored.Held,
 		"held_for":         stored.HeldFor,
 	}
-	if wait != nil {
-		out["wait"] = wait
-	}
-	return out, nil
 }
 
 func (d *Daemon) verbReleaseAgentMessage(cs *connState, params json.RawMessage) (any, *verbError) {
@@ -676,7 +681,7 @@ func (d *Daemon) verbReleaseAgentMessage(cs *connState, params json.RawMessage) 
 	if _, ok := d.humanNonceFor(p.HumanNonce, sess.ID, cs); !ok {
 		return nil, nonceScopeError("release-agent-message")
 	}
-	held, ok := d.agents.takeHeld(sess.ID, p.ID)
+	held, ok := d.agents.pendingHeld(sess.ID, p.ID)
 	if !ok {
 		return nil, verbErrParamCmd(ErrVerbInvalidParams, "no held message has id "+strconv.FormatUint(p.ID, 10)+" in this session", "id", "tuios read-agent-messages -w human", "The message may already have been passed on, or dropped from the ring. Only a message marked held can be released.")
 	}
@@ -700,16 +705,18 @@ func (d *Daemon) verbReleaseAgentMessage(cs *connState, params json.RawMessage) 
 	if out.ReplyTo > d.agents.highestID() {
 		out.ReplyTo = 0
 	}
-	stored, sent := d.sendMail(sess, out)
+	out.Session = sess.Name()
+	stored, sent := d.agents.sendWithHeld(sess.ID, out, &held)
 	if !sent {
-		return nil, noMailboxError(sess)
+		if out.To != "" && !d.agents.closedInboxAt(sess.ID, out.To).IsZero() {
+			return nil, verbErrParam(ErrVerbWindowNotFound, "The pane closed. The message remains on hold.", "id", "Check the Inbox.")
+		}
+		return nil, invalidParam("id", "The message is no longer on hold. Check the Inbox.")
 	}
 	d.broadcastToSession(sess.ID, MsgAgentMail, &AgentMailPayload{Message: stored}, "")
 	d.events.publish(streamEvent{Type: EventAgentMessage, Session: sess.Name(), Window: stored.To})
 	d.broadcastToSession(sess.ID, MsgAgentMail, &AgentMailPayload{ReadIDs: []uint64{held.ID}, ReadAt: held.ReadAt}, "")
-	if _, unread := d.agents.firstUnread(sess.ID, AgentInboxHuman, held.ThreadID); !unread {
-		d.attention.noteMailRead(sess.Name(), held.ThreadID)
-	}
+	d.refreshHumanMail(sess, map[uint64]bool{held.ThreadID: true})
 	return map[string]any{
 		"type":       "agent_message_released",
 		"session":    sess.Name(),
@@ -847,11 +854,7 @@ func (d *Daemon) verbReadAgentMessages(cs *connState, params json.RawMessage) (a
 				threads[m.ThreadID] = true
 			}
 		}
-		for thread := range threads {
-			if _, unread := d.agents.firstUnread(sess.ID, AgentInboxHuman, thread); !unread {
-				d.attention.noteMailRead(sess.Name(), thread)
-			}
-		}
+		d.refreshHumanMail(sess, threads)
 	}
 
 	return map[string]any{

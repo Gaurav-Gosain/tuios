@@ -140,6 +140,9 @@ func (d *Daemon) controlTurn(cs *connState, verb string, params json.RawMessage)
 			now.AgentHarness != w.AgentHarness || now.AgentSessionID != w.AgentSessionID || d.paneProtocol(w.ID) != protocol {
 			return inputHeld("the turn changed")
 		}
+		if resume && (now.AgentStateAt != w.AgentStateAt || now.AgentMessage != w.AgentMessage || !submit && !d.queueLimitEnded(sess, &now)) {
+			return inputHeld("the usage limit or prompt changed")
+		}
 		if id, ok := d.agentInFront(sess, now); !ok || id != pid {
 			return inputHeld(mailHeldGone)
 		}

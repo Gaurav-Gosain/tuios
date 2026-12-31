@@ -367,3 +367,11 @@ func TestAParentWithFewGrantsAnswersAQuestion(t *testing.T) {
 	result(t, ask(f.lead))
 	eventually(t, "the child reads the answer", 5*time.Second*testDeadlineScale, func() bool { return f.received() == "1" })
 }
+
+func TestLeadSkipsAntigravityRating(t *testing.T) {
+	f := newLeadFixture(t, "antigravity", "rating")
+	f.d.manager.grants.set(f.lead, new(agentChildGrants))
+	f.d.attention.parentFirst.Store(true)
+	result(t, f.answer(f.lead, "skip", f.promptID()))
+	eventually(t, "the child reads only the skip key", 5*time.Second*testDeadlineScale, func() bool { return f.received() == "0" })
+}

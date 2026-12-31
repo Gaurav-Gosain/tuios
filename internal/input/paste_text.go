@@ -29,6 +29,11 @@ func textFieldPaste(o *app.OS) func(string) tea.Cmd {
 				o.AccentPickerHexKey(r)
 			}
 		})
+	case o.QuickLookFree():
+		if o.QuickLookPromptOpen() {
+			return typed(func(s string) { o.QuickLookPromptKey("", s) })
+		}
+		return nil
 	case o.TransfersOwnsKeys(), o.ShowTapeReview:
 		return nil
 	case o.SidebarFocused && !o.PanelOwnsKeyboard():
@@ -47,6 +52,11 @@ func textFieldPaste(o *app.OS) func(string) tea.Cmd {
 				o.HelpScrollOffset = 0
 			}
 		})
+	}
+	if o.FilesViewPrompt() {
+		if stack := o.OverlayStack(); len(stack) > 0 && stack[len(stack)-1] == "files" {
+			return typed(o.FilesPromptType)
+		}
 	}
 	if paste, ok := settingsFieldPaste(o); ok {
 		return paste

@@ -82,6 +82,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 		*module = name
 	}
 	data := map[string]string{"Name": name, "Title": title(name), "Module": *module}
+	if *noTidy {
+		data["NoTidy"] = "true"
+	}
 	if err := write(dir, *kind, data); err != nil {
 		fmt.Fprintf(stderr, "new: %v\n", err)
 		return 1
@@ -98,7 +101,11 @@ func run(args []string, stdout, stderr io.Writer) int {
 				return 1
 			}
 		}
-		fmt.Fprintf(stdout, "Made %s. Run it:\n\n  cd %s && go run .\n", dir, dir)
+		if *noTidy {
+			fmt.Fprintf(stdout, "Made %s. Fetch the dependencies and run the app.\n\n  cd %s && go mod tidy && go run .\n", dir, dir)
+		} else {
+			fmt.Fprintf(stdout, "Made %s. Run it:\n\n  cd %s && go run .\n", dir, dir)
+		}
 	case "tml":
 		fmt.Fprintf(stdout, "Made %s. Run it:\n\n  cd %s && tuios tml run app.tml\n", dir, dir)
 	case "script":

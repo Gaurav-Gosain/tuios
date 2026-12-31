@@ -1339,7 +1339,7 @@ type KeybindingsConfig struct {
 	// appearance.prefix_repeat_time runs the action again without the leader.
 	// Unset is DefaultPrefixRepeat. An empty list turns repeat off for every
 	// action. A name that is no action does nothing.
-	Repeat           []string            `toml:"repeat,omitempty"`
+	Repeat           []string            `toml:"repeat,omitzero"`
 	WindowManagement map[string][]string `toml:"window_management"`
 	Workspaces       map[string][]string `toml:"workspaces"`
 	Layout           map[string][]string `toml:"layout"`

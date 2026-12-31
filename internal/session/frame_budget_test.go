@@ -745,3 +745,63 @@ func TestPasteHoldIsASafetyNet(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 }
+
+func TestReconnectKeepsOnlyUnsentInputBehindPaste(t *testing.T) {
+	const pane = "11111111-2222-3333-4444-555555555555"
+	large := bytes.Repeat([]byte("p"), 200<<10)
+	for _, tc := range []struct {
+		name          string
+		first, second []byte
+	}{
+		{"keys", []byte("A"), []byte("B")},
+		{"next paste", []byte("A"), large},
+		{"ping", large, []byte("B")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := NewTUIClient()
+			client, peer := net.Pipe()
+			c.conn = client
+			defer func() { _ = c.Close() }()
+			notice := make(chan string, 1)
+			c.OnPasteRefused(func(_ string, message string) { notice <- message })
+			c.inputHolds = map[string]*inputHold{pane: {}}
+			for _, data := range [][]byte{tc.first, tc.second, []byte("C")} {
+				if err := c.WritePTY(pane, data); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := peer.SetReadDeadline(time.Now().Add(5 * time.Second)); err != nil {
+				t.Fatal(err)
+			}
+			read := make(chan []byte, 1)
+			go func() {
+				defer func() { _ = peer.Close() }()
+				msg, err := ReadMessage(peer)
+				if err != nil {
+					read <- nil
+					return
+				}
+				_, data, _ := ParseBinaryPTYMessage(msg.Payload)
+				read <- data
+			}()
+			c.settlePaste(&pasteRecord{ptyID: pane})
+			if got := <-read; !bytes.Equal(got, tc.first) {
+				t.Fatalf("The first frame has %d bytes. Check the order of the frames.", len(got))
+			}
+			if tc.name == "ping" {
+				select {
+				case <-notice:
+				case <-time.After(2 * time.Second):
+					t.Error("The client did not report the lost ping. Check the paste notice.")
+				}
+			}
+			got := bytes.Join(c.TakeHeldInput()[pane], nil)
+			if !bytes.Equal(got, bytes.Join([][]byte{tc.second, []byte("C")}, nil)) {
+				t.Fatalf("The client kept %d bytes. Check for the last %d bytes.", len(got), len(tc.second)+1)
+			}
+			if len(c.TakeHeldInput()) != 0 {
+				t.Error("The client kept the same input twice. Check the queue.")
+			}
+		})
+	}
+}

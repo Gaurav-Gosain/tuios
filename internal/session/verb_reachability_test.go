@@ -50,6 +50,8 @@ var exampleOutcomes = map[string]exampleOutcome{
 	"daemon-upgrade#0":       {errCode: ErrVerbUpgradeRefused, why: "the fixture daemon has no tuios command line to exec"},
 	"trp-token-folders#0":    {errCode: ErrVerbInvalidParams, why: "the example token does not exist"},
 	"trp-token-revoke#0":     {errCode: ErrVerbInvalidParams, why: "the fixture holds no token with the id of the example"},
+	"report-result#0":        {errCode: ErrVerbForbidden, why: "only the local pane can report its result"},
+	"preview-result#0":       {errCode: ErrVerbNotHuman, why: "the caller has no attached client"},
 	"request-access#0":       {errCode: ErrVerbForbidden, why: "the fixture's caller is not in a tuios pane"},
 	"read-agent#0":           {errCode: ErrVerbNoTranscript, why: "the fixture's pane runs no agent"},
 	"read-agent#1":           {errCode: ErrVerbNoTranscript, why: "the fixture's pane runs no agent"},

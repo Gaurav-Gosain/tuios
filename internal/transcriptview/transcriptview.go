@@ -797,7 +797,11 @@ func (r *reader) finish(e *Entry) {
 			r.finishLong(e, raw)
 			break
 		}
-		e.Text, cut = r.clean(raw.text, TextMax)
+		limit := TextMax
+		if r.opts.marks && e.Role == RoleUser && e.Kind == KindText {
+			limit = rawTextMax
+		}
+		e.Text, cut = r.clean(raw.text, limit)
 		e.Truncated = raw.textCut || cut
 	case KindToolResult:
 		text := raw.text

@@ -93,7 +93,7 @@ func Run(src Source) error {
 	v.search = kit.Input{ID: idSearch, Name: "search", Icon: '/', Placeholder: "Find a role or a name"}
 	v.split = kit.Split{ID: idSplit, Ratio: 0.55, Reset: 0.55, Min: 24}
 	v.focus = idTree
-	link := &agent.Link{Post: func(ev ui.Event) { go host.Send(ev) }}
+	link := &agent.Link{Post: host.Send}
 	if ln, err := agent.ListenEnv(link); err == nil && ln != nil {
 		defer ln.Close()
 	}

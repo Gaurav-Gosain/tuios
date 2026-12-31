@@ -324,6 +324,7 @@ func (e *Editor) Update(ev ui.Event) ui.Action {
 		e.mouse(ev.Mouse)
 		e.checkSide()
 	case ui.PasteEvent:
+		preview, _ := e.side.(*pasted)
 		switch {
 		case e.wish.look:
 			e.note = decideNow
@@ -335,6 +336,8 @@ func (e *Editor) Update(ev ui.Event) ui.Action {
 			e.typing.f.insert(ev.Text)
 			e.typed()
 		case e.takesRows(ev.Text):
+		case preview != nil && preview.f != nil:
+			preview.f.insert(ev.Text)
 		case e.grid != nil && e.grid.f != nil:
 			e.grid.f.insert(ev.Text)
 			e.grid.typed()
@@ -399,9 +402,23 @@ func (e *Editor) key(ev ui.Event) {
 	}
 	e.leaving = false
 	if ev.Is("ctrl+s") {
-		if len(e.fixes) > 0 {
+		w, _ := e.side.(*whenPressed)
+		switch {
+		case e.wish.look:
+			e.note = decideNow
+		case e.pasting():
+			e.note = "Review the rows first. Press Enter to keep them."
+		case e.typing != nil:
+			e.endTyping(true)
+		case e.grid != nil && e.grid.f != nil:
+			e.grid.end(true)
+		case w != nil && w.f != nil:
+			w.keep()
+		case len(e.fixes) > 0:
 			e.mend(0)
-		} else {
+		case !e.Saved():
+			e.save()
+		case e.opt.Save != nil && e.doc != nil:
 			e.note = "Each change is saved for you."
 		}
 		return
@@ -434,6 +451,10 @@ func (e *Editor) key(ev ui.Event) {
 	case starting:
 		e.startKey(ev)
 	case trying:
+		if e.menu != nil && !ev.Is("f5") {
+			e.menuKey(ev)
+			return
+		}
 		if ev.Is("f5") {
 			e.try(false)
 			return
@@ -567,7 +588,12 @@ func (e *Editor) stepped(was *tml.Node) {
 
 func (e *Editor) listKey(ev ui.Event) {
 	n, cols := len(parts), e.geo.tileCols
+	rows := (n + 1) / 2
 	switch {
+	case e.geo.list.W == 0 && ev.Is("right", "l"):
+		e.listAt = min(n-1, e.listAt%rows+rows)
+	case e.geo.list.W == 0 && ev.Is("left", "h"):
+		e.listAt %= rows
 	case ev.Is("down", "j"):
 		e.listAt = min(e.listAt+cols, n-1)
 	case ev.Is("up", "k"):
@@ -649,7 +675,7 @@ func (e *Editor) menuKey(ev ui.Event) {
 	case ev.Is("down", "j", "tab"):
 		e.menu.at = (e.menu.at + 1) % n
 	case ev.Is("up", "k", "shift+tab"):
-		e.menu.at = (e.menu.at + n - 1) % n
+		e.menu.at = (max(0, e.menu.at) + n - 1) % n
 	case ev.Is("enter", "space"):
 		do := e.menu.items[max(e.menu.at, 0)].do
 		e.menu = nil
@@ -820,6 +846,14 @@ func (e *Editor) mouse(m ui.Mouse) {
 	if m.Action == ui.Press {
 		e.wish.on = false
 	}
+	if e.menu != nil && m.Action == ui.Wheel {
+		key := "down"
+		if m.Button == ui.WheelUp {
+			key = "up"
+		}
+		e.menuKey(ui.Event{Kind: ui.KeyEvent, Key: key})
+		return
+	}
 	if e.typing != nil && e.typeMouse(m) {
 		return
 	}
@@ -911,6 +945,15 @@ func (e *Editor) mouse(m ui.Mouse) {
 func abs(n int) int { return max(n, -n) }
 
 func (e *Editor) wheel(m ui.Mouse) {
+	if t := e.targetAt(m.X, m.Y); t != nil && t.id == "tile" && e.geo.list.W > 0 && e.geo.list.H-2 < len(parts) {
+		e.focus = onList
+		if m.Button == ui.WheelUp {
+			e.listAt = max(0, e.listAt-1)
+		} else {
+			e.listAt = min(len(parts)-1, max(e.listAt+1, e.geo.list.H-2))
+		}
+		return
+	}
 	if l, ok := e.side.(*pasted); ok {
 		l.top++
 		if m.Button == ui.WheelUp {

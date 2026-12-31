@@ -320,6 +320,9 @@ func (m *OS) findsLinksIn(screen vt.Terminal, w *terminal.Window) bool {
 			}
 			prev2, prev1 = prev1, c.Content
 		}
+		if prev1 == ":" || prev2 == ":" && prev1 == "/" {
+			return true
+		}
 	}
 	return false
 }
@@ -363,7 +366,7 @@ func rowHasScheme(row []kcell.Cell) bool {
 		}
 		prev2, prev1 = prev1, r
 	}
-	return false
+	return prev1 == ':' || prev2 == ':' && prev1 == '/'
 }
 
 func (m *OS) blankBody(w, h int) string {

@@ -95,3 +95,28 @@ func TestSettingsPageWritesFileKeysOnlyWhenItOwnsTheFile(t *testing.T) {
 		}
 	}
 }
+
+func TestSettingsShowExplicitZeroCounts(t *testing.T) {
+	cfg, err := config.ParseUserConfig([]byte("[ssh]\nmax_sessions = 0\nmax_handshakes = 0\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := &OS{UserConfig: cfg}
+	found := 0
+	for _, k := range config.FileKeys() {
+		if k.Path != "ssh.max_sessions" && k.Path != "ssh.max_handshakes" {
+			continue
+		}
+		found++
+		item, ok := m.fileKeyItem(k, k.Path)
+		if !ok || item.value(m) != "0" || !m.settingDiffers(&item) {
+			t.Errorf("%s does not show a resettable zero", k.Path)
+		}
+		if err := config.ResetFileKey(cfg, k.Path); err != nil || m.settingDiffers(&item) {
+			t.Errorf("%s did not reset: %v", k.Path, err)
+		}
+	}
+	if found != 2 {
+		t.Fatalf("found %d SSH counts", found)
+	}
+}

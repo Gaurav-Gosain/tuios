@@ -37,7 +37,8 @@ type fakeDaemon struct {
 	mu    sync.Mutex
 	main  int
 
-	silent atomic.Bool
+	silent    atomic.Bool
+	serveMain func(net.Conn)
 }
 
 func startFakeDaemon(t *testing.T) *fakeDaemon {
@@ -64,7 +65,12 @@ func startFakeDaemon(t *testing.T) *fakeDaemon {
 			}
 			d.mu.Lock()
 			d.main++
+			serve := d.serveMain
 			d.mu.Unlock()
+			if serve != nil {
+				go serve(c)
+				continue
+			}
 			if d.silent.Load() {
 				t.Cleanup(func() { _ = c.Close() })
 				continue

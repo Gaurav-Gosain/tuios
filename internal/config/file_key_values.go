@@ -22,7 +22,8 @@ func FileKeyValue(cfg *UserConfig, path string) (reflect.Value, bool) {
 }
 
 // FileKeyIsSet reports whether config.toml gives the key at path a value: a
-// pointer that is not nil, or a value that is not the zero value.
+// pointer that is not nil, a nonzero value, or a seeded SSH count. An
+// explicit zero disables the limit. Missing counts have nonzero defaults.
 func FileKeyIsSet(cfg *UserConfig, path string) bool {
 	v, ok := fileKeyRaw(cfg, path)
 	if !ok {
@@ -31,7 +32,7 @@ func FileKeyIsSet(cfg *UserConfig, path string) bool {
 	if v.Kind() == reflect.Pointer || v.Kind() == reflect.Interface {
 		return !v.IsNil()
 	}
-	return !v.IsZero()
+	return !v.IsZero() || path == "ssh.max_sessions" || path == "ssh.max_handshakes"
 }
 
 func fileKeyRaw(cfg *UserConfig, path string) (reflect.Value, bool) {
@@ -304,7 +305,11 @@ func ResetFileKey(cfg *UserConfig, path string) error {
 		return errfmt.Errorf("cannot reset %s: no configuration is loaded", path)
 	}
 	segs := SplitFileKey(path)
-	def, hasDef := fileKeyRaw(DefaultConfig(), path)
+	defaults := DefaultConfig()
+	if strings.HasPrefix(path, "keybindings.") {
+		_ = applyPreset(&defaults.Keybindings, cfg.Keybindings.Preset)
+	}
+	def, hasDef := fileKeyRaw(defaults, path)
 	return editAt(reflect.ValueOf(cfg).Elem(), segs[:len(segs)-1], path, func(parent reflect.Value) error {
 		if parent.Kind() != reflect.Struct {
 			return errfmt.Errorf("%s: no key %s", path, segs[len(segs)-1])
@@ -358,7 +363,12 @@ func JoinFileKey(segs ...string) string {
 func editAt(v reflect.Value, segs []string, path string, fn func(reflect.Value) error) error {
 	for v.Kind() == reflect.Pointer {
 		if v.IsNil() {
-			v.Set(reflect.New(v.Type().Elem()))
+			next := reflect.New(v.Type().Elem())
+			if err := editAt(next.Elem(), segs, path, fn); err != nil {
+				return err
+			}
+			v.Set(next)
+			return nil
 		}
 		v = v.Elem()
 	}
@@ -429,10 +439,13 @@ func setScalar(v reflect.Value, path, value string) error {
 }
 
 func setItems(v reflect.Value, path string, items []string) error {
-	clean := make([]string, 0, len(items))
-	for _, it := range items {
-		if it = strings.TrimSpace(it); it != "" {
-			clean = append(clean, it)
+	clean := items
+	if v.Kind() != reflect.Slice || v.Type().Elem().Kind() != reflect.String {
+		clean = make([]string, 0, len(items))
+		for _, it := range items {
+			if it = strings.TrimSpace(it); it != "" {
+				clean = append(clean, it)
+			}
 		}
 	}
 	switch {

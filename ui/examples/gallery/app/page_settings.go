@@ -216,9 +216,12 @@ func (d *settingsDemo) open() *kit.Select {
 }
 
 func (d *settingsDemo) changed(a ui.Action) ui.Action {
-	if a.Kind == ui.Change {
+	if a.Kind == ui.Change || a.Kind == ui.Cut {
 		d.apply()
 		d.saved = d.now
+	}
+	if a.Kind == ui.Copy || a.Kind == ui.Cut || a.Kind == ui.Paste {
+		return a
 	}
 	if a.Used() {
 		return ui.Action{Kind: ui.Handled}
@@ -254,6 +257,9 @@ func (d *settingsDemo) Update(ev ui.Event) ui.Action {
 	if s := d.open(); s != nil {
 		return d.changed(s.Update(ev))
 	}
+	if d.group == 0 && d.cur == 0 && ev.Is("j", "k") {
+		return d.changed(d.name.Update(ev))
+	}
 	if ev.Kind == ui.MouseEvent && ev.Mouse.Action == ui.Press {
 		m := ev.Mouse
 		for i, r := range d.nav {
@@ -268,6 +274,7 @@ func (d *settingsDemo) Update(ev ui.Event) ui.Action {
 				return d.changed(d.rowsOf()[i].update(ev))
 			}
 		}
+		return ui.Action{}
 	}
 	switch {
 	case ev.Is("up", "k"):

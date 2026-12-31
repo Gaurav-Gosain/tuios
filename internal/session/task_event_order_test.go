@@ -415,3 +415,29 @@ func orderDescribe(evs []streamEvent) string {
 	}
 	return out
 }
+
+func TestPullOffersCardAfterFailedVerification(t *testing.T) {
+	d, _ := startTestDaemon(t)
+	sess, worker, _ := twoWindowSession(t, d, "work")
+	if _, _, err := sess.ApplyAgentReport(worker, AgentReport{State: AgentStateIdle}); err != nil {
+		t.Fatal(err)
+	}
+	if err := sess.mutateState(func(st *SessionState) error {
+		st.Tasks = []TaskState{{ID: "t1", Title: "Check", Stage: TaskStageVerify,
+			Verify: &TaskVerify{State: VerifyRunning, StartedAt: 5}}}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	board := dispatchBoardKey(sess.Name(), "")
+	d.dispatch.mu.Lock()
+	d.dispatch.f = dispatchFile{Boards: map[string]*dispatchBoard{board: {Mode: DispatchPull}}}
+	d.dispatch.mu.Unlock()
+	exit := 1
+	d.applyVerify(sess, "t1", 5, verifyResult{Exit: &exit, Tail: "try again"})
+	eventually(t, "the idle agent to take the failed card", 3*time.Second*testDeadlineScale, func() bool {
+		tk, ok := sess.taskByID("t1")
+		return ok && tk.Stage == TaskStageDoing && tk.Holder == worker && tk.Dispatched &&
+			tk.Attempts == 1 && tk.Verify != nil && tk.Verify.State == VerifyFailed
+	})
+}

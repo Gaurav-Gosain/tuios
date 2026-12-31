@@ -20,16 +20,18 @@ const (
 )
 
 type settingsHit struct {
-	cat, item int
-	field     settingsField
-	pos       []int
-	score     int
+	cat, item   int
+	path, label string
+	field       settingsField
+	pos         []int
+	score       int
 }
 
 type settingsSearchState struct {
 	open    bool
 	query   textedit.Line
 	hits    []settingsHit
+	sizes   []int
 	backCat int
 	back    listnav.State
 }
@@ -61,13 +63,16 @@ func (m *OS) searchSettings(cats []settingsCategory, query string) []settingsHit
 
 	var matcher fuzzy.Matcher
 	var hits []settingsHit
+	m.settingsSearch.sizes = m.settingsSearch.sizes[:0]
 	for ci, cat := range cats {
+		m.settingsSearch.sizes = append(m.settingsSearch.sizes, len(cat.Items))
 		for ii := range cat.Items {
 			hit, ok := m.bestSettingsMatch(&matcher, &cat.Items[ii], query, keyQuery)
 			if !ok {
 				continue
 			}
 			hit.cat, hit.item = ci, ii
+			hit.path, hit.label = cat.Items[ii].Path, cat.Items[ii].Label
 			hits = append(hits, hit)
 		}
 	}
@@ -113,8 +118,42 @@ func (m *OS) bestSettingsMatch(matcher *fuzzy.Matcher, item *settingItem, query,
 	return try(settingsFieldDesc, query, item.Desc, true)
 }
 
+func (st *settingsSearchState) rowsChanged(cats []settingsCategory) bool {
+	if len(st.sizes) != len(cats) {
+		return true
+	}
+	for i, cat := range cats {
+		if st.sizes[i] != len(cat.Items) {
+			return true
+		}
+	}
+	for _, h := range st.hits {
+		row := cats[h.cat].Items[h.item]
+		if row.Path != h.path || row.Label != h.label {
+			return true
+		}
+	}
+	return false
+}
+
 func (m *OS) settingsSearchRows(cats []settingsCategory) ([]settingItem, []settingsHit) {
-	hits := m.settingsSearch.hits
+	st := &m.settingsSearch
+	if strings.TrimSpace(st.query.String()) != "" && st.rowsChanged(cats) {
+		old, i := st.hits, m.settingsList.Cursor
+		st.hits = m.searchSettings(cats, st.query.String())
+		selected := -1
+		if i >= 0 && i < len(old) {
+			h := old[i]
+			selected = slices.IndexFunc(st.hits, func(now settingsHit) bool {
+				return now.cat == h.cat && now.path == h.path && now.label == h.label
+			})
+		}
+		if selected < 0 && m.SettingsEditing {
+			m.SettingsEditCancel()
+		}
+		m.settingsList.Refiltered(selected)
+	}
+	hits := st.hits
 	items := make([]settingItem, 0, len(hits))
 	kept := make([]settingsHit, 0, len(hits))
 	for _, h := range hits {
@@ -220,4 +259,7 @@ func (m *OS) SettingsSearchJump() {
 	h := hits[m.settingsList.Cursor]
 	*st = settingsSearchState{}
 	m.SettingsCategory, m.settingsList.Cursor, m.settingsList.Scroll = h.cat, h.item, 0
+	if m.configApplyPending && !m.ConfigReadOnly {
+		m.settingsList.Cursor++
+	}
 }

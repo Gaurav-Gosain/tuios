@@ -26,7 +26,7 @@ const (
 const tellAgentTimeout = 60000
 
 func newTellAgentCommand() *cobra.Command {
-	var sessionName string
+	var sessionName, requestID string
 	var timeout int
 	var jsonOutput, now bool
 	cmd := &cobra.Command{
@@ -40,18 +40,23 @@ func newTellAgentCommand() *cobra.Command {
 			if timeout < 1 {
 				return errors.New("--timeout is 1 or more milliseconds")
 			}
-			return runTellAgent(os.Stdout, sessionName, args[0], strings.Join(args[1:], " "), timeout, jsonOutput)
+			return runTellAgent(os.Stdout, sessionName, args[0], requestID, strings.Join(args[1:], " "), timeout, jsonOutput)
 		},
 	}
+	addRequestID(cmd, &requestID)
 	addSessionFlag(cmd, &sessionName)
 	cmd.Flags().IntVar(&timeout, "timeout", tellAgentTimeout, "Milliseconds to wait until the agent takes the text")
 	cmd.Flags().BoolVar(&now, "now", false, "Send a correction during the current turn without waiting for confirmation")
 	cmd.MarkFlagsMutuallyExclusive("timeout", "now")
+	cmd.MarkFlagsMutuallyExclusive("request-id", "now")
 	addJSONFlag(cmd, &jsonOutput)
 	return cmd
 }
 
-func runTellAgent(w io.Writer, sessionName, window, text string, timeout int, jsonOutput bool) error {
+func runTellAgent(w io.Writer, sessionName, window, requestID, text string, timeout int, jsonOutput bool) error {
+	if err := checkRequestID(requestID, sessionName, window); err != nil {
+		return err
+	}
 	t, err := dialTarget(sessionName, window)
 	if err != nil {
 		return reportVerbError(err, jsonOutput)
@@ -62,6 +67,9 @@ func runTellAgent(w io.Writer, sessionName, window, text string, timeout int, js
 		return reportVerbError(t.explain("read-agent", err), jsonOutput)
 	}
 	params := t.params(map[string]any{"window": window, "text": text})
+	if requestID != "" {
+		params["client_id"] = requestID
+	}
 	if from := senderPane(""); from != "" && t.host == "" {
 		params["from"] = from
 	}

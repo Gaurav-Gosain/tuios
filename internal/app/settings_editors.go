@@ -171,6 +171,9 @@ func (m *OS) setItems(k config.FileKey, path string, items []string) {
 }
 
 func defaultItems(k config.FileKey) []string {
+	if k.Path == "keybindings.repeat" && k.Default == "built in" {
+		return slices.Clone(config.DefaultPrefixRepeat)
+	}
 	inner, ok := strings.CutPrefix(k.Default, "[")
 	if !ok {
 		return nil

@@ -820,6 +820,10 @@ func visibleBoxHint(hid string, shown []string) string {
 	for i := len(shown) - 1; i >= 0; i-- {
 		row := strings.TrimSpace(shown[i])
 		switch hid {
+		case "claude-code":
+			if rest, ok := strings.CutPrefix(row, "❯"); ok {
+				return strings.TrimSpace(rest)
+			}
 		case "crush", "antigravity":
 			if rest, ok := strings.CutPrefix(row, ">"); ok {
 				return strings.TrimSpace(rest)

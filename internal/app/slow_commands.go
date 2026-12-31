@@ -47,7 +47,7 @@ func (m *OS) slowCommandToast(it session.AttentionItem) {
 		return
 	}
 	sev := "success"
-	if strings.Contains(it.Summary, session.SlowCommandFailed) {
+	if strings.LastIndex(it.Summary, session.SlowCommandFailed) > strings.LastIndex(it.Summary, session.SlowCommandFinished) {
 		sev = "warning"
 	}
 	m.ShowNotificationFrom(printableTitle(it.Summary), sev, m.Settings.NotificationDuration,
@@ -64,10 +64,12 @@ func (m *OS) OpenSlowCommands() tea.Cmd {
 		return nil
 	}
 	m.slowCmds.open = true
+	m.slowCmds.rows = nil
 	m.slowCmds.list.Reset()
 	m.raiseOverlay(overlayKindSlowCmds)
 	m.slowCmds.gen++
 	m.slowCmds.loading = true
+	m.slowCmds.rows = nil
 	gen := m.slowCmds.gen
 	call := m.inboxActCaller()
 	return func() tea.Msg {

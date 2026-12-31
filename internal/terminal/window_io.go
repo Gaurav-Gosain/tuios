@@ -46,8 +46,6 @@ const (
 	maxVTChunk = 8 * 1024
 
 	outputBatchKeep = 32 * 1024
-
-	queueRoomPoll = time.Millisecond
 )
 
 var maxQueuedBytes int64 = 16 << 20
@@ -72,6 +70,7 @@ func (c outputChunk) isResize() bool { return c.width > 0 && c.height > 0 }
 // is already holding as well as the ones still queued.
 func (w *Window) DiscardPendingOutput() {
 	w.outputEpoch.Add(1)
+	w.wakeOutputSenders()
 }
 
 func (w *Window) applyStreamResize(chunk outputChunk) {
@@ -79,7 +78,7 @@ func (w *Window) applyStreamResize(chunk outputChunk) {
 	w.ioMu.Lock()
 	if w.Terminal != nil && w.outputEpoch.Load() == chunk.epoch &&
 		(w.Terminal.Width() != chunk.width || w.Terminal.Height() != chunk.height) {
-		w.Terminal.Resize(chunk.width, chunk.height)
+		w.resizeStreamLocked(chunk.width, chunk.height)
 	}
 	w.ioMu.Unlock()
 	w.noteWrite(false)
@@ -192,6 +191,7 @@ func (w *Window) outputWriter() {
 			continue
 		}
 		w.queuedBytes.Add(-int64(len(chunk.data)))
+		w.wakeOutputSenders()
 		if chunk.drained != nil {
 			close(chunk.drained)
 			continue
@@ -221,6 +221,7 @@ func (w *Window) outputWriter() {
 				goto write
 			}
 			w.queuedBytes.Add(-int64(len(more.data)))
+			w.wakeOutputSenders()
 			if more.drained != nil {
 				drained = more.drained
 				goto write
@@ -567,49 +568,63 @@ func (w *Window) WriteOutput(data []byte) {
 	w.MarkContentDirty()
 }
 
-// WriteOutputAsync writes output data to the terminal emulator without blocking.
+// WriteOutputAsync queues bytes for the emulator. It waits for room when
+// the queue reaches its byte or slot limit. Do not hold the I/O lock.
 // Used in daemon mode to process PTY output received from the daemon.
 // Data is queued and written in order by the outputWriter goroutine.
 //
 // The window takes ownership of data: the caller must not write to it after
 // the call, because the bytes are read later on the writer goroutine.
 func (w *Window) WriteOutputAsync(data []byte) {
-	if w.outputQ == nil {
+	if w.outputQ == nil || w.closed.Load() {
 		return
 	}
-	if w.closed.Load() {
-		return
-	}
-	chunk := outputChunk{data: data, epoch: w.outputEpoch.Load()}
-
-	if !w.waitForQueueRoom(int64(len(data))) {
-		return
-	}
-	if w.outputQ.Push(chunk) {
-		if w.queuedBytes.Add(int64(len(data))) > lagMark() {
+	epoch := w.outputEpoch.Load()
+	for len(data) > 0 {
+		n := min(len(data), int(maxQueuedBytes))
+		if !w.pushOutput(outputChunk{data: data[:n], epoch: epoch}) {
+			return
+		}
+		if w.queuedBytes.Add(int64(n)) > lagMark() {
 			w.reportLag()
 		}
+		data = data[n:]
 	}
 }
 
-func (w *Window) waitForQueueRoom(n int64) bool {
-	if w.queuedBytes.Load()+n <= maxQueuedBytes {
-		return true
+func (w *Window) wakeOutputSenders() {
+	if room := w.outputRoom.Load(); room != nil && w.outputRoom.CompareAndSwap(room, nil) {
+		close(*room)
 	}
-	timer := time.NewTimer(queueRoomPoll)
-	defer timer.Stop()
-	for w.queuedBytes.Load()+n > maxQueuedBytes {
-		if w.closed.Load() {
+}
+
+func (w *Window) pushOutput(chunk outputChunk) bool {
+	var room *chan struct{}
+	for !w.closed.Load() {
+		if chunk.drained == nil && chunk.after == nil && chunk.epoch != w.outputEpoch.Load() {
 			return false
+		}
+		if w.queuedBytes.Load()+int64(len(chunk.data)) <= maxQueuedBytes && w.outputQ.Push(chunk) {
+			return true
+		}
+		if room == nil {
+			room = w.outputRoom.Load()
+			if room == nil {
+				ch := make(chan struct{})
+				if w.outputRoom.CompareAndSwap(nil, &ch) {
+					room = &ch
+				}
+			}
+			continue
 		}
 		select {
 		case <-w.outputDone:
 			return false
-		case <-timer.C:
-			timer.Reset(queueRoomPoll)
+		case <-*room:
+			room = nil
 		}
 	}
-	return true
+	return false
 }
 
 // DrainPendingOutput blocks until everything queued for the emulator ahead of
@@ -626,12 +641,8 @@ func (w *Window) DrainPendingOutput() {
 		return
 	}
 	done := make(chan struct{})
-	for !w.outputQ.Push(outputChunk{drained: done}) {
-		select {
-		case <-w.outputDone:
-			return
-		case <-time.After(queueRoomPoll):
-		}
+	if !w.pushOutput(outputChunk{drained: done}) {
+		return
 	}
 	select {
 	case <-done:
@@ -646,23 +657,18 @@ func (w *Window) AfterOutput(fn func()) {
 	if w.outputQ == nil || w.closed.Load() || fn == nil {
 		return
 	}
-	for !w.outputQ.Push(outputChunk{after: fn}) {
-		select {
-		case <-w.outputDone:
-			return
-		case <-time.After(queueRoomPoll):
-		}
-	}
+	w.pushOutput(outputChunk{after: fn})
 }
 
 // ResizeFromStream queues the size the daemon's emulator took, to be applied in
-// the order it arrived among the bytes around it. StreamOwnsSize says whether
+// the order it arrived among the bytes around it. It can wait for room.
+// Do not hold the I/O lock. StreamOwnsSize says whether
 // this is the pane's only route to a new grid size.
 func (w *Window) ResizeFromStream(width, height int) {
 	if w.outputQ == nil || w.closed.Load() || width <= 0 || height <= 0 {
 		return
 	}
-	w.outputQ.Push(outputChunk{epoch: w.outputEpoch.Load(), width: width, height: height})
+	w.pushOutput(outputChunk{epoch: w.outputEpoch.Load(), width: width, height: height})
 }
 
 // ResizeEmulatorToSnapshot takes the emulator to the size a daemon snapshot was

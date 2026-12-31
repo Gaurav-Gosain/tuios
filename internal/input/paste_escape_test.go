@@ -51,9 +51,9 @@ func TestIncomingPasteCannotEndTheBracketEarly(t *testing.T) {
 func TestUnbracketedPasteDropsControlCharacters(t *testing.T) {
 	o, sent := pasteHarness(t, false)
 
-	_, _ = HandleInput(tea.PasteMsg{Content: "a\x1b[31mb\x07c\td\ne\x9bf"}, o)
+	_, _ = HandleInput(tea.PasteMsg{Content: "a\x1b[31mb\x07c\td\ne\x9bf\xc2\x9bg"}, o)
 
-	if got := sent.String(); got != "a[31mbc\td\nef" {
+	if got := sent.String(); got != "a[31mbc\td\ne�fg" {
 		t.Fatalf("PTY received %q, want control characters removed", got)
 	}
 }
