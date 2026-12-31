@@ -32,6 +32,7 @@ const (
 const (
 	maxExtra    = 4
 	pingLife    = 5 * time.Second
+	roundEvery  = time.Second
 	askAfter    = time.Second
 	askEvery    = 300 * time.Millisecond
 	askTimes    = 3
@@ -130,6 +131,7 @@ type Meeting struct {
 	theirs uint64
 	cands  []netip.AddrPort
 	round  chan struct{}
+	began  time.Time
 	sent   map[[txidLen]byte]sentPing
 
 	path     netip.AddrPort
@@ -263,8 +265,34 @@ func (m *Meeting) Answer(body []byte) error {
 	}
 	round := make(chan struct{})
 	m.round = round
-	m.p.wg.Go(func() { m.pingAll(round) })
+	wait := time.Until(m.began.Add(roundEvery))
+	m.p.wg.Go(func() {
+		if m.pause(round, wait) {
+			m.pingAll(round)
+		}
+	})
 	return nil
+}
+
+func (m *Meeting) pause(round chan struct{}, d time.Duration) bool {
+	if d > 0 {
+		t := time.NewTimer(d)
+		defer t.Stop()
+		select {
+		case <-t.C:
+		case <-round:
+			return false
+		case <-m.p.ctx.Done():
+			return false
+		}
+	}
+	m.p.mu.Lock()
+	defer m.p.mu.Unlock()
+	if m.round != round {
+		return false
+	}
+	m.began = time.Now()
+	return true
 }
 
 func (m *Meeting) pingAll(round chan struct{}) {

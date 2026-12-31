@@ -86,6 +86,8 @@ const (
 	backoffFirst = 250 * time.Millisecond
 	backoffMax   = 5 * time.Second
 	restartMax   = 10 * time.Second
+	steadyAfter  = 5 * time.Second
+	healthEvery  = time.Minute
 )
 
 type packet struct {
@@ -131,6 +133,8 @@ type link struct {
 	host  string
 	c     *relay.Client
 	err   error
+
+	toldHealth time.Time
 }
 
 // New starts a PathConn. It connects to each relay in the background and
@@ -337,7 +341,7 @@ func (p *PathConn) run(l *link) {
 			fails++
 			continue
 		}
-		fails = 0
+		began := time.Now()
 		p.mu.Lock()
 		tickets := make([][]byte, 0, len(p.tickets))
 		for _, t := range p.tickets {
@@ -358,6 +362,11 @@ func (p *PathConn) run(l *link) {
 		}
 		var restarting bool
 		wait, restarting = p.serve(l, c)
+		if time.Since(began) >= steadyAfter {
+			fails = 0
+		}
+		wait = max(wait, backoff(fails))
+		fails++
 		_ = c.Close()
 		p.mu.Lock()
 		l.c = nil
@@ -418,11 +427,12 @@ func (p *PathConn) serve(l *link, c *relay.Client) (time.Duration, bool) {
 			p.notifyLocked()
 			p.mu.Unlock()
 		case relay.EventHealth:
-			if ev.Text != "" {
+			if ev.Text != "" && time.Since(l.toldHealth) >= healthEvery {
+				l.toldHealth = time.Now()
 				p.cfg.Logf("trp: the relay %s says: %s", l.url, ev.Text)
 			}
 		case relay.EventRestarting:
-			wait := min(time.Duration(ev.Restarting.ReconnectInMS)*time.Millisecond, restartMax)
+			wait := time.Duration(min(ev.Restarting.ReconnectInMS, uint64(restartMax/time.Millisecond))) * time.Millisecond
 			p.cfg.Logf("trp: the relay %s restarts. Connecting again in %s", l.url, wait)
 			return wait + rand.N(wait/4+1), true
 		}

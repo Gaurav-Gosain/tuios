@@ -179,8 +179,11 @@ func TestE2ENotHomedIsReported(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var nobody transport.NodeID
-	nobody[0] = 9
+	away, err := transport.GenerateIdentity()
+	if err != nil {
+		t.Fatal(err)
+	}
+	nobody := away.Node()
 	rl := serveRelay(t, "127.0.0.1:0", "", relayID, nobody)
 	_, clientKey, _ := ed25519.GenerateKey(nil)
 	paths, err := New(Config{Key: clientKey, Relays: []Relay{{URL: rl.url, Pin: relayID.Pin()}}})
@@ -188,6 +191,9 @@ func TestE2ENotHomedIsReported(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = paths.Close() })
+	if err := paths.AddTicket(relay.IssueTicket(away.Key, paths.Node(), time.Now().Add(time.Hour))); err != nil {
+		t.Fatal(err)
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	if err := paths.WaitUp(ctx); err != nil {
