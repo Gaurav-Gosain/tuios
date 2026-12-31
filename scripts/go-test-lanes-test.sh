@@ -144,9 +144,12 @@ test "$(wc -l <"$work/lane0")" -lt 20
 cat "$work/lane0" "$work/lane1" | diff - "$work/names"
 # Three adjacent phone tests account for more than one runner. New tests
 # before and after them still run once in their original order.
-seq 1 805 | sed '716cTestNothingIsWiderThanTheScreen
-717cTestNoRowIsWiderThanTheScreen
-718cTestNoFileIsWiderThanTheScreen' >"$work/names"
+seq 1 805 | sed '716c\
+TestNothingIsWiderThanTheScreen
+717c\
+TestNoRowIsWiderThanTheScreen
+718c\
+TestNoFileIsWiderThanTheScreen' >"$work/names"
 awk -v pkg=example.test/phone -v profile=mobile -v total=805 -v lanes=6 \
 	-v prefix="$work/phone" -f "$here/go-test-lanes.awk" "$work/names"
 cat "$work"/phone{0..5} | diff - "$work/names"

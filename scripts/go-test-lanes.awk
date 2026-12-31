@@ -1,3 +1,5 @@
+# Session weights scale the previous 24 blocks by the observed cost of
+# each overlapping lane in run 52946163339, separately for each backend.
 # Durations of 24 parts with the same number of tests, in seconds. The lane
 # times are from Actions run 51856561652, spread over the tests of a lane by a
 # local run with -v.
@@ -6,11 +8,11 @@
 BEGIN {
 	if (profile == "native") {
 		if (pkg ~ /\/internal\/app$/) times = "4 6 20 3 21 4 7 33 3 6 3 3 37 6 32 3 2 16 2 6 4 4 6 14"
-		if (pkg ~ /\/internal\/session$/) times = "60 71 49 33 10 47 21 43 17 43 41 35 34 17 31 24 14 7 9 11 21 8 36 11"
+		if (pkg ~ /\/internal\/session$/) times = "92 83 52 58 17 81 35 71 29 77 73 61 60 32 113 88 51 26 33 25 46 17 79 24"
 	}
 	if (profile == "ghostty") {
 		if (pkg ~ /\/internal\/app$/) times = "4 6 19 3 20 4 5 31 3 6 3 3 37 10 41 4 3 17 3 10 7 6 10 23"
-		if (pkg ~ /\/internal\/session$/) times = "61 72 51 33 10 48 21 39 15 37 28 34 29 25 36 27 17 10 8 12 22 29 18 10"
+		if (pkg ~ /\/internal\/session$/) times = "90 81 66 85 26 109 34 63 25 70 53 59 45 39 92 90 57 33 27 30 45 59 37 20"
 	}
 	# Three consecutive width tests dominate the phone package. Averaging
 	# them over a block puts all three on the same runner. Local seconds
