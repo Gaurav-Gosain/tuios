@@ -28,13 +28,20 @@ func NewPanel(o Options) *Panel {
 // Open shows the file at path in the panel, in place of what it showed.
 // Call it from a handler.
 func (p *Panel) Open(path string) {
+	p.OpenAt(path, 0)
+}
+
+// OpenAt shows the file with the requested text line in view.
+func (p *Panel) OpenAt(path string, line int) {
 	if l := p.cur.Peek(); l != nil {
-		if l.Path == path {
+		if l.Path == path && line == 0 {
 			return
 		}
 		l.Close()
 	}
-	p.cur.Set(openIn(p.c, path, p.o))
+	o := p.o
+	o.Line = line
+	p.cur.Set(openIn(p.c, path, o))
 }
 
 // Close hides the panel and lets its file go.

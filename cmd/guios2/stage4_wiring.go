@@ -370,6 +370,10 @@ func (a *app) archiveEnded(cv proto.Conversation, archived bool) {
 }
 
 func (a *app) openQuickLook(filePath string) {
+	a.openQuickLookAt(filePath, 0)
+}
+
+func (a *app) openQuickLookAt(filePath string, line int) {
 	if filePath == "" {
 		return
 	}
@@ -381,10 +385,10 @@ func (a *app) openQuickLook(filePath string) {
 	}
 	a.lookMounted.Set(true)
 	if a.uiCtx != nil {
-		a.uiCtx.Post(func() { a.lookPanel.Open(filePath) })
+		a.uiCtx.Post(func() { a.lookPanel.OpenAt(filePath, line) })
 		return
 	}
-	a.lookPanel.Open(filePath)
+	a.lookPanel.OpenAt(filePath, line)
 }
 
 func (a *app) saveFile(host, filePath, baseHash, content string, force bool) (string, string, error) {

@@ -54,13 +54,20 @@ func (l *Look) textBody() {
 				idxs[i] = i
 			}
 			sig := ui.NewSignalFunc(idxs, func(a, b []int) bool { return false })
-			ui.List(sig, func(i int) int { return i + 1 }, func(i int, _ ui.ListRow) {
+			list := ui.List(sig, func(i int) int { return i + 1 }, func(i int, _ ui.ListRow) {
 				r := t.rows[i]
-				ui.Row().Style(s.Direction(s.Horizontal), s.Gap(12), s.Padding(0, 14), s.Width(s.Fill), s.Align(s.Center)).Children(func() {
+				row := ui.Row().Style(s.Direction(s.Horizontal), s.Gap(12), s.Padding(0, 14), s.Width(s.Fill), s.Align(s.Center))
+				if r.n == l.o.Line {
+					row.Style(s.Background(theme.Sel))
+				}
+				row.Children(func() {
 					ui.Text(strconv.Itoa(r.n)).Style(s.Width(40), s.Font(t.mono), s.FontSize(11.5), s.TextColor(theme.Text4), s.TextAlign(s.End), s.NoShrink(true))
 					ui.Spans(func() []ui.Span { return theme.CodeSpans(r.text, r.spans) }).Style(s.Font(t.mono), s.FontSize(12), s.SingleLine(true), s.Grow(1), s.MinWidth(0))
 				})
 			}).RowHeight(21).Label("Code editor").Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0), s.Padding(10, 0), s.Background(theme.Pane))
+			if l.o.Line > 0 && l.o.Line <= len(t.rows) {
+				list.Reveal(l.o.Line-1, 0, 21)
+			}
 		}
 	})
 }

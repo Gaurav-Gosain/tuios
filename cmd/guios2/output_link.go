@@ -14,7 +14,7 @@ func (a *app) openOutputPath(id, link string) bool {
 	if hints.OpenableScheme(link) {
 		return false
 	}
-	path, _, _ := hints.SplitLineCol(link)
+	path, line, _ := hints.SplitLineCol(link)
 	if strings.HasPrefix(strings.ToLower(path), "file://") {
 		u, err := url.Parse(path)
 		if err != nil || u.Host != "" && u.Host != "localhost" || !filepath.IsAbs(u.Path) {
@@ -49,7 +49,7 @@ func (a *app) openOutputPath(id, link string) bool {
 		path = filepath.Join(data.WorkDir(), path)
 	}
 	if host == "" {
-		a.openQuickLook(path)
+		a.openQuickLookAt(path, line)
 		a.lookPanel.OnClose = func() {
 			a.lookPanel.OnClose = nil
 			if s := a.st.Session(a.st.Selected.Peek()); s != nil && s.Focus.Peek() == id && a.mode.Peek() == "" {

@@ -25,6 +25,8 @@ var editMax int64 = 16 << 20
 
 // Options are what a Look needs of the app.
 type Options struct {
+	// Line is the one-based line to reveal in a text preview. Zero starts at the top.
+	Line int
 	// Mono is the font of text and code. Empty is the system's monospaced
 	// font.
 	Mono string
