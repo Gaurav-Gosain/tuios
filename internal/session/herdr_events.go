@@ -128,7 +128,7 @@ func (d *Daemon) newHerdrTranslator() *herdrTranslator {
 	return t
 }
 
-func (t *herdrTranslator) clientMoved(ev streamEvent, sess *Session) []herdrEvent {
+func (t *herdrTranslator) clientMoved(ev *streamEvent, sess *Session) []herdrEvent {
 	if ev.Attached == nil || !*ev.Attached || sess == nil {
 		delete(t.in, ev.ClientID)
 		return nil
@@ -194,7 +194,7 @@ func global(kind string, data *herdrEventData) herdrEvent {
 	return herdrEvent{Event: kind, Data: data, sub: strings.Replace(kind, "_", ".", 1)}
 }
 
-func (t *herdrTranslator) translate(ev streamEvent) []herdrEvent {
+func (t *herdrTranslator) translate(ev *streamEvent) []herdrEvent {
 	sess := t.d.manager.GetSession(ev.Session)
 	switch ev.Type {
 	case EventSessionCreated:
@@ -315,7 +315,7 @@ func (t *herdrTranslator) translate(ev streamEvent) []herdrEvent {
 	return nil
 }
 
-func (t *herdrTranslator) renamed(sess *Session, ev streamEvent) []herdrEvent {
+func (t *herdrTranslator) renamed(sess *Session, ev *streamEvent) []herdrEvent {
 	st := sess.GetState()
 	if IsScratchWorkspace(ev.Workspace) || (herdrCount(st, ev.Workspace) == 0 && ev.Workspace != st.CurrentWorkspace) {
 		return nil
@@ -326,7 +326,7 @@ func (t *herdrTranslator) renamed(sess *Session, ev streamEvent) []herdrEvent {
 	})}
 }
 
-func (t *herdrTranslator) closed(ev streamEvent) []herdrEvent {
+func (t *herdrTranslator) closed(ev *streamEvent) []herdrEvent {
 	m, ok := t.panes[ev.Window]
 	if !ok {
 		return nil

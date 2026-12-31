@@ -357,14 +357,14 @@ func TestTheQueueCountIsTheDaemons(t *testing.T) {
 // TestTheActivityEventIsOptIn: a subscriber that names no types never gets
 // it; one that names it does.
 func TestTheActivityEventIsOptIn(t *testing.T) {
-	ev := streamEvent{Type: EventAgentActivity, Session: "work", Window: "w"}
+	ev := &streamEvent{Type: EventAgentActivity, Session: "work", Window: "w"}
 	if (eventFilter{}).match(ev) {
 		t.Error("a subscriber that named no types got agent-activity")
 	}
 	if !(eventFilter{types: map[string]bool{EventAgentActivity: true}}).match(ev) {
 		t.Error("a subscriber that named agent-activity did not get it")
 	}
-	if !(eventFilter{}).match(streamEvent{Type: EventAgentState}) {
+	if !(eventFilter{}).match(&streamEvent{Type: EventAgentState}) {
 		t.Error("the opt-in rule dropped an ordinary event")
 	}
 	if !slices.Contains(knownEventTypes, EventAgentActivity) {

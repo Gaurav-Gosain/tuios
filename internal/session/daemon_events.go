@@ -213,7 +213,7 @@ type eventFilter struct {
 	surface string
 }
 
-func (f eventFilter) match(ev streamEvent) bool {
+func (f eventFilter) match(ev *streamEvent) bool {
 	if ev.Host != "" && !f.hosts {
 		if ev.relayed || f.session != "" || f.window != "" || f.ptyID != "" {
 			return false
@@ -253,13 +253,13 @@ func (f eventFilter) admitsOutput() bool {
 
 type eventSub struct {
 	crew     *crewWatch
-	ch       chan streamEvent
+	ch       chan *streamEvent
 	filter   eventFilter
 	dropped  atomic.Uint64
 	stop     chan struct{}
 	stopOnce sync.Once
 
-	preface []streamEvent
+	preface []*streamEvent
 	access  *streamAccess
 }
 
@@ -273,7 +273,7 @@ type eventHub struct {
 	outputSubs int
 	eventCounters
 
-	ring      []streamEvent
+	ring      []*streamEvent
 	ringCap   int
 	ringStart int
 }
@@ -339,7 +339,7 @@ func (h *eventHub) subscribeFrom(filter eventFilter, bufSize int, from *resumePo
 	}
 	bufSize = min(bufSize, maxEventQueue)
 	sub := &eventSub{
-		ch:     make(chan streamEvent, bufSize),
+		ch:     make(chan *streamEvent, bufSize),
 		filter: filter,
 		stop:   make(chan struct{}),
 	}
@@ -358,14 +358,14 @@ func (h *eventHub) subscribeFrom(filter eventFilter, bufSize int, from *resumePo
 	return sub, h.Seq, nil
 }
 
-func (h *eventHub) replayLocked(filter eventFilter, from resumePoint) []streamEvent {
-	gap := func(reason string) streamEvent {
-		return streamEvent{Type: EventGap, Reason: reason, BootID: h.BootID}
+func (h *eventHub) replayLocked(filter eventFilter, from resumePoint) []*streamEvent {
+	gap := func(reason string) *streamEvent {
+		return &streamEvent{Type: EventGap, Reason: reason, BootID: h.BootID}
 	}
 	if (from.bootID != "" && from.bootID != h.BootID) || from.afterSeq > h.Seq {
-		return []streamEvent{gap(GapBootChanged)}
+		return []*streamEvent{gap(GapBootChanged)}
 	}
-	var out []streamEvent
+	var out []*streamEvent
 	switch {
 	case from.afterSeq < h.EvictedSeq:
 		out = append(out, gap(GapEvicted))
@@ -388,33 +388,38 @@ func (h *eventHub) replayLocked(filter eventFilter, from resumePoint) []streamEv
 	return out
 }
 
-func (h *eventHub) retain(ev streamEvent) {
-	switch ev.Type {
+func (h *eventHub) noteNotRetained(typ string, seq uint64) bool {
+	switch typ {
 	case EventOutput:
-		h.LastOutputSeq = ev.Seq
-		return
+		h.LastOutputSeq = seq
 	case EventAgentActivity:
-		h.LastActivitySeq = ev.Seq
-		return
+		h.LastActivitySeq = seq
 	case EventTranscript:
-		h.LastTranscriptSeq = ev.Seq
-		return
+		h.LastTranscriptSeq = seq
 	case EventTransferProgress:
-		h.LastProgressSeq = ev.Seq
-		return
+		h.LastProgressSeq = seq
 	case EventTransferFile:
-		h.LastFileSeq = ev.Seq
-		return
+		h.LastFileSeq = seq
 	case EventLayoutChanged:
-		h.LastLayoutSeq = ev.Seq
-		return
+		h.LastLayoutSeq = seq
 	case EventTML:
-		h.LastTMLSeq = ev.Seq
-		return
+		h.LastTMLSeq = seq
 	case EventTMLSurface:
-		h.LastTMLSurfaceSeq = ev.Seq
+		h.LastTMLSurfaceSeq = seq
+	default:
+		return false
+	}
+	return true
+}
+
+func (h *eventHub) retain(ev *streamEvent) {
+	if h.noteNotRetained(ev.Type, ev.Seq) {
 		return
 	}
+	h.pushRing(ev)
+}
+
+func (h *eventHub) pushRing(ev *streamEvent) {
 	if len(h.ring) == h.ringCap {
 		h.EvictedSeq = h.ring[h.ringStart].Seq
 		h.ring[h.ringStart] = ev
@@ -422,7 +427,7 @@ func (h *eventHub) retain(ev streamEvent) {
 		return
 	}
 	if len(h.ring) == cap(h.ring) {
-		grown := make([]streamEvent, len(h.ring), min(max(2*cap(h.ring), 16), h.ringCap))
+		grown := make([]*streamEvent, len(h.ring), min(max(2*cap(h.ring), 16), h.ringCap))
 		copy(grown, h.ring)
 		h.ring = grown
 	}
@@ -467,24 +472,42 @@ func (h *eventHub) publish(ev streamEvent) {
 		h.mu.Unlock()
 		return
 	}
-	h.retain(ev)
+	unretained := h.noteNotRetained(ev.Type, ev.Seq)
 	var matchedBuf [8]*eventSub
 	matched := matchedBuf[:0]
 	for sub := range h.subs {
-		if sub.filter.match(ev) {
+		if sub.filter.match(&ev) {
 			matched = append(matched, sub)
 		}
 	}
-	if len(matched) >= 2 && ev.Type != EventOutput {
-		if b, err := appendEventLine(nil, ev); err == nil {
-			ev.encoded = b
-		}
+	if unretained && len(matched) == 0 {
+		h.mu.Unlock()
+		return
 	}
-	for _, sub := range matched {
-		select {
-		case sub.ch <- ev:
-		default:
-			sub.dropped.Add(1)
+	p := new(streamEvent)
+	*p = ev
+	if !unretained {
+		h.pushRing(p)
+	}
+	if len(matched) > 0 {
+		send := p
+		if len(matched) >= 2 && ev.Type != EventOutput {
+			if b, err := appendEventLine(nil, p); err == nil {
+				if !unretained {
+					c := *p
+					c.encoded = b
+					send = &c
+				} else {
+					p.encoded = b
+				}
+			}
+		}
+		for _, sub := range matched {
+			select {
+			case sub.ch <- send:
+			default:
+				sub.dropped.Add(1)
+			}
 		}
 	}
 	h.mu.Unlock()

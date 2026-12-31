@@ -266,7 +266,7 @@ func (d *Daemon) scopeSessionNames(own string) []string {
 	return out
 }
 
-func (d *Daemon) eventInScope(cs *connState, ev streamEvent) bool {
+func (d *Daemon) eventInScope(cs *connState, ev *streamEvent) bool {
 	if ev.Type == EventGap {
 		return true
 	}

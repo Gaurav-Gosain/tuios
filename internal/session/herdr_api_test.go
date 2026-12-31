@@ -454,7 +454,7 @@ func TestHerdrEventsTranslate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := tr.translate(streamEvent{Type: EventWindowCreated, Session: "ev", Window: win.ID})
+	got := tr.translate(&streamEvent{Type: EventWindowCreated, Session: "ev", Window: win.ID})
 	if len(got) != 2 || got[0].Event != "tab_created" || got[1].Event != "pane_created" {
 		t.Fatalf("window-created on an empty workspace gave %+v", got)
 	}
@@ -462,7 +462,7 @@ func TestHerdrEventsTranslate(t *testing.T) {
 		t.Errorf("pane_created data %v", got[1].Data)
 	}
 	result(t, callP(dialVerb(t, sp), t, "set-agent-state", map[string]any{"session": "ev", "window": win.ID, "state": "needs_input", "harness": "codex"}))
-	got = tr.translate(streamEvent{Type: EventAgentState, Session: "ev", Window: win.ID})
+	got = tr.translate(&streamEvent{Type: EventAgentState, Session: "ev", Window: win.ID})
 	if len(got) != 2 || got[0].Event != "pane_agent_detected" || got[1].Event != "pane.agent_status_changed" {
 		t.Fatalf("agent-state gave %+v", got)
 	}
@@ -477,7 +477,7 @@ func TestHerdrEventsTranslate(t *testing.T) {
 		t.Error("a status event reached a subscription for another pane")
 	}
 	result(t, callP(dialVerb(t, sp), t, "close-window", map[string]any{"session": "ev", "window": win.ID}))
-	got = tr.translate(streamEvent{Type: EventWindowClosed, Session: "ev", Window: win.ID})
+	got = tr.translate(&streamEvent{Type: EventWindowClosed, Session: "ev", Window: win.ID})
 	if len(got) != 2 || got[0].Event != "pane_closed" || got[1].Event != "tab_closed" {
 		t.Fatalf("window-closed gave %+v", got)
 	}

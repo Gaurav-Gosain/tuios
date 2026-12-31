@@ -106,7 +106,8 @@ func (d *Daemon) verbSubscribe(cs *connState, params json.RawMessage) (any, *ver
 	}
 
 	if filter.types[EventPluginUI] {
-		sub.preface = append(sub.preface, d.pluginUIEvent("", ""))
+		pe := d.pluginUIEvent("", "")
+		sub.preface = append(sub.preface, &pe)
 	}
 
 	cs.mu.Lock()
@@ -201,7 +202,7 @@ func (d *Daemon) streamEvents(cs *connState, sub *eventSub) {
 		return werr
 	}
 
-	appendEv := func(ev streamEvent) error {
+	appendEv := func(ev *streamEvent) error {
 		var err error
 		lineBuf, err = appendEventLine(lineBuf, ev)
 		return err
@@ -226,7 +227,7 @@ func (d *Daemon) streamEvents(cs *connState, sub *eventSub) {
 			lineBuf = lineBuf[:0]
 			if d.eventInScope(cs, ev) {
 				if dropped := sub.dropped.Swap(0); dropped > 0 {
-					if err := appendEv(streamEvent{Type: EventGap, Dropped: dropped, Reason: GapOverflow, BootID: d.events.bootIdentity()}); err != nil {
+					if err := appendEv(&streamEvent{Type: EventGap, Dropped: dropped, Reason: GapOverflow, BootID: d.events.bootIdentity()}); err != nil {
 						cs.drop()
 						return
 					}
@@ -246,7 +247,7 @@ func (d *Daemon) streamEvents(cs *connState, sub *eventSub) {
 						continue
 					}
 					if dropped := sub.dropped.Swap(0); dropped > 0 {
-						if err := appendEv(streamEvent{Type: EventGap, Dropped: dropped, Reason: GapOverflow, BootID: d.events.bootIdentity()}); err != nil {
+						if err := appendEv(&streamEvent{Type: EventGap, Dropped: dropped, Reason: GapOverflow, BootID: d.events.bootIdentity()}); err != nil {
 							cs.drop()
 							return
 						}
@@ -277,7 +278,7 @@ func isPlainJSONASCII(s string) bool {
 	return true
 }
 
-func appendEventLine(dst []byte, ev streamEvent) ([]byte, error) {
+func appendEventLine(dst []byte, ev *streamEvent) ([]byte, error) {
 	if len(ev.encoded) > 0 {
 		return append(dst, ev.encoded...), nil
 	}
@@ -335,7 +336,7 @@ func appendJSONLine(dst []byte, ev any) ([]byte, error) {
 	return dst, nil
 }
 
-func (d *Daemon) writeEventLine(cs *connState, ev streamEvent) error {
+func (d *Daemon) writeEventLine(cs *connState, ev *streamEvent) error {
 	data, err := appendEventLine(nil, ev)
 	if err != nil {
 		return err

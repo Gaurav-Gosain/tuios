@@ -221,7 +221,7 @@ func addOnePaneMeta(pty *PTY, w map[string]any) {
 	}
 }
 
-func commandFinishedData(sessionName, window string, ev streamEvent) map[string]any {
+func commandFinishedData(sessionName, window string, ev *streamEvent) map[string]any {
 	out := map[string]any{
 		"session":     sessionName,
 		"window":      window,
@@ -282,7 +282,7 @@ func (d *Daemon) waitCommandFinishedFor(sess *Session, window string, pty *PTY, 
 			baseline = *commandSeq
 		}
 		if facts.CommandSeq > baseline || id != "" && !facts.Executing {
-			ev := streamEvent{PTYID: pty.ID, Cmdline: facts.LastCmdline, DurationMS: facts.LastDuration.Milliseconds(), CommandSeq: facts.CommandSeq, ExitCode: facts.LastExit}
+			ev := &streamEvent{PTYID: pty.ID, Cmdline: facts.LastCmdline, DurationMS: facts.LastDuration.Milliseconds(), CommandSeq: facts.CommandSeq, ExitCode: facts.LastExit}
 			return waitMatched(waitCommandFinished, commandFinishedData(sess.Name(), window, ev)), nil
 		}
 	}

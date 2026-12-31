@@ -512,7 +512,7 @@ func (l *rexLink) zoomPane(key rexPaneKey, on bool) {
 	}
 }
 
-func (l *rexLink) tuiosEvent(ev streamEvent) {
+func (l *rexLink) tuiosEvent(ev *streamEvent) {
 	switch ev.Type {
 	case EventGap:
 		l.reload()

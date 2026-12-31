@@ -120,7 +120,7 @@ func (g *promptGate) markSubmitted(at time.Time) {
 	g.submittedAt = at.UnixNano()
 }
 
-func (g *promptGate) observe(ev streamEvent) {
+func (g *promptGate) observe(ev *streamEvent) {
 	if g.taken != "" || ev.Type != EventAgentState || ev.Window != g.windowID || ev.Time < g.submittedAt {
 		return
 	}

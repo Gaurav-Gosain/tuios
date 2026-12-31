@@ -72,6 +72,6 @@ func (d *Daemon) endStream(cs *connState, sub *eventSub) bool {
 }
 
 func (d *Daemon) finishStream(cs *connState, reason, body string) {
-	_ = d.writeEventLine(cs, streamEvent{Type: EventSubscriptionEnded, Reason: reason, Body: body, BootID: d.events.bootIdentity()})
+	_ = d.writeEventLine(cs, &streamEvent{Type: EventSubscriptionEnded, Reason: reason, Body: body, BootID: d.events.bootIdentity()})
 	cs.drop()
 }

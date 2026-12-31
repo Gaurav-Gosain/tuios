@@ -88,18 +88,54 @@ func TestAppendOutputEventLineMatchesJSON(t *testing.T) {
 		{Seq: 9, Type: EventOutput, Session: "s\"<>&", Window: "w\x7f", PTYID: "p", Bytes: 7, BootID: "b", Time: 1},
 		{Seq: 3, Type: EventOutput, Session: "s0", Host: "mac", Bytes: 5},
 	}
-	for _, ev := range cases {
-		got, err := appendEventLine(nil, ev)
+	for i := range cases {
+		got, err := appendEventLine(nil, &cases[i])
 		if err != nil {
 			t.Fatalf("appendEventLine: %v", err)
 		}
-		raw, err := json.Marshal(ev)
+		raw, err := json.Marshal(cases[i])
 		if err != nil {
 			t.Fatalf("json.Marshal: %v", err)
 		}
 		want := append(escapeC1(raw), '\n')
 		if string(got) != string(want) {
-			t.Fatalf("appendEventLine(%+v) = %q, want %q", ev, got, want)
+			t.Fatalf("appendEventLine(%+v) = %q, want %q", cases[i], got, want)
 		}
+	}
+}
+
+func TestEventHubSubscribeMemoryBounded(t *testing.T) {
+	h := newEventHub()
+	res := testing.Benchmark(func(b *testing.B) {
+		b.ReportAllocs()
+		for range b.N {
+			s := h.subscribe(eventFilter{}, defaultEventQueue)
+			h.unsubscribe(s)
+		}
+	})
+	const maxBytesPerSub = 16 << 10
+	if got := res.AllocedBytesPerOp(); got > maxBytesPerSub {
+		t.Fatalf("subscribe allocated %d B/op, want <= %d B/op", got, maxBytesPerSub)
+	}
+}
+
+func TestEventHubRetainedPayloadAfterWrap(t *testing.T) {
+	h := newEventHubSize(2)
+	a := h.subscribe(eventFilter{}, 8)
+	b := h.subscribe(eventFilter{}, 8)
+	defer h.unsubscribe(a)
+	defer h.unsubscribe(b)
+	ev := streamEvent{Type: EventAgentState, State: "working"}
+	h.publish(ev)
+	ev.State = "done"
+	for range 4 {
+		h.publish(ev)
+	}
+	x, y := <-a.ch, <-b.ch
+	if x.Seq != 1 || y.Seq != 1 || x.State != "working" || y.State != "working" {
+		t.Fatal("a queued event changed after eviction")
+	}
+	if len(x.encoded) == 0 || len(h.ring[0].encoded) != 0 {
+		t.Fatal("unexpected encoding lifetime")
 	}
 }

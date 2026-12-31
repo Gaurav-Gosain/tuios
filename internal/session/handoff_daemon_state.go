@@ -47,7 +47,7 @@ func (h *eventHub) handoffState() handoffEvents {
 	ev := handoffEvents{eventCounters: h.eventCounters}
 	for i := range len(h.ring) {
 		e := h.ring[(h.ringStart+i)%len(h.ring)]
-		ev.Ring = append(ev.Ring, e)
+		ev.Ring = append(ev.Ring, *e)
 		if e.relayed {
 			ev.RelayedSeqs = append(ev.RelayedSeqs, e.Seq)
 		}
@@ -65,10 +65,12 @@ func (h *eventHub) restore(ev handoffEvents) {
 		h.EvictedSeq = ring[len(ring)-h.ringCap-1].Seq
 		ring = ring[len(ring)-h.ringCap:]
 	}
-	h.ring = append(make([]streamEvent, 0, len(ring)), ring...)
+	h.ring = make([]*streamEvent, len(ring))
 	h.ringStart = 0
-	for i := range h.ring {
-		h.ring[i].relayed = slices.Contains(ev.RelayedSeqs, h.ring[i].Seq)
+	for i := range ring {
+		e := ring[i]
+		e.relayed = slices.Contains(ev.RelayedSeqs, e.Seq)
+		h.ring[i] = &e
 	}
 }
 

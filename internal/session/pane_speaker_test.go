@@ -484,7 +484,7 @@ func TestACallerThatCannotBeReadHoldsNothing(t *testing.T) {
 			if d.checkGrantMessage(cs, MsgList) == nil {
 				t.Errorf("ASSERTION: %s may use the client protocol", what)
 			}
-			if d.eventInScope(cs, streamEvent{Type: EventAgentState, Session: "a"}) {
+			if d.eventInScope(cs, &streamEvent{Type: EventAgentState, Session: "a"}) {
 				t.Errorf("ASSERTION: %s gets events", what)
 			}
 		}

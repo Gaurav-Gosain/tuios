@@ -85,15 +85,15 @@ func TestPromptGateEvidence(t *testing.T) {
 	if g.check(sess, nil) {
 		t.Error("a pane still on the needs_input it started on counted as taking the prompt")
 	}
-	g.observe(streamEvent{Type: EventAgentState, Window: b, State: "needs_input", Time: now.Add(time.Millisecond).UnixNano()})
+	g.observe(&streamEvent{Type: EventAgentState, Window: b, State: "needs_input", Time: now.Add(time.Millisecond).UnixNano()})
 	if g.taken != "" {
 		t.Error("an event for the needs_input it started on counted")
 	}
-	g.observe(streamEvent{Type: EventAgentState, Window: b, State: "working", Time: now.Add(-time.Millisecond).UnixNano()})
+	g.observe(&streamEvent{Type: EventAgentState, Window: b, State: "working", Time: now.Add(-time.Millisecond).UnixNano()})
 	if g.taken != "" {
 		t.Error("an event from before Enter counted")
 	}
-	g.observe(streamEvent{Type: EventAgentState, Window: b, State: "working", Time: now.Add(time.Millisecond).UnixNano()})
+	g.observe(&streamEvent{Type: EventAgentState, Window: b, State: "working", Time: now.Add(time.Millisecond).UnixNano()})
 	if g.taken != "working" {
 		t.Errorf("a working event after Enter did not count: taken %q", g.taken)
 	}

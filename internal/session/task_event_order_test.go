@@ -162,7 +162,7 @@ func TestTaskEventsLeaveInTheOrderOfTheirChanges(t *testing.T) {
 			t.Helper()
 			select {
 			case ev := <-sub.ch:
-				return ev
+				return *ev
 			case <-time.After(5 * time.Second * testDeadlineScale):
 				t.Fatalf("%s published no task event", what)
 			}
@@ -397,7 +397,7 @@ func orderDrain(sub *eventSub) []streamEvent {
 	for {
 		select {
 		case ev := <-sub.ch:
-			evs = append(evs, ev)
+			evs = append(evs, *ev)
 		default:
 			return evs
 		}

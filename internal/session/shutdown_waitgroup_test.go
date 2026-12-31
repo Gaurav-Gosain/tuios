@@ -27,7 +27,7 @@ func TestSubscribeDuringStopRegistersNoGoroutine(t *testing.T) {
 			if err != nil {
 				t.Fatalf("subscribe: %v", err)
 			}
-			sub.preface = []streamEvent{{Type: EventGap}}
+			sub.preface = []*streamEvent{{Type: EventGap}}
 			cs.pendingStream = sub
 
 			stopped := make(chan struct{})

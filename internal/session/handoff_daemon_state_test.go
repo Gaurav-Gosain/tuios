@@ -40,8 +40,8 @@ func TestHandoffRebuildsSharedEventJSON(t *testing.T) {
 // JSON the manifest writes, and checks what JSON alone would lose.
 func TestHandoffKeepsRelayedEventsAndNotices(t *testing.T) {
 	old := newEventHubSize(4)
-	old.retain(streamEvent{Seq: 5, Type: EventAgentState, relayed: true})
-	old.retain(streamEvent{Seq: 6, Type: EventAgentState})
+	old.retain(&streamEvent{Seq: 5, Type: EventAgentState, relayed: true})
+	old.retain(&streamEvent{Seq: 6, Type: EventAgentState})
 	old.Seq, old.LastTMLSeq = 6, 4
 
 	var events handoffEvents

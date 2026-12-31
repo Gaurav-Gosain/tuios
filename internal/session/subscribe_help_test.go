@@ -20,7 +20,7 @@ func TestSubscribeHelpMatchesEventHub(t *testing.T) {
 	help := docs["tuios subscribe"].Long
 	var optIn, unretained []string
 	for _, name := range EventTypeNames {
-		ev := streamEvent{Type: name, Seq: 1}
+		ev := &streamEvent{Type: name, Seq: 1}
 		if !(eventFilter{}).match(ev) {
 			optIn = append(optIn, name)
 		}

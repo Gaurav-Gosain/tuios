@@ -20,7 +20,7 @@ func TestTransferEventsReachOnlyAFilesLink(t *testing.T) {
 		"viewer": {Allow: []string{"list"}},
 		"mover":  {Allow: []string{"list", "mail", "open", "write", "respond", "files"}},
 	})
-	ev := streamEvent{Type: EventTransfer, Action: "created", Transfer: &TransferRow{ID: "x", Name: "payroll.xlsx"}}
+	ev := &streamEvent{Type: EventTransfer, Action: "created", Transfer: &TransferRow{ID: "x", Name: "payroll.xlsx"}}
 
 	viewer := &connState{viaLink: true, linkPeer: "viewer", linkPeerSet: true}
 	if d.eventInScope(viewer, ev) {

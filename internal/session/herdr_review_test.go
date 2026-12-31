@@ -404,7 +404,7 @@ func TestHerdrLeavesScratchTerminalsOut(t *testing.T) {
 		t.Errorf("pane.get of the scratch terminal answered %q", code)
 	}
 	for _, typ := range []string{EventWindowCreated, EventWindowFocused, EventAgentState} {
-		if got := tr.translate(streamEvent{Type: typ, Session: "sc", Window: scratch.ID}); len(got) != 0 {
+		if got := tr.translate(&streamEvent{Type: typ, Session: "sc", Window: scratch.ID}); len(got) != 0 {
 			t.Errorf("%s of the scratch terminal gave %+v", typ, got)
 		}
 	}
