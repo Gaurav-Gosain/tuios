@@ -285,6 +285,8 @@ func (a *App) messageRow(t *talk, x *attached, draft *ui.Signal[string], hint fu
 			}
 			return 0
 		}), s.PaddingY(fieldPad), face(font.Body), s.TextColor(tone.Text), s.PlaceholderColor(tone.Text3))
+		field.Style(s.When(func() bool { return a.keyboardUp() && a.roomOf(t) == roomLeast }, s.Padding(0), s.BorderWidth(fieldPad), s.BorderColor(s.Transparent)))
+		keepCaret(field)
 		field.OnFocus(func(on bool) {
 			a.writing.Set(on)
 			if on {
