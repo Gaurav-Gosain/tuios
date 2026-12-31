@@ -2,6 +2,7 @@ package app
 
 import (
 	"math"
+	"math/rand/v2"
 	"strconv"
 	"time"
 
@@ -117,8 +118,15 @@ func (d *musicDemo) setPlaying(on bool) {
 	d.playing = on
 }
 
+func (d *musicDemo) nextTrack(n int, pick func(int) int) int {
+	if d.shuffle && n > 0 && len(d.queue) > 1 {
+		n = 1 + pick(len(d.queue)-1)
+	}
+	return (d.cur + n + len(d.queue)) % len(d.queue)
+}
+
 func (d *musicDemo) skip(n int) {
-	d.cur = (d.cur + n + len(d.queue)) % len(d.queue)
+	d.cur = d.nextTrack(n, rand.IntN)
 	d.pos, d.at = 0, d.now
 }
 
