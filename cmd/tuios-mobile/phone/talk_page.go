@@ -386,6 +386,7 @@ func (a *App) talkHead(t *talk) {
 		a.conversationMenu(t, round, func() []choice {
 			out := []choice{
 				{icon: "file-pen", label: "Changes", run: a.over(r, routeReview)},
+				{icon: "search", label: "Find in conversation", run: func() { t.finding.Set(true) }},
 				{icon: "history", label: "Checkpoints", run: a.over(r, routeCheckpoints)},
 				{icon: "mail", label: "Messages", run: a.over(r, routeThread)},
 			}
@@ -496,6 +497,7 @@ func (a *App) talkList(t *talk) {
 		}
 		return list
 	}, slices.Equal)
+	a.findInTalk(t, turns)
 	column(s.Grow(1), s.Basis(0), s.MinHeight(0)).Children(func() {
 		sc := t.place
 		if sc == nil {

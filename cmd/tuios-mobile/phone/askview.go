@@ -382,7 +382,7 @@ func (q *asked) button(b askFace, p answers, r Row) ui.Element {
 	}
 	return el.Disabled(func() bool {
 		v := view()
-		return v.flying != "" && v.flying != b.id || v.done != ""
+		return !q.armed.Get() || v.flying != "" && v.flying != b.id || v.done != ""
 	})
 }
 
@@ -714,7 +714,7 @@ func (q *asked) reply(leave func()) {
 			a.on()
 			now := q.row()
 			v := a.askOf(now.Row)
-			return v.flying == "" && v.done == "" && (kind == replyMessage || q.up(now.Row))
+			return v.flying == "" && v.done == "" && (kind == replyMessage || q.armed.Get() && q.up(now.Row))
 		}
 		var speak func()
 		if a.Hooks.Dictate != nil {

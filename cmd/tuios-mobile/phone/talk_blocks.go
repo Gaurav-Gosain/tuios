@@ -145,6 +145,8 @@ func tableGuide(d *parser.Document, i int) bool {
 		return false
 	}
 	widths := make([]float32, len(table.Align))
+	simple := len(widths) >= 12 && table.Next-i >= 180
+	var rows [][]string
 	size := ui.Untrack(textSize(font.Body))
 	for j := i + 1; j < table.Next; j = d.Block(j).Next {
 		weight := font.Body.Weight
@@ -152,9 +154,19 @@ func tableGuide(d *parser.Document, i int) bool {
 			weight = 600
 		}
 		look := s.Of(s.Font(UIFont), s.FontSize(size), s.FontWeight(weight))
+		var cells []string
 		for k := j + 1; k < d.Block(j).Next && k-j-1 < len(widths); k++ {
-			cell := parser.PlainText(d.Inlines(k))
+			in := d.Inlines(k)
+			cell := parser.PlainText(in)
+			if simple {
+				simple = len(in) == 0 || len(in) == 1 && in[0].Kind == parser.Text
+				cells = append(cells, cell)
+			}
 			widths[k-j-1] = max(widths[k-j-1], min(24*size, ui.ShapeText(cell, look, 0).Width))
+			simple = simple && widths[k-j-1] < 24*size
+		}
+		if simple {
+			rows = append(rows, cells)
 		}
 	}
 	total := float32(2)
@@ -172,7 +184,42 @@ func tableGuide(d *parser.Document, i int) bool {
 			})
 		})
 	})
-	return false
+	if simple {
+		wideTable(rows, widths, table.Align, size)
+	}
+	return simple
+}
+
+func wideTable(rows [][]string, widths []float32, align []parser.Align, size float32) {
+	height := size*(1+font.Body.Line/font.Body.Size) + 1
+	column(s.Overflow(s.ScrollX), s.Align(s.Start)).Children(func() {
+		row(s.Align(s.Start), s.Background(tone.Line), s.Gap(1), s.Padding(1), s.Radius(size*.3), s.Overflow(s.Clip)).Role(ui.RoleTable).Children(func() {
+			for i, w := range widths {
+				col := column(s.NoShrink(true), s.Width(w+.86*size+2), s.Height(height*float32(len(rows))-1), s.Gap(1))
+				show := col.InView(ui.InViewOptions{Margin: s.Edges{Left: 100, Right: 100}})
+				col.Children(func() {
+					ui.Show(show.Get, func() {
+						for j, cells := range rows {
+							text := ""
+							if i < len(cells) {
+								text = cells[i]
+							}
+							el := txt(text, font.Body, tone.Text).Role(ui.RoleCell).Style(s.Height(height-1), s.NoWrap(true), s.Background(tone.Raised), s.Padding(size*.5, size*.43))
+							if j == 0 {
+								el.Role(ui.RoleColumnHeader).Style(s.FontWeight(600), s.Background(tone.Fill))
+							}
+							switch align[i] {
+							case parser.AlignRight:
+								el.Style(s.TextAlign(s.End))
+							case parser.AlignCenter:
+								el.Style(s.TextAlign(s.Center))
+							}
+						}
+					})
+				})
+			}
+		})
+	})
 }
 
 func (a *App) codeBlock(b *markdown.CodeBlockView) {

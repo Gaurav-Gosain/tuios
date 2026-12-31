@@ -604,7 +604,7 @@ func (a *App) pairDone() {
 		if !a.Settings().HomeAsked && a.agentsOn(name) {
 			column(s.Gap(14), s.PaddingTop(8)).Children(func() {
 				txt("Choose a Home view", font.Name, tone.Text).Role(ui.RoleHeading)
-				homeViewChoice(a.homeNow, a.SetHome)
+				a.homeViewChoice(true)
 				txt("You can change it later at the top of Home.", font.Line, tone.Text2).Style(s.TextAlign(s.Center))
 			})
 		}

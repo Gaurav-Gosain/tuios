@@ -340,12 +340,16 @@ func (a *App) warmFonts() {
 			}
 		}
 		if a.terminalsOnly() {
+			icons := []warmIcon{{"ellipsis", 22}, {"keyboard", 20}, {"search", 22}, {"plus", 22}, {"chevron-down", 16}, {"terminal", 22}, {"maximize-2", 20}}
+			if len(a.snap.Machines) == 0 {
+				return []warmItem{{icons: icons}}
+			}
 			return []warmItem{
 				{draw: faceAt(10), words: []string{probe}},
 				{draw: uiFace(font.Small, 0, base)},
 				{draw: uiFace(font.Line, 0, base)},
 				{draw: uiFace(font.Header, 0, base)},
-				{icons: []warmIcon{{"ellipsis", 22}, {"keyboard", 20}, {"search", 22}, {"plus", 22}, {"chevron-down", 16}, {"terminal", 22}, {"maximize-2", 20}}},
+				{icons: icons},
 			}
 		}
 		const tab = "cv11, ss01, tnum"
@@ -395,9 +399,6 @@ func (a *App) warmFonts() {
 		pt.Clip(ui.Rect{X: 0, Y: 0, W: 1, H: 1}, 0, func() {
 			ink := tone.Text
 			if len(it.icons) > 0 {
-				if part != 0 {
-					return
-				}
 				for _, icn := range it.icons {
 					if ic := icon(icn.name); ic != nil {
 						pt.Icon(ic, ui.Rect{X: 50, Y: 50, W: icn.size, H: icn.size}, ink)
@@ -426,6 +427,9 @@ func (a *App) warmFonts() {
 			}
 		})
 		step++
+		for step >= len(all) && step < len(all)*len(samples) && len(all[step%len(all)].icons) > 0 {
+			step++
+		}
 		if step == len(all)*len(samples) {
 			step, all = -1, nil
 			return

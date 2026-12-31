@@ -19,10 +19,10 @@ func panel(content func()) ui.Element {
 }
 
 func wideText(content func()) {
-	el := withMark(ui.Column().Style(columnStyle, s.Overflow(s.ScrollX)), MarkWide)
+	el := withMark(column(s.Overflow(s.ScrollX)), MarkWide)
 	fadeToolEdges(el, transientScroll(el, true))
 	el.Children(func() {
-		ui.Column().Style(columnStyle, s.NoShrink(true), s.MinWidth(s.Percent(100)), s.Padding(12, 0, 16, 0)).Selectable().Children(content)
+		column(s.NoShrink(true), s.MinWidth(s.Percent(100)), s.Padding(12, 0, 16, 0)).Selectable().Children(content)
 	})
 }
 
@@ -55,7 +55,7 @@ func fadeToolEdges(el ui.Element, sc *ui.ScrollState) {
 }
 
 func block(words string, content func()) {
-	readsAs(column(columnStyle), words).Children(func() { wideText(content) })
+	readsAs(column(), words).Children(func() { wideText(content) })
 }
 
 func wellFoot[V ui.StringValue](left V, right func()) (words ui.Element) {

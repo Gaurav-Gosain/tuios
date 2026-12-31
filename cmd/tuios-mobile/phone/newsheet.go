@@ -245,6 +245,11 @@ func (a *App) newHead(v *ui.Memo[newView]) {
 			}
 			return "New agent"
 		}, font.Sheet, tone.Text).Role(ui.RoleHeading).Style(s.Grow(1), s.Basis(0))
+		if a.Hooks.Pick != nil {
+			ui.Show(func() bool { return !f.choosing() && v.Get().pictures == 0 && a.width() >= 340*a.scale() }, func() {
+				iconButton("image", "Add photos", func() { a.addPhotos(a.plusOfNew()) }).KeepFocus().Disabled(func() bool { return v.Get().busy != "" })
+			})
+		}
 		iconButton("x", "Close", func() { a.newOpen.Set(false) }).Style(s.MarginRight(-13))
 	})
 }

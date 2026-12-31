@@ -7,6 +7,7 @@ import (
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
+	"github.com/Gaurav-Gosain/tuios/internal/review"
 	"github.com/Gaurav-Gosain/tuios/internal/transcriptview"
 )
 
@@ -204,33 +205,75 @@ func selected(box ui.Element) string {
 	return strings.TrimSpace(strings.Join(out, "\n"))
 }
 
-func (a *App) changesFull(t *talk, steps []appui.Step, total string) {
-	var shown []appui.Step
-	for _, st := range steps {
-		if st.Diff != nil && st.Status != transcriptview.StatusError {
-			shown = append(shown, st)
+func (a *App) changedHead(t *talk, st appui.Step, total string, many bool) {
+	file := stepFile(&st)
+
+	row(s.Wrap(true), s.Justify(s.End), s.PaddingX(margin), s.MinHeight(touch), s.GapX(8)).Children(func() {
+		txt(file, font.Section, tone.Text).Style(s.Grow(1), s.MinWidth(0), s.PaddingY(4), s.TextAlign(s.Start))
+		if result := changedResult([]appui.Step{st}); many || result != total {
+			resultText(result, tone.Text3).Style(s.NoShrink(true))
 		}
+		if at := a.filePath(t, file); at != "" {
+			wellButton("Open", func() { a.openTalkFile(t, at) }).Description(file)
+		}
+		wellButton("Changes", func() { a.openChange(t.r, st.Diff, file) }).Description(file).Style(s.PaddingX(4), s.MarginRight(-4))
+	})
+
+}
+
+func (a *App) changesFull(t *talk, steps []appui.Step, total string) {
+	type change struct {
+		step   *appui.Step
+		hunks  []review.Hunk
+		digits int
+	}
+	type part struct {
+		file       *change
+		hunk, line int
+	}
+	var parts []part
+	var last *appui.Step
+	count := 0
+	for i := range steps {
+		st := &steps[i]
+		if st.Diff == nil || st.Status == transcriptview.StatusError {
+			continue
+		}
+		count++
+		last = st
+		hunks := stepHunks(st.Diff)
+		f := &change{st, hunks, hunkDigits(hunks)}
+		parts = append(parts, part{f, -1, -1})
+		for j, h := range hunks {
+			parts = append(parts, part{f, j, -1})
+			for k := range h.Lines {
+				parts = append(parts, part{f, j, k})
+			}
+		}
+		if st.Diff.Truncated {
+			parts = append(parts, part{f, -1, 0})
+		}
+	}
+	if last == nil {
+		return
 	}
 	box := column(s.Grow(1), s.Basis(0), s.MinHeight(0)).Selectable()
 	box.Children(func() {
-		ui.List(shown, func(st appui.Step) string { return st.ID }, func(st appui.Step, _ ui.ListRow) {
-			file := stepFile(&st)
-			column(s.PaddingBottom(16)).Children(func() {
-				row(s.Wrap(true), s.Justify(s.End), s.PaddingX(margin), s.MinHeight(touch), s.GapX(8)).Children(func() {
-					txt(file, font.Section, tone.Text).Style(s.Grow(1), s.MinWidth(0), s.PaddingY(4), s.TextAlign(s.Start))
-					if result := changedResult([]appui.Step{st}); len(shown) > 1 || result != total {
-						resultText(result, tone.Text3).Style(s.NoShrink(true))
-					}
-					if at := a.filePath(t, file); at != "" {
-						wellButton("Open", func() { a.openTalkFile(t, at) }).Description(file)
-					}
-					wellButton("Changes", func() { a.openChange(t.r, st.Diff, file) }).Description(file).Style(s.PaddingX(4), s.MarginRight(-4))
-				})
-				column().Selectable().Children(func() { diffWhole(st.Diff) })
-			})
-		}).EstimatedRowHeight(320).Style(s.Grow(1), s.Basis(0))
+		ui.List(parts, func(p part) part { return p }, func(p part, _ ui.ListRow) {
+			f := p.file
+			switch {
+			case p.hunk < 0 && p.line < 0:
+				a.changedHead(t, *f.step, total, count > 1)
+			case p.hunk < 0:
+				diffCut()
+			case p.line < 0:
+				hunkRow(&f.hunks[p.hunk])
+			default:
+				drawStepLine(f.hunks[p.hunk].Lines[p.line], &f.step.Diff.Hunks[p.hunk].Lines[p.line], f.digits, false)
+			}
+		}).EstimatedRowHeight(22).Style(s.Grow(1), s.Basis(0))
 	})
-	a.askAbout(t, box, func() string { return stepFile(&shown[len(shown)-1]) })
+	a.askAbout(t, box, func() string { return stepFile(last) })
 }
 
 func (a *App) readsFull(t *talk, steps []appui.Step) {

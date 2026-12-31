@@ -86,7 +86,7 @@ func (a *App) homePage(title func() string, agents *ui.Signal[bool], foot, conte
 }
 
 func (a *App) homeSheet() {
-	a.sheet(a.homeOpen, "Home", 0.92, func() { homeViewChoice(a.homeNow, a.SetHome) })
+	a.sheet(a.homeOpen, "Home", 0.92, func() { a.homeViewChoice(false) })
 }
 
 func (a *App) homeQuestions(label string) {

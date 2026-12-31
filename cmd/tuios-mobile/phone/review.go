@@ -734,11 +734,11 @@ func (a *App) editNote(st *reviewState, n reviewNote) {
 	a.writeNote(st, n.ID)
 }
 
-func (a *App) saveNote(st *reviewState, id string) {
+func (a *App) saveNote(st *reviewState, id string) bool {
 	d := a.draft(draftNote + id)
 	text := review.CleanText(d.Peek())
 	if text == "" || len(text) > review.TextMax {
-		return
+		return false
 	}
 	if a.changeNotes(st, func(n *reviewNotes) {
 		if i := n.find(id); i >= 0 {
@@ -751,7 +751,9 @@ func (a *App) saveNote(st *reviewState, id string) {
 		}
 		st.writes.Set(false)
 		a.feel(FeelDone)
+		return true
 	}
+	return false
 }
 
 func (a *App) dropDraft(id string) {

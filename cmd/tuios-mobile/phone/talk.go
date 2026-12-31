@@ -39,7 +39,7 @@ type talk struct {
 	bars                            *talkBars
 	focus                           *ui.Signal[int]
 	pick                            *ui.Signal[picked]
-	picks                           *ui.Signal[bool]
+	picks, finding                  *ui.Signal[bool]
 	waits, helpers, plans, comments *ui.Signal[bool]
 	asking                          *ui.Signal[bool]
 	page                            func() ui.Size
@@ -69,7 +69,7 @@ func (a *App) talkOf(r Route) *talk {
 	k := r.key()
 	t := a.talks[k]
 	if t == nil {
-		t = &talk{r: r, open: map[string]bool{}, opens: map[string]bool{}, reading: ui.NewSignal(false), focus: ui.NewSignal(0), pick: ui.NewSignal(picked{}), picks: ui.NewSignal(false), waits: ui.NewSignal(false), helpers: ui.NewSignal(false), plans: ui.NewSignal(false), comments: ui.NewSignal(false), asking: ui.NewSignal(false), page: func() ui.Size { return ui.Size{} }}
+		t = &talk{r: r, open: map[string]bool{}, opens: map[string]bool{}, reading: ui.NewSignal(false), focus: ui.NewSignal(0), pick: ui.NewSignal(picked{}), picks: ui.NewSignal(false), finding: ui.NewSignal(false), waits: ui.NewSignal(false), helpers: ui.NewSignal(false), plans: ui.NewSignal(false), comments: ui.NewSignal(false), asking: ui.NewSignal(false), page: func() ui.Size { return ui.Size{} }}
 		a.restoreTalk(t)
 		a.talks[k] = t
 	}

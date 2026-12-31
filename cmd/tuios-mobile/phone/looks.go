@@ -107,6 +107,7 @@ func (a *App) OpenAlert(r Row) {
 		}
 		a.newOpen.Set(false)
 		a.wantAsk = nil
+		a.focusAsk = nil
 		if !a.agentsOn(r.Machine) {
 			a.start(TabHome, Route{Kind: routeItem, Machine: r.Machine, Session: r.Session(), Window: r.Window()})
 			return
@@ -145,7 +146,12 @@ func (a *App) openWanted() {
 	case m != nil && m.Up() && m.State.Fresh():
 		a.wantAsk = nil
 		if live, ok := a.liveRow(w.r); ok {
-			a.start(TabHome, routeOf(withAgent(*m, live)))
+			live = withAgent(*m, live)
+			to := routeOf(live)
+			a.start(TabHome, to)
+			if to.Kind == routeTalk && isChoice(live.Item) && asksInPane(live.Item) {
+				a.focusAsk = a.askOf(live)
+			}
 			return
 		}
 		a.home0("This is closed. Someone answered it, or the agent went on.")

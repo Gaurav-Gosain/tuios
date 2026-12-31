@@ -898,6 +898,13 @@ func (a *App) noteEditor(st *reviewState, id string) {
 			words := strings.TrimSpace(d.Get())
 			return words != "" && words != n.Text
 		}
+		single := func() bool {
+			a.on()
+			have := a.notes[reviewKey(st.r)]
+			return len(have.Notes) == 1 && have.Notes[0].ID == id && have.Notes[0].Editing && have.Sending == "" && a.scale() <= 1.1 && a.width() >= 380
+		}
+		compact := s.When(single, s.PaddingX(10))
+		empty := func() bool { n := size(); return n == 0 || n > review.TextMax }
 		button(func() string {
 			if changed() {
 				return "Discard"
@@ -910,7 +917,14 @@ func (a *App) noteEditor(st *reviewState, id string) {
 				return
 			}
 			st.writes.Set(false)
+		}).Style(compact)
+		button("Save note", lookMain, save).Style(compact).KeepFocus().Disabled(empty)
+		ui.Show(single, func() {
+			button("Send note", lookPlain, func() {
+				if ui.Untrack(single) && a.saveNote(st, id) {
+					a.sendNotes(st)
+				}
+			}).Style(s.PaddingX(10)).KeepFocus().Disabled(empty)
 		})
-		button("Save note", lookMain, save).KeepFocus().Disabled(func() bool { n := size(); return n == 0 || n > review.TextMax })
 	})
 }

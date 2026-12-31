@@ -314,7 +314,7 @@ func saidText(w said, strong bool) ui.Element {
 
 func (a *App) stepRow(t *talk, x turn, at *talkRow, r ui.ListRow) {
 	key, f := x.key, faceOfStep(x, at)
-	open := func() bool { a.on(); return t.open[key] }
+	open := a.isOpen(t, key)
 	can := !x.runs && hasMore(at)
 	label := f.words.String()
 	for _, more := range []string{f.result, f.why, f.under} {

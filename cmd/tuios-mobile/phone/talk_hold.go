@@ -36,12 +36,12 @@ func (a *App) talkHere() *talk {
 func (a *App) pickSheet(t *talk) {
 	a.sheet(t.picks, "Select text", 0.86, func() {
 		now := t.pick.Peek()
-		box := column(s.Padding(14, 16), s.Radius(14), s.Background(tone.Well))
+		box := column(s.Padding(14, 16), s.Radius(14), s.Background(tone.Well)).Selectable()
 		box.Children(func() {
 			if now.code {
-				mono(now.text, fontStep, tone.Text).Selectable()
+				mono(now.text, fontStep, tone.Text)
 			} else {
-				txt(now.text, font.Body, tone.Text).Selectable()
+				txt(now.text, font.Body, tone.Text)
 			}
 		})
 		row(s.Gap(10)).Children(func() {
