@@ -7,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"strings"
 
 	bt "charm.land/bubbletea/v2"
 
@@ -14,6 +15,13 @@ import (
 	"tuios.dev/ui/agent"
 	"tuios.dev/ui/examples/gallery/app"
 )
+
+func validatePage(name string) error {
+	if name != "" && app.PageIndex(name) < 0 {
+		return fmt.Errorf("no page has the name %q. Set -page to a name from this list.\n%s", name, strings.Join(app.PageNames(), ", "))
+	}
+	return nil
+}
 
 func main() {
 	shotDir := flag.String("shot", "", "write every page at every theme and depth as PNG frames to this directory, then exit")
@@ -24,6 +32,10 @@ func main() {
 	sock := flag.String("agent", os.Getenv(agent.SocketEnv), "serve agents on this Unix socket")
 	pictures := flag.String("pictures", "auto", "how to show pictures: auto, kitty, sixel, iterm2 or cells")
 	flag.Parse()
+	if err := validatePage(*only); err != nil {
+		fmt.Fprintln(os.Stderr, "gallery:", err)
+		os.Exit(2)
+	}
 	if *shotDir != "" {
 		if err := shots(*shotDir, *only, *cols, *rows, *font); err != nil {
 			fmt.Fprintln(os.Stderr, "gallery:", err)
