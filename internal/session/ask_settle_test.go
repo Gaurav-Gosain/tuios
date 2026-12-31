@@ -37,6 +37,32 @@ func TestAskWaitsThroughAShortRestAndASilentTurn(t *testing.T) {
 	}
 }
 
+func TestAskEndsOnTheStateWhoseEventIsLate(t *testing.T) {
+	for _, state := range []AgentState{AgentStateDone, AgentStateNeedsInput} {
+		t.Run(state.Name(), func(t *testing.T) {
+			f := newGateFixture(t, 1)
+			id := f.panes[0]
+			results := f.startAsks(t, 100*time.Millisecond)
+			pollUntil(t, 5*time.Second, "the ask subscribes", func() bool { return len(f.subs()) >= 2 })
+			f.sess.stateMu.Lock()
+			for i := range f.sess.state.Windows {
+				if w := &f.sess.state.Windows[i]; w.ID == id {
+					w.AgentState, w.AgentStateAt = state, time.Now().UnixNano()
+				}
+			}
+			f.sess.stateMu.Unlock()
+			select {
+			case r := <-results:
+				if r.settledBy != "agent-state" || r.state != state.Name() {
+					t.Fatalf("the ask ended with %q on %q, want agent-state on %s", r.settledBy, r.state, state.Name())
+				}
+			case <-time.After(10 * time.Second):
+				t.Fatal("the ask did not end")
+			}
+		})
+	}
+}
+
 func TestAskDoesNotTakeTheAnswerBeforeItsQuestion(t *testing.T) {
 	entry := func(id, role, text string) transcriptview.Entry {
 		return transcriptview.Entry{ID: id, Role: role, Kind: transcriptview.KindText, Text: text}

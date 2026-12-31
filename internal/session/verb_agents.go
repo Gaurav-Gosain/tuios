@@ -1352,14 +1352,7 @@ func (d *Daemon) waitAgentSettled(sess *Session, windowID string, pty *PTY, gate
 	}, defaultEventQueue)
 	defer d.events.unsubscribe(stateSub)
 
-	currentState := func() string {
-		st := sess.GetState()
-		i, err := findWindowStateIndex(st.Windows, windowID)
-		if err != nil {
-			return AgentStateNone.Name()
-		}
-		return st.Windows[i].AgentState.Name()
-	}
+	currentState := func() string { return sess.settleLook(windowID).name }
 
 	deadline := time.After(timeout)
 	base := time.Now().UnixNano()
@@ -1385,6 +1378,21 @@ func (d *Daemon) waitAgentSettled(sess *Session, windowID string, pty *PTY, gate
 	poll := time.NewTicker(promptGatePoll)
 	defer poll.Stop()
 	var rested <-chan time.Time
+	quiet := func() (string, string) {
+		w := sess.settleLook(windowID)
+		switch {
+		case rested != nil || w.reportsWorking:
+			return "", ""
+		case w.at <= sentAt:
+			return "idle", w.name
+		case w.name == AgentStateNeedsInput.Name():
+			return "agent-state", w.name
+		case askRested(w.name):
+			rested = time.After(askRestHold)
+			return "", ""
+		}
+		return "idle", w.name
+	}
 
 	for {
 		select {
@@ -1392,9 +1400,15 @@ func (d *Daemon) waitAgentSettled(sess *Session, windowID string, pty *PTY, gate
 			return "timeout", currentState()
 		case <-rested:
 			rested = nil
-			if name := currentState(); askRested(name) {
-				return "agent-state", name
+			w := sess.settleLook(windowID)
+			if !askRested(w.name) {
+				continue
 			}
+			if short := askRestHold - time.Since(time.Unix(0, w.at)); short > 0 {
+				rested = time.After(min(short, askRestHold))
+				continue
+			}
+			return "agent-state", w.name
 		case <-d.ctx.Done():
 			return "shutdown", currentState()
 		case <-gone:
@@ -1402,11 +1416,14 @@ func (d *Daemon) waitAgentSettled(sess *Session, windowID string, pty *PTY, gate
 		case <-sub.ch:
 			if rem := remaining(); rem > 0 {
 				resetSettle(rem)
-			} else if taken && rested == nil && !sess.reportsWorking(windowID) {
-				return "idle", currentState()
-			} else {
-				resetSettle(time.Millisecond)
+				continue
 			}
+			if taken {
+				if by, name := quiet(); by != "" {
+					return by, name
+				}
+			}
+			resetSettle(time.Millisecond)
 		case <-poll.C:
 			if !taken && gate.check(sess, pty.LastOutput) {
 				taken = true
@@ -1448,11 +1465,12 @@ func (d *Daemon) waitAgentSettled(sess *Session, windowID string, pty *PTY, gate
 				timer.Reset(rem)
 				continue
 			}
-			if rested != nil || sess.reportsWorking(windowID) {
+			by, name := quiet()
+			if by == "" {
 				timer.Reset(settle)
 				continue
 			}
-			return "idle", currentState()
+			return by, name
 		}
 	}
 }
@@ -1463,10 +1481,23 @@ func askRested(name string) bool {
 	return agentRestStates[name] && name != AgentStateNone.Name()
 }
 
-func (s *Session) reportsWorking(window string) bool {
-	st := s.GetState()
-	i, err := findWindowStateIndex(st.Windows, window)
-	return err == nil && st.Windows[i].ShownAgentState() == AgentStateWorking && s.agentClaimFor(window).source == AgentSourceReport
+type settleLook struct {
+	name           string
+	at             int64
+	reportsWorking bool
+}
+
+func (s *Session) settleLook(window string) settleLook {
+	look := settleLook{name: AgentStateNone.Name()}
+	s.withWindowState(window, func(w WindowState, found bool) {
+		if found {
+			look = settleLook{
+				name: w.AgentState.Name(), at: w.AgentStateAt,
+				reportsWorking: w.ShownAgentState() == AgentStateWorking && s.agentClaims[window].source == AgentSourceReport,
+			}
+		}
+	})
+	return look
 }
 
 const askSettledStalled = "stalled"
