@@ -47,7 +47,8 @@ func (d *Daemon) controlTurn(cs *connState, verb string, params json.RawMessage)
 		return nil, mapResolveErr(err, sess)
 	}
 	w, since, ok := currentAgentTurn(sess, pty.windowID)
-	if !ok || w.AgentState != AgentStateWorking || w.AgentHarness == "" {
+	resume := verb == "steer-agent" && usageLimited(w) && d.queueLimitEnded(sess, &w)
+	if !ok || w.AgentHarness == "" || w.AgentState != AgentStateWorking && !resume {
 		return nil, newVerbError(ErrVerbNotReady, "The pane has no running turn. Check the agent state.")
 	}
 	if verb == "stop-turn" {
@@ -81,9 +82,12 @@ func (d *Daemon) controlTurn(cs *connState, verb string, params json.RawMessage)
 		}
 		now, activeSince, found := currentAgentTurn(sess, w.ID)
 		if !found || now.PTYID != pty.ID || sess.GetPTY(pty.ID) != pty || pty.IsExited() ||
-			now.AgentState != AgentStateWorking || activeSince != since || now.CompletionSeq != w.CompletionSeq || since == 0 && now.AgentStateAt != w.AgentStateAt ||
+			now.AgentState != w.AgentState || activeSince != since || now.CompletionSeq != w.CompletionSeq || since == 0 && now.AgentStateAt != w.AgentStateAt ||
 			now.AgentHarness != w.AgentHarness || now.AgentSessionID != w.AgentSessionID || d.paneProtocol(w.ID) != protocol {
 			return inputHeld("the turn changed")
+		}
+		if resume && (now.AgentStateAt != w.AgentStateAt || now.AgentMessage != w.AgentMessage || !submit && !d.queueLimitEnded(sess, &now)) {
+			return inputHeld("the usage limit or prompt changed")
 		}
 		if id, ok := d.agentInFront(sess, now); !ok || id != pid {
 			return inputHeld(mailHeldGone)
