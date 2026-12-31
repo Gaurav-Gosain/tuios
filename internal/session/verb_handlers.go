@@ -2470,57 +2470,60 @@ func (d *Daemon) verbExplainAgentScreen(cs *connState, params json.RawMessage) (
 	return out, nil
 }
 
-func captureLineCount(content string) int {
-	split := strings.Split(strings.TrimSuffix(content, "\n"), "\n")
-	n := len(split)
-	for n > 0 && strings.TrimSpace(split[n-1]) == "" {
-		n--
+func captureBody(content string) string {
+	body := strings.TrimSuffix(content, "\n")
+	for body != "" {
+		i := strings.LastIndexByte(body, '\n')
+		if strings.TrimSpace(body[i+1:]) != "" {
+			break
+		}
+		if i < 0 {
+			return ""
+		}
+		body = body[:i]
 	}
-	return n
+	return body
+}
+
+func captureLineCount(content string) int {
+	body := captureBody(content)
+	if body == "" {
+		return 0
+	}
+	return strings.Count(body, "\n") + 1
 }
 
 func sliceCaptureLines(content string, start, end, lines int) string {
-	if start <= 0 && end <= 0 && lines <= 0 {
-		return content
-	}
-
-	trailing := strings.HasSuffix(content, "\n")
-	body := content
-	if trailing {
-		body = strings.TrimSuffix(body, "\n")
-	}
-	split := strings.Split(body, "\n")
-
-	var selected []string
-	switch {
-	case start > 0 || end > 0:
-		lo := start
-		if lo <= 0 {
-			lo = 1
+	if start <= 0 && end <= 0 {
+		if lines <= 0 {
+			return content
 		}
-		hi := end
-		if hi <= 0 || hi > len(split) {
-			hi = len(split)
-		}
-		if lo > len(split) || lo > hi {
+		body := captureBody(content)
+		if body == "" {
 			return ""
 		}
-		selected = split[lo-1 : hi]
-	case lines > 0:
-		body := split
-		for len(body) > 0 && strings.TrimSpace(body[len(body)-1]) == "" {
-			body = body[:len(body)-1]
+		from := 0
+		for skip := strings.Count(body, "\n") + 1 - lines; skip > 0; skip-- {
+			from += strings.IndexByte(body[from:], '\n') + 1
 		}
-		if lines < len(body) {
-			body = body[len(body)-lines:]
+		to := len(body)
+		if strings.HasSuffix(content, "\n") {
+			to++
 		}
-		selected = body
-	default:
-		selected = split
+		return content[from:to]
 	}
 
-	out := strings.Join(selected, "\n")
-	if trailing && out != "" {
+	split := strings.Split(strings.TrimSuffix(content, "\n"), "\n")
+	lo := max(1, start)
+	hi := end
+	if hi <= 0 || hi > len(split) {
+		hi = len(split)
+	}
+	if lo > hi {
+		return ""
+	}
+	out := strings.Join(split[lo-1:hi], "\n")
+	if strings.HasSuffix(content, "\n") && out != "" {
 		out += "\n"
 	}
 	return out
