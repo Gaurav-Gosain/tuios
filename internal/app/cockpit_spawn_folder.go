@@ -71,7 +71,8 @@ func (m *OS) spawnApplyFolder(s *spawnSheet) (tea.Cmd, bool) {
 	s.folder, s.notice, s.read = dir, "", false
 	s.folderEd.SetText(spawnFolderText(dir))
 	s.repo, s.head, s.origin, s.dirty, s.branches = "", "", "", 0, nil
-	s.place, s.placeErr = nil, ""
+	s.placeSeq++
+	s.placing, s.place, s.placeErr = false, nil, ""
 	s.base.Clear()
 	m.spawnWireTask(s)
 	return spawnInfoCmd(s.gen, dir), true

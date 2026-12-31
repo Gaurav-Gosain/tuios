@@ -111,6 +111,7 @@ type spawnSheet struct {
 	gen                        uint64
 	card                       *spawnCard
 	reading                    *spawnPrompt
+	placeSeq                   uint64
 	place                      *session.PlaceAnswer
 	placeErr                   string
 	placing, placed            bool
@@ -119,6 +120,7 @@ type spawnSheet struct {
 
 type spawnPlacedMsg struct {
 	gen   uint64
+	seq   uint64
 	ans   *session.PlaceAnswer
 	err   error
 	start bool
@@ -235,6 +237,14 @@ func (m *OS) spawnPlaceCmd(s *spawnSheet, start bool) tea.Cmd {
 	if len(s.machines) == 0 || !s.machines[0].any || s.agent >= len(s.agents) || m.LearnMode {
 		return nil
 	}
+	if !start {
+		if s.starting {
+			return nil
+		}
+		s.place, s.placeErr = nil, ""
+	}
+	s.placeSeq++
+	seq := s.placeSeq
 	params := map[string]any{"agent": s.agents[s.agent].cmd, "reserve": start}
 	if s.origin != "" {
 		params["repo_url"], params["local_origin"] = s.origin, s.origin
@@ -250,15 +260,15 @@ func (m *OS) spawnPlaceCmd(s *spawnSheet, start bool) tea.Cmd {
 	return func() tea.Msg {
 		ans, err := placeCall(call, params)
 		if err != nil {
-			return spawnPlacedMsg{gen: gen, err: err, start: start}
+			return spawnPlacedMsg{gen: gen, seq: seq, err: err, start: start}
 		}
-		return spawnPlacedMsg{gen: gen, ans: &ans, start: start}
+		return spawnPlacedMsg{gen: gen, seq: seq, ans: &ans, start: start}
 	}
 }
 
 func (m *OS) applySpawnPlaced(msg spawnPlacedMsg) tea.Cmd {
 	s := m.Inbox.ck.spawn
-	if s == nil || s.gen != msg.gen {
+	if s == nil || s.gen != msg.gen || s.placeSeq != msg.seq {
 		return nil
 	}
 	s.placing = false
@@ -1588,9 +1598,13 @@ func (m *OS) applySpawnStarted(msg spawnStartedMsg) {
 func (m *OS) spawnClick(x, y int) tea.Cmd {
 	s := m.Inbox.ck.spawn
 	s.spawnStopWait()
-	field := s.field
+	before, field := s.agentID(), s.field
 	cmd := m.spawnClickAt(s, x, y)
-	return batchCmds(cmd, m.spawnFolderLeft(s, field))
+	cmd = batchCmds(cmd, m.spawnFolderLeft(s, field))
+	if m.Inbox.ck.spawn == s && s.agentID() != before && !s.starting {
+		return batchCmds(cmd, m.spawnPlaceCmd(s, false))
+	}
+	return cmd
 }
 
 func (m *OS) spawnClickAt(s *spawnSheet, x, y int) tea.Cmd {
