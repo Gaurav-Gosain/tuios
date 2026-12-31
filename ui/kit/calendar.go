@@ -90,18 +90,18 @@ func (c *Calendar) Update(ev ui.Event) ui.Action {
 		m := ev.Mouse
 		switch {
 		case m.Action == ui.Wheel && m.Button == ui.WheelUp:
-			c.Cursor = cur.AddDate(0, -1, 0)
+			c.Cursor = calendarMonth(cur, -1)
 			return ui.Action{Kind: ui.Handled}
 		case m.Action == ui.Wheel && m.Button == ui.WheelDown:
-			c.Cursor = cur.AddDate(0, 1, 0)
+			c.Cursor = calendarMonth(cur, 1)
 			return ui.Action{Kind: ui.Handled}
 		case m.Action != ui.Press || m.Button != ui.Left:
 			return ui.Action{}
 		case inside(c.prev, m.X, m.Y):
-			c.Cursor = cur.AddDate(0, -1, 0)
+			c.Cursor = calendarMonth(cur, -1)
 			return ui.Action{Kind: ui.Handled}
 		case inside(c.next, m.X, m.Y):
-			c.Cursor = cur.AddDate(0, 1, 0)
+			c.Cursor = calendarMonth(cur, 1)
 			return ui.Action{Kind: ui.Handled}
 		}
 		for i, r := range c.at {
@@ -122,9 +122,9 @@ func (c *Calendar) Update(ev ui.Event) ui.Action {
 	case ev.Is("down", "j"):
 		c.Cursor = cur.AddDate(0, 0, 7)
 	case ev.Is("pgup"):
-		c.Cursor = cur.AddDate(0, -1, 0)
+		c.Cursor = calendarMonth(cur, -1)
 	case ev.Is("pgdown"):
-		c.Cursor = cur.AddDate(0, 1, 0)
+		c.Cursor = calendarMonth(cur, 1)
 	case ev.Is("home"):
 		c.Cursor = cur.AddDate(0, 0, -int((cur.Weekday()-c.WeekStart+7)%7))
 	case ev.Is("end"):
@@ -135,6 +135,12 @@ func (c *Calendar) Update(ev ui.Event) ui.Action {
 		return ui.Action{}
 	}
 	return ui.Action{Kind: ui.Handled}
+}
+
+func calendarMonth(t time.Time, delta int) time.Time {
+	first := t.AddDate(0, delta, 1-t.Day())
+	last := first.AddDate(0, 1, -1)
+	return first.AddDate(0, 0, min(t.Day(), last.Day())-1)
 }
 
 func (c *Calendar) pick() ui.Action {
