@@ -28,6 +28,9 @@ func layout(w, h int, trying, panel, ask bool) geometry {
 	if h < 30 || w < 90 {
 		g.pad, g.top, g.hint = 1, 0, h-1
 		y, bottom = 1, h-1
+		if !trying {
+			y = 2
+		}
 		if h >= 24 {
 			y, bottom = 2, h-2
 		}
@@ -546,15 +549,14 @@ func (e *Editor) drawBar(u unit, r cell.Rect) {
 		if width() > right-left {
 			act = strings.TrimSuffix(act, " number")
 		}
+		if width() > right-left {
+			do = nil
+		}
 	}
 	w := width()
 	x := max(min(max(r.X, left), right-w), left)
 	y := g.pane.Y - 1
 	places := []cell.Rect{{X: x, Y: r.Y - 1}, {X: x, Y: r.Y + r.H}, {X: r.X + r.W + 3, Y: r.Y + r.H/2}}
-	if y <= g.top {
-		y = r.Y + r.H
-		places = append(places, cell.Rect{X: x, Y: r.Y - 2}, cell.Rect{X: x, Y: r.Y + r.H + 1})
-	}
 	for _, at := range places {
 		at.W, at.H = w+1, 1
 		if e.empty(at, cell.Rect{}) {
