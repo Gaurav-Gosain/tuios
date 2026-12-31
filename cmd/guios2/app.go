@@ -1094,7 +1094,14 @@ func (a *app) syncRemoteHostStores() {
 			a.mu.Unlock()
 			rc.OnEvent(func(m proto.Message) {
 				if m.Event == "state" && m.State != nil {
-					apply := func() { a.st.ApplyHost(h, m.State) }
+					apply := func() {
+						a.mu.Lock()
+						current := a.remoteClients[h] == rc
+						a.mu.Unlock()
+						if current {
+							a.st.ApplyHost(h, m.State)
+						}
+					}
 					if ctx != nil {
 						ctx.Post(apply)
 					} else {
@@ -1102,7 +1109,14 @@ func (a *app) syncRemoteHostStores() {
 					}
 				}
 			})
-			reg := func() { a.st.SetHostCommander(h, rc) }
+			reg := func() {
+				a.mu.Lock()
+				current := a.remoteClients[h] == rc
+				a.mu.Unlock()
+				if current {
+					a.st.SetHostCommander(h, rc)
+				}
+			}
 			if ctx != nil {
 				ctx.Post(reg)
 			} else {

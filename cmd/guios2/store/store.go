@@ -50,8 +50,10 @@ type Store struct {
 	// Sessions are the ids of the sessions, in the daemon's order.
 	Sessions *ui.Signal[[]string]
 	// Selected is the id of the session the stage shows, "" for none.
-	Selected *ui.Signal[string]
-	Conn     *ui.Signal[Conn]
+	Selected       *ui.Signal[string]
+	WaitingHost    *ui.Signal[string]
+	waitingSession string
+	Conn           *ui.Signal[Conn]
 	// ResolvePaneStatus overrides a pane's raw daemon status from the single
 	// canonical agent-state source when set.
 	ResolvePaneStatus func(paneID string) (proto.Status, bool)
@@ -137,6 +139,7 @@ func New(cmd Commander) *Store {
 	return &Store{
 		Sessions:    ui.NewSignalFunc[[]string](nil, slices.Equal),
 		Selected:    ui.NewSignal(""),
+		WaitingHost: ui.NewSignal(""),
 		Conn:        ui.NewSignal(Conn{}),
 		cmd:         cmd,
 		hostCmd:     map[string]Commander{},
@@ -267,6 +270,11 @@ func (st *Store) RemoveHost(host string) {
 	if host == "" {
 		return
 	}
+	if s := st.sessions[st.Selected.Peek()]; s != nil && s.Host == host {
+		st.waitingSession = s.ID
+		st.WaitingHost.Set(host)
+		st.Selected.Set("")
+	}
 	delete(st.hostStates, host)
 	delete(st.hostCmd, host)
 	st.hostOrder = slices.DeleteFunc(st.hostOrder, func(h string) bool { return h == host })
@@ -352,6 +360,13 @@ func (st *Store) applyMerged() {
 		if !seenSess[id] {
 			delete(st.sessions, id)
 		}
+	}
+	if host := st.WaitingHost.Peek(); host != "" {
+		if s := st.sessions[st.waitingSession]; s != nil && s.Host == host {
+			st.Select(s.ID)
+		}
+		st.showCreated(ids)
+		return
 	}
 	sel := st.Selected.Peek()
 	if st.sessions[sel] == nil {

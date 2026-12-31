@@ -12,9 +12,20 @@ func (st *Store) Select(id string) {
 	if st.sessions[id] == nil {
 		return
 	}
+	st.WaitingHost.Set("")
+	st.waitingSession = ""
 	st.chose = true
 	st.Selected.Set(id)
 	st.reportView()
+}
+
+// StopWaiting leaves the disconnected session at the user's request.
+func (st *Store) StopWaiting() {
+	st.WaitingHost.Set("")
+	st.waitingSession = ""
+	if ids := st.Sessions.Peek(); len(ids) > 0 {
+		st.Select(ids[0])
+	}
 }
 
 // FocusPane moves the focus to a pane of a session.

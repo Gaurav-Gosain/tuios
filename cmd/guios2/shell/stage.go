@@ -30,6 +30,7 @@ type stageKey struct {
 	session   string
 	workspace int
 	empty     bool
+	waiting   string
 }
 
 func stage(st *store.Store, size func() ui.Size, start func(), labels func() bool) {
@@ -39,7 +40,7 @@ func stage(st *store.Store, size func() ui.Size, start func(), labels func() boo
 			id := st.Selected.Get()
 			sess := st.Session(id)
 			if sess == nil {
-				return stageKey{session: id}
+				return stageKey{session: id, waiting: st.WaitingHost.Get()}
 			}
 			return stageKey{session: id, workspace: sess.Workspace.Get(), empty: len(sess.Panes.Get()) == 0}
 		}, func(k stageKey) {
@@ -47,6 +48,15 @@ func stage(st *store.Store, size func() ui.Size, start func(), labels func() boo
 			forward := k.workspace >= prev.workspace
 			prev = k
 			sess := st.Session(k.session)
+			if k.waiting != "" {
+				ui.Column().Style(empty, s.TextColor(theme.Text2)).Children(func() {
+					ui.Text("Lost the connection to " + k.waiting + ".").Style(s.FontWeight(s.Medium))
+					ui.Text("Wait for the session to return or choose another session.")
+					ui.ButtonBase().Style(emptyBtn, theme.PrimaryHover(), s.Background(theme.Accent), s.TextColor(theme.AccentInk)).
+						Label("Stop waiting").OnClick(st.StopWaiting).Children(func() { ui.Text("Stop waiting") })
+				})
+				return
+			}
 			if sess == nil && start != nil {
 				ui.Show(func() bool { return st.Conn.Get().Phase == store.Connected }, start)
 				return
