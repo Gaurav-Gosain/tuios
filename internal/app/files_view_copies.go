@@ -3,6 +3,7 @@ package app
 import (
 	"image/color"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -24,6 +25,7 @@ type filesJob struct {
 	ids             map[string]string
 	failed          map[string]string
 	noticed         bool
+	earlyNotices    []string
 	startsAt        time.Time
 }
 
@@ -70,6 +72,8 @@ func (m *OS) filesJobOfCopy(transferID string) *filesJob {
 func (m *OS) HandleFilesJobCall(msg filesJobCallMsg) tea.Cmd {
 	j := m.filesJobByID(msg.job)
 	if j != nil {
+		early := j.earlyNotices
+		j.earlyNotices = nil
 		switch {
 		case msg.call.Err != nil:
 			j.failed[msg.call.Name] = transferCallFailed(msg.call)
@@ -77,7 +81,7 @@ func (m *OS) HandleFilesJobCall(msg filesJobCallMsg) tea.Cmd {
 			id := msg.call.Row.ID
 			j.ids[msg.call.Name] = id
 			if i := m.transferRowIndex(id); i >= 0 && transferEnded(m.transfers.rows[i].State) {
-				if len(j.names) == 1 {
+				if len(j.names) == 1 && (j.move || m.transfers.rows[i].Kind != "dir" || slices.Contains(early, id)) {
 					j.noticed = true
 				}
 				m.transfersChanged()

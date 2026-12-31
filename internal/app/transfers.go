@@ -365,6 +365,13 @@ func (m *OS) applyTransfersSnapshot(msg transfersSnapshotMsg) {
 			st.lastEnd = at
 		}
 	}
+	for _, j := range m.explorer.jobs {
+		if !j.noticed && !j.move && len(j.names) == 1 && len(j.ids) == 1 {
+			if r, ok := byID[j.ids[j.names[0]]]; ok && r.Kind == "dir" && transferEnded(r.State) {
+				m.filesJobMaybeEnded(j)
+			}
+		}
+	}
 	m.transfersChanged()
 }
 
@@ -447,6 +454,13 @@ func (m *OS) applyTransferRow(row session.TransferRow, progress bool) tea.Cmd {
 	}
 	if j := m.filesJobOfCopy(row.ID); j != nil {
 		return batchCmds(landed, m.filesJobMaybeEnded(j))
+	}
+	if row.Kind == "dir" && !row.Move {
+		for _, j := range m.explorer.jobs {
+			if !j.noticed && !j.move && len(j.names) == 1 && len(j.ids) == 0 {
+				j.earlyNotices = append(j.earlyNotices, row.ID)
+			}
+		}
 	}
 	m.transferEndNotice(row)
 	return landed
