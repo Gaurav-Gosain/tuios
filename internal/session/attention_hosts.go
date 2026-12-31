@@ -217,6 +217,11 @@ func (a *attentionStore) hideHostLocked(id string) {
 }
 
 func (a *attentionStore) markHiddenHostLocked(host string, stale bool, seenAt int64) {
+	for i := range a.undo {
+		if it := &a.undo[i].item; it.Host == host && it.Stale != stale {
+			it.Stale, it.SeenAt = stale, seenAt
+		}
+	}
 	for id, it := range a.hostMutedItems {
 		if it.Host == host && it.Stale != stale {
 			it.Stale, it.SeenAt = stale, seenAt
