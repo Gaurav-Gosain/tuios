@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"tuios.dev/trp/frame"
@@ -192,45 +193,40 @@ func (c *Client) openResumable(ctx context.Context, conn transport.Conn, lo link
 		rc.Fail(err)
 		return nil, err
 	}
-	if lo.command {
-		go func() { _ = rc.Attach(&commandStream{Stream: st, link: rc}, 0) }()
-		return &resumableConn{Conn: rc, c: c, conn: conn}, nil
-	}
-	go func() {
-		peer, err := answerAndAck(st)
-		if err != nil {
-			st.Abort(session.CodeOK)
-			if errors.Is(err, ErrLinkRefused) {
-				rc.Fail(err)
-				return
-			}
-			c.reattach(rc, lo)
-			return
-		}
-		_ = rc.Attach(st, peer)
-	}()
+	go func() { _ = rc.Attach(&openingStream{Stream: st, link: rc, once: lo.command}, 0) }()
 	return &resumableConn{Conn: rc, c: c, conn: conn}, nil
 }
 
-type commandStream struct {
+type openingStream struct {
 	transport.Stream
 	link     *linkresume.Conn
-	accepted bool
+	once     bool
+	accepted atomic.Bool
 }
 
-func (s *commandStream) Read(p []byte) (int, error) {
-	if !s.accepted {
+func (s *openingStream) Read(p []byte) (int, error) {
+	if !s.accepted.Load() {
 		peer, err := answerAndAck(s.Stream)
 		if err == nil && peer != 0 {
 			err = linkresume.ErrDesync
 		}
 		if err != nil {
-			s.link.Fail(err)
+			if s.once || errors.Is(err, ErrLinkRefused) || errors.Is(err, linkresume.ErrDesync) {
+				s.link.Fail(err)
+			}
 			return 0, err
 		}
-		s.accepted = true
+		s.accepted.Store(true)
 	}
 	return s.Stream.Read(p)
+}
+
+func (s *openingStream) Write(p []byte) (int, error) {
+	n, err := s.Stream.Write(p)
+	if err != nil && !s.accepted.Load() {
+		return len(p), nil
+	}
+	return n, err
 }
 
 func (c *Client) openLinkStream(ctx context.Context, conn transport.Conn, lo linkOpen) (transport.Stream, error) {

@@ -30,7 +30,7 @@ func TestCommandWritesBeforeAnswer(t *testing.T) {
 	_ = b.SetDeadline(time.Now().Add(2 * time.Second))
 	rc := linkresume.New(linkresume.Options{})
 	defer rc.Fail(io.EOF)
-	go rc.Attach(&commandStream{Stream: commandPipe{conn: a}, link: rc}, 0)
+	go rc.Attach(&openingStream{Stream: commandPipe{conn: a}, link: rc, once: true}, 0)
 	go rc.Write([]byte("hello"))
 	if n, err := linkresume.ReadAck(b); n != 0 || err != nil {
 		t.Fatalf("ack %d: %v", n, err)
@@ -45,5 +45,55 @@ func TestCommandWritesBeforeAnswer(t *testing.T) {
 	}
 	if _, err := rc.Read(buf[:]); !errors.Is(err, ErrLinkRefused) {
 		t.Fatalf("expected refusal, got %v", err)
+	}
+}
+
+type cutWrites struct {
+	commandPipe
+	wrote chan struct{}
+}
+
+func (s cutWrites) Write(p []byte) (int, error) {
+	select {
+	case s.wrote <- struct{}{}:
+	default:
+	}
+	return 0, io.ErrClosedPipe
+}
+
+// TestAnOpeningStreamTellsWhy: a stream of a host link sends before the server
+// answers. When the server refuses it and takes no more bytes, the reader gets
+// the reason. When the connection ends first, the stream waits for the next one.
+func TestAnOpeningStreamTellsWhy(t *testing.T) {
+	open := func() (rc *linkresume.Conn, server net.Conn, lost chan struct{}) {
+		a, b := net.Pipe()
+		t.Cleanup(func() { _, _ = a.Close(), b.Close() })
+		_ = b.SetDeadline(time.Now().Add(5 * time.Second))
+		lost = make(chan struct{})
+		rc = linkresume.New(linkresume.Options{OnLost: func() { close(lost) }})
+		t.Cleanup(func() { rc.Fail(io.EOF) })
+		_ = rc.SetDeadline(time.Now().Add(5 * time.Second))
+		st := cutWrites{commandPipe{conn: a}, make(chan struct{}, 1)}
+		go rc.Attach(&openingStream{Stream: st, link: rc}, 0)
+		<-st.wrote
+		return rc, b, lost
+	}
+	rc, b, _ := open()
+	reply := session.ErrorMsg{Code: session.CodeNotAuthorized, Message: "no link for this key"}
+	if err := frame.NewWriter(b).WriteFrame(frame.TypeError, reply.Append(nil)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := rc.Read(make([]byte, 1)); !errors.Is(err, ErrLinkRefused) {
+		t.Errorf("a refused stream reads %v, want the refusal", err)
+	}
+	rc, b, lost := open()
+	_ = b.Close()
+	select {
+	case <-lost:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the stream did not see that its connection ended")
+	}
+	if err := rc.Err(); err != nil {
+		t.Errorf("a lost connection ended the stream: %v", err)
 	}
 }
