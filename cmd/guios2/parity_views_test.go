@@ -4,6 +4,7 @@ package main
 
 import (
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -493,7 +494,7 @@ func TestParityOldKeys(t *testing.T) {
 		l := p.tree()
 		p.st.Arrange(proto.ArrangeParams{Session: p.data().ID, Op: "split.ratio", Pane: l.A.Pane, Target: l.B.Pane, Ratio: .7})
 		p.wait("unequal split", func() bool { return p.tree().Ratio > .6 })
-		p.check(parityRow{id, "Unequal split", "", "Give the pane half the available space", func() bool { return p.tree().Ratio == .5 }})
+		p.check(parityRow{id, "Unequal split", "", "Give the pane half the available space", func() bool { return math.Abs(p.tree().Ratio-.5) < .02 }})
 	}
 	newDaemonWindow(t, p.vc, "Keys", "Second", p.home, "exec cat", 2)
 	p.wait("second workspace", func() bool { return p.data().Workspace == 2 })

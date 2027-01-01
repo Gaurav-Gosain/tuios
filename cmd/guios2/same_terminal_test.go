@@ -1265,7 +1265,7 @@ func TestSameScratchCommands(t *testing.T) {
 	said := func(want string) {
 		t.Helper()
 		if !r.tt.HasText(want) {
-			t.Errorf("guios does not say %q", want)
+			t.Errorf("guios does not say %q: %q", want, r.tt.Texts())
 		}
 		if !slices.ContainsFunc(r.term.Notifications, func(n tuiapp.Notification) bool { return n.Message == want }) {
 			t.Errorf("the terminal does not say %q", want)
