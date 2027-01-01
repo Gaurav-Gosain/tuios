@@ -30,14 +30,19 @@ type pip struct {
 	id      *ui.Signal[string]
 	session string
 	name    string
-	focus   *ui.Signal[layout.Rect]
-	boxed   *ui.Signal[layout.Rect]
+	focus   *ui.Signal[focusBox]
+	boxed   *ui.Signal[focusBox]
 	corner  cells.PiPCorner
 	from    string
 }
 
+type focusBox struct {
+	pane string
+	rect layout.Rect
+}
+
 func newPiP(st *store.Store, opts *Options) *pip {
-	return &pip{st: st, opts: opts, id: ui.NewSignal(""), focus: ui.NewSignal(layout.Rect{}), boxed: ui.NewSignal(layout.Rect{})}
+	return &pip{st: st, opts: opts, id: ui.NewSignal(""), focus: ui.NewSignal(focusBox{}), boxed: ui.NewSignal(focusBox{})}
 }
 
 type pipLook struct {
@@ -132,16 +137,17 @@ func (t *pip) over(sess *store.Session, res *ui.Memo[layout.Result], origin func
 	if origin != nil {
 		into = t.boxed
 	}
-	box := func() layout.Rect {
-		r := res.Get().Rects[sess.Focus.Get()]
+	box := func() focusBox {
+		id := sess.Focus.Get()
+		r := res.Get().Rects[id]
 		if origin != nil {
 			at := origin()
 			r.X, r.Y = r.X+at.X, r.Y+at.Y
 		}
-		return r
+		return focusBox{id, r}
 	}
 	ui.Current().Post(func() { into.Set(ui.Untrack(box)) })
-	ui.Watch(box, func(r, _ layout.Rect) { into.Set(r) })
+	ui.Watch(box, func(now, _ focusBox) { into.Set(now) })
 }
 
 func (t *pip) keepClear(cw, ch float32) image.Rectangle {
@@ -149,11 +155,15 @@ func (t *pip) keepClear(cw, ch float32) image.Rectangle {
 	if sess == nil || t.opts.CursorLine == nil {
 		return image.Rectangle{}
 	}
-	r := t.focus.Get()
+	at := t.focus.Get()
 	if box := t.st.Session(sess.Box.Get()); box != nil {
-		sess, r = box, t.boxed.Get()
+		sess, at = box, t.boxed.Get()
 	}
-	row, width, ok := t.opts.CursorLine(sess.Focus.Get())
+	r := at.rect
+	if sess.Focus.Get() != at.pane {
+		return image.Rectangle{}
+	}
+	row, width, ok := t.opts.CursorLine(at.pane)
 	if !ok || r.W <= 0 {
 		return image.Rectangle{}
 	}
