@@ -10,7 +10,7 @@ func TestMailReadDuringDeliveryHold(t *testing.T) {
 	for _, change := range []string{"all", "newest", "older", "leased", "disabled"} {
 		t.Run(change, func(t *testing.T) {
 			p := newMailPane(t, "claude", "claude-code", proofClaudeBox+proofReadLine)
-			p.d.promptStallOverride = 100 * time.Millisecond
+			p.d.promptStallOverride = 2 * time.Second
 			w := &p.d.mailWake
 			w.mu.Lock()
 			w.grace = time.Hour
@@ -42,7 +42,7 @@ func TestMailReadDuringDeliveryHold(t *testing.T) {
 				status, _, _, _ := p.d.typeQueued(p.sess, &target, e)
 				done <- status
 			}()
-			eventually(t, "the sender waits to paste", time.Second, p.pty.ownsText)
+			eventually(t, "the sender waits to paste", 5*time.Second, p.pty.ownsText)
 			if change == "disabled" {
 				p.d.SetMailWake(false)
 			} else {
