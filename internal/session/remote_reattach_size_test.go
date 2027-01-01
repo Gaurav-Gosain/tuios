@@ -42,7 +42,10 @@ type downFederation struct {
 	resizeOnResumeFederation
 	up    atomic.Bool
 	tries atomic.Int32
+	wants atomic.Int32
 }
+
+func (f *downFederation) Want(string) { f.wants.Add(1) }
 
 func (f *downFederation) OpenConnection(ctx context.Context, host string) (io.ReadWriteCloser, error) {
 	f.tries.Add(1)
@@ -65,6 +68,9 @@ func TestAPaneAttachesAgainWhenItsLinkIsUp(t *testing.T) {
 	back := make(chan error, 1)
 	go func() { back <- p.reconnect(io.EOF) }()
 	pollUntil(t, 20*time.Second, "four tries fail", func() bool { return fed.tries.Load() >= 4 })
+	if fed.wants.Load() < 4 {
+		t.Error("the pane did not say that it waits for its machine")
+	}
 	s.WakeWaitingPanes("other")
 	fed.up.Store(true)
 	s.WakeWaitingPanes("build")

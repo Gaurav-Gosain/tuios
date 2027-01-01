@@ -87,6 +87,10 @@ func ClassifySSHFailure(stderr string) SSHFailure {
 	return ""
 }
 
+func (f SSHFailure) needsPerson() bool {
+	return f == FailHostKeyNew || f == FailHostKeyChanged || f == FailAuth
+}
+
 // Reason is what happened, in one sentence about "the host".
 func (f SSHFailure) Reason() string {
 	switch f {

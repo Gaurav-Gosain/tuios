@@ -76,3 +76,45 @@ func TestAHostThatCallsIsDialedAgain(t *testing.T) {
 	case <-time.After(300 * time.Millisecond):
 	}
 }
+
+// TestALinkSomethingWaitsForDialsOften: a pane that waits for its machine makes
+// the redial quick, for a short time, and only where one more dial can help.
+func TestALinkSomethingWaitsForDialsOften(t *testing.T) {
+	now := time.Unix(1_000_000, 0)
+	for _, c := range []struct {
+		name    string
+		status  Status
+		failure SSHFailure
+		was     bool
+		wanted  bool
+		later   time.Duration
+		want    bool
+	}{
+		{"no answer", StatusUnreachable, FailTimeout, true, true, 0, true},
+		{"no name lookup", StatusUnreachable, FailDNS, true, true, 0, true},
+		{"the port is closed", StatusUnreachable, FailRefused, true, true, 0, true},
+		{"nothing waits", StatusUnreachable, FailTimeout, true, false, 0, false},
+		{"nothing waits any more", StatusUnreachable, FailTimeout, true, true, wantedFor, false},
+		{"never up", StatusUnreachable, FailTimeout, false, true, 0, false},
+		{"the key is refused", StatusUnreachable, FailAuth, true, true, 0, false},
+		{"the host key is new", StatusUnreachable, FailHostKeyNew, true, true, 0, false},
+		{"the host key changed", StatusUnreachable, FailHostKeyChanged, true, true, 0, false},
+		{"a sign-in waits", StatusApproval, "", true, true, 0, false},
+		{"no tuios there", StatusNoBinary, "", true, true, 0, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			at := now
+			l := &link{status: c.status, failure: c.failure, opts: Options{now: func() time.Time { return at }}}
+			if c.was {
+				l.lastOK = now.Add(-time.Hour)
+			}
+			if c.wanted {
+				l.want()
+			}
+			at = at.Add(c.later)
+			if got := l.eager(); got != c.want {
+				t.Fatalf("eager is %v, want %v", got, c.want)
+			}
+		})
+	}
+}

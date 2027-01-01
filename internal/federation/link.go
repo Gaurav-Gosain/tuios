@@ -191,6 +191,7 @@ type link struct {
 	lossNote              string
 	fresh                 bool
 	eagerUntil            time.Time
+	wantedUntil           time.Time
 	waiting               bool
 	ask                   chan chan struct{}
 }
@@ -386,7 +387,7 @@ func (l *link) supervise(ctx context.Context) {
 		}
 		wait := backoff
 		if l.eager() {
-			wait = min(wait, approvalRetry)
+			wait = min(wait, eagerRetry)
 		}
 		if !l.waitToDial(ctx, wait) {
 			return
@@ -423,7 +424,9 @@ func (l *link) waitToDial(ctx context.Context, wait time.Duration) bool {
 	}
 }
 
-const approvalRetry = 5 * time.Second
+const eagerRetry = 5 * time.Second
+
+const wantedFor = 15 * time.Second
 
 const retryWindow = 2 * time.Minute
 
@@ -478,7 +481,17 @@ func poke(ch chan struct{}) {
 func (l *link) eager() bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	return l.status == StatusApproval && l.opts.now().Before(l.eagerUntil)
+	now := l.opts.now()
+	if l.status == StatusApproval {
+		return now.Before(l.eagerUntil)
+	}
+	return l.status == StatusUnreachable && !l.lastOK.IsZero() && now.Before(l.wantedUntil) && !l.failure.needsPerson()
+}
+
+func (l *link) want() {
+	l.mu.Lock()
+	l.wantedUntil = l.opts.now().Add(wantedFor)
+	l.mu.Unlock()
 }
 
 func (l *link) attempt(ctx context.Context) bool {

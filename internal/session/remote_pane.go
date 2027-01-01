@@ -547,15 +547,23 @@ func (p *remotePane) closeFar() {
 const (
 	remotePaneRetryMin = 250 * time.Millisecond
 	remotePaneRetryMax = 5 * time.Second
+	remotePaneWantFor  = 5 * time.Minute
 )
+
+type linkWanter interface{ Want(host string) }
 
 func (p *remotePane) reconnect(cause error) error {
 	deadline := time.Now().Add(p.grace)
 	wait := remotePaneRetryMin
 	back := p.watchLink()
+	lost := time.Now()
+	wanter, _ := p.fed.(linkWanter)
 	for attempt := 0; time.Now().Before(deadline); attempt++ {
 		if p.isClosed() {
 			return io.ErrClosedPipe
+		}
+		if wanter != nil && time.Since(lost) < remotePaneWantFor {
+			wanter.Want(p.host)
 		}
 		if attempt == 1 {
 			p.setLink(remotePaneLinkReconnecting, deadline)

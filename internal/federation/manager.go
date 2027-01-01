@@ -503,6 +503,16 @@ func (m *Manager) Retry(host string) bool {
 	return true
 }
 
+// Want says that something open here waits for a host that was up before. For
+// the next few seconds its link dials again every eagerRetry and not at the end
+// of a longer backoff. A host that refused the key or the login is not dialed
+// more often: a person has to fix that first.
+func (m *Manager) Want(host string) {
+	if l := m.link(host); l != nil {
+		l.want()
+	}
+}
+
 // PeerCame says that the host itself just opened a link to this machine, so it
 // is on and reachable. A link that waits out its backoff dials again now. It
 // does so once per MaxBackoff, for a host that can reach this machine and
