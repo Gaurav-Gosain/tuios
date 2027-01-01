@@ -207,5 +207,5 @@ tuios.dev/ui/chart v0.0.0-20270101154131-89458cd523b0 h1:9n9JS2NwZQAOD/Je9S+mx1U
 tuios.dev/ui/chart v0.0.0-20270101154131-89458cd523b0/go.mod h1:jOrxleocRo3VHfffV1Rta2Lf9Q1xSSzw8Mh6kmsSulY=
 tuios.dev/ui/cli v0.0.0-20270101154320-feaf97cb301c h1:jcUCZ4DuTi4IyxV6jj8VlNSh9acEZF2rWdjDN8YbyUY=
 tuios.dev/ui/cli v0.0.0-20270101154320-feaf97cb301c/go.mod h1:2FpYh8HaVS3ArYiPD+pPLmx+kJQG4zEeb8iisXFKL7k=
-tuios.dev/vt v0.3.4-0.20270101143431-3c446509cfa0 h1:iDAu+P5vtHOWguDYVs/b/Sds1t/9xCh+2XenteeSgjw=
-tuios.dev/vt v0.3.4-0.20270101143431-3c446509cfa0/go.mod h1:A92poIu0/rBc2fzAFefPjleKTsHm9wQB8K7s1S/Sm5o=
+tuios.dev/vt v0.3.4-0.20270101162306-59c292e98450 h1:sTqKJ8VjGoFLDneogOTCTdNpU+7mMllsFb8au0nS+dA=
+tuios.dev/vt v0.3.4-0.20270101162306-59c292e98450/go.mod h1:A92poIu0/rBc2fzAFefPjleKTsHm9wQB8K7s1S/Sm5o=
