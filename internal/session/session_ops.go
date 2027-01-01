@@ -738,11 +738,17 @@ func (s *Session) closeDaemonWindow(target, by string, closePTY func(string) err
 }
 
 func (s *Session) restOfChild(closed *WindowState) func() {
-	pty := s.childPTY(closed)
-	if s.config != nil && s.config.KeepLeftovers != nil && s.config.KeepLeftovers() || pty == nil {
+	pty := s.GetPTY(closed.PTYID)
+	if closed.Host != "" || pty == nil || pty.proc == nil {
 		return func() {}
 	}
-	return panescope.EndRest(pty.proc.Pid, sessionsAt, LogBasic)
+	keep := ""
+	if s.childPTY(closed) == nil {
+		keep = "no agent opened the pane for another agent"
+	} else if s.config != nil && s.config.KeepLeftovers != nil && s.config.KeepLeftovers() {
+		keep = "daemon.stop_leftovers is off"
+	}
+	return panescope.EndRest(pty.proc.Pid, keep, sessionsAt, LogBasic)
 }
 
 func (s *Session) childPTY(w *WindowState) *PTY {

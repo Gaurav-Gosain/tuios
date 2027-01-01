@@ -21,7 +21,7 @@ func enqueue(int, string, func(string, ...any)) {}
 
 func mayHold(int) bool { return false }
 
-func endRest(int, func(string) (int, error), func(string, ...any)) func() { return func() {} }
+func endRest(int, string, func(string) (int, error), func(string, ...any)) func() { return func() {} }
 
 func left() []Left { return nil }
 

@@ -54,8 +54,8 @@ func runDoctorClosedPanes(w io.Writer, asJSON bool) error {
 		return nil
 	}
 	for _, l := range left {
-		fmt.Fprintf(w, "%s: %d programs, %s\n  Programs: %s\n  Stop them: systemctl --user stop %s\n",
-			l.Scope, l.Programs, units.Bytes(int64(l.Memory)), strings.Join(l.Names, ", "), l.Scope)
+		fmt.Fprintf(w, "%s: %d programs, %s\n  Programs: %s\n  Why tuios left them: %s\n  Stop them: systemctl --user stop %s\n",
+			l.Scope, l.Programs, units.Bytes(int64(l.Memory)), strings.Join(l.Names, ", "), l.Reason, l.Scope)
 	}
 	return nil
 }

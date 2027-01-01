@@ -2524,7 +2524,7 @@
     "path": "daemon.stop_leftovers",
     "type": "bool",
     "section": "daemon",
-    "description": "Stop the idle programs that an agent leaves when its pane closes, if another agent started that agent. tuios leaves servers, daemons with sessions and programs that still work. Linux with systemd only.",
+    "description": "Stop the idle programs that an agent leaves when its pane closes, if another agent started that agent. tuios watches them for 10 minutes. It leaves servers, programs with a connection and programs that still work. Linux with systemd only.",
     "default": "true"
   },
   {

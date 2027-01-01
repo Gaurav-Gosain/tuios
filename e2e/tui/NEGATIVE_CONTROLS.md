@@ -6092,10 +6092,11 @@ agent waits.
 `TestAClosedAgentPaneLeavesNoIdlePrograms` closes panes that each left a program
 in a session of its own. Only an idle program and a tuios daemon without
 sessions may end, and only when an agent's own agent left them. What works,
-serves or holds sessions stays. `TestStopLeftoversOffLeavesEveryProgram` turns
+listens, is connected or holds sessions stays. `TestStopLeftoversOffLeavesEveryProgram` turns
 `daemon.stop_leftovers` off, and an idle program must stay. Both have the same
-gate. `TestServesFor` in `internal/panescope` holds the check for a TCP listener
-and for a client outside the pane. It runs everywhere on Linux.
+gate. `TestAnUpgradeEndsTheWatchOfAClosedPane` upgrades the daemon while it watches.
+`TestWaitsFor` in `internal/panescope` holds the check for listeners and for
+connections. It runs everywhere on Linux.
 `TestAnAgentPaneHasAMemoryLimit` gives the panes that an agent opens 96 MB. It
 upgrades the daemon, and then a program takes 300 MB. It has the same gate.
 
@@ -6118,7 +6119,7 @@ podman exec -u tester -e XDG_RUNTIME_DIR=/run/user/1000 scope-test \
   systemd-run --user --pipe --wait --collect -p WorkingDirectory=/src/e2e/tui \
   -E TUIOS_E2E=1 -E TUIOS_E2E_OWN_USER_MANAGER=1 -E TUIOS_E2E_BIN=/src/out/tuios \
   -E XDG_RUNTIME_DIR=/run/user/1000 -E TMPDIR=/home/tester \
-  /src/out/e2e.test -test.v -test.run 'Scope$|ManagerIsSilent$|ClosedAgentPane|StopLeftovers|MemoryLimit'
+  /src/out/e2e.test -test.v -test.run 'Scope$|ManagerIsSilent$|ClosedAgentPane|ClosedPane$|StopLeftovers|MemoryLimit'
 podman stop scope-test
 ```
 
@@ -6132,11 +6133,15 @@ podman stop scope-test
 | The scope is not delegated | `transientScopeBody`: the `Delegate` property cut | the same, with the stand-in. With the real manager systemd refused each move: "Process migration not available on non-delegated units" | **caught** |
 | A closed agent pane keeps its scope | `closeDaemonWindow`: the `endRest` call cut | `TestAClosedAgentPaneLeavesNoIdlePrograms` ("the daemon stops (sleep)") | **caught** |
 | Every pane loses its programs | `restOfChild`: the tests of `AgentLink` and `StartedBy` cut | the same ("this has ended: what a person's pane left") | **caught** |
-| Every reason to stay is ignored | `endRest`: the answer of `keepFor` ignored | the same ("the log says why it leaves a program: they still work") | **caught** |
-| A web server nobody uses yet is stopped | `servesFor`: the return for a TCP listener cut | the same ("the log says why it leaves a program: listens on TCP port") | **caught** |
+| A web server nobody uses yet is stopped | `waitsFor`: the case for a listening port cut | the same ("the log says why it leaves a program: listens on TCP port") | **caught** |
+| A server on a Unix socket, such as tmux, is stopped | `waitsFor`: the case for a listening Unix socket cut | the same ("the log says why it leaves a program: listens on the socket") | **caught** |
+| A program that waits for an answer from the network is stopped | `waitsFor`: the case for a network connection cut | the same ("the log says why it leaves a program: has an open network connection") | **caught** |
+| A client of a program outside the pane is stopped | `waitsFor`: the case for a connected Unix socket cut | the same ("the log says why it leaves a program: is connected to a program outside the pane") | **caught** |
+| The doctor does not say why | `endRest`: `noteRest` with the reason cut | the same ("doctor closed-panes gives \"tuios watches them...\"") | **caught** |
+| The doctor does not say that a watch was lost | `restReason`: the time of the end ignored | `TestAnUpgradeEndsTheWatchOfAClosedPane` ("doctor closed-panes says: tuios restarted...") | **caught** |
 | A daemon with sessions is stopped | `daemonsIn`: the test `n > 0` made false | the same ("the log says why it leaves a program: a tuios daemon among them has sessions") | **caught** |
 | A daemon without sessions stays | `daemonsIn`: the daemon that answered is not noted | the same ("the daemon stops (tuios)") | **caught** |
-| A job that still works is stopped | `keepFor`: the comparison of the work cut | the same ("the log says why it leaves a program: they still work") | **caught** |
+| A job that wakes now and then is stopped | `keepFor`: the comparison of the run times cut | the same ("the log says why it leaves a program: one of them still works") | **caught** |
 | The option does nothing | `restOfChild`: the test of `KeepLeftovers` cut | `TestStopLeftoversOffLeavesEveryProgram` ("the program ended with daemon.stop_leftovers off") | **caught** |
 | The pane of an agent gets no limit | `AddDaemonWindowWith`: the `limitChild` call cut | `TestAnAgentPaneHasAMemoryLimit` ("the pane of the agent has its limit") | **caught** |
 | The limit does not count swap | `limitBody`: `MemorySwapMax` cut | the same ("the pane of the agent has its limit") | **caught** |

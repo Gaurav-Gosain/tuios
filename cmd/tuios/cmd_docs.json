@@ -167,7 +167,7 @@
   },
   "tuios doctor closed-panes": {
     "example": "  tuios doctor closed-panes\n  tuios doctor closed-panes --json",
-    "long": "List the closed panes whose programs still run, such as a server that you\nstarted with nohup. Each entry shows the scope, the number of programs, their\nmemory and the command that stops them. The command itself stops nothing.\n\nThis needs Linux, and a daemon that runs as a systemd user service."
+    "long": "List the closed panes whose programs still run, such as a server that you\nstarted with nohup. Each entry shows the scope, the number of programs, their\nmemory, the reason why tuios left them and the command that stops them. The\ncommand itself stops nothing.\n\nThis needs Linux, and a daemon that runs as a systemd user service."
   },
   "tuios doctor keep-awake": {
     "long": "Check that tuios can keep this machine awake.\n\nThe command checks the program the daemon uses to hold the machine awake.\nWhen a daemon runs, it also shows daemon.keep_awake and the hold."

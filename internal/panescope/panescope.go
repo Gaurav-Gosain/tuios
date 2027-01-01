@@ -216,19 +216,22 @@ func Place(pid int, logf func(string, ...any)) {
 // daemon that is no service.
 func MayHold(pid int) bool { return mayHold(pid) }
 
-// EndRest stops what a pane leaves behind. Call it while the pane with the
-// first process pid is open, and call what it returns after the pane closed.
-// That waits about 13 seconds, so call it in a goroutine. Then it stops the
-// scope of the pane when programs still run in it. It touches no other scope.
+// EndRest stops what a pane leaves behind when it is idle. Call it while the
+// pane with the first process pid is open, and call what it returns after the
+// pane closed. That takes more than 10 minutes, so call it in a goroutine. It
+// looks at the programs in the scope of the pane six times, sleeps between,
+// and stops the scope at the end. It touches no other scope.
 //
-// It leaves the programs alone when one of them may still be wanted: it
-// listens on a TCP port, it serves a program outside the pane, it restarts a
-// tuios daemon, or it is one that has sessions. It also leaves them when they
-// use the processor, read or write, or when it cannot tell. sessions counts
-// the sessions of the daemon on a socket. logf gets one line when programs
-// were left.
-func EndRest(pid int, sessions func(socket string) (int, error), logf func(string, ...any)) func() {
-	return endRest(pid, sessions, logf)
+// It leaves the programs alone when one of them may still be wanted: it ran
+// since the last look, it listens on a socket or a port, it has a network
+// connection, or it is connected to a program outside the pane. A tuios daemon
+// among them may go only when it answers and has no sessions, which sessions
+// counts for the daemon on a socket. EndRest also leaves what it cannot judge.
+//
+// With a reason in keep it stops nothing. AllLeft shows the reason, and the one
+// that EndRest finds itself. logf gets one line when programs were left.
+func EndRest(pid int, keep string, sessions func(socket string) (int, error), logf func(string, ...any)) func() {
+	return endRest(pid, keep, sessions, logf)
 }
 
 // Limit sets a memory limit of most bytes, and a quarter of it for swap, on the
@@ -248,6 +251,8 @@ type Left struct {
 	Programs int      `json:"programs"`
 	Names    []string `json:"names"`
 	Memory   uint64   `json:"memory_bytes"`
+	// Reason says why tuios did not stop them.
+	Reason string `json:"reason"`
 }
 
 // AllLeft lists what the panes of the daemon that Own names left, and what

@@ -155,13 +155,11 @@ func TestOpenCommandPaletteLazySettingsParity(t *testing.T) {
 		t.Fatal("OpenCommandPalette eagerly built setting items")
 	}
 
-	// Empty query matches eager order and keeps settings unloaded.
 	assertPaletteOrderEqual(t, "empty", m.filteredPaletteItems(), eagerFilteredPalette(m, ""))
 	if m.PaletteSettingItems != nil {
 		t.Fatal("empty query triggered setting items build")
 	}
 
-	// Special prefixes never load setting items and keep identical order.
 	for _, q := range []string{"#split", "@working", ":new-window", "?help"} {
 		m.paletteList.Query.Set(q)
 		assertPaletteOrderEqual(t, "prefix "+q, m.filteredPaletteItems(), eagerFilteredPalette(m, q))
@@ -170,7 +168,6 @@ func TestOpenCommandPaletteLazySettingsParity(t *testing.T) {
 		}
 	}
 
-	// Pasting a whole word in one shot loads settings and keeps identical order.
 	m.paletteList.Query.Set("pane background")
 	got := m.filteredPaletteItems()
 	if m.PaletteSettingItems == nil {
@@ -181,7 +178,6 @@ func TestOpenCommandPaletteLazySettingsParity(t *testing.T) {
 		t.Fatalf("expected Pane background first, got %+v", got[:min(len(got), 3)])
 	}
 
-	// Deleting the query back to empty and typing another query keeps identical order.
 	m.paletteList.Query.Set("")
 	assertPaletteOrderEqual(t, "cleared to empty", m.filteredPaletteItems(), eagerFilteredPalette(m, ""))
 	for _, q := range []string{"split", "border style", "theme", "#split", "scrollback"} {
@@ -189,7 +185,6 @@ func TestOpenCommandPaletteLazySettingsParity(t *testing.T) {
 		assertPaletteOrderEqual(t, "after clear "+q, m.filteredPaletteItems(), eagerFilteredPalette(m, q))
 	}
 
-	// Mutating UserConfig in place between palette opens is immediately visible (no stale cache).
 	if m.UserConfig.Hosts == nil {
 		m.UserConfig.Hosts = map[string]config.HostConfig{}
 	}

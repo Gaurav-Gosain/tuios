@@ -181,13 +181,21 @@ func leadPane(t *testing.T, base, sess string) string {
 	return lead
 }
 
+func leftReason(list, scope string) string {
+	_, entry, _ := strings.Cut(list, scope+":")
+	_, entry, _ = strings.Cut(entry, "Why tuios left them: ")
+	why, _, _ := strings.Cut(entry, "\n")
+	return why
+}
+
 // TestAClosedAgentPaneLeavesNoIdlePrograms closes panes that left a program
 // in a session of its own. Two must end: an idle program, and a tuios daemon
 // that has no sessions, both left by an agent that an agent started. All else
-// stays, with its reason in the log and a line in "doctor closed-panes": what a
-// person's pane left, a server that a program outside the pane uses, a web
-// server that nobody is connected to yet, a tuios daemon with a session and no
-// client, and a job that writes slowly. A pane that is open keeps its program.
+// stays, with its reason in the log and in "doctor closed-panes": what a
+// person's pane left, a server on a Unix socket or on a TCP port that nobody is
+// connected to, a client of a program outside the pane, a tuios daemon with a
+// session, and a job that wakes for a moment every three seconds. A pane that is
+// open keeps its program. The watch is 6 seconds here and not 10 minutes.
 //
 // It needs a user manager kept for tests, as TestPaneRunsInItsOwnScope does.
 //
@@ -200,11 +208,21 @@ func TestAClosedAgentPaneLeavesNoIdlePrograms(t *testing.T) {
 	ownUserManager(t)
 	base := t.TempDir()
 	killDaemon(t, base)
-	t.Setenv(testknob.Env, testknob.Merge(os.Getenv(testknob.Env), "pane_scope=1"))
+	t.Setenv(testknob.Env, testknob.Merge(os.Getenv(testknob.Env), "pane_scope=1", "rest_watch_ms=6000"))
 	const sess = "e2e-rest"
 	lead := leadPane(t, base, sess)
 
-	socket, file := filepath.Join(base, "served"), filepath.Join(base, "download")
+	served, outside := filepath.Join(base, "served"), filepath.Join(base, "outside")
+	unixOutside, err := net.Listen("unix", outside)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unixOutside.Close()
+	tcpOutside, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tcpOutside.Close()
 	daemon := func(name string) (string, string) {
 		own := filepath.Join(base, name+".d")
 		if err := os.MkdirAll(own, 0o700); err != nil {
@@ -225,13 +243,17 @@ func TestAClosedAgentPaneLeavesNoIdlePrograms(t *testing.T) {
 	bare := leavingPane(t, base, sess, "baredaemon", lead, bareDaemon)
 	person := leavingPane(t, base, sess, "person", "", "exec sleep 600")
 	kept := map[string]leftPane{
-		"a program outside the pane is connected": leavingPane(t, base, sess, "shared", lead,
-			"exec perl -MIO::Socket::UNIX -e '$l=IO::Socket::UNIX->new(Local=>\""+socket+"\",Listen=>5); while(1){push @c,$l->accept}'"),
+		"listens on the socket " + served: leavingPane(t, base, sess, "server", lead,
+			"exec perl -MIO::Socket::UNIX -e '$l=IO::Socket::UNIX->new(Local=>\""+served+"\",Listen=>5); $l->accept'"),
 		"listens on TCP port": leavingPane(t, base, sess, "web", lead,
-			"exec perl -MIO::Socket::INET -e '$l=IO::Socket::INET->new(LocalAddr=>\"127.0.0.1\",Listen=>5); while(1){$l->accept}'"),
+			"exec perl -MIO::Socket::INET -e '$l=IO::Socket::INET->new(LocalAddr=>\"127.0.0.1\",Listen=>5); $l->accept'"),
+		"has an open network connection": leavingPane(t, base, sess, "waits", lead,
+			"exec perl -MIO::Socket::INET -e '$c=IO::Socket::INET->new(\""+tcpOutside.Addr().String()+"\"); <$c>'"),
+		"is connected to a program outside the pane": leavingPane(t, base, sess, "client", lead,
+			"exec perl -MIO::Socket::UNIX -e '$c=IO::Socket::UNIX->new(Peer=>\""+outside+"\"); <$c>'"),
 		"a tuios daemon among them has sessions": leavingPane(t, base, sess, "useddaemon", lead, usedDaemon),
-		"they still work": leavingPane(t, base, sess, "job", lead,
-			"exec perl -e 'open F,\">\",\""+file+"\"; while(1){syswrite F,\"x\"x3000; select undef,undef,undef,0.5}'"),
+		"one of them still works": leavingPane(t, base, sess, "job", lead,
+			"exec perl -e 'while(1){select undef,undef,undef,3}'"),
 	}
 	waitUntil(t, "both daemons answer", uiTimeout, func() (bool, string) {
 		a, errA := tuiosCLI(t, bareBase, "call", "list-sessions")
@@ -239,13 +261,17 @@ func TestAClosedAgentPaneLeavesNoIdlePrograms(t *testing.T) {
 		return errA == nil && errB == nil, a + b
 	})
 	mustCLI(t, usedBase, "new", "inner", "--detach")
-	var conn net.Conn
-	waitUntil(t, "the shared server listens", uiTimeout, func() (bool, string) {
-		c, err := net.Dial("unix", socket)
-		conn = c
+	waitUntil(t, "the server listens and both clients are connected", uiTimeout, func() (bool, string) {
+		_, err := os.Stat(served)
 		return err == nil, fmt.Sprint(err)
 	})
-	defer conn.Close()
+	for _, l := range []net.Listener{unixOutside, tcpOutside} {
+		c, err := l.Accept()
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer c.Close()
+	}
 
 	for _, p := range append(slices.Collect(maps.Values(kept)), person, idle, bare) {
 		mustCLI(t, base, "close-window", "-s", sess, p.window)
@@ -267,14 +293,14 @@ func TestAClosedAgentPaneLeavesNoIdlePrograms(t *testing.T) {
 			return false, string(raw)
 		})
 	}
-	kept["what a person's pane left"] = person
+	kept["no agent opened the pane for another agent"] = person
 	list := mustCLI(t, base, "doctor", "closed-panes")
 	for what, p := range kept {
 		if !p.runs() {
 			t.Errorf("ASSERTION: this has ended: %s", what)
 		}
-		if !strings.Contains(list, "systemctl --user stop "+p.scope) {
-			t.Errorf("ASSERTION: doctor closed-panes does not list %s (%s):\n%s", p.scope, what, list)
+		if why := leftReason(list, p.scope); !strings.Contains(why, what) {
+			t.Errorf("ASSERTION: doctor closed-panes gives %q for %s, want %q:\n%s", why, p.scope, what, list)
 		}
 	}
 	if !open.runs() {
@@ -361,7 +387,7 @@ func TestStopLeftoversOffLeavesEveryProgram(t *testing.T) {
 	ownUserManager(t)
 	base := t.TempDir()
 	killDaemon(t, base)
-	t.Setenv(testknob.Env, testknob.Merge(os.Getenv(testknob.Env), "pane_scope=1"))
+	t.Setenv(testknob.Env, testknob.Merge(os.Getenv(testknob.Env), "pane_scope=1", "rest_watch_ms=2000"))
 	writeConfig(t, base, "[daemon]\nstop_leftovers = false\n")
 	const sess = "e2e-rest-off"
 	lead := leadPane(t, base, sess)
@@ -377,6 +403,45 @@ func TestStopLeftoversOffLeavesEveryProgram(t *testing.T) {
 	})
 	if !off.runs() {
 		t.Error("ASSERTION: the program ended with daemon.stop_leftovers off")
+	}
+	if why := leftReason(mustCLI(t, base, "doctor", "closed-panes"), off.scope); why != "daemon.stop_leftovers is off" {
+		t.Errorf("ASSERTION: doctor closed-panes gives the reason %q", why)
+	}
+}
+
+// TestAnUpgradeEndsTheWatchOfAClosedPane closes an agent's pane with an idle
+// program and upgrades the daemon while it watches. The program must stay, and
+// "doctor closed-panes" must say that the watch was lost.
+//
+// It needs a user manager kept for tests, as TestPaneRunsInItsOwnScope does.
+//
+// Negative control: see NEGATIVE_CONTROLS.md, "A pane's own scope".
+func TestAnUpgradeEndsTheWatchOfAClosedPane(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("systemd scopes are on Linux")
+	}
+	requireReal(t, "the scope holds the daemon's own pane processes")
+	ownUserManager(t)
+	base := t.TempDir()
+	t.Setenv(testknob.Env, testknob.Merge(os.Getenv(testknob.Env), "pane_scope=1", "rest_watch_ms=8000"))
+	startHandoffDaemon(t, base, "pane_scope=1", "rest_watch_ms=8000")
+	const sess = "e2e-rest-upgrade"
+	p := leavingPane(t, base, sess, "idle", leadPane(t, base, sess), "exec sleep 600")
+	reason := func(want string) {
+		t.Helper()
+		waitUntil(t, "doctor closed-panes says: "+want, 2*uiTimeout, func() (bool, string) {
+			list := mustCLI(t, base, "doctor", "closed-panes")
+			return strings.Contains(leftReason(list, p.scope), want), list
+		})
+	}
+	mustCLI(t, base, "close-window", "-s", sess, p.window)
+	reason("tuios watches them until ")
+	if _, out, err := daemonUpgrade(t, base, copyTuios(t)); err != nil {
+		t.Fatalf("daemon upgrade: %v\n%s", err, out)
+	}
+	reason("tuios restarted or had an upgrade while it watched them")
+	if !p.runs() {
+		t.Error("ASSERTION: the program ended after an upgrade during the watch")
 	}
 }
 

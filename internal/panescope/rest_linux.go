@@ -16,15 +16,18 @@ import (
 	"time"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/Gaurav-Gosain/tuios/internal/testknob"
 )
 
 const (
 	cgroupRoot = "/sys/fs/cgroup"
 	restWait   = 3 * time.Second
 	restStep   = 200 * time.Millisecond
-	workWatch  = 10 * time.Second
-	workCPU    = workWatch / 100
-	workChars  = 4096
+	restWatch  = 10 * time.Minute
+	restLooks  = 5
+	restNote   = "user.tuios_rest"
+	restUntil  = "until "
 )
 
 func managerRoot() string {
@@ -75,7 +78,7 @@ func namesOf(pids []int) []string {
 	return slices.Sorted(maps.Keys(names))
 }
 
-func endRest(pid int, sessions func(string) (int, error), logf func(string, ...any)) func() {
+func endRest(pid int, keep string, sessions func(string) (int, error), logf func(string, ...any)) func() {
 	if _, ok := serviceSlice(); !ok {
 		return func() {}
 	}
@@ -83,67 +86,103 @@ func endRest(pid int, sessions func(string) (int, error), logf func(string, ...a
 	if has := filepath.Base(cgroupOf(pid)); isScopeOf(has, pid) {
 		name = has
 	}
+	if keep != "" {
+		for _, dir := range scopeDirs(name) {
+			noteRest(dir, keep)
+		}
+		return func() {}
+	}
 	return func() {
-		var pids []int
-		var dir string
+		dir := ""
 		for end := time.Now().Add(restWait); ; time.Sleep(restStep) {
 			dirs := scopeDirs(name)
-			if len(dirs) != 1 {
+			if len(dirs) != 1 || len(programsIn(dirs[0])) == 0 {
 				return
 			}
-			dir = dirs[0]
-			if pids = programsIn(dir); len(pids) == 0 {
-				return
-			}
-			if time.Now().After(end) {
+			if dir = dirs[0]; time.Now().After(end) {
 				break
 			}
 		}
-		before, err := workOf(dir)
-		time.Sleep(workWatch)
-		if pids = programsIn(dir); len(pids) == 0 || slices.Contains(pids, pid) || slices.Contains(pids, os.Getpid()) {
-			return
+		watch := cmp.Or(testknob.Millis("rest_watch_ms"), restWatch)
+		noteRest(dir, restUntil+strconv.FormatInt(time.Now().Add(watch+restWait).Unix(), 10))
+		var before map[int]uint64
+		for look := range restLooks + 1 {
+			if look > 0 {
+				time.Sleep(watch / restLooks)
+			}
+			pids := programsIn(dir)
+			if len(pids) == 0 || slices.Contains(pids, pid) || slices.Contains(pids, os.Getpid()) {
+				return
+			}
+			why, now := keepFor(pids, before, sessions)
+			count, names := len(pids), strings.Join(namesOf(pids), ", ")
+			if why != "" {
+				noteRest(dir, why)
+				logf("%d programs of a closed pane still run in %s (%s). tuios leaves them: %s", count, name, names, why)
+				return
+			}
+			if before = now; look < restLooks {
+				continue
+			}
+			e := &enc{}
+			e.str(name)
+			e.str("replace")
+			if err := managerCall("StopUnit", "ss", e.b); err != nil {
+				noteRest(dir, "systemd did not stop them")
+				logf("%d programs of a closed pane still run in %s (%s). systemd did not stop them: %v", count, name, names, err)
+				return
+			}
+			logf("Stopped %d programs that a closed pane left in %s (%s)", count, name, names)
 		}
-		count, names := len(pids), strings.Join(namesOf(pids), ", ")
-		if why := keepFor(dir, pids, before, err, sessions); why != "" {
-			logf("%d programs of a closed pane still run in %s (%s). tuios leaves them: %s", count, name, names, why)
-			return
-		}
-		e := &enc{}
-		e.str(name)
-		e.str("replace")
-		if err := managerCall("StopUnit", "ss", e.b); err != nil {
-			logf("%d programs of a closed pane still run in %s (%s). systemd did not stop them: %v", count, name, names, err)
-			return
-		}
-		logf("Stopped %d programs that a closed pane left in %s (%s)", count, name, names)
 	}
 }
 
-func keepFor(dir string, pids []int, before work, err error, sessions func(string) (int, error)) string {
-	after, err2 := workOf(dir)
-	if err = cmp.Or(err, err2); err == nil && after.since(before) {
-		return "they still work"
+func noteRest(dir, why string) { _ = unix.Setxattr(dir, restNote, []byte(why), 0) }
+
+func restReason(dir string) string {
+	buf := make([]byte, 1024)
+	n, err := unix.Getxattr(dir, restNote, buf)
+	if err != nil || n <= 0 {
+		return "tuios has no record of the reason"
 	}
-	var held map[uint32]int
-	if err == nil {
-		held, err = socketsOf(pids)
+	until, watching := strings.CutPrefix(string(buf[:n]), restUntil)
+	if !watching {
+		return until
 	}
+	sec, _ := strconv.ParseInt(until, 10, 64)
+	if end := time.Unix(sec, 0); time.Now().Before(end) {
+		return "tuios watches them until " + end.Format("15:04") + " and then stops them if they are idle"
+	}
+	return "tuios restarted or had an upgrade while it watched them"
+}
+
+func keepFor(pids []int, before map[int]uint64, sessions func(string) (int, error)) (string, map[int]uint64) {
+	held, err := socketsOf(pids)
 	var socks []sock
 	if err == nil {
 		socks, err = allSockets()
 	}
+	var now map[int]uint64
+	if err == nil {
+		now, err = runTimes(pids)
+	}
 	if err != nil {
-		return "tuios cannot tell what they do: " + err.Error()
+		return "tuios cannot tell what they do: " + err.Error(), nil
 	}
-	if why := servesFor(socks, held); why != "" {
-		return why
+	why, empty := daemonsIn(pids, socks, held, sessions)
+	if why == "" {
+		why = waitsFor(socks, held, empty)
 	}
-	return daemonsIn(pids, socks, held, sessions)
+	for pid, ran := range now {
+		if why == "" && before != nil && !empty[pid] && before[pid] != ran {
+			why = "one of them still works"
+		}
+	}
+	return why, now
 }
 
-func daemonsIn(pids []int, socks []sock, held map[uint32]int, sessions func(string) (int, error)) string {
-	asked := map[int]bool{}
+func daemonsIn(pids []int, socks []sock, held map[uint32]int, sessions func(string) (int, error)) (string, map[int]bool) {
+	empty := map[int]bool{}
 	for _, s := range socks {
 		pid, path := held[s.inode], strings.TrimRight(strings.TrimPrefix(s.name, unixPrefix), "\x00")
 		if pid == 0 || s.state != sockListen {
@@ -154,51 +193,41 @@ func daemonsIn(pids []int, socks []sock, held map[uint32]int, sessions func(stri
 		}
 		n, err := sessions(path)
 		if err != nil {
-			return "a tuios daemon among them does not answer"
+			return "a tuios daemon among them does not answer", nil
 		}
 		if n > 0 {
-			return "a tuios daemon among them has sessions"
+			return "a tuios daemon among them has sessions", nil
 		}
-		asked[pid] = true
+		empty[pid] = true
 	}
 	for _, pid := range pids {
 		raw, _ := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/cmdline")
 		args := strings.Split(string(raw), "\x00")
-		if slices.Contains(args, "restart-server") || slices.Contains(args, "daemon") && !asked[pid] {
-			return "one of them starts or runs a daemon"
+		if slices.Contains(args, "restart-server") || slices.Contains(args, "daemon") && !empty[pid] {
+			return "one of them starts or runs a daemon", nil
 		}
 	}
-	return ""
+	return "", empty
 }
 
-type work struct {
-	cpu         time.Duration
-	disk, chars uint64
-	pids        []int
-}
-
-func (w work) since(old work) bool {
-	return w.cpu-old.cpu > workCPU || w.disk != old.disk || w.chars > old.chars+workChars ||
-		slices.ContainsFunc(w.pids, func(pid int) bool { return !slices.Contains(old.pids, pid) })
-}
-
-func workOf(dir string) (work, error) {
-	w := work{pids: programsIn(dir)}
-	raw, err := os.ReadFile(filepath.Join(dir, "cpu.stat"))
-	if err != nil {
-		return w, err
-	}
-	w.cpu = time.Duration(sumOf(string(raw), "usage_usec ")) * time.Microsecond
-	raw, _ = os.ReadFile(filepath.Join(dir, "io.stat"))
-	w.disk = sumOf(strings.ReplaceAll(string(raw), " ", "\n"), "rbytes=", "wbytes=")
-	for _, pid := range w.pids {
-		raw, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/io")
-		if err != nil && !gone(err) {
-			return w, err
+func runTimes(pids []int) (map[int]uint64, error) {
+	out := map[int]uint64{}
+	for _, pid := range pids {
+		tasks, _ := filepath.Glob("/proc/" + strconv.Itoa(pid) + "/task/*/schedstat")
+		for _, task := range tasks {
+			raw, err := os.ReadFile(task)
+			if err != nil && !gone(err) {
+				return nil, err
+			}
+			ran, _, _ := strings.Cut(string(raw), " ")
+			n, _ := strconv.ParseUint(ran, 10, 64)
+			out[pid] += n
 		}
-		w.chars += sumOf(string(raw), "rchar: ", "wchar: ")
+		if out[pid] == 0 && cgroupOf(pid) != "" {
+			return nil, errors.New("the kernel does not say how long they ran")
+		}
 	}
-	return w, nil
+	return out, nil
 }
 
 func sumOf(text string, keys ...string) (sum uint64) {
@@ -254,12 +283,12 @@ func allSockets() ([]sock, error) {
 	if err != nil {
 		return nil, err
 	}
-	for _, table := range []string{"/proc/net/tcp", "/proc/net/tcp6"} {
-		raw, err := os.ReadFile(table)
+	for table, prefix := range map[string]string{"tcp": tcpPrefix, "tcp6": tcpPrefix, "udp": udpPrefix, "udp6": udpPrefix} {
+		raw, err := os.ReadFile("/proc/net/" + table)
 		if err != nil && !gone(err) {
 			return nil, err
 		}
-		socks = append(socks, tcpListeners(string(raw))...)
+		socks = append(socks, netSockets(string(raw), prefix)...)
 	}
 	return socks, nil
 }
@@ -275,40 +304,47 @@ const (
 	sockOpen   = 1
 	sockListen = 10
 	unixPrefix = "unix:"
-	tcpPrefix  = "tcp:"
+	tcpPrefix  = "TCP port "
+	udpPrefix  = "UDP port "
 )
 
-func servesFor(socks []sock, held map[uint32]int) string {
-	served := map[string]bool{}
+func waitsFor(socks []sock, held map[uint32]int, empty map[int]bool) string {
 	for _, s := range socks {
-		if held[s.inode] == 0 || s.state != sockListen {
+		pid := held[s.inode]
+		if pid == 0 {
 			continue
 		}
-		if strings.HasPrefix(s.name, tcpPrefix) {
-			return "one of them listens on TCP port " + strings.TrimPrefix(s.name, tcpPrefix)
-		}
-		served[s.name] = true
-	}
-	for _, s := range socks {
-		if held[s.inode] != 0 && s.state == sockOpen && s.name != "" && served[s.name] && s.peer != 0 && held[s.peer] == 0 {
-			return "a program outside the pane is connected to one of them"
+		path, local := strings.CutPrefix(s.name, unixPrefix)
+		switch {
+		case !local && s.state == sockListen:
+			return "one of them listens on " + s.name
+		case !local:
+			return "one of them has an open network connection"
+		case s.state == sockListen && !empty[pid]:
+			return "one of them listens on the socket " + strings.ReplaceAll(strings.TrimRight(path, "\x00"), "\x00", "@")
+		case s.state == sockOpen && s.peer != 0 && held[s.peer] == 0:
+			return "one of them is connected to a program outside the pane"
 		}
 	}
 	return ""
 }
 
-func tcpListeners(table string) []sock {
+func netSockets(table, prefix string) []sock {
+	states := map[string]uint8{"01": sockOpen, "02": sockOpen, "0A": sockListen}
+	if prefix == udpPrefix {
+		states = map[string]uint8{"01": sockOpen, "07": sockListen}
+	}
 	var out []sock
 	for line := range strings.Lines(table) {
 		f := strings.Fields(line)
-		if len(f) < 10 || f[3] != "0A" {
+		if len(f) < 10 || states[f[3]] == 0 {
 			continue
 		}
 		_, near, _ := strings.Cut(f[1], ":")
 		port, err := strconv.ParseUint(near, 16, 16)
 		inode, err2 := strconv.ParseUint(f[9], 10, 32)
 		if err == nil && err2 == nil {
-			out = append(out, sock{inode: uint32(inode), state: sockListen, name: tcpPrefix + strconv.FormatUint(port, 10)})
+			out = append(out, sock{inode: uint32(inode), state: states[f[3]], name: prefix + strconv.FormatUint(port, 10)})
 		}
 	}
 	return out
@@ -379,7 +415,7 @@ func unixSockets() ([]sock, error) {
 }
 
 func unixSocket(m []byte) sock {
-	s := sock{state: m[2], inode: binary.NativeEndian.Uint32(m[4:])}
+	s := sock{state: m[2], inode: binary.NativeEndian.Uint32(m[4:]), name: unixPrefix}
 	for a := m[unixMsgLen:]; len(a) >= 4; {
 		size := int(binary.NativeEndian.Uint16(a))
 		if size < 4 || size > len(a) {
@@ -416,7 +452,7 @@ func left() []Left {
 		}
 		raw, _ := os.ReadFile(filepath.Join(dir, "memory.current"))
 		memory, _ := strconv.ParseUint(strings.TrimSpace(string(raw)), 10, 64)
-		out = append(out, Left{Scope: name, Programs: len(pids), Names: namesOf(pids), Memory: memory})
+		out = append(out, Left{Scope: name, Programs: len(pids), Names: namesOf(pids), Memory: memory, Reason: restReason(dir)})
 	}
 	return out
 }
