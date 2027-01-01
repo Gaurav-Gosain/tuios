@@ -93,21 +93,12 @@ func (p *PTY) scanScreenLocked() (screen []string, sbLen, trimmed0 int) {
 	sbLen = term.ScrollbackLen()
 	width, height := term.Width(), term.Height()
 	screen = make([]string, 0, height)
-	var b strings.Builder
+	appender, _ := term.(mainRowTextAppender)
+	mci, _ := term.(mainCellIntoTerminal)
+	buf := make([]byte, 0, width)
 	for y := range height {
-		b.Reset()
-		for x := 0; x < width; x++ {
-			cell := term.MainCellAt(x, y)
-			if cell == nil || cell.Content == "" {
-				b.WriteByte(' ')
-				continue
-			}
-			b.WriteString(cell.Content)
-			if cell.Width > 1 {
-				x += cell.Width - 1
-			}
-		}
-		screen = append(screen, strings.TrimRight(b.String(), " "))
+		buf = appendMainScreenRow(term, appender, mci, buf, y)
+		screen = append(screen, string(buf))
 	}
 	if p.marks != nil {
 		trimmed0 = p.marks.Trimmed()

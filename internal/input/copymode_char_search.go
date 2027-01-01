@@ -2,6 +2,7 @@ package input
 
 import (
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
+	uv "github.com/charmbracelet/ultraviolet"
 )
 
 func convertColumnToRuneIndex(grid terminal.CopyGrid, absY int, col int) int {
@@ -24,11 +25,14 @@ func convertColumnToRuneIndex(grid terminal.CopyGrid, absY int, col int) int {
 		}
 	} else {
 		screenY := absY - scrollbackLen
-		for x := range grid.Text().Width() {
+		term := grid.Text()
+		ci, _ := term.(copyCellInto)
+		var scratch uv.Cell
+		for x := range term.Width() {
 			if currentCol >= col {
 				break
 			}
-			cell := grid.Text().CellAt(x, screenY)
+			cell := readCopyCell(term, ci, x, screenY, &scratch)
 			if cell != nil && cell.Width > 0 {
 				for range cell.Content {
 					runeIndex++
@@ -173,8 +177,11 @@ func convertRuneIndexToColumn(grid terminal.CopyGrid, absY int, runeIndex int) i
 		}
 	} else {
 		screenY := absY - scrollbackLen
-		for x := range grid.Text().Width() {
-			cell := grid.Text().CellAt(x, screenY)
+		term := grid.Text()
+		ci, _ := term.(copyCellInto)
+		var scratch uv.Cell
+		for x := range term.Width() {
+			cell := readCopyCell(term, ci, x, screenY, &scratch)
 			if cell != nil && cell.Width > 0 {
 				for range cell.Content {
 					runeCount++

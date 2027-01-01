@@ -83,7 +83,30 @@ type paneText struct {
 	w *Window
 }
 
-func (p *paneText) CellAt(x, y int) *uv.Cell                   { return p.t.CellAt(x, y) }
+func (p *paneText) CellAt(x, y int) *uv.Cell { return p.t.CellAt(x, y) }
+
+func (p *paneText) CellInto(x, y int, dst *uv.Cell) bool {
+	if ci, ok := p.t.(interface {
+		CellInto(x, y int, dst *uv.Cell) bool
+	}); ok {
+		return ci.CellInto(x, y, dst)
+	}
+	if c := p.t.CellAt(x, y); c != nil {
+		*dst = *c
+		return true
+	}
+	return false
+}
+
+func (p *paneText) MatchRow(m *vt.LineMatcher, index, y int, fn func(line, startCol, endCol int) bool) bool {
+	if rm, ok := p.t.(interface {
+		MatchRow(m *vt.LineMatcher, index, y int, fn func(line, startCol, endCol int) bool) bool
+	}); ok {
+		return rm.MatchRow(m, index, y, fn)
+	}
+	w := p.t.Width()
+	return m.Match(index, w, w, func(x int) *uv.Cell { return p.t.CellAt(x, y) }, fn)
+}
 func (p *paneText) Width() int                                 { return p.t.Width() }
 func (p *paneText) Height() int                                { return p.t.Height() }
 func (p *paneText) RowSoftWrapped(y int) (wrapped, known bool) { return p.t.RowSoftWrapped(y) }

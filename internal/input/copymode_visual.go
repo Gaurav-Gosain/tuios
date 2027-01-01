@@ -110,9 +110,12 @@ func (s selectionShape) writeRows(text *strings.Builder, grid terminal.CopyGrid,
 			from = bulkEnd + 1
 		}
 	}
+	var rowBuf []uv.Cell
 	for y := from; y <= s.end.Y; y++ {
 		wraps := !s.block && y < s.end.Y && selectionRowWraps(grid, y)
-		s.writeRow(text, y, selectionRowCells(grid, y), wraps, wraps && selectionRowPadded(grid, y))
+		var cells []uv.Cell
+		cells, rowBuf = selectionRowCellsInto(grid, y, rowBuf)
+		s.writeRow(text, y, cells, wraps, wraps && selectionRowPadded(grid, y))
 	}
 }
 
@@ -158,20 +161,32 @@ func extractVisualText(cm *terminal.CopyMode, grid terminal.CopyGrid) string {
 }
 
 func selectionRowCells(grid terminal.CopyGrid, y int) []uv.Cell {
+	cells, _ := selectionRowCellsInto(grid, y, nil)
+	return cells
+}
+
+func selectionRowCellsInto(grid terminal.CopyGrid, y int, buf []uv.Cell) ([]uv.Cell, []uv.Cell) {
 	scrollbackLen := grid.ScrollbackLen()
 	if y < scrollbackLen {
-		return grid.ScrollbackLine(y)
+		return grid.ScrollbackLine(y), buf
 	}
 	screenY := y - scrollbackLen
-	cells := make([]uv.Cell, grid.Text().Width())
+	term := grid.Text()
+	width := term.Width()
+	if cap(buf) < width {
+		buf = make([]uv.Cell, width)
+	}
+	cells := buf[:width]
+	ci, _ := term.(copyCellInto)
+	var scratch uv.Cell
 	for x := range cells {
-		if cell := grid.Text().CellAt(x, screenY); cell != nil {
+		if cell := readCopyCell(term, ci, x, screenY, &scratch); cell != nil {
 			cells[x] = *cell
 		} else {
 			cells[x] = uv.EmptyCell
 		}
 	}
-	return cells
+	return cells, buf
 }
 
 func selectionRowWraps(grid terminal.CopyGrid, y int) bool {

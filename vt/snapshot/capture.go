@@ -200,18 +200,61 @@ func scrollbackWindow(scrollbackLen, maxScrollback, have int) (first, end int) {
 	return first, scrollbackLen
 }
 
+type cellIntoTerminal interface {
+	CellInto(x, y int, dst *uv.Cell) bool
+}
+
+type mainCellIntoTerminal interface {
+	MainCellInto(x, y int, dst *uv.Cell) bool
+}
+
+//go:noinline
+func readSnapRow(t vt.Terminal, main bool, y, width int, colors colorWireCache, dst []CellState) {
+	var scratch uv.Cell
+	if main {
+		mci, _ := t.(mainCellIntoTerminal)
+		for x := range width {
+			var cell *uv.Cell
+			if mci != nil {
+				if mci.MainCellInto(x, y, &scratch) {
+					cell = &scratch
+				}
+			} else {
+				cell = t.MainCellAt(x, y)
+			}
+			if cell != nil {
+				dst[x] = colors.cellState(cell)
+			} else {
+				dst[x] = CellState{}
+			}
+		}
+		return
+	}
+	ci, _ := t.(cellIntoTerminal)
+	for x := range width {
+		var cell *uv.Cell
+		if ci != nil {
+			if ci.CellInto(x, y, &scratch) {
+				cell = &scratch
+			}
+		} else {
+			cell = t.CellAt(x, y)
+		}
+		if cell != nil {
+			dst[x] = colors.cellState(cell)
+		} else {
+			dst[x] = CellState{}
+		}
+	}
+}
+
 func stateCells(t vt.Terminal, state *State, colors colorWireCache, first, end int) {
 	width, height := state.Width, state.Height
 	state.Screen = make([][]CellState, height)
 	cells := make([]CellState, width*height)
 	for y := range height {
 		state.Screen[y] = cells[y*width : (y+1)*width : (y+1)*width]
-		for x := range width {
-			cell := t.CellAt(x, y)
-			if cell != nil {
-				state.Screen[y][x] = colors.cellState(cell)
-			}
-		}
+		readSnapRow(t, false, y, width, colors, state.Screen[y])
 	}
 
 	if state.IsAltScreen {
@@ -219,11 +262,7 @@ func stateCells(t vt.Terminal, state *State, colors colorWireCache, first, end i
 		cells := make([]CellState, width*height)
 		for y := range height {
 			state.MainScreen[y] = cells[y*width : (y+1)*width : (y+1)*width]
-			for x := range width {
-				if cell := t.MainCellAt(x, y); cell != nil {
-					state.MainScreen[y][x] = colors.cellState(cell)
-				}
-			}
+			readSnapRow(t, true, y, width, colors, state.MainScreen[y])
 		}
 	}
 
@@ -256,15 +295,6 @@ func packStateCells(t vt.Terminal, state *State, colors colorWireCache, first, e
 		return p.styleIndex(colors.styleState(s, l))
 	}
 	var row []CellState
-	readRow := func(at func(x, y int) *uv.Cell, y int, row []CellState) {
-		for x := range width {
-			if cell := at(x, y); cell != nil {
-				row[x] = colors.cellState(cell)
-			} else {
-				row[x] = CellState{}
-			}
-		}
-	}
 
 	if snapbridge.PackScreen != nil {
 		if blob, ok := snapbridge.PackScreen(t, width, height, false, styleIndex); ok {
@@ -275,7 +305,7 @@ func packStateCells(t vt.Terminal, state *State, colors colorWireCache, first, e
 		row = make([]CellState, width)
 		b := newPackedRows(height * 32)
 		for y := range height {
-			readRow(t.CellAt, y, row)
+			readSnapRow(t, false, y, width, colors, row)
 			b.add(p, row[:width])
 		}
 		state.PackedScreen = b.blob()
@@ -294,7 +324,7 @@ func packStateCells(t vt.Terminal, state *State, colors colorWireCache, first, e
 		if packedMain == nil {
 			main = make([]CellState, width*height)
 			for y := range height {
-				readRow(t.MainCellAt, y, main[y*width:(y+1)*width])
+				readSnapRow(t, true, y, width, colors, main[y*width:(y+1)*width])
 			}
 		}
 	}

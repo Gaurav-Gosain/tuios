@@ -435,12 +435,14 @@ func fillBlockSelection(grid *pool.HighlightGrid, window *terminal.Window, scree
 		if absY < scrollbackLen {
 			line = window.ScrollbackLine(absY)
 		}
+		ci, _ := screen.(cellIntoGrid)
+		var scratch uv.Cell
 		lo, hi := terminal.BlockRowSpan(topLeft.X, bottomRight.X, func(x int) *uv.Cell {
 			switch {
 			case x < 0:
 				return nil
 			case absY >= scrollbackLen:
-				return screen.CellAt(x, absY-scrollbackLen)
+				return readGridCell(screen, ci, x, absY-scrollbackLen, &scratch)
 			case x < len(line):
 				return &line[x]
 			}

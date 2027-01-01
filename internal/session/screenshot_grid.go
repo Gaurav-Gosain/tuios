@@ -1,9 +1,57 @@
 package session
 
 import (
+	uv "github.com/charmbracelet/ultraviolet"
 	"tuios.dev/shot"
 	"tuios.dev/vt"
 )
+
+type cellIntoTerminal interface {
+	CellInto(x, y int, dst *uv.Cell) bool
+}
+
+type mainCellIntoTerminal interface {
+	MainCellInto(x, y int, dst *uv.Cell) bool
+}
+
+type mainRowTextAppender interface {
+	AppendMainRowText(dst []byte, y int) []byte
+}
+
+//go:noinline
+func readMainCell(t vt.Terminal, mci mainCellIntoTerminal, x, y int, scratch *uv.Cell) *uv.Cell {
+	if mci != nil {
+		if mci.MainCellInto(x, y, scratch) {
+			return scratch
+		}
+		return nil
+	}
+	return t.MainCellAt(x, y)
+}
+
+func appendMainScreenRow(term vt.Terminal, appender mainRowTextAppender, mci mainCellIntoTerminal, buf []byte, y int) []byte {
+	if appender != nil {
+		return appender.AppendMainRowText(buf[:0], y)
+	}
+	buf = buf[:0]
+	var scratch uv.Cell
+	width := term.Width()
+	for x := 0; x < width; x++ {
+		cell := readMainCell(term, mci, x, y, &scratch)
+		if cell == nil || cell.Content == "" {
+			buf = append(buf, ' ')
+			continue
+		}
+		buf = append(buf, cell.Content...)
+		if cell.Width > 1 {
+			x += cell.Width - 1
+		}
+	}
+	for len(buf) > 0 && buf[len(buf)-1] == ' ' {
+		buf = buf[:len(buf)-1]
+	}
+	return buf
+}
 
 func (p *PTY) screenshotGrid(palette *shot.Palette, scrollbackRows int, cursor bool) *shot.Grid {
 	p.terminalMu.RLock()
@@ -38,10 +86,19 @@ func gridOf(t vt.Terminal, palette *shot.Palette, scrollbackRows int, cursor boo
 		}
 	}
 
+	ci, _ := t.(cellIntoTerminal)
+	var scratch uv.Cell
 	for y := range rows {
 		row := g.Cells[scrollbackRows+y]
 		for x := range cols {
-			cell := t.CellAt(x, y)
+			var cell *uv.Cell
+			if ci != nil {
+				if ci.CellInto(x, y, &scratch) {
+					cell = &scratch
+				}
+			} else {
+				cell = t.CellAt(x, y)
+			}
 			if cell == nil {
 				continue
 			}

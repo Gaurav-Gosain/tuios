@@ -10,6 +10,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/google/uuid"
 
 	"github.com/Gaurav-Gosain/tuios/internal/layout"
@@ -141,7 +142,9 @@ func (p *PTY) promptBlank() bool {
 	if m.AbsLine-p.terminal.ScrollbackLen() != at.Y || m.Col != at.X {
 		return false
 	}
-	cell := p.terminal.MainCellAt(at.X, at.Y)
+	mci, _ := p.terminal.(mainCellIntoTerminal)
+	var scratch uv.Cell
+	cell := readMainCell(p.terminal, mci, at.X, at.Y, &scratch)
 	return cell == nil || cell.Content == "" || cell.Content == " "
 }
 

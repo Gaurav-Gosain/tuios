@@ -32,11 +32,26 @@ func getCharType(content string) int {
 	return 2
 }
 
-func getCellAtCursor(cm *terminal.CopyMode, grid terminal.CopyGrid) *uv.Cell {
-	return getCellAtCol(cm, grid, cm.CursorX)
+type copyCellInto interface {
+	CellInto(x, y int, dst *uv.Cell) bool
 }
 
-func getCellAtCol(cm *terminal.CopyMode, grid terminal.CopyGrid, x int) *uv.Cell {
+type copyRowMatcher interface {
+	MatchRow(m *vt.LineMatcher, index, y int, fn func(line, startCol, endCol int) bool) bool
+}
+
+//go:noinline
+func readCopyCell(term terminal.CopyText, ci copyCellInto, x, y int, scratch *uv.Cell) *uv.Cell {
+	if ci != nil {
+		if ci.CellInto(x, y, scratch) {
+			return scratch
+		}
+		return nil
+	}
+	return term.CellAt(x, y)
+}
+
+func readCellAtCol(cm *terminal.CopyMode, grid terminal.CopyGrid, x int, scratch *uv.Cell) *uv.Cell {
 	absY := getAbsoluteY(cm, grid)
 	scrollbackLen := grid.ScrollbackLen()
 
@@ -49,12 +64,24 @@ func getCellAtCol(cm *terminal.CopyMode, grid terminal.CopyGrid, x int) *uv.Cell
 	}
 
 	screenY := absY - scrollbackLen
-	return grid.Text().CellAt(x, screenY)
+	term := grid.Text()
+	ci, _ := term.(copyCellInto)
+	return readCopyCell(term, ci, x, screenY, scratch)
+}
+
+func getCellAtCursor(cm *terminal.CopyMode, grid terminal.CopyGrid) *uv.Cell {
+	return getCellAtCol(cm, grid, cm.CursorX)
+}
+
+func getCellAtCol(cm *terminal.CopyMode, grid terminal.CopyGrid, x int) *uv.Cell {
+	var scratch uv.Cell
+	return readCellAtCol(cm, grid, x, &scratch)
 }
 
 func firstNonBlankCol(cm *terminal.CopyMode, grid terminal.CopyGrid) int {
+	var scratch uv.Cell
 	for x := 0; x <= grid.LastContentCol(); x++ {
-		if cell := getCellAtCol(cm, grid, x); cell != nil && cell.Width > 0 && getCharType(cell.Content) != 0 {
+		if cell := readCellAtCol(cm, grid, x, &scratch); cell != nil && cell.Width > 0 && getCharType(cell.Content) != 0 {
 			return x
 		}
 	}
@@ -62,8 +89,9 @@ func firstNonBlankCol(cm *terminal.CopyMode, grid terminal.CopyGrid) int {
 }
 
 func lastTextCol(cm *terminal.CopyMode, grid terminal.CopyGrid) int {
+	var scratch uv.Cell
 	for x := grid.LastContentCol(); x > 0; x-- {
-		if cell := getCellAtCol(cm, grid, x); cell != nil && cell.Width > 0 && getCharType(cell.Content) != 0 {
+		if cell := readCellAtCol(cm, grid, x, &scratch); cell != nil && cell.Width > 0 && getCharType(cell.Content) != 0 {
 			return x
 		}
 	}
@@ -90,8 +118,10 @@ func extractLineTextFromCells(cells []uv.Cell) string {
 func extractScreenLineText(term terminal.CopyText, y int) string {
 	var result []rune
 	width := term.Width()
+	ci, _ := term.(copyCellInto)
+	var scratch uv.Cell
 	for x := range width {
-		cell := term.CellAt(x, y)
+		cell := readCopyCell(term, ci, x, y, &scratch)
 		if cell != nil && cell.Width == 0 {
 			continue
 		}
@@ -109,9 +139,11 @@ func extractScreenLineText(term terminal.CopyText, y int) string {
 func getScreenLineCells(term terminal.CopyText, y int) []uv.Cell {
 	width := term.Width()
 	cells := make([]uv.Cell, width)
+	ci, _ := term.(copyCellInto)
+	var scratch uv.Cell
 
 	for x := range width {
-		cell := term.CellAt(x, y)
+		cell := readCopyCell(term, ci, x, y, &scratch)
 		if cell != nil {
 			cells[x] = *cell
 			vt.BlankSixelCell(&cells[x])

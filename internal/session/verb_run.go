@@ -77,6 +77,8 @@ func (p *PTY) runHasInput() bool {
 		return false
 	}
 	width := term.Width()
+	mci, _ := term.(mainCellIntoTerminal)
+	var scratch uv.Cell
 	first, end := -1, 0
 	for y := max(row, 0); y <= at.Y; y++ {
 		start := 0
@@ -84,7 +86,7 @@ func (p *PTY) runHasInput() bool {
 			start = m.Col
 		}
 		for x := start; x < width; x++ {
-			c := term.MainCellAt(x, y)
+			c := readMainCell(term, mci, x, y, &scratch)
 			if c == nil || c.Content == "" || c.Content == " " {
 				continue
 			}

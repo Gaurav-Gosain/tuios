@@ -460,10 +460,104 @@ func (g *grid) cellInto(x, y int, dst *uv.Cell) bool {
 		*dst = asciiCells[c.r^runeBias]
 		return true
 	}
+	if c.flags == 0 && (c.r^runeBias) < utf8.RuneSelf {
+		*dst = uv.Cell{Content: asciiStr[c.r^runeBias], Width: c.width()}
+		if c.style != 0 {
+			dst.Style, dst.Link = g.tab.decodeStyle(c.style)
+		}
+		return true
+	}
 	g.readMu.Lock()
 	*dst = g.tab.decode(c)
 	g.readMu.Unlock()
 	return true
+}
+
+func (g *grid) matchRow(m *LineMatcher, index, y int, fn func(line, startCol, endCol int) bool) bool {
+	m.reset()
+	if y < 0 || y >= len(g.rows) {
+		return m.find(index, 0, g.width, fn)
+	}
+	r := &g.rows[y]
+	if !r.live {
+		return m.find(index, 0, g.width, fn)
+	}
+	cells := r.cells[:g.width]
+	var rbuf [utf8.UTFMax]byte
+	for x, c := range cells {
+		w := c.width()
+		if w == 0 {
+			continue
+		}
+		switch {
+		case c.flags == 0:
+			rv := c.r ^ runeBias
+			if rv < utf8.RuneSelf {
+				m.add(asciiByteTable[rv:rv+1:rv+1], w, x)
+			} else {
+				n := utf8.EncodeRune(rbuf[:], rune(rv))
+				m.add(rbuf[:n], w, x)
+			}
+		case c.flags&cellNoText != 0:
+			m.add(nil, w, x)
+		default:
+			s := g.tab.clusters[c.r]
+			m.add(unsafe.Slice(unsafe.StringData(s), len(s)), w, x)
+		}
+	}
+	return m.find(index, g.width, g.width, fn)
+}
+
+func (g *grid) appendRowText(dst []byte, y int) []byte {
+	if y < 0 || y >= len(g.rows) {
+		return dst
+	}
+	r := &g.rows[y]
+	if !r.live {
+		return dst
+	}
+	start := len(dst)
+	cells := r.cells[:g.width]
+	pending := 0
+	for x := 0; x < len(cells); x++ {
+		c := cells[x]
+		switch {
+		case c.flags == 0 && c.r == 0 && c.w == 0:
+			pending++
+		case c.flags&cellNoText != 0:
+			pending++
+		case c.flags&cellGrapheme != 0:
+			s := g.tab.clusters[c.r]
+			if s == "" {
+				pending++
+				continue
+			}
+			for ; pending > 0; pending-- {
+				dst = append(dst, ' ')
+			}
+			dst = append(dst, s...)
+			if w := c.width(); w > 1 {
+				x += w - 1
+			}
+		default:
+			for ; pending > 0; pending-- {
+				dst = append(dst, ' ')
+			}
+			rv := c.r ^ runeBias
+			if rv < utf8.RuneSelf {
+				dst = append(dst, byte(rv))
+			} else {
+				dst = utf8.AppendRune(dst, rune(rv))
+			}
+			if w := c.width(); w > 1 {
+				x += w - 1
+			}
+		}
+	}
+	for len(dst) > start && dst[len(dst)-1] == ' ' {
+		dst = dst[:len(dst)-1]
+	}
+	return dst
 }
 
 func (g *grid) fillsEveryRow(w, h int) bool {

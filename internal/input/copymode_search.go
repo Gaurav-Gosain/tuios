@@ -45,12 +45,26 @@ func executeSearch(cm *terminal.CopyMode, grid terminal.CopyGrid, maxSearchMatch
 	total := 0
 	m := vt.NewLineMatcher(cm.SearchQuery(), cm.CaseSensitive)
 	width := term.Width()
+	rm, hasMatchRow := term.(copyRowMatcher)
+	ci, _ := term.(copyCellInto)
+	var scratch uv.Cell
+	var found []terminal.SearchMatch
+	emit := func(line, startCol, endCol int) bool {
+		found = append(found, terminal.SearchMatch{Line: line, StartX: startCol, EndX: endCol})
+		return true
+	}
+	var rowY int
+	cellAt := func(x int) *uv.Cell {
+		return readCopyCell(term, ci, x, rowY, &scratch)
+	}
 	for y := screenHeight - 1; y >= 0 && total < maxSearchMatches; y-- {
-		var found []terminal.SearchMatch
-		m.Match(scrollbackLen+y, width, width, func(x int) *uv.Cell { return term.CellAt(x, y) }, func(line, startCol, endCol int) bool {
-			found = append(found, terminal.SearchMatch{Line: line, StartX: startCol, EndX: endCol})
-			return true
-		})
+		found = nil
+		if hasMatchRow {
+			rm.MatchRow(m, scrollbackLen+y, y, emit)
+		} else {
+			rowY = y
+			m.Match(scrollbackLen+y, width, width, cellAt, emit)
+		}
 		if len(found) > 0 {
 			lines = append(lines, found)
 			total += len(found)

@@ -338,6 +338,21 @@ func extractTextFromCol(term Source, absLine, col int) string {
 	return strings.TrimSpace(string(runes[col:]))
 }
 
+type cellIntoSource interface {
+	CellInto(x, y int, dst *uv.Cell) bool
+}
+
+//go:noinline
+func readSourceCell(term Source, ci cellIntoSource, x, y int, scratch *uv.Cell) *uv.Cell {
+	if ci != nil {
+		if ci.CellInto(x, y, scratch) {
+			return scratch
+		}
+		return nil
+	}
+	return term.CellAt(x, y)
+}
+
 func extractAbsLineText(term Source, absLine int) string {
 	sbLen := term.ScrollbackLen()
 	if absLine < sbLen {
@@ -348,9 +363,11 @@ func extractAbsLineText(term Source, absLine int) string {
 		return ""
 	}
 	w := term.Width()
+	ci, _ := term.(cellIntoSource)
+	var scratch uv.Cell
 	var sb strings.Builder
 	for x := range w {
-		cell := term.CellAt(x, screenY)
+		cell := readSourceCell(term, ci, x, screenY, &scratch)
 		if cell != nil && cell.Content != "" {
 			sb.WriteString(vt.CellText(cell.Content))
 		} else {
@@ -393,8 +410,10 @@ func rowCells(term Source, absLine int) []uv.Cell {
 		return nil
 	}
 	cells := make([]uv.Cell, term.Width())
+	ci, _ := term.(cellIntoSource)
+	var scratch uv.Cell
 	for x := range cells {
-		if cell := term.CellAt(x, y); cell != nil {
+		if cell := readSourceCell(term, ci, x, y, &scratch); cell != nil {
 			cells[x] = *cell
 		}
 	}

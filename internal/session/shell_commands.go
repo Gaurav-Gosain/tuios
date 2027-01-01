@@ -467,21 +467,12 @@ func readTerminalLines(term vt.Terminal, c, d vt.SemanticMarker) ([]string, bool
 			return true
 		})
 	}
+	appender, _ := term.(mainRowTextAppender)
+	mci, _ := term.(mainCellIntoTerminal)
+	buf := make([]byte, 0, width)
 	for abs := max(from, sbLen); abs <= to; abs++ {
-		var b strings.Builder
-		y := abs - sbLen
-		for x := 0; x < width; x++ {
-			cell := term.MainCellAt(x, y)
-			if cell == nil || cell.Content == "" {
-				b.WriteByte(' ')
-				continue
-			}
-			b.WriteString(cell.Content)
-			if cell.Width > 1 {
-				x += cell.Width - 1
-			}
-		}
-		add(abs, b.String())
+		buf = appendMainScreenRow(term, appender, mci, buf, abs-sbLen)
+		add(abs, string(buf))
 	}
 	return lines, cut
 }

@@ -554,6 +554,18 @@ func (e *Emulator) MainCellInto(x, y int, dst *uv.Cell) bool {
 	return e.scrs[0].buf.cellInto(x, y, dst)
 }
 
+// MatchRow runs m over row y of the active screen without allocating a row
+// mirror or decoding cell styles.
+func (e *Emulator) MatchRow(m *LineMatcher, index, y int, fn func(line, startCol, endCol int) bool) bool {
+	return e.scr.buf.matchRow(m, index, y, fn)
+}
+
+// AppendMainRowText appends row y of the main screen as plain text without
+// trailing spaces, without allocating a row mirror or decoding cell styles.
+func (e *Emulator) AppendMainRowText(dst []byte, y int) []byte {
+	return e.scrs[0].buf.appendRowText(dst, y)
+}
+
 // FillsEveryRow reports whether the first h rows of width w have cell widths
 // summing to w, without decoding cells or allocating.
 func (e *Emulator) FillsEveryRow(w, h int) bool {
