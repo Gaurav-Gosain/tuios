@@ -1,0 +1,201 @@
+package session
+
+import (
+	"bytes"
+	"fmt"
+	"net"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+)
+
+type inputRig struct {
+	d    *Daemon
+	c    *TUIClient
+	sess *Session
+	pty  [2]*PTY
+	file [2]string
+}
+
+func newInputRig(t *testing.T) *inputRig {
+	t.Helper()
+	d, sp := startTestDaemon(t)
+	r := &inputRig{d: d, sess: makeSessionWithWindow(t, d, "work")}
+	if _, err := r.sess.AddDaemonWindow("b", nil); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	for i, w := range r.sess.GetState().Windows {
+		r.pty[i], r.file[i] = r.sess.GetPTY(w.PTYID), filepath.Join(dir, fmt.Sprint(i))
+		if _, err := r.pty[i].Write([]byte("stty raw -echo; exec cat > '" + r.file[i] + "'\r")); err != nil {
+			t.Fatal(err)
+		}
+		waitUntil(t, func() bool { _, err := os.Stat(r.file[i]); return err == nil }, "the program in the pane reads")
+	}
+	r.c = attachTUI(t, sp, "work")
+	r.c.StartReadLoop()
+	return r
+}
+
+func (r *inputRig) hold(pane int) (release func()) {
+	r.pty[pane].inputMu.Lock()
+	return sync.OnceFunc(r.pty[pane].inputMu.Unlock)
+}
+
+func (r *inputRig) send(t *testing.T, pane int, text string) {
+	t.Helper()
+	if err := r.c.WritePTY(r.pty[pane].ID, []byte(text)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (r *inputRig) got(pane int) string {
+	data, _ := os.ReadFile(r.file[pane])
+	return string(data)
+}
+
+func (r *inputRig) wants(t *testing.T, pane int, want string) {
+	t.Helper()
+	waitUntil(t, func() bool { return len(r.got(pane)) >= len(want) }, "the pane has its input")
+	if got := r.got(pane); got != want {
+		t.Errorf("pane %d got %d bytes, want %d in order", pane, len(got), len(want))
+	}
+}
+
+func numbered(from, to int) string {
+	var b strings.Builder
+	for i := from; i < to; i++ {
+		fmt.Fprintf(&b, "%06d ", i)
+	}
+	return b.String()
+}
+
+// TestAPaneThatDoesNotReadHoldsNoOtherPane: a client types into a pane that
+// takes no input, and then into another one.
+//
+// The ways this can fail, written down first:
+//   - the other pane, or another request, waits for the first pane
+//   - the input of the first pane comes in another order, or a part is lost
+//   - keys pass a paste before them
+//   - the client hears that its paste is in before it is
+//   - the input is lost when the client leaves or goes to another session
+//   - a prompt that the daemon types into one pane holds the keys of all
+func TestAPaneThatDoesNotReadHoldsNoOtherPane(t *testing.T) {
+	t.Run("order", func(t *testing.T) {
+		r := newInputRig(t)
+		release := r.hold(0)
+		defer release()
+		want := ""
+		for i := range 300 {
+			r.send(t, 0, numbered(i, i+1))
+			want += numbered(i, i+1)
+		}
+		paste := numbered(300, 300+2*largeFrame/7)
+		r.send(t, 0, paste)
+		r.send(t, 0, "after")
+		want += paste + "after"
+		began := time.Now()
+		r.send(t, 1, "key")
+		r.wants(t, 1, "key")
+		if _, err := r.c.GetTerminalState(r.pty[1].ID, 0, 0); err != nil {
+			t.Error(err)
+		}
+		r.send(t, 1, " and another")
+		r.wants(t, 1, "key and another")
+		t.Logf("the other pane had its key after %v", time.Since(began))
+		r.c.mu.Lock()
+		held := r.c.inputHolds[r.pty[0].ID] != nil
+		r.c.mu.Unlock()
+		if !held || r.got(0) != "" {
+			t.Errorf("the client thinks the paste is in: %v, the pane has %d bytes", !held, len(r.got(0)))
+		}
+		release()
+		r.wants(t, 0, want)
+	})
+	t.Run("the client leaves", func(t *testing.T) {
+		r := newInputRig(t)
+		release := r.hold(0)
+		defer release()
+		r.send(t, 0, numbered(0, 1))
+		r.send(t, 0, numbered(1, 50))
+		r.send(t, 1, "key")
+		r.wants(t, 1, "key")
+		_ = r.c.Close()
+		release()
+		r.wants(t, 0, numbered(0, 50))
+	})
+	t.Run("another session", func(t *testing.T) {
+		r := newInputRig(t)
+		makeSessionWithWindow(t, r.d, "other")
+		release := r.hold(0)
+		defer release()
+		r.send(t, 0, numbered(0, 1))
+		r.send(t, 0, numbered(1, 50))
+		if _, err := r.c.SwitchSession("other", 80, 24); err != nil {
+			t.Fatal(err)
+		}
+		release()
+		r.wants(t, 0, numbered(0, 50))
+	})
+	t.Run("a prompt", func(t *testing.T) {
+		r := newInputRig(t)
+		began := time.Now()
+		release := r.pty[0].deliveryHold.take()
+		r.send(t, 0, "mine")
+		r.send(t, 1, "key")
+		r.wants(t, 1, "key")
+		if took := time.Since(began); took > deliveryHoldMax/2 {
+			t.Errorf("the other pane waited %v for the prompt", took)
+		}
+		release()
+		r.wants(t, 0, "mine")
+	})
+}
+
+// TestInputForAStuckPaneHasALimit: input that waits for one pane is refused
+// over the limit, and what was taken goes in whole.
+func TestInputForAStuckPaneHasALimit(t *testing.T) {
+	r := newInputRig(t)
+	release := r.hold(0)
+	defer release()
+	server, client := net.Pipe()
+	defer func() { _ = server.Close(); _ = client.Close() }()
+	cs := &connState{conn: server, clientID: "limit", sessionID: r.sess.ID, done: make(chan struct{})}
+	refused := make(chan uint64, 100)
+	go func() {
+		for {
+			m, err := ReadMessage(client)
+			if err != nil {
+				return
+			}
+			var p ErrorPayload
+			if m.Type == MsgError && m.ParsePayload(&p) == nil && p.Code == ErrCodeBusy {
+				refused <- m.ReqID
+			}
+		}
+	}()
+	for i := range 40 {
+		part := numbered(i*5000, (i+1)*5000)
+		msg := &Message{Type: MsgInput, ReqID: uint64(i + 1), Payload: append([]byte(r.pty[0].ID), part...)}
+		if err := r.d.takeInput(cs, msg); err != nil {
+			t.Fatal(err)
+		}
+	}
+	waitUntil(t, func() bool { return len(refused) >= 4 }, "the input over the limit is refused")
+	release()
+	waitUntil(t, func() bool { return len(r.got(0)) >= inputWaitMax-50000 }, "the input that was taken is in")
+	cs.waitInputs()
+	got := r.got(0)
+	if taken := 40 - len(refused); len(got) != taken*35000 {
+		t.Errorf("the pane got %d bytes for %d inputs", len(got), taken)
+	}
+	if !bytes.Equal([]byte(got), []byte(numbered(0, len(got)/7))) {
+		t.Error("the input has a hole or another order")
+	}
+	if len(cs.inputLines) != 0 {
+		t.Error("a line is left")
+	}
+}

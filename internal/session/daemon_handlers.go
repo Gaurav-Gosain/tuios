@@ -460,7 +460,10 @@ func (d *Daemon) handleResurrect(cs *connState, msg *Message) error {
 }
 
 func (d *Daemon) handleInput(cs *connState, msg *Message) error {
-	sessionID := cs.currentSessionID()
+	return d.inputTo(cs, cs.currentSessionID(), msg)
+}
+
+func (d *Daemon) inputTo(cs *connState, sessionID string, msg *Message) error {
 	if sessionID == "" {
 		return nil
 	}

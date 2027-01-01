@@ -390,6 +390,11 @@ type connState struct {
 
 	listings atomic.Int32
 
+	inputMu    sync.Mutex
+	inputLines map[string]*inputLine
+	inputsDone chan struct{}
+	pingPane   string
+
 	mu               sync.Mutex
 	sessionID        string
 	sessionName      string
@@ -2074,6 +2079,7 @@ func (d *Daemon) serveConnection(cs *connState, br *bufio.Reader) {
 		return
 	}
 
+	defer cs.waitInputs()
 	for {
 		select {
 		case <-d.ctx.Done():
@@ -2158,7 +2164,7 @@ func (d *Daemon) handleMessage(cs *connState, msg *Message) error {
 	case MsgResurrect:
 		return d.handleResurrect(cs, msg)
 	case MsgInput:
-		return d.handleInput(cs, msg)
+		return d.takeInput(cs, msg)
 	case MsgResize:
 		return d.handleResize(cs, msg)
 	case MsgCreatePTY:
@@ -2222,6 +2228,9 @@ func (d *Daemon) handleMessage(cs *connState, msg *Message) error {
 	case MsgGetLogs:
 		return d.handleGetLogs(cs, msg)
 	case MsgPing:
+		if cs.afterPaste(func() { _ = d.reply(cs, msg, MsgPong, nil) }) {
+			return nil
+		}
 		return d.reply(cs, msg, MsgPong, nil)
 	default:
 		return errfmt.Errorf("unknown message type: %d", msg.Type)
