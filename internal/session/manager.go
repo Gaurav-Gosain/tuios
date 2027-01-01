@@ -54,6 +54,7 @@ type Manager struct {
 	stayOnEmpty         atomic.Bool
 	dragAndDrop         atomic.Bool
 	programResume       atomic.Bool
+	keepLeftovers       atomic.Bool
 	subagentFade        time.Duration
 	saveEvery           time.Duration
 	sshAgentFollow      atomic.Bool
@@ -226,6 +227,10 @@ func (m *Manager) SetProgramResume(on bool) { m.programResume.Store(on) }
 
 // ProgramResume reports daemon.resume_programs. See SessionConfig.ProgramResume.
 func (m *Manager) ProgramResume() bool { return m.programResume.Load() }
+
+// SetKeepLeftovers records the opposite of daemon.stop_leftovers, for the panes
+// that close from now on.
+func (m *Manager) SetKeepLeftovers(keep bool) { m.keepLeftovers.Store(keep) }
 
 // DragAndDrop is what SetDragAndDrop last set, false when nothing did.
 func (m *Manager) DragAndDrop() bool { return m.dragAndDrop.Load() }
@@ -404,6 +409,9 @@ func (m *Manager) CreateSession(name string, cfg *SessionConfig, width, height i
 	}
 	if cfg.ShellLogin == nil {
 		cfg.ShellLogin = m.ShellLogin
+	}
+	if cfg.KeepLeftovers == nil {
+		cfg.KeepLeftovers = m.keepLeftovers.Load
 	}
 	if cfg.ProgramResume == nil {
 		cfg.ProgramResume = m.ProgramResume

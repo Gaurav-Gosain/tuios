@@ -215,3 +215,31 @@ func Place(pid int, logf func(string, ...any)) {
 // does nothing: on a system other than Linux, in a container, and for a
 // daemon that is no service.
 func MayHold(pid int) bool { return mayHold(pid) }
+
+// EndRest stops what a pane leaves behind. Call it while the pane with the
+// first process pid is open, and call what it returns after the pane closed.
+// That waits about 13 seconds, so call it in a goroutine. Then it stops the
+// scope of the pane when programs still run in it. It touches no other scope.
+//
+// It leaves the programs alone when one of them may still be wanted: it
+// listens on a TCP port, it serves a program outside the pane, it restarts a
+// tuios daemon, or it is one that has sessions. It also leaves them when they
+// use the processor, read or write, or when it cannot tell. sessions counts
+// the sessions of the daemon on a socket. logf gets one line when programs
+// were left.
+func EndRest(pid int, sessions func(socket string) (int, error), logf func(string, ...any)) func() {
+	return endRest(pid, sessions, logf)
+}
+
+// Left is what one pane left: programs that run in its scope after its first
+// process ended.
+type Left struct {
+	Scope    string   `json:"scope"`
+	Programs int      `json:"programs"`
+	Names    []string `json:"names"`
+	Memory   uint64   `json:"memory_bytes"`
+}
+
+// AllLeft lists what the panes of the daemon that Own names left, and what
+// the panes of an older tuios left, whose scopes name no daemon.
+func AllLeft() []Left { return left() }

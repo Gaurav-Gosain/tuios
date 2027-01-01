@@ -54,6 +54,7 @@ func DaemonConfigFromUser(uc *config.UserConfig) *DaemonConfig {
 	cfg.PaneLogDir, cfg.PaneLogMaxMB, cfg.PaneLogKeep = uc.Daemon.PaneLogDir, uc.Daemon.PaneLogMaxMB, uc.Daemon.PaneLogKeep
 	cfg.ResumeAgents = uc.Daemon.ResumeAgents
 	cfg.ResumePrograms = uc.Daemon.ProgramResumeOn()
+	cfg.KeepLeftovers = !uc.Daemon.StopLeftoversOn()
 	cfg.WindowSize = uc.Daemon.WindowSize
 	cfg.SingleClient = uc.Daemon.SingleClient
 	cfg.SSHAgent = uc.Daemon.SSHAgent

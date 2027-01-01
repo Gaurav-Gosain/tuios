@@ -14,7 +14,9 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
+	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/layout"
+	"github.com/Gaurav-Gosain/tuios/internal/panescope"
 	"github.com/Gaurav-Gosain/tuios/internal/worktree"
 	"github.com/google/uuid"
 )
@@ -726,9 +728,42 @@ func (s *Session) closeDaemonWindow(target, by string, closePTY func(string) err
 	LogBasic("Window %s %q (PTY %s) in session %s closed, asked for by %s",
 		shortID(closed.ID), windowLabelOf(&closed), shortID(closed.PTYID), s.Name(), by)
 	if closed.PTYID != "" {
+		endRest := s.restOfChild(&closed)
 		_ = closePTY(closed.PTYID)
+		go endRest()
 	}
 	return closed.ID, nil
+}
+
+func (s *Session) restOfChild(closed *WindowState) func() {
+	pty := s.GetPTY(closed.PTYID)
+	if s.config != nil && s.config.KeepLeftovers != nil && s.config.KeepLeftovers() || closed.AgentLink == nil || closed.StartedBy == nil || closed.Host != "" || pty == nil || pty.proc == nil {
+		return func() {}
+	}
+	return panescope.EndRest(pty.proc.Pid, sessionsAt, LogBasic)
+}
+
+func sessionsAt(socket string) (int, error) {
+	deadline := time.Now().Add(2 * time.Second)
+	c, err := dialVerbClientAt(socket, "", deadline)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = c.Close() }()
+	raw, err := c.CallWithTimeout("list-sessions", nil, time.Until(deadline))
+	if err != nil {
+		return 0, err
+	}
+	var out struct {
+		Sessions *[]struct{} `json:"sessions"`
+	}
+	if err := jsonx.Unmarshal(raw, &out); err != nil {
+		return 0, err
+	}
+	if out.Sessions == nil {
+		return 0, errors.New("the daemon listed no sessions field")
+	}
+	return len(*out.Sessions), nil
 }
 
 func (s *Session) dropPaneStatesLocked(id string) {

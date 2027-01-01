@@ -2,10 +2,13 @@ package tuie2e
 
 import (
 	"fmt"
+	"maps"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -127,6 +130,191 @@ func protocolAgentCgroups(t *testing.T, base, sess string, n int) (string, []str
 			t.Fatalf("ASSERTION: the protocol agent %d never started", n)
 		}
 		pause(t, "poll again until the state it waits for shows", 20*time.Millisecond)
+	}
+}
+
+type leftPane struct {
+	window, scope string
+	left          int
+}
+
+func (p leftPane) runs() bool {
+	raw, _ := os.ReadFile(fmt.Sprintf("/proc/%d/cgroup", p.left))
+	return strings.Contains(string(raw), p.scope)
+}
+
+func leavingPane(t *testing.T, base, sess, name, parent, program string) leftPane {
+	t.Helper()
+	out := filepath.Join(base, name)
+	script := out + ".sh"
+	body := "#!/bin/sh\nwhile ! grep -q tuios-pane- /proc/$$/cgroup; do sleep 0.05; done\n" +
+		"setsid sh -c '" + strings.ReplaceAll(program, "'", "'\\''") + "' </dev/null >/dev/null 2>&1 &\n" +
+		"{ cat /proc/$$/cgroup; echo $!; } >" + out + ".tmp; mv " + out + ".tmp " + out + "\nexec sleep 600\n"
+	if err := os.WriteFile(script, []byte(body), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	args := []string{"start-agent", script, "-s", sess, "--name", name, "--no-wait", "--print-id"}
+	if parent != "" {
+		args = append(args, "--parent", parent)
+	}
+	p := leftPane{window: strings.TrimSpace(mustCLI(t, base, args...))}
+	for end := time.Now().Add(uiTimeout); ; pause(t, "poll again until the pane has written its scope", 50*time.Millisecond) {
+		raw, _ := os.ReadFile(out)
+		if f := strings.Fields(string(raw)); len(f) == 2 {
+			p.scope = filepath.Base(f[0])
+			p.left, _ = strconv.Atoi(f[1])
+			t.Cleanup(func() { _ = exec.Command("systemctl", "--user", "stop", p.scope).Run() })
+			return p
+		}
+		if time.Now().After(end) {
+			t.Fatalf("ASSERTION: the pane %s never had a scope", name)
+		}
+	}
+}
+
+func leadPane(t *testing.T, base, sess string) string {
+	t.Helper()
+	mustCLI(t, base, "new", sess, "--detach")
+	lead := strings.TrimSpace(mustCLI(t, base, "start-agent", "sleep 600", "-s", sess, "--name", "lead", "--no-wait", "--print-id"))
+	mustCLI(t, base, "set-agent-state", "-s", sess, "-w", lead, "working", "--harness", "claude-code")
+	return lead
+}
+
+// TestAClosedAgentPaneLeavesNoIdlePrograms closes panes that left a program
+// in a session of its own. Two must end: an idle program, and a tuios daemon
+// that has no sessions, both left by an agent that an agent started. All else
+// stays, with its reason in the log and a line in "doctor closed-panes": what a
+// person's pane left, a server that a program outside the pane uses, a web
+// server that nobody is connected to yet, a tuios daemon with a session and no
+// client, and a job that writes slowly. A pane that is open keeps its program.
+//
+// It needs a user manager kept for tests, as TestPaneRunsInItsOwnScope does.
+//
+// Negative control: see NEGATIVE_CONTROLS.md, "A pane's own scope".
+func TestAClosedAgentPaneLeavesNoIdlePrograms(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("systemd scopes are on Linux")
+	}
+	requireReal(t, "the scope holds the daemon's own pane processes")
+	ownUserManager(t)
+	base := t.TempDir()
+	killDaemon(t, base)
+	t.Setenv(testknob.Env, testknob.Merge(os.Getenv(testknob.Env), "pane_scope=1"))
+	const sess = "e2e-rest"
+	lead := leadPane(t, base, sess)
+
+	socket, file := filepath.Join(base, "served"), filepath.Join(base, "download")
+	daemon := func(name string) (string, string) {
+		own := filepath.Join(base, name+".d")
+		if err := os.MkdirAll(own, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		killDaemon(t, own)
+		line := "exec env -u " + testknob.Env + " -u TUIOS_SOCKET -u TUIOS_PANE_ID -u TUIOS_PANE_TOKEN -u TUIOS_SESSION"
+		for _, key := range xdgKeys {
+			line += " " + key + "=" + xdgDir(own, key)
+		}
+		return own, line + " " + tuiosBin + " daemon"
+	}
+	bareBase, bareDaemon := daemon("bare")
+	usedBase, usedDaemon := daemon("used")
+
+	idle := leavingPane(t, base, sess, "idle", lead, "exec sleep 600")
+	open := leavingPane(t, base, sess, "open", lead, "exec sleep 600")
+	bare := leavingPane(t, base, sess, "baredaemon", lead, bareDaemon)
+	person := leavingPane(t, base, sess, "person", "", "exec sleep 600")
+	kept := map[string]leftPane{
+		"a program outside the pane is connected": leavingPane(t, base, sess, "shared", lead,
+			"exec perl -MIO::Socket::UNIX -e '$l=IO::Socket::UNIX->new(Local=>\""+socket+"\",Listen=>5); while(1){push @c,$l->accept}'"),
+		"listens on TCP port": leavingPane(t, base, sess, "web", lead,
+			"exec perl -MIO::Socket::INET -e '$l=IO::Socket::INET->new(LocalAddr=>\"127.0.0.1\",Listen=>5); while(1){$l->accept}'"),
+		"a tuios daemon among them has sessions": leavingPane(t, base, sess, "useddaemon", lead, usedDaemon),
+		"they still work": leavingPane(t, base, sess, "job", lead,
+			"exec perl -e 'open F,\">\",\""+file+"\"; while(1){syswrite F,\"x\"x3000; select undef,undef,undef,0.5}'"),
+	}
+	waitUntil(t, "both daemons answer", uiTimeout, func() (bool, string) {
+		a, errA := tuiosCLI(t, bareBase, "call", "list-sessions")
+		b, errB := tuiosCLI(t, usedBase, "call", "list-sessions")
+		return errA == nil && errB == nil, a + b
+	})
+	mustCLI(t, usedBase, "new", "inner", "--detach")
+	var conn net.Conn
+	waitUntil(t, "the shared server listens", uiTimeout, func() (bool, string) {
+		c, err := net.Dial("unix", socket)
+		conn = c
+		return err == nil, fmt.Sprint(err)
+	})
+	defer conn.Close()
+
+	for _, p := range append(slices.Collect(maps.Values(kept)), person, idle, bare) {
+		mustCLI(t, base, "close-window", "-s", sess, p.window)
+	}
+	for what, p := range map[string]leftPane{"(sleep)": idle, "(tuios)": bare} {
+		waitUntil(t, "the daemon stops "+what, 2*uiTimeout, func() (bool, string) {
+			raw, _ := os.ReadFile(daemonLogOf(t, base))
+			return !p.runs() && strings.Contains(string(raw), "Stopped 1 programs that a closed pane left in "+p.scope+" "+what), string(raw)
+		})
+	}
+	for why, p := range kept {
+		waitUntil(t, "the log says why it leaves a program: "+why, 2*uiTimeout, func() (bool, string) {
+			raw, _ := os.ReadFile(daemonLogOf(t, base))
+			for line := range strings.Lines(string(raw)) {
+				if strings.Contains(line, p.scope) {
+					return strings.Contains(line, "tuios leaves them: ") && strings.Contains(line, why), line
+				}
+			}
+			return false, string(raw)
+		})
+	}
+	kept["what a person's pane left"] = person
+	list := mustCLI(t, base, "doctor", "closed-panes")
+	for what, p := range kept {
+		if !p.runs() {
+			t.Errorf("ASSERTION: this has ended: %s", what)
+		}
+		if !strings.Contains(list, "systemctl --user stop "+p.scope) {
+			t.Errorf("ASSERTION: doctor closed-panes does not list %s (%s):\n%s", p.scope, what, list)
+		}
+	}
+	if !open.runs() {
+		t.Error("ASSERTION: the program of an open pane has ended")
+	}
+	for _, p := range []leftPane{idle, bare, open} {
+		if strings.Contains(list, p.scope) {
+			t.Errorf("ASSERTION: doctor closed-panes lists %s, which left nothing:\n%s", p.scope, list)
+		}
+	}
+}
+
+// TestStopLeftoversOffLeavesEveryProgram: with daemon.stop_leftovers off, an
+// idle program stays, and the daemon takes the change from a running set-config.
+// On again, the same program in a new pane ends.
+//
+// Negative control: see NEGATIVE_CONTROLS.md, "A pane's own scope".
+func TestStopLeftoversOffLeavesEveryProgram(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("systemd scopes are on Linux")
+	}
+	requireReal(t, "the scope holds the daemon's own pane processes")
+	ownUserManager(t)
+	base := t.TempDir()
+	killDaemon(t, base)
+	t.Setenv(testknob.Env, testknob.Merge(os.Getenv(testknob.Env), "pane_scope=1"))
+	writeConfig(t, base, "[daemon]\nstop_leftovers = false\n")
+	const sess = "e2e-rest-off"
+	lead := leadPane(t, base, sess)
+	off := leavingPane(t, base, sess, "off", lead, "exec sleep 600")
+	mustCLI(t, base, "close-window", "-s", sess, off.window)
+	writeConfig(t, base, "[daemon]\nstop_leftovers = true\n")
+	mustCLI(t, base, "config", "apply")
+	on := leavingPane(t, base, sess, "on", lead, "exec sleep 600")
+	mustCLI(t, base, "close-window", "-s", sess, on.window)
+	waitUntil(t, "the idle program ends with the option on", 2*uiTimeout, func() (bool, string) {
+		raw, _ := os.ReadFile(daemonLogOf(t, base))
+		return !on.runs(), string(raw)
+	})
+	if !off.runs() {
+		t.Error("ASSERTION: the program ended with daemon.stop_leftovers off")
 	}
 }
 

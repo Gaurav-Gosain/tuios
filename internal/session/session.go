@@ -1749,6 +1749,9 @@ type SessionConfig struct {
 	// each spawn. Off, a new pane gets no OSC 7577 token, so its programs
 	// cannot report. Nil means off. See program_resume.go.
 	ProgramResume func() bool
+	// KeepLeftovers reports whether daemon.stop_leftovers is off, read when a
+	// pane closes. Nil means on. See Session.restOfChild.
+	KeepLeftovers func() bool
 	// SubagentFade is how long a finished subagent that was done or stopped
 	// stays on the list. Zero is defaultSubagentFade. The manager stamps it
 	// from daemon.subagent_fade_seconds.

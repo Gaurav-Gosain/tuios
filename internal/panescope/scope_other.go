@@ -20,3 +20,7 @@ func scopes([]int) []string { return nil }
 func enqueue(int, string, func(string, ...any)) {}
 
 func mayHold(int) bool { return false }
+
+func endRest(int, func(string) (int, error), func(string, ...any)) func() { return func() {} }
+
+func left() []Left { return nil }

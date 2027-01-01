@@ -779,6 +779,20 @@ How the service and the daemon work together:
   the pane and its programs when systemd answers. When there is no user manager,
   the panes stay in the daemon's unit. Run `install-service` again to add `OOMPolicy=continue` to
   a unit that an older tuios wrote.
+- **A closed agent pane leaves no idle programs.** tuios stops the programs that
+  a closed pane left when an agent started the agent in it and all of them are
+  idle. It leaves all of them when one of them works, listens on a TCP port,
+  serves a program outside the pane, or is a tuios daemon with sessions. It
+  also leaves them when it cannot tell.
+  tuios looks for about 13 seconds after the pane closes. It counts as work when
+  the programs use the processor, read or write in the last 10 seconds. tuios
+  stops only the scope of that pane. The daemon log names the programs and the
+  reason. tuios never stops what your own panes leave, such as a server you
+  started with `nohup`. Run `tuios doctor closed-panes` to list all programs
+  that stay and the command that stops them. To keep an idle program, an agent
+  starts it with `systemd-run --user`. Set
+  [`daemon.stop_leftovers`](config-options.md#daemon.stop_leftovers) to `false`
+  to keep them all.
 - **The kernel takes a pane more readily than the daemon.** On Linux, the
   daemon lowers its own `oom_score_adj` as far as the system lets it, but not
   below 0. Panes, hooks and plugin commands get a value that is 200 higher, up

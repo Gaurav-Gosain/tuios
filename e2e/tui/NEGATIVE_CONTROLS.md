@@ -6089,6 +6089,13 @@ same gate. `TestAnAgentStartsWhenTheManagerIsSilent` holds the calls to the
 manager, starts two agents, and then lets the calls through. Its part "the real
 one" has the same gate. `TestAClosedPaneStartsNoAgent` hangs up a pane while its
 agent waits.
+`TestAClosedAgentPaneLeavesNoIdlePrograms` closes panes that each left a program
+in a session of its own. Only an idle program and a tuios daemon without
+sessions may end, and only when an agent's own agent left them. What works,
+serves or holds sessions stays. `TestStopLeftoversOffLeavesEveryProgram` turns
+`daemon.stop_leftovers` off, and an idle program must stay. Both have the same
+gate. `TestServesFor` in `internal/panescope` holds the check for a TCP listener
+and for a client outside the pane. It runs everywhere on Linux.
 
 The gated tests run in a container with a systemd user manager of its own. To
 make one:
@@ -6109,7 +6116,7 @@ podman exec -u tester -e XDG_RUNTIME_DIR=/run/user/1000 scope-test \
   systemd-run --user --pipe --wait --collect -p WorkingDirectory=/src/e2e/tui \
   -E TUIOS_E2E=1 -E TUIOS_E2E_OWN_USER_MANAGER=1 -E TUIOS_E2E_BIN=/src/out/tuios \
   -E XDG_RUNTIME_DIR=/run/user/1000 -E TMPDIR=/home/tester \
-  /src/out/e2e.test -test.v -test.run 'Scope$|ManagerIsSilent$'
+  /src/out/e2e.test -test.v -test.run 'Scope$|ManagerIsSilent$|ClosedAgentPane|StopLeftovers'
 podman stop scope-test
 ```
 
@@ -6121,6 +6128,14 @@ podman stop scope-test
 | A manager that does not answer is not asked again | `placer.run`: the case for `noAnswer` cut | `TestAnAgentStartsWhenTheManagerIsSilent` ("agent 0 is in its scope", after 45 s) | **caught** |
 | The agent stays where it started | `settle`: the loop over the strays cut | the same, with the stand-in and with the real manager | **caught** |
 | The scope is not delegated | `transientScopeBody`: the `Delegate` property cut | the same, with the stand-in. With the real manager systemd refused each move: "Process migration not available on non-delegated units" | **caught** |
+| A closed agent pane keeps its scope | `closeDaemonWindow`: the `endRest` call cut | `TestAClosedAgentPaneLeavesNoIdlePrograms` ("the daemon stops (sleep)") | **caught** |
+| Every pane loses its programs | `restOfChild`: the tests of `AgentLink` and `StartedBy` cut | the same ("this has ended: what a person's pane left") | **caught** |
+| Every reason to stay is ignored | `endRest`: the answer of `keepFor` ignored | the same ("the log says why it leaves a program: they still work") | **caught** |
+| A web server nobody uses yet is stopped | `servesFor`: the return for a TCP listener cut | the same ("the log says why it leaves a program: listens on TCP port") | **caught** |
+| A daemon with sessions is stopped | `daemonsIn`: the test `n > 0` made false | the same ("the log says why it leaves a program: a tuios daemon among them has sessions") | **caught** |
+| A daemon without sessions stays | `daemonsIn`: the daemon that answered is not noted | the same ("the daemon stops (tuios)") | **caught** |
+| A job that still works is stopped | `keepFor`: the comparison of the work cut | the same ("the log says why it leaves a program: they still work") | **caught** |
+| The option does nothing | `restOfChild`: the test of `KeepLeftovers` cut | `TestStopLeftoversOffLeavesEveryProgram` ("the program ended with daemon.stop_leftovers off") | **caught** |
 | A closed pane does not end the wait | `runAgentProto`: the wait does not end with the context | `TestAClosedPaneStartsNoAgent` ("the closed pane still opened a conversation") | **caught** |
 
 ## The OOM score of the daemon

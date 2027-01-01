@@ -165,6 +165,10 @@
     "example": "  tuios doctor agents\n  tuios doctor agents --json",
     "long": "Report, for every harness tuios can integrate with, whether the harness is on\nPATH, whether tuios is on PATH for its hooks to run, whether the integration\nis installed and current, and what it reports: the pane's state, or only the\nconversation id, with the state left to the screen rules. Harnesses tuios\nrecognises and has no integration for are listed with the reason. With a\ndaemon running it also lists the agent panes whose harness has an\nintegration that is not installed, since their state then rests on screen\nrules and the silence timer, and the ones whose integration is out of date,\nwith the command that fixes each. Last, it lists the harness manifests loaded\nfrom the user manifest directory, saying which replace a bundled manifest,\nand the files there that failed to load."
   },
+  "tuios doctor closed-panes": {
+    "example": "  tuios doctor closed-panes\n  tuios doctor closed-panes --json",
+    "long": "List the closed panes whose programs still run, such as a server that you\nstarted with nohup. Each entry shows the scope, the number of programs, their\nmemory and the command that stops them. The command itself stops nothing.\n\nThis needs Linux, and a daemon that runs as a systemd user service."
+  },
   "tuios doctor keep-awake": {
     "long": "Check that tuios can keep this machine awake.\n\nThe command checks the program the daemon uses to hold the machine awake.\nWhen a daemon runs, it also shows daemon.keep_awake and the hold."
   },

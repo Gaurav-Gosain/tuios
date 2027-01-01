@@ -681,6 +681,8 @@ type DaemonConfig struct {
 	// reported, as ResumeAgents says. The zero value is off; a real starter
 	// fills it through DaemonConfigFromUser. See program_resume.go.
 	ResumePrograms bool
+	// KeepLeftovers is the opposite of daemon.stop_leftovers.
+	KeepLeftovers bool
 	// History is daemon.persist_scrollback and its bounds, resolved: whether
 	// each pane's history is saved with its session and shown again when a
 	// restart restores it. The zero value saves nothing; a real starter fills
@@ -937,6 +939,7 @@ func NewDaemon(cfg *DaemonConfig) *Daemon {
 	d.manager.SetReturnWhenEmpty(!cfg.StayOnEmptyWorkspace)
 	d.manager.SetDragAndDrop(cfg.DragAndDrop)
 	d.manager.SetProgramResume(cfg.ResumePrograms)
+	d.manager.SetKeepLeftovers(cfg.KeepLeftovers)
 	d.SetWorktreePath(cfg.WorktreePath)
 	d.setups.setConfig(cfg.WorktreeSetup, cfg.WorktreeSetupAsync)
 	d.agentDetectInterval = resolveAgentDetectInterval(cfg.AgentAutoDetect, cfg.AgentDetectInterval)

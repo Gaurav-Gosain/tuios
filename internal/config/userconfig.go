@@ -459,6 +459,10 @@ type DaemonConfig struct {
 	// means on, the default. Off, a new pane gets no token and a restore
 	// offers no program.
 	ResumePrograms *bool `toml:"resume_programs"`
+	// StopLeftovers stops the programs that an agent's pane leaves when it
+	// closes, for an agent that another agent started. Nil means on, the
+	// default. See internal/panescope.EndRest for what it leaves alone.
+	StopLeftovers *bool `toml:"stop_leftovers"`
 	// PersistScrollback saves each pane's history with its session, and a
 	// restore after a daemon restart or a reboot shows it again above the new
 	// shell. Nil means on, the default. The files hold whatever the panes
@@ -514,6 +518,12 @@ type DaemonConfig struct {
 // See DaemonConfig.ResumePrograms.
 func (d DaemonConfig) ProgramResumeOn() bool {
 	return d.ResumePrograms == nil || *d.ResumePrograms
+}
+
+// StopLeftoversOn reports whether the daemon stops what a closed agent pane
+// leaves. See DaemonConfig.StopLeftovers.
+func (d DaemonConfig) StopLeftoversOn() bool {
+	return d.StopLeftovers == nil || *d.StopLeftovers
 }
 
 // FollowsUpgrade reports whether a local client follows a live upgrade of its
