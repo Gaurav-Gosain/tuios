@@ -44,13 +44,14 @@ func defaultFileIconDir() fileIcon {
 
 var iconTablesOnce sync.Once
 var iconsByName, iconsByExtension map[string]fileIcon
+var defaultDirIcon, defaultAnyIcon fileIcon
 
 func readFileIcons(table string) map[string]fileIcon {
 	icons := make(map[string]fileIcon, strings.Count(table, "\n")+1)
 	for row := range strings.SplitSeq(table, "\n") {
 		key, rest, _ := strings.Cut(row, "\t")
 		glyph, hex, _ := strings.Cut(rest, "\t")
-		icons[key] = fileIcon{Glyph: glyph, Hex: hex}
+		icons[key] = fileIconFit(fileIcon{Glyph: glyph, Hex: hex})
 	}
 	return icons
 }
@@ -69,25 +70,27 @@ func loadFileIconTables() {
 		names, exts, _ := strings.Cut(string(raw), "\x00")
 		iconsByName = readFileIcons(names)
 		iconsByExtension = readFileIcons(exts)
+		defaultDirIcon = fileIconFit(fileIcon{Glyph: "", Hex: "#61AFEF"})
+		defaultAnyIcon = fileIconFit(fileIcon{Glyph: "", Hex: "#ABB2BF"})
 	})
 }
 
 func fileIconFor(name string, dir bool) fileIcon {
 	loadFileIconTables()
 	if icon, ok := iconsByName[name]; ok {
-		return fileIconFit(icon)
+		return icon
 	}
 	ext := name
 	if strings.Contains(name, ".") {
 		ext = strings.TrimPrefix(filepath.Ext(name), ".")
 	}
 	if icon, ok := iconsByExtension[strings.ToLower(ext)]; ok {
-		return fileIconFit(icon)
+		return icon
 	}
 	if dir {
-		return fileIconFit(fileIcon{Glyph: "", Hex: "#61AFEF"})
+		return defaultDirIcon
 	}
-	return fileIconFit(fileIcon{Glyph: "", Hex: "#ABB2BF"})
+	return defaultAnyIcon
 }
 
 func fileIconFit(icon fileIcon) fileIcon {

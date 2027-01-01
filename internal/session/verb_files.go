@@ -624,57 +624,83 @@ func (d *Daemon) verbFileList(cs *connState, params json.RawMessage) (any, *verb
 		return nil, fileError("list", dir, err)
 	}
 	defer func() { _ = f.Close() }()
-	names, err := f.Readdirnames(fileScanMax + 1)
+	dirEntries, err := f.ReadDir(fileScanMax + 1)
 	if err != nil && !errors.Is(err, io.EOF) {
 		return nil, fileError("list", dir, err)
 	}
-	capped := len(names) > fileScanMax
+	capped := len(dirEntries) > fileScanMax
 	if capped {
-		names = names[:fileScanMax]
+		dirEntries = dirEntries[:fileScanMax]
 	}
-	entries := make([]FileInfo, 0, len(names))
+	type fileListCand struct {
+		name    string
+		dirLike bool
+	}
+	cands := make([]fileListCand, 0, len(dirEntries))
 	viaLink := cs != nil && cs.viaLink
-	var home string
+	homeDir, homeErr := os.UserHomeDir()
+	var home, realDir string
 	var lp linkPrivate
 	if viaLink {
-		if h, err := os.UserHomeDir(); err == nil {
-			home = realPath(filepath.Clean(h))
+		if homeErr == nil {
+			home = realPath(filepath.Clean(homeDir))
 		}
+		realDir = realPath(dir)
 		lp = d.linkPrivateDirs()
 	}
 	denied := 0
-	for _, name := range names {
+	for _, de := range dirEntries {
+		name := de.Name()
 		if !showHidden && strings.HasPrefix(name, ".") {
 			continue
 		}
 		if isPartName(name) {
 			continue
 		}
-		full := filepath.Join(dir, name)
-		if viaLink && linkReadDenied(realPath(full), home, lp) {
-			denied++
-			continue
+		mode := de.Type()
+		isLink := mode&fs.ModeSymlink != 0
+		if viaLink {
+			var resolved string
+			if isLink {
+				resolved = realPath(filepath.Join(dir, name))
+			} else {
+				resolved = filepath.Join(realDir, name)
+			}
+			if linkReadDenied(resolved, home, lp) {
+				denied++
+				continue
+			}
 		}
+		dirLike := mode.IsDir()
+		if isLink {
+			if ti, err := os.Stat(filepath.Join(dir, name)); err == nil {
+				dirLike = ti.IsDir()
+			}
+		}
+		cands = append(cands, fileListCand{name: name, dirLike: dirLike})
+	}
+	sort.Slice(cands, func(i, j int) bool {
+		a, b := cands[i], cands[j]
+		if a.dirLike != b.dirLike {
+			return a.dirLike
+		}
+		return a.name != b.name && naturalLess(a.name, b.name)
+	})
+	total := len(cands)
+	start := min(max(p.Offset, 0), total)
+	end := min(start+limit, total)
+	entries := make([]FileInfo, 0, end-start)
+	for _, c := range cands[start:end] {
+		full := filepath.Join(dir, c.name)
 		fi, err := os.Lstat(full)
 		if err != nil {
 			continue
 		}
 		entries = append(entries, describe(full, fi))
 	}
-	sort.Slice(entries, func(i, j int) bool {
-		a, b := entries[i], entries[j]
-		da, db := a.isDirLike(), b.isDirLike()
-		if da != db {
-			return da
-		}
-		return a.Name != b.Name && naturalLess(a.Name, b.Name)
-	})
-	total := len(entries)
-	start := min(max(p.Offset, 0), total)
-	end := min(start+limit, total)
 	out := map[string]any{
 		"dir":     dir,
-		"entries": entries[start:end],
+		"entries": entries,
 		"total":   total,
 		"capped":  capped,
 	}
@@ -684,8 +710,8 @@ func (d *Daemon) verbFileList(cs *connState, params json.RawMessage) (any, *verb
 	if end < total {
 		out["next"] = end
 	}
-	if home, err := os.UserHomeDir(); err == nil {
-		out["home"] = home
+	if homeErr == nil {
+		out["home"] = homeDir
 	}
 	if viaLink {
 		out["access"] = d.linkAccessOf(cs, dir)
@@ -701,6 +727,49 @@ func (f FileInfo) isDirLike() bool {
 func naturalLess(a, b string) bool {
 	i, j := 0, 0
 	for i < len(a) && j < len(b) {
+		if a[i] < utf8.RuneSelf && b[j] < utf8.RuneSelf {
+			ca, cb := a[i], b[j]
+			if ca >= '0' && ca <= '9' && cb >= '0' && cb <= '9' {
+				si, sj := i, j
+				for i < len(a) && a[i] >= '0' && a[i] <= '9' {
+					i++
+				}
+				for j < len(b) && b[j] >= '0' && b[j] <= '9' {
+					j++
+				}
+				if (i < len(a) && a[i] >= utf8.RuneSelf) || (j < len(b) && b[j] >= utf8.RuneSelf) {
+					i, j = si, sj
+				} else {
+					for si < i && a[si] == '0' {
+						si++
+					}
+					for sj < j && b[sj] == '0' {
+						sj++
+					}
+					na, nb := a[si:i], b[sj:j]
+					if len(na) != len(nb) {
+						return len(na) < len(nb)
+					}
+					if na != nb {
+						return na < nb
+					}
+					continue
+				}
+			} else {
+				if ca >= 'A' && ca <= 'Z' {
+					ca += 'a' - 'A'
+				}
+				if cb >= 'A' && cb <= 'Z' {
+					cb += 'a' - 'A'
+				}
+				if ca != cb {
+					return ca < cb
+				}
+				i++
+				j++
+				continue
+			}
+		}
 		ca, wa := utf8.DecodeRuneInString(a[i:])
 		cb, wb := utf8.DecodeRuneInString(b[j:])
 		if unicode.IsDigit(ca) && unicode.IsDigit(cb) {
