@@ -61,8 +61,13 @@ func TestStage6PartAUnifiedAgentStateEveryState(t *testing.T) {
 	}()
 
 	a, tt, _ := startAppForStage3(t, hubSock, true)
-	stageWaitUntil(t, tt, 8*time.Second, "all five agents resolved", func() bool {
+	stageWaitUntil(t, tt, 8*time.Second, "all five agents and their panes", func() bool {
 		a.ag.RefreshNow()
+		for _, id := range []string{winNeeds, winWork, winFail, winDone, winIdle} {
+			if a.st.Pane(id) == nil {
+				return false
+			}
+		}
 		lbl, st, ok := a.ag.PaneState("", winNeeds)
 		return len(a.ag.Rows.Peek()) >= 5 && ok && lbl == "Needs you" && st == proto.Waiting
 	})
