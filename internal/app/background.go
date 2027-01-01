@@ -249,6 +249,51 @@ func paintGround(buf *kcell.Buffer, gm *styleMap[string], r image.Rectangle, g g
 	}
 }
 
+func paintRowGround(row []kcell.Cell, tab *kcell.Table, gm *styleMap[string], g ground) {
+	if !g.on() {
+		return
+	}
+	gm.at(tab, g.key)
+	bg, fg := cellconv.Color(g.bg), cellconv.Color(g.fg)
+	hasFg := g.fg != nil
+	for x := range row {
+		src := row[x].Style
+		if int(src) < len(gm.ids) {
+			if v := gm.ids[src]; v != 0 {
+				row[x].Style = v - 1
+				continue
+			}
+		}
+		row[x].Style = gm.id(src, func(st *kcell.Style) {
+			if st.Bg == kcell.Default {
+				st.Bg = bg
+			}
+			if hasFg && st.Fg == kcell.Default {
+				st.Fg = fg
+			}
+		})
+	}
+}
+
+func paintCellGround(tab *kcell.Table, gm *styleMap[string], src uint16, g ground) uint16 {
+	gm.at(tab, g.key)
+	if int(src) < len(gm.ids) {
+		if v := gm.ids[src]; v != 0 {
+			return v - 1
+		}
+	}
+	bg, fg := cellconv.Color(g.bg), cellconv.Color(g.fg)
+	hasFg := g.fg != nil
+	return gm.id(src, func(st *kcell.Style) {
+		if st.Bg == kcell.Default {
+			st.Bg = bg
+		}
+		if hasFg && st.Fg == kcell.Default {
+			st.Fg = fg
+		}
+	})
+}
+
 func desktopBlank(tab *kcell.Table, g ground) kcell.Cell {
 	return kcell.BlankStyle(tab.Style(kcell.Style{Bg: cellconv.Color(g.bg), Fg: cellconv.Color(g.fg)}))
 }

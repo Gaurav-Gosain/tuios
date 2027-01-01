@@ -714,7 +714,7 @@ func (m *OS) loneWindow(direct bool) (*terminal.Window, bool) {
 	if window.X != left || window.Y != topMargin || window.Width != cw || window.Height != usableH {
 		return nil, false
 	}
-	if m.fastPathPaints() && !fastPaintFits(window) {
+	if !direct && m.fastPathPaints() && !fastPaintFits(window) {
 		return nil, false
 	}
 	return window, true

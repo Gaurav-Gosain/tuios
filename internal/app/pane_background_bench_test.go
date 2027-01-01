@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
+	"github.com/Gaurav-Gosain/tuios/internal/theme"
 )
 
 // BenchmarkBackgrounds is the keystroke frame and the compositor with every
@@ -138,5 +139,43 @@ func BenchmarkPaneBackground(b *testing.B) {
 				}
 			})
 		}
+	}
+}
+
+// BenchmarkKeystrokeFrameBackgroundCells measures one typed key on the default
+// cell-frame screen path with surface backgrounds off, set to a hex colour,
+// set on panes only, and drawn from a theme.
+func BenchmarkKeystrokeFrameBackgroundCells(b *testing.B) {
+	cases := []struct {
+		name  string
+		setup func(tb testing.TB, m *OS)
+	}{
+		{name: "off", setup: func(testing.TB, *OS) {}},
+		{name: "background", setup: func(_ testing.TB, m *OS) { m.Settings.Background = "#1e1e2e" }},
+		{name: "pane-background", setup: func(_ testing.TB, m *OS) { m.Settings.PaneBackground = "#1e1e2e" }},
+		{name: "theme-background", setup: func(tb testing.TB, m *OS) {
+			_ = theme.Initialize("catppuccin_mocha")
+			tb.Cleanup(func() { _ = theme.Initialize("") })
+			m.Settings.Background = config.BackgroundTheme
+		}},
+	}
+	for _, tc := range cases {
+		b.Run(tc.name, func(b *testing.B) {
+			out := &countWriter{}
+			m := keyPaneOS(b, out)
+			tc.setup(b, m)
+			m.MarkAllDirty()
+			keyFrame(m)
+			start := out.n.Load()
+			i := 0
+			b.ReportAllocs()
+			for b.Loop() {
+				typeKey(m, i)
+				keyFrame(m)
+				i++
+			}
+			m.CloseScreen()
+			b.ReportMetric(float64(out.n.Load()-start)/float64(max(i, 1)), "bytes/frame")
+		})
 	}
 }

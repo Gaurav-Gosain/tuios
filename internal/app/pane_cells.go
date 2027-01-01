@@ -58,6 +58,7 @@ type paneDraw struct {
 	linked bool
 	dim    dimCells
 	dimmed int
+	ground string
 
 	viewed  bool
 	viewLen []int
@@ -132,7 +133,7 @@ func (m *OS) chooseDirectPanes() {
 	d := &m.direct
 	d.release()
 	d.gen++
-	if m.screen == nil || fastPathDisabled || m.fastPathPaints() || m.pipWanted() {
+	if m.screen == nil || fastPathDisabled || m.pipWanted() {
 		return
 	}
 	if _, ok := m.loneWindow(true); ok {
@@ -208,7 +209,7 @@ type paneHold struct {
 }
 
 func (m *OS) chooseDirectPane() directPane {
-	if m.screen == nil || fastPathDisabled || m.fastPathPaints() || m.pipWanted() {
+	if m.screen == nil || fastPathDisabled || m.pipWanted() {
 		return directPane{}
 	}
 	w, ok := m.loneWindow(true)
@@ -231,6 +232,10 @@ func (m *OS) chooseDirectPane() directPane {
 	}
 	d := directPane{w: w, locked: true, dim: m.directDim(w, focused)}
 	screen := w.Terminal
+	if screen.Width() != w.ContentWidth() || screen.Height() != w.ContentHeight() {
+		d.release()
+		return directPane{}
+	}
 	d.fake = native == nil && !m.Resizing && focused && m.Mode == TerminalMode && !m.AnyOverlayOpen() && !w.InCopyMode() && !screen.IsCursorHidden()
 	d.view = d.fake || m.paneDecorated(w)
 	if d.links = m.findsLinksIn(screen, w); (d.links || d.view) && !drawsRows(screen) {
@@ -249,7 +254,7 @@ func (m *OS) chooseDirectPane() directPane {
 
 func (m *OS) hasSnap(w *terminal.Window) bool {
 	pd := m.direct.draws[w.ID]
-	if pd == nil || pd.snap == nil || pd.term != w.Terminal || w.CachedContent != "" || w.HasLastFrame() {
+	if pd == nil || pd.snap == nil || pd.term != w.Terminal || pd.ground != m.paneGround().key || w.CachedContent != "" || w.HasLastFrame() {
 		return false
 	}
 	return m.renderCanvas != nil && pd.rect == paneContentRect(w).Intersect(m.renderCanvas.Bounds())
@@ -439,12 +444,16 @@ func (m *OS) paneCells(canvas *frameCanvas, d *directPane, kept bool, rows []boo
 	}
 	conv := m.uvCells.on(canvas.Tab)
 	ci, _ := screen.(cellIntoGrid)
+	g := m.paneGround()
 	var scratch uv.Cell
 	for y := range n {
 		line := canvas.Row(r.Min.Y + y)
 		changed := false
 		for x := range cols {
 			c := conv.cell(readGridCell(screen, ci, x, y, &scratch))
+			if g.on() {
+				c.Style = paintCellGround(canvas.Tab, &canvas.fx.ground, c.Style, g)
+			}
 			dst := &line[r.Min.X+x]
 			if kept && *dst == c {
 				continue
@@ -461,7 +470,8 @@ func (m *OS) paneCells(canvas *frameCanvas, d *directPane, kept bool, rows []boo
 func (m *OS) paneRows(canvas *frameCanvas, d *directPane, st rowStamper, r image.Rectangle, n, cols int, kept bool, mark func(int)) {
 	pd := m.paneDrawFor(d.w.ID)
 	screen := d.w.Terminal
-	fresh := !kept || m.direct.markers || pd.gen+1 != m.direct.gen || pd.term != screen || pd.rect != r || len(pd.stamps) != n || pd.linked != d.links || pd.dimmed != d.dim || pd.viewed != d.view
+	g := m.paneGround()
+	fresh := !kept || m.direct.markers || pd.gen+1 != m.direct.gen || pd.term != screen || pd.rect != r || len(pd.stamps) != n || pd.linked != d.links || pd.dimmed != d.dim || pd.viewed != d.view || pd.ground != g.key
 	fresh = pd.sizeSnap(n, cols, fresh)
 	if d.dim > 0 {
 		fg, bg, pal, t, text := m.paneDimParams(d.dim)
@@ -470,6 +480,7 @@ func (m *OS) paneRows(canvas *frameCanvas, d *directPane, st rowStamper, r image
 		}
 	}
 	pd.dimmed = d.dim
+	pd.ground = g.key
 	if fresh {
 		pd.stamps = slices.Grow(pd.stamps[:0], n)[:n]
 	}
@@ -482,7 +493,7 @@ func (m *OS) paneRows(canvas *frameCanvas, d *directPane, st rowStamper, r image
 		return
 	}
 	if d.links {
-		m.linkedPaneRows(canvas, d, pd, st, r, n, cols, fresh, mark)
+		m.linkedPaneRows(canvas, d, pd, st, r, n, cols, fresh, g, mark)
 		pd.keepSnap(canvas, r, n, cols)
 		pd.term, pd.rect, pd.gen = screen, r, m.direct.gen
 		return
@@ -501,6 +512,9 @@ func (m *OS) paneRows(canvas *frameCanvas, d *directPane, st rowStamper, r image
 		}
 		if d.dim > 0 {
 			pd.dim.apply(line)
+		}
+		if g.on() {
+			paintRowGround(line, canvas.Tab, &canvas.fx.ground, g)
 		}
 		copy(pd.snap[y*cols:(y+1)*cols], line)
 		mark(r.Min.Y + y)
@@ -529,7 +543,7 @@ func drawsRows(t vt.Terminal) bool {
 	return ok
 }
 
-func (m *OS) linkedPaneRows(canvas *frameCanvas, d *directPane, pd *paneDraw, st rowStamper, r image.Rectangle, n, cols int, changed bool, mark func(int)) {
+func (m *OS) linkedPaneRows(canvas *frameCanvas, d *directPane, pd *paneDraw, st rowStamper, r image.Rectangle, n, cols int, changed bool, g ground, mark func(int)) {
 	for y := range n {
 		if s := st.RowStamp(y); s != pd.stamps[y] {
 			pd.stamps[y] = s
@@ -554,9 +568,13 @@ func (m *OS) linkedPaneRows(canvas *frameCanvas, d *directPane, pd *paneDraw, st
 		if bare != nil {
 			spans = bare[y]
 		}
-		pd.bare.apply(row(y), spans)
+		line := row(y)
+		pd.bare.apply(line, spans)
 		if d.dim > 0 {
-			pd.dim.apply(row(y))
+			pd.dim.apply(line)
+		}
+		if g.on() {
+			paintRowGround(line, canvas.Tab, &canvas.fx.ground, g)
 		}
 		mark(r.Min.Y + y)
 	}

@@ -162,6 +162,11 @@ func (m *OS) viewPaneRows(canvas *frameCanvas, d *directPane, pd *paneDraw, st r
 		}
 		m.fakeCursorCell(tab, pd, w, row, n, cols)
 	}
+	if g := m.paneGround(); g.on() {
+		for y := range n {
+			paintRowGround(canvas.Row(r.Min.Y + y)[r.Min.X:r.Min.X+cols], tab, &canvas.fx.ground, g)
+		}
+	}
 	if mark != nil {
 		for y := range n {
 			mark(r.Min.Y + y)

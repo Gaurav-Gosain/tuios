@@ -5,10 +5,12 @@ import (
 	"fmt"
 	"io"
 	"math/rand"
+	"os"
 	"testing"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/termio"
+	"github.com/Gaurav-Gosain/tuios/internal/theme"
 	"github.com/charmbracelet/colorprofile"
 	uv "github.com/charmbracelet/ultraviolet"
 	"tuios.dev/vt"
@@ -340,6 +342,158 @@ func BenchmarkLonePaneKeystroke(b *testing.B) {
 				win.MarkContentDirty()
 				frame()
 				i++
+			}
+		})
+	}
+}
+
+func TestDirectPaneWithBackgroundMatchesText(t *testing.T) {
+	cases := []struct {
+		name  string
+		panes int
+		kept  bool
+		setup func(t *testing.T, m *OS)
+	}{
+		{name: "background", panes: 1, kept: true, setup: func(_ *testing.T, m *OS) {
+			m.Settings.Background = "#1e1e2e"
+		}},
+		{name: "pane-background", panes: 1, kept: true, setup: func(_ *testing.T, m *OS) {
+			m.Settings.PaneBackground = "#1e1e2e"
+		}},
+		{name: "chrome-and-dock", panes: 1, kept: true, setup: func(_ *testing.T, m *OS) {
+			m.Settings.WindowChromeBackground = "#2a1b3d"
+			m.Settings.DockBackground = "#2a1b3d"
+		}},
+		{name: "theme-background", panes: 1, kept: true, setup: func(t *testing.T, m *OS) {
+			_ = theme.Initialize("catppuccin_mocha")
+			t.Cleanup(func() { _ = theme.Initialize("") })
+			m.Settings.Background = config.BackgroundTheme
+		}},
+		{name: "theme-dim-2panes", panes: 2, kept: true, setup: func(t *testing.T, m *OS) {
+			_ = theme.Initialize("catppuccin_mocha")
+			t.Cleanup(func() { _ = theme.Initialize("") })
+			m.Settings.Background = config.BackgroundTheme
+			m.Settings.DimUnfocused = 40
+		}},
+		{name: "background-links", panes: 1, kept: true, setup: func(_ *testing.T, m *OS) {
+			m.Settings.Background = "#1e1e2e"
+			m.Windows[0].WriteOutput([]byte("\x1b[4;1Hhttps://example.com/a/b plain"))
+		}},
+		{name: "background-copy-scrollback", panes: 1, kept: false, setup: func(_ *testing.T, m *OS) {
+			m.Settings.Background = "#1e1e2e"
+			w := m.Windows[0]
+			w.WriteOutput([]byte(historyContent()))
+			w.EnterCopyMode()
+			w.ScrollbackOffset, w.CopyMode.ScrollOffset = 5, 5
+		}},
+		{name: "panel-over-pane-background", panes: 1, kept: false, setup: func(_ *testing.T, m *OS) {
+			m.Settings.PaneBackground = "#203040"
+			m.OpenCommandPalette()
+		}},
+		{name: "panel-over-pane-overlays", panes: 1, kept: false, setup: func(_ *testing.T, m *OS) {
+			m.Settings.PaneBackground = "#203040"
+			m.Settings.PaneOverlays = true
+			m.Settings.FramePanels = true
+			m.OpenCommandPalette()
+		}},
+		{name: "dialog-over-pane-background", panes: 1, kept: false, setup: func(_ *testing.T, m *OS) {
+			m.Settings.PaneBackground = "#203040"
+			m.Settings.PaneOverlays = true
+			m.BeginRenameWindow(m.Windows[0])
+		}},
+		{name: "dim-2panes-background-colour", panes: 2, kept: true, setup: func(_ *testing.T, m *OS) {
+			m.Settings.Background = "#3b4252"
+			m.Settings.DimUnfocused = 30
+			m.Settings.DimForeground = true
+		}},
+		{name: "mismatched-terminal-width-pane-background", panes: 1, kept: false, setup: func(_ *testing.T, m *OS) {
+			m.Settings.PaneBackground = "#203040"
+			m.Settings.SidebarEnabled = false
+			m.TileAllWindows()
+			w := m.Windows[0]
+			w.Terminal.Resize(max(w.ContentWidth()/2, 10), max(w.ContentHeight()/2, 5))
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			orig := config.Global
+			config.Global.Motion = config.MotionNone
+			config.Global.SidebarEnabled = true
+			config.Global.SidebarPosition = "left"
+			config.Global.SidebarWidth = config.SidebarDefaultWidth
+			config.Global.DockbarPosition = "bottom"
+			t.Cleanup(func() { config.Global = orig })
+
+			m := tiledKeystrokeOS(t, tc.panes, 120, 40)
+			m.SessionName = "work"
+			m.UseScreen(io.Discard, []string{"TERM=xterm-256color"}, colorprofile.TrueColor, termio.Output{Raw: true})
+			t.Cleanup(m.CloseScreen)
+			for _, w := range m.Windows {
+				w.WriteOutput([]byte("\x1b[2J\x1b[H" + fastPathContent))
+			}
+			tc.setup(t, m)
+
+			prevCheck := frameCheckPath
+			checkFile := t.TempDir() + "/frame-check.log"
+			frameCheckPath = checkFile
+			frameCheckState.Lock()
+			frameCheckState.written = 0
+			frameCheckState.Unlock()
+			t.Cleanup(func() { frameCheckPath = prevCheck })
+
+			for step := range 4 {
+				if step > 0 {
+					typeKey(m, step)
+				}
+				if step == 2 {
+					m.Settings.PaneBackground = "#112233"
+				}
+				for _, w := range m.Windows {
+					w.MarkContentDirty()
+				}
+				m.renderSkipped = false
+				_, _ = m.composeFrameParts()
+				if tc.kept && (step == 1 || step == 3) && !m.canvasKept {
+					t.Fatalf("step %d: expected kept canvas with background", step)
+				}
+				if step == 2 && m.canvasKept {
+					t.Fatalf("step %d: expected fresh compose after background change", step)
+				}
+			}
+
+			for _, w := range m.Windows {
+				w.MarkContentDirty()
+			}
+			m.renderSkipped = false
+			c, _ := m.composeFrameParts()
+			if tc.kept && !m.canvasKept {
+				t.Fatal("final frame: expected kept canvas")
+			}
+			direct := c.testLines()
+			directCopy := make([][]uv.Cell, len(direct))
+			for y := range direct {
+				directCopy[y] = append([]uv.Cell(nil), direct[y]...)
+			}
+
+			prev := fastPathDisabled
+			fastPathDisabled = true
+			for _, w := range m.Windows {
+				w.InvalidateCache()
+				w.MarkContentDirty()
+			}
+			ref, _ := m.composeFrameParts()
+			fastPathDisabled = prev
+			refLines := ref.testLines()
+			for y := range refLines {
+				for x := range refLines[y] {
+					a, b := &directCopy[y][x], &refLines[y][x]
+					if !a.Equal(b) {
+						t.Fatalf("cell %d,%d: direct %q %+v, text %q %+v", x, y, a.Content, a.Style, b.Content, b.Style)
+					}
+				}
+			}
+			if data, err := os.ReadFile(checkFile); err == nil && len(data) > 0 {
+				t.Fatalf("frame check reported mismatches:\n%s", string(data))
 			}
 		})
 	}

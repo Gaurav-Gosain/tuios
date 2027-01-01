@@ -83,7 +83,8 @@ func paneText(fresh *frameCanvas, d *directPane, held *kcell.Buffer, m *OS) {
 		return
 	}
 	fresh.drawText(r, d.w.Terminal.Render())
-	if !d.links && d.dim == 0 {
+	g := m.paneGround()
+	if !d.links && d.dim == 0 && !g.on() {
 		return
 	}
 	n, cols := min(r.Dy(), d.w.Terminal.Height()), min(r.Dx(), d.w.Terminal.Width())
@@ -110,6 +111,9 @@ func paneText(fresh *frameCanvas, d *directPane, held *kcell.Buffer, m *OS) {
 		if d.dim > 0 {
 			dim.apply(row(y))
 		}
+	}
+	if g.on() {
+		paintGround(&fresh.Buffer, &fresh.fx.ground, r, g)
 	}
 }
 
