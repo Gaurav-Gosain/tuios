@@ -5,6 +5,7 @@ import (
 	"sort"
 
 	"github.com/Gaurav-Gosain/tuios/internal/layout"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 const (
@@ -167,28 +168,24 @@ func (s FloatSlot) RestoreColumn(sl *layout.ScrollingLayout, number func(string)
 	if s.Strip == nil || sl.HasWindow(num) {
 		return false
 	}
-	column := func(pane string) int {
-		n := number(pane)
-		return slices.IndexFunc(sl.Columns, func(c layout.ScrollColumn) bool { return n > 0 && slices.Contains(c.WindowIDs, n) })
-	}
 	if s.Strip.With != "" {
-		if i := column(s.Strip.With); i >= 0 {
+		if i := sl.ColumnContaining(number(s.Strip.With)); i >= 0 {
 			c := &sl.Columns[i]
 			c.Active = min(s.Strip.At, len(c.WindowIDs))
-			c.WindowIDs = slices.Insert(c.WindowIDs, c.Active, num)
+			c.WindowIDs = sortx.Insert(c.WindowIDs, c.Active, num)
 			sl.FocusedCol = i
 			return true
 		}
 	}
 	at := 0
 	if s.Strip.After != "" {
-		i := column(s.Strip.After)
+		i := sl.ColumnContaining(number(s.Strip.After))
 		if i < 0 {
 			return false
 		}
 		at = i + 1
 	}
-	sl.Columns = slices.Insert(sl.Columns, at, layout.ScrollColumn{WindowIDs: []int{num}, Proportion: s.Strip.Proportion, FixedWidth: s.Strip.FixedWidth})
+	sl.Columns = sortx.Insert(sl.Columns, at, layout.ScrollColumn{WindowIDs: []int{num}, Proportion: s.Strip.Proportion, FixedWidth: s.Strip.FixedWidth})
 	sl.FocusedCol = at
 	return true
 }
@@ -340,7 +337,7 @@ func PlaceMissing(ti ArrangeTree, wins []WindowRow, focus string, pc PlaceContex
 	for _, n := range missing {
 		put = append(put, leaves[n])
 	}
-	missing = slices.DeleteFunc(missing, func(n int) bool {
+	missing = sortx.DeleteFunc(missing, func(n int) bool {
 		t, ok := pc.Slots[leaves[n]].Restore(tree, leaves, n)
 		if ok {
 			tree, changed = t, true

@@ -375,7 +375,12 @@ func (mr menuRow) handled(handles func(string) bool) menuRow {
 	if handles == nil {
 		return mr
 	}
-	parts := slices.DeleteFunc(slices.Clone(mr.parts), func(p menuPart) bool { return !handles(p.action) })
+	var parts []menuPart
+	for _, p := range mr.parts {
+		if handles(p.action) {
+			parts = append(parts, p)
+		}
+	}
 	if len(parts) == len(mr.parts) || mr.numbered {
 		if len(parts) == 0 {
 			mr.parts = nil

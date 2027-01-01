@@ -144,6 +144,9 @@ image/gif
 # transcript.
 github.com/Gaurav-Gosain/tuios/internal/hooks
 github.com/Gaurav-Gosain/tuios/internal/openedcopy
+github.com/Gaurav-Gosain/tuios/internal/faropen
+# The command palette: its table and its ranking, while the palette is open.
+github.com/Gaurav-Gosain/tuios/internal/commands
 github.com/google/uuid
 github.com/fsnotify/fsnotify/...
 # Run on request: a diagram drawn to pixels, the review of a change, the git

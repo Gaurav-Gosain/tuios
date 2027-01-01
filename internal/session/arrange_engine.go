@@ -896,6 +896,15 @@ func (e *engine) setRect(p ArrangeParams) error {
 	return e.flush()
 }
 
+func (e *engine) focused() *WindowRow {
+	for i := range e.wins {
+		if e.focus != "" && e.wins[i].ID == e.focus {
+			return &e.wins[i]
+		}
+	}
+	return nil
+}
+
 func (e *engine) minimize(p ArrangeParams) error {
 	set := func(id string, on bool) error {
 		_, err := e.call("set-window", map[string]any{"session": e.name, "window": id, "minimized": on})
@@ -905,8 +914,8 @@ func (e *engine) minimize(p ArrangeParams) error {
 		if e.focus == "" {
 			return nil
 		}
-		i := slices.IndexFunc(e.wins, func(w WindowRow) bool { return w.ID == e.focus })
-		if r, ok := e.rects()[e.focus]; ok && i >= 0 && !e.wins[i].Floating && e.ti.Mode() != ArrangeModeFloating {
+		w := e.focused()
+		if r, ok := e.rects()[e.focus]; ok && w != nil && !w.Floating && e.ti.Mode() != ArrangeModeFloating {
 			e.set("windows", []WindowRect{{Window: e.focus, X: r.X, Y: r.Y, Width: r.W, Height: r.H}})
 			if err := e.flush(); err != nil {
 				return err
@@ -914,38 +923,35 @@ func (e *engine) minimize(p ArrangeParams) error {
 		}
 		return set(e.focus, true)
 	}
-	var rows []WindowRow
+	var wl struct {
+		Windows []WindowRow `json:"windows"`
+	}
 	if raw, err := e.call("list-windows", map[string]any{"session": e.name}); err == nil {
-		var wl struct {
-			Windows []WindowRow `json:"windows"`
-		}
 		_ = jsonx.Unmarshal(raw, &wl)
-		for _, w := range wl.Windows {
-			if w.Minimized && w.Workspace == e.ti.WS {
-				rows = append(rows, w)
+	}
+	var rows, one []*WindowRow
+	for i := range wl.Windows {
+		if w := &wl.Windows[i]; w.Minimized && w.Workspace == e.ti.WS {
+			rows = append(rows, w)
+			if w.ID == p.Pane {
+				one = append(one, w)
 			}
 		}
 	}
-	inOrder := slices.Clone(rows)
-	sort.SliceStable(rows, func(i, j int) bool { return rows[i].MinimizedAt < rows[j].MinimizedAt })
-	mins := make([]string, len(rows))
-	for i, w := range rows {
-		mins[i] = w.ID
-	}
-	if p.Pane != "" && slices.Contains(mins, p.Pane) {
-		inOrder = slices.DeleteFunc(inOrder, func(w WindowRow) bool { return w.ID != p.Pane })
-		return e.restore(inOrder, p.Slots)
-	}
-	if p.Delta > 0 {
-		if p.Delta > len(mins) {
+	if one == nil && p.Delta > 0 {
+		if p.Delta > len(rows) {
 			return nil
 		}
-		inOrder = slices.DeleteFunc(inOrder, func(w WindowRow) bool { return w.ID != mins[p.Delta-1] })
+		sort.SliceStable(rows, func(i, j int) bool { return rows[i].MinimizedAt < rows[j].MinimizedAt })
+		one = rows[p.Delta-1 : p.Delta]
 	}
-	return e.restore(inOrder, p.Slots)
+	if one != nil {
+		rows = one
+	}
+	return e.restore(rows, p.Slots)
 }
 
-func (e *engine) restore(rows []WindowRow, slots map[string]FloatSlot) error {
+func (e *engine) restore(rows []*WindowRow, slots map[string]FloatSlot) error {
 	if len(rows) == 0 {
 		return nil
 	}
@@ -953,10 +959,10 @@ func (e *engine) restore(rows []WindowRow, slots map[string]FloatSlot) error {
 	e.ti.Restored = true
 	for _, w := range rows {
 		if e.ti.Mode() == ArrangeModeBSP && !w.Floating {
-			if err := e.retile(w, slots[w.ID]); err != nil {
+			if err := e.retile(w.ID, slots[w.ID]); err != nil {
 				return err
 			}
-			e.wins = append(e.wins, w)
+			e.wins = append(e.wins, *w)
 		}
 		if _, err := e.call("set-window", map[string]any{"session": e.name, "window": w.ID, "minimized": false}); err != nil {
 			return err
@@ -968,7 +974,7 @@ func (e *engine) restore(rows []WindowRow, slots map[string]FloatSlot) error {
 			if back {
 				e.ti.LS.Scroll.Columns = ArrangeColumns(before, names)
 			}
-			e.wins = append(e.wins, w)
+			e.wins = append(e.wins, *w)
 			e.ti.After = focus
 			sl, ids := e.ti.Strip(ArrangeTiled(e.wins), w.ID)
 			if back {
@@ -988,14 +994,14 @@ func (e *engine) restore(rows []WindowRow, slots map[string]FloatSlot) error {
 	return err
 }
 
-func (e *engine) retile(w WindowRow, slot FloatSlot) error {
+func (e *engine) retile(id string, slot FloatSlot) error {
 	t, leaves, nums := e.ti.BSPTree()
 	var ids []int
 	for _, o := range ArrangeTiled(e.wins) {
 		ids = append(ids, LeafNumber(leaves, nums, o.ID))
 	}
 	t.PruneTo(ids)
-	n := LeafNumber(leaves, nums, w.ID)
+	n := LeafNumber(leaves, nums, id)
 	if back, ok := slot.Restore(t, leaves, n); ok {
 		t = back
 	} else {
@@ -1040,14 +1046,7 @@ func (e *engine) snap(name string) error {
 		return nil
 	}
 	if e.ti.Mode() != ArrangeModeFloating {
-		floating := false
-		for _, w := range e.wins {
-			if w.ID == e.focus && w.Floating {
-				floating = true
-				break
-			}
-		}
-		if !floating {
+		if w := e.focused(); w == nil || !w.Floating {
 			return nil
 		}
 	}
@@ -1057,20 +1056,10 @@ func (e *engine) snap(name string) error {
 }
 
 func (e *engine) toggleFloat(p ArrangeParams) error {
-	if e.focus == "" {
+	w := e.focused()
+	if w == nil {
 		return nil
 	}
-	i := -1
-	for idx, w := range e.wins {
-		if w.ID == e.focus {
-			i = idx
-			break
-		}
-	}
-	if i < 0 {
-		return nil
-	}
-	w := &e.wins[i]
 	on := !w.Floating
 	wr := WindowRect{Window: w.ID, X: w.X, Y: w.Y, Width: max(w.Width, 1), Height: max(w.Height, 1), Floating: &on}
 	if r, ok := e.rects()[w.ID]; ok {
@@ -1082,7 +1071,7 @@ func (e *engine) toggleFloat(p ArrangeParams) error {
 		strip, ids = e.ti.Strip(ArrangeTiled(e.wins), e.focus)
 	}
 	if !on && e.ti.Mode() == ArrangeModeBSP {
-		if err := e.retile(*w, p.Slots[w.ID]); err != nil {
+		if err := e.retile(w.ID, p.Slots[w.ID]); err != nil {
 			return err
 		}
 	}

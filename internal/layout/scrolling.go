@@ -1,6 +1,10 @@
 package layout
 
-import "slices"
+import (
+	"slices"
+
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
+)
 
 // ScrollColumn represents a column in the scrolling layout.
 // Each column contains one or more windows stacked vertically.
@@ -437,14 +441,14 @@ func (s *ScrollingLayout) PutColumn(a, b int, after bool) bool {
 		return false
 	}
 	col := s.Columns[i]
-	s.Columns = slices.Delete(s.Columns, i, i+1)
+	s.Columns = append(s.Columns[:i], s.Columns[i+1:]...)
 	if i < j {
 		j--
 	}
 	if after {
 		j++
 	}
-	s.Columns = slices.Insert(s.Columns, j, col)
+	s.Columns = sortx.Insert(s.Columns, j, col)
 	s.FocusColumnContaining(a)
 	return true
 }

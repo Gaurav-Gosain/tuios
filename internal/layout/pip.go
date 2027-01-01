@@ -5,7 +5,8 @@ import "image"
 // PiPCorner is a place the picture-in-picture view goes.
 type PiPCorner int
 
-// The places of the picture-in-picture view.
+// The places of the picture-in-picture view. In the four corners, bit 0 is the
+// side and bit 1 the edge.
 const (
 	PiPBottomRight PiPCorner = iota
 	PiPBottomLeft
@@ -36,9 +37,8 @@ func pipOrder(preferred PiPCorner) []PiPCorner {
 	case PiPTopCenter:
 		return []PiPCorner{PiPTopCenter, PiPBottomCenter, PiPTopRight, PiPTopLeft, PiPBottomRight, PiPBottomLeft}
 	}
-	mirrorX := map[PiPCorner]PiPCorner{PiPBottomRight: PiPBottomLeft, PiPBottomLeft: PiPBottomRight, PiPTopRight: PiPTopLeft, PiPTopLeft: PiPTopRight}
-	mirrorY := map[PiPCorner]PiPCorner{PiPBottomRight: PiPTopRight, PiPBottomLeft: PiPTopLeft, PiPTopRight: PiPBottomRight, PiPTopLeft: PiPBottomLeft}
-	return []PiPCorner{preferred, mirrorX[preferred], mirrorY[preferred], mirrorY[mirrorX[preferred]]}
+	const otherSide, otherEdge = PiPBottomLeft, PiPTopRight
+	return []PiPCorner{preferred, preferred ^ otherSide, preferred ^ otherEdge, preferred ^ otherSide ^ otherEdge}
 }
 
 // PiPBox is the box of a view of size cells in the corner c of region, made
