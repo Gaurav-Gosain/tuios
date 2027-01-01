@@ -85,6 +85,21 @@ func (b *guiBridge) waitFor(ok func() bool, d time.Duration, what string) {
 	}
 }
 
+func (b *guiBridge) waitPaneText(pty, text, what string) {
+	b.t.Helper()
+	deadline := time.Now().Add(shellTimeout)
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	for !bytes.Contains(b.outputs[pty], []byte(text)) && !bytes.Contains(b.snapBytes[pty], []byte(text)) {
+		if time.Now().After(deadline) {
+			out, snap := b.outputs[pty], b.snapBytes[pty]
+			b.t.Fatalf("ASSERTION: never saw %s: no %q in the output of %s or in its last of %d snapshots\noutput: %q\nsnapshot: %q",
+				what, text, pty, b.snaps[pty], out[max(0, len(out)-2000):], snap[max(0, len(snap)-2000):])
+		}
+		b.waitLocked(100 * time.Millisecond)
+	}
+}
+
 func attachedOf(b *guiBridge) (string, wireAttached) {
 	b.t.Helper()
 	type ev struct {
@@ -334,7 +349,7 @@ func TestGUIBridgeOnAHostAndItsLink(t *testing.T) {
 	st := b.waitState(func(s *wireState) bool { return len(s.Windows) == 1 }, "far's pane")
 	pty := st.Windows[0].PTY
 	b.input(pty, "echo FAR-$((6*7))\r")
-	b.waitFor(func() bool { return bytes.Contains(b.outputs[pty], []byte("FAR-42")) }, shellTimeout, "the far shell's echo through the bridge")
+	b.waitPaneText(pty, "FAR-42", "the far shell's echo through the bridge")
 	if out, _ := tuiosCLI(t, base, "ls"); strings.Contains(out, "far") {
 		t.Fatalf("ASSERTION: this machine's daemon holds far:\n%s", out)
 	}
@@ -717,7 +732,7 @@ func TestGUIBridgeSnapshotCarriesTabsAndTitle(t *testing.T) {
 	pty := st.Windows[0].PTY
 	b.waitFor(func() bool { return b.snaps[pty] > 0 }, uiTimeout, "the initial pane snapshot")
 	b.input(pty, "printf '\\033[3g\\033[1;13H\\033H\\033]2;GUI-TABS-TITLE\\007'; echo SET-$((6*7))\r")
-	b.waitFor(func() bool { return bytes.Contains(b.outputs[pty], []byte("SET-42")) }, shellTimeout, "the stops and title set")
+	b.waitPaneText(pty, "SET-42", "the stops and title set")
 	_ = b.in.Close()
 	b.waitFor(func() bool { return b.closed }, uiTimeout, "the bridge to stop")
 
@@ -768,7 +783,7 @@ func TestGUIBridgeResyncsARendererThatFellBehind(t *testing.T) {
 	st := b.waitState(func(s *wireState) bool { return len(s.Windows) == 1 }, "one pane")
 	pty := st.Windows[0].PTY
 	b.input(pty, "echo READY-$((6*7))\r")
-	b.waitFor(func() bool { return bytes.Contains(b.outputs[pty], []byte("READY-42")) }, shellTimeout, "the shell")
+	b.waitPaneText(pty, "READY-42", "the shell")
 	b.mu.Lock()
 	snaps0 := b.snaps[pty]
 	b.mu.Unlock()
@@ -805,7 +820,7 @@ func TestGUIBridgeResyncsOnePaneOnRequest(t *testing.T) {
 	}, "two panes")
 	flood, quiet := st.window(ids[0]).PTY, st.window(ids[1]).PTY
 	b.input(quiet, "echo QUIET-$((6*7))\r")
-	b.waitFor(func() bool { return bytes.Contains(b.outputs[quiet], []byte("QUIET-42")) }, shellTimeout, "the quiet pane streaming after its first screen")
+	b.waitPaneText(quiet, "QUIET-42", "the quiet pane streaming after its first screen")
 	b.input(flood, "yes FLOODING | head -c 20000000; echo AFTER-$((6*7))\r")
 	b.waitFor(func() bool { return bytes.Contains(b.outputs[flood], []byte("FLOODING")) }, shellTimeout, "the flood")
 	b.mu.Lock()
