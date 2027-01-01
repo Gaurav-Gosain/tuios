@@ -220,6 +220,15 @@ func (s *Session) worktreeListing() *WorktreeInfo {
 	if info == nil {
 		return nil
 	}
+	known := *info
+	var seen *WorktreeInfo
+	if !s.listingLook.run(listingLookWait, func() { seen = s.lookAtWorktree(info) }) {
+		return &known
+	}
+	return seen
+}
+
+func (s *Session) lookAtWorktree(info *WorktreeInfo) *WorktreeInfo {
 	if _, err := os.Stat(info.Path); err != nil {
 		if !info.Managed {
 			return nil
@@ -282,7 +291,11 @@ func (s *Session) refreshWorktree(cwd string) {
 	if cwd == "" {
 		return
 	}
-	detected, main, ok := detectWorktree(cwd)
+	var detected worktree.Info
+	var main, ok bool
+	if !s.worktreeLook.run(worktreeLookWait, func() { detected, main, ok = detectWorktree(cwd) }) {
+		return
+	}
 	var next *WorktreeInfo
 	switch {
 	case !ok && current == nil:

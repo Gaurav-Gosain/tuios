@@ -1453,6 +1453,8 @@ func (p *PTY) takeAgentProgress() (vt.ProgressState, bool) {
 type Session struct {
 	startingWindows  sync.Map
 	crew             crewTrail
+	listingLook      diskLook
+	worktreeLook     diskLook
 	agentPlacementMu sync.Mutex
 
 	warmNext       warmNext
