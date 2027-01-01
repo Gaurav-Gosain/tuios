@@ -55,6 +55,7 @@ var Left = map[string]string{
 	"toggle_spotlight":        "guios has no beam yet.",
 	"debug_prefix_animations": "guios follows the reduce motion setting of the system.",
 	"prefix_exit_mode":        "guios has no window management mode. Keys go to the window or follow the leader.",
+	"open_result_log":         "The daemon gives the log of a result only to a person at a terminal client.",
 	"dispatch_pause":          "The daemon takes this only from a person at a terminal client.",
 	"dispatch_resume":         "The daemon takes this only from a person at a terminal client.",
 }
