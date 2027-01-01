@@ -421,10 +421,9 @@ func (m *OS) inboxAgentsSelectApply() {
 	if best, ok := m.inboxAgentsBest(); ok {
 		st.ck.stay = ckAnswerFrom{}
 		st.ck.key, st.ck.akey, st.ck.pending = "", agentKey(best), ""
-		m.cockpitTouchRows()
-		m.cockpitRows()
-		m.cockpitClamp()
-		m.cockpitSync()
 	}
-	m.cockpitTouch()
+	m.cockpitTouchRows()
+	m.cockpitRows()
+	m.cockpitClamp()
+	m.cockpitSync()
 }

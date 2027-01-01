@@ -124,6 +124,7 @@ type cockpitState struct {
 	div                          ckDivider
 	key, akey                    string
 	stay                         ckAnswerFrom
+	narrow                       ckNarrow
 	closing                      map[string]bool
 	idx                          int
 	hover                        string
@@ -245,6 +246,17 @@ type ckPlaced struct {
 	since       time.Time
 }
 
+type ckNarrow struct {
+	selector, query, filter string
+	needsOnly               bool
+	chip                    int
+}
+
+func (m *OS) ckNarrowNow() ckNarrow {
+	st := &m.Inbox
+	return ckNarrow{selector: st.Select, query: st.agents.query, filter: st.Filter, needsOnly: st.ck.needsOnly, chip: st.ck.chip}
+}
+
 type ckRowsKey struct {
 	list        agentsListKey
 	inbox, gen  uint64
@@ -338,7 +350,9 @@ func (m *OS) cockpitRows() []ckRow {
 		ck.rows = m.buildCockpitRows(list, now)
 	}
 	ck.rowsAt = key
-	if m.ShowInbox && m.lostInboxItem(before) {
+	if narrow := m.ckNarrowNow(); ck.narrow != narrow {
+		ck.narrow, ck.stay, ck.pending = narrow, ckAnswerFrom{}, ""
+	} else if m.ShowInbox && m.lostInboxItem(before) {
 		ck.stay = ckAnswerFrom{row: ck.key}
 		m.Inbox.Selected, m.Inbox.SelectedID = -1, ""
 	}
