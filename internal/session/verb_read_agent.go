@@ -1,10 +1,8 @@
 package session
 
 import (
-	"crypto/sha256"
 	"encoding/json"
 	"errors"
-	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -13,13 +11,11 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unsafe"
 
 	"github.com/Gaurav-Gosain/tuios/internal/agentproto"
 	"github.com/Gaurav-Gosain/tuios/internal/lazyre"
 	"github.com/Gaurav-Gosain/tuios/internal/oneline"
 	"github.com/Gaurav-Gosain/tuios/internal/sortx"
-	"github.com/Gaurav-Gosain/tuios/internal/transcript"
 	"github.com/Gaurav-Gosain/tuios/internal/transcriptview"
 )
 
@@ -132,77 +128,10 @@ const conversationCacheMaxBytes = 20 << 20
 
 var conversationCacheTTL = time.Minute
 
-type conversationStamp struct {
-	info     os.FileInfo
-	size     int64
-	mtime    int64
-	ctime    int64
-	tailHash [32]byte
-}
-
-func (a conversationStamp) same(b conversationStamp) bool {
-	return a.info != nil && b.info != nil &&
-		a.size == b.size && a.mtime == b.mtime && a.ctime == b.ctime &&
-		a.tailHash == b.tailHash && os.SameFile(a.info, b.info)
-}
-
-//go:noinline
-func statConversation(path string) (conversationStamp, bool) {
-	f, err := transcript.OpenRegular(path)
-	if err != nil {
-		return conversationStamp{}, false
-	}
-	defer func() { _ = f.Close() }()
-	fi, err := f.Stat()
-	if err != nil {
-		return conversationStamp{}, false
-	}
-	var buf [4096]byte
-	size := fi.Size()
-	off := max(int64(0), size-int64(len(buf)))
-	want := int(size - off)
-	if want > 0 {
-		n, rerr := f.ReadAt(buf[:want], off)
-		if n != want || (rerr != nil && rerr != io.EOF) {
-			return conversationStamp{}, false
-		}
-	}
-	return conversationStamp{
-		info:     fi,
-		size:     size,
-		mtime:    fi.ModTime().UnixNano(),
-		ctime:    fileCtimeNano(fi),
-		tailHash: sha256.Sum256(buf[:want]),
-	}, true
-}
-
-func conversationTurnsBytes(turns []ReadAgentTurn) int64 {
-	n := int64(len(turns)) * int64(unsafe.Sizeof(ReadAgentTurn{}))
-	for i := range turns {
-		t := &turns[i]
-		n += int64(len(t.Key) + len(t.Harness) + len(t.Conversation) + len(t.Question) +
-			len(t.Started) + len(t.End) + len(t.Detail) + len(t.Answer) + len(t.Said) + len(t.path))
-		for _, text := range t.Earlier {
-			n += int64(len(text) + 16)
-		}
-		n += int64(len(t.keys)) * 16
-		for _, k := range t.keys {
-			n += int64(len(k))
-		}
-		n += int64(len(t.asks)) * int64(unsafe.Sizeof(transcriptview.Ask{}))
-		for _, a := range t.asks {
-			n += int64(len(a.Text) + len(a.Key))
-		}
-	}
-	return max(n, 1)
-}
-
 type conversationCacheEntry struct {
 	harness string
 	format  string
-	stamp   conversationStamp
-	whole   bool
-	turns   []ReadAgentTurn
+	conv    *transcriptview.Conversation
 	bytes   int64
 	usedAt  int64
 	usedSeq uint64
@@ -269,27 +198,41 @@ func evictConversationCacheLocked(now, need int64) {
 	}
 }
 
-func (c conversationFile) read(enough func([]ReadAgentTurn) bool) ([]ReadAgentTurn, bool, error) {
-	stamp, hasStamp := statConversation(c.path)
-	if hasStamp {
-		now := time.Now().UnixNano()
-		conversationReadCache.mu.Lock()
-		e := conversationReadCache.entries[c.path]
-		if e != nil && now-e.usedAt > int64(conversationCacheTTL) {
+func (c conversationFile) kept() *conversationCacheEntry {
+	now := time.Now().UnixNano()
+	conversationReadCache.mu.Lock()
+	defer conversationReadCache.mu.Unlock()
+	evictConversationCacheLocked(now, 0)
+	e := conversationReadCache.entries[c.path]
+	if e == nil || e.harness != c.harness || e.format != c.format {
+		if conversationReadCache.entries == nil {
+			conversationReadCache.entries = make(map[string]*conversationCacheEntry)
+		}
+		if e != nil {
 			conversationReadCache.totalBytes -= e.bytes
-			delete(conversationReadCache.entries, c.path)
-			armConversationCacheTimerLocked(now)
-			e = nil
 		}
-		if e != nil && e.harness == c.harness && e.format == c.format && e.stamp.same(stamp) && (e.whole || enough(e.turns)) {
-			conversationReadCache.seq++
-			e.usedAt, e.usedSeq = now, conversationReadCache.seq
-			out, whole := append([]ReadAgentTurn(nil), e.turns...), e.whole
-			conversationReadCache.mu.Unlock()
-			return out, whole, nil
-		}
-		conversationReadCache.mu.Unlock()
+		e = &conversationCacheEntry{harness: c.harness, format: c.format, conv: new(transcriptview.Conversation)}
+		conversationReadCache.entries[c.path] = e
 	}
+	conversationReadCache.seq++
+	e.usedAt, e.usedSeq = now, conversationReadCache.seq
+	armConversationCacheTimerLocked(now)
+	return e
+}
+
+func (c conversationFile) keep(e *conversationCacheEntry, size int64) {
+	now := time.Now().UnixNano()
+	conversationReadCache.mu.Lock()
+	defer conversationReadCache.mu.Unlock()
+	if conversationReadCache.entries[c.path] != e {
+		return
+	}
+	conversationReadCache.totalBytes += size - e.bytes
+	e.bytes, e.usedAt = size, now
+	evictConversationCacheLocked(now, 0)
+}
+
+func (c conversationFile) read(enough func([]ReadAgentTurn) bool) ([]ReadAgentTurn, bool, error) {
 	id := c.id()
 	turns := func(qs []transcriptview.Question) []ReadAgentTurn {
 		out := make([]ReadAgentTurn, len(qs))
@@ -313,44 +256,10 @@ func (c conversationFile) read(enough func([]ReadAgentTurn) bool) ([]ReadAgentTu
 		return out
 	}
 	opts := transcriptview.Options{Clean: transcriptText, CleanLines: maskSecretLines, Format: c.format}
-	qs, whole, err := transcriptview.ReadQuestions(c.path, opts, func(qs []transcriptview.Question) bool { return enough(turns(qs)) })
-	res := turns(qs)
-	if err == nil && hasStamp {
-		if stamp2, ok := statConversation(c.path); ok && stamp.same(stamp2) {
-			size := conversationTurnsBytes(res)
-			if size <= conversationCacheMaxBytes {
-				now := time.Now().UnixNano()
-				conversationReadCache.mu.Lock()
-				if conversationReadCache.entries == nil {
-					conversationReadCache.entries = make(map[string]*conversationCacheEntry)
-				}
-				old := conversationReadCache.entries[c.path]
-				keep := old == nil || !old.stamp.same(stamp) || old.harness != c.harness || old.format != c.format || whole || (!old.whole && len(res) >= len(old.turns))
-				if keep {
-					if old != nil {
-						conversationReadCache.totalBytes -= old.bytes
-						delete(conversationReadCache.entries, c.path)
-					}
-					evictConversationCacheLocked(now, size)
-					conversationReadCache.seq++
-					conversationReadCache.entries[c.path] = &conversationCacheEntry{
-						harness: c.harness,
-						format:  c.format,
-						stamp:   stamp,
-						whole:   whole,
-						turns:   append([]ReadAgentTurn(nil), res...),
-						bytes:   size,
-						usedAt:  now,
-						usedSeq: conversationReadCache.seq,
-					}
-					conversationReadCache.totalBytes += size
-					armConversationCacheTimerLocked(now)
-				}
-				conversationReadCache.mu.Unlock()
-			}
-		}
-	}
-	return res, whole, err
+	e := c.kept()
+	qs, whole, err := e.conv.Read(c.path, opts, func(qs []transcriptview.Question) bool { return enough(turns(qs)) })
+	c.keep(e, e.conv.Bytes())
+	return turns(qs), whole, err
 }
 
 func questionKey(conversation, key string) string {

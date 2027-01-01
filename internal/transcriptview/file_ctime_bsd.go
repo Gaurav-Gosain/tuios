@@ -1,6 +1,6 @@
 //go:build darwin || freebsd || netbsd
 
-package session
+package transcriptview
 
 import (
 	"os"

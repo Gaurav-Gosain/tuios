@@ -212,9 +212,79 @@ func unmarshalRecord(line []byte, rec *ccRecord) error {
 	return err
 }
 
+type ccMarks struct {
+	Type        string `json:"type"`
+	Timestamp   string `json:"timestamp"`
+	IsSidechain bool   `json:"isSidechain"`
+	IsMeta      bool   `json:"isMeta"`
+	Subtype     string `json:"subtype"`
+	UUID        string `json:"uuid"`
+	IsSummary   bool   `json:"isCompactSummary"`
+	IsAPIError  bool   `json:"isApiErrorMessage"`
+	Origin      struct {
+		Kind string `json:"kind"`
+	} `json:"origin"`
+	Attachment struct {
+		Type   string          `json:"type"`
+		Prompt json.RawMessage `json:"prompt"`
+	} `json:"attachment"`
+	Message struct {
+		ID         string          `json:"id"`
+		Model      string          `json:"model"`
+		StopReason string          `json:"stop_reason"`
+		Content    json.RawMessage `json:"content"`
+	} `json:"message"`
+}
+
+func unmarshalMarks(line []byte, rec *ccRecord) error {
+	var m ccMarks
+	err := jsonx.Unmarshal(line, &m)
+	if _, ok := errors.AsType[*json.UnmarshalTypeError](err); err != nil && !ok {
+		return err
+	}
+	rec.Type, rec.Timestamp, rec.IsSidechain, rec.IsMeta = m.Type, m.Timestamp, m.IsSidechain, m.IsMeta
+	rec.Subtype, rec.UUID, rec.IsSummary, rec.IsAPIError = m.Subtype, m.UUID, m.IsSummary, m.IsAPIError
+	rec.Origin.Kind, rec.Attachment.Type = m.Origin.Kind, m.Attachment.Type
+	rec.Message.ID, rec.Message.Model, rec.Message.StopReason = m.Message.ID, m.Message.Model, m.Message.StopReason
+	if m.Attachment.Type == "queued_command" {
+		rec.Attachment.Prompt = markContent(m.Attachment.Prompt, false)
+	}
+	rec.Message.Content = markContent(m.Message.Content, m.Type == "user")
+	return nil
+}
+
+func markContent(raw json.RawMessage, results bool) ccContent {
+	if len(raw) > 0 && raw[0] == '"' {
+		var c ccContent
+		_ = jsonx.Unmarshal(raw, &c)
+		return c
+	}
+	if results && bytes.Contains(raw, []byte(`"tool_result"`)) && !bytes.Contains(raw, []byte(`"text"`)) && !bytes.Contains(raw, []byte(`"image"`)) {
+		return ccContent{{Type: "tool_result"}}
+	}
+	var blocks []struct {
+		Type   string `json:"type"`
+		Text   string `json:"text"`
+		Source struct {
+			Type      string `json:"type"`
+			MediaType string `json:"media_type"`
+		} `json:"source"`
+	}
+	_ = jsonx.Unmarshal(raw, &blocks)
+	out := make(ccContent, len(blocks))
+	for i, b := range blocks {
+		out[i] = ccBlock{Type: b.Type, Text: b.Text, Source: b.Source}
+	}
+	return out
+}
+
 func claudeLine(r *reader, line []byte, off int64) (decoded, bool) {
 	var rec ccRecord
-	if err := unmarshalRecord(line, &rec); err != nil {
+	if r.opts.marks {
+		if err := unmarshalMarks(line, &rec); err != nil {
+			return decoded{}, false
+		}
+	} else if err := unmarshalRecord(line, &rec); err != nil {
 		return decoded{}, false
 	}
 	if r.opts.marks && !rec.IsSidechain {

@@ -735,6 +735,12 @@ func (r *reader) decode(lines []byte, base int64, b decodeBounds) []Entry {
 		}
 		var add []Entry
 		for i, e := range dec.entries {
+			if r.opts.marks {
+				if e.silent() && len(out)+len(add) > 0 {
+					continue
+				}
+				e = e.mark()
+			}
 			e.line, e.sub, e.key = start, i, dec.key
 			if e.Message == "" {
 				e.Message = strconv.FormatInt(start, 36)

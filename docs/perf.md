@@ -8177,3 +8177,45 @@ moves it, and the transaction still checks each ref.
 
 `TestArchiveMovesTheSameGroupsFromMemory` compares the moved groups with those
 that a full read by git finds. The binary does not grow.
+
+## 2026-12 a long conversation is read once
+
+`read-agent` reads back in the conversation file to the last answer. During a
+long turn that is many megabytes, and each call read and decoded them again.
+`read-agent --answer-to --wait` and `tell-agent` do that read in a loop. The
+loop rests ten times as long as one read takes, so that it uses at most a tenth
+of a core. A slow read then also made the answer late.
+
+The daemon now keeps what it decoded (`transcriptview.Conversation`) and reads
+only the lines that came after it. It checks the last 4 KiB before them, and
+reads a file again that did not only grow. A search for questions also no longer
+decodes what tools got and gave. The cache keeps its limits: 20 MB for all
+conversations together, and one minute without a read.
+
+| A turn with 24 MB of tool results, two alternating pairs | Before | After |
+|---|---|---|
+| `read-agent` while the agent works | 504 to 579 ms | 7 to 62 ms |
+| CPU of the daemon for it | 510 to 550 ms | 0 to 10 ms |
+| `read-agent --answer-to --wait`, from the answer in the file to the reply | 5.1 and 5.6 s | 0.06 and 0.23 s |
+| CPU of the daemon while it waits | 13.5 and 13.8% of a core | 0.4 and 0.6% |
+
+`TestAKeptConversationReadsLikeANewOne` grows files of three formats and
+compares the kept conversation with a full read.
+`TestAConversationThatWasRewrittenIsReadAgain` covers files that did not only
+grow.
+
+## 2026-12 a host that does not answer holds no listing
+
+`ls`, `list-windows` and `list-agents` with `--all-hosts` waited for the
+slowest machine. They now print what is known after 100 ms and wait for the
+others together, 3 s by default. A connection to a machine also waited until the
+first dial of every other machine ended. It now waits for its own machine only.
+
+| One machine of two never answers | Before | After |
+|---|---|---|
+| `list-windows -s HOST:SESSION` to the other, after a start | 9.9 s | 14 ms |
+| The same after an upgrade | 10.0 s | 51 ms |
+| `list-windows --all-hosts` when a machine falls asleep, first line | 26 s | 11 ms |
+| The same, all | 26 s | 3.2 s |
+| `ls --all-hosts` after an upgrade, first line | 10 s | 115 ms |
+| The same, all | 10 s | 3.0 s |

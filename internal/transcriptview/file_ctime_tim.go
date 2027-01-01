@@ -1,6 +1,6 @@
 //go:build linux || openbsd || dragonfly
 
-package session
+package transcriptview
 
 import (
 	"os"

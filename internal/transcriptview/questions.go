@@ -5,14 +5,12 @@ import (
 	"cmp"
 	"errors"
 	"io"
-	"os"
 	"slices"
 	"strings"
 
 	"github.com/Gaurav-Gosain/tuios/internal/lazyre"
 	"github.com/Gaurav-Gosain/tuios/internal/oneline"
 	"github.com/Gaurav-Gosain/tuios/internal/sortx"
-	"github.com/Gaurav-Gosain/tuios/internal/transcript"
 )
 
 // How the turn of a Question ended.
@@ -98,68 +96,7 @@ type Ask struct {
 // that bound, it looks further back for the question alone. A turn whose
 // question is not found has no Key and no Text.
 func ReadQuestions(path string, opts Options, enough func([]Question) bool) (questions []Question, whole bool, err error) {
-	fm, ok := lookupFormat(opts.Format)
-	if !ok || questionMarks[opts.Format].has == "" {
-		return nil, false, ErrFormat
-	}
-	f, err := transcript.OpenRegular(path)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return nil, false, ErrNoFile
-		}
-		return nil, false, err
-	}
-	defer func() { _ = f.Close() }()
-	info, err := f.Stat()
-	if err != nil {
-		return nil, false, err
-	}
-	opts.Limit, opts.MaxBytes, opts.LongText, opts.marks = tailMax, scanMax, true, true
-	opts.Enough = func(entries []Entry) bool {
-		return enough(sortx.DeleteFunc(questionsOf(entries, opts.Format), func(q Question) bool {
-			return q.front || q.Unsure || q.Started != "" && q.Text == ""
-		}))
-	}
-	r := &reader{src: f, size: info.Size(), opts: opts, fm: fm, lcsLeft: LCSCellsPerCall}
-	defer r.zero()
-	return r.questions()
-}
-
-func (r *reader) questions() ([]Question, bool, error) {
-	id := "q"
-	page, err := r.newest(id)
-	if err != nil {
-		return nil, false, err
-	}
-	found := questionsOf(page.Entries, r.opts.Format)
-	older, ok := parseCursor(page.Older, id)
-	if !ok {
-		return found, true, nil
-	}
-	if len(found) > 0 {
-		found[0].Unsure = found[0].Unsure || found[0].front
-		if found[0].Started == "" || found[0].Text != "" {
-			return found, false, nil
-		}
-	}
-	seen, asked, at, err := r.questionBefore(older.off)
-	if err != nil {
-		return nil, false, err
-	}
-	switch {
-	case len(found) > 0:
-		for i := 0; i < len(found) && found[i].Started != "" && found[i].Text == ""; i++ {
-			found[i].Text = asked
-		}
-		return found, false, nil
-	case asked == "":
-		return questionsOf(append([]Entry{{Role: RoleUser, Kind: kindUnknown}}, page.Entries...), r.opts.Format), at == 0, nil
-	}
-	before, err := r.back(cursorPos{off: at}, id, false)
-	if err != nil {
-		return nil, false, err
-	}
-	return questionsOf(slices.Concat(before.Entries, seen, page.Entries), r.opts.Format), before.Older == "", nil
+	return new(Conversation).Read(path, opts, enough)
 }
 
 type questionMark struct {
