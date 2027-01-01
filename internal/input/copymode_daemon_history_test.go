@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -310,9 +311,9 @@ func TestACopyReadEndsWithItsLimit(t *testing.T) {
 	d := newDaemonPane(t, 5000, 3000)
 	hold := make(chan struct{})
 	t.Cleanup(func() { close(hold) })
-	calls := 0
+	var calls atomic.Int32
 	_, w := paneOnDaemon(t, d, 100, func(before int64, max int) (*snapshot.HistoryPage, error) {
-		if calls++; calls > 1 {
+		if calls.Add(1) > 1 {
 			<-hold
 		}
 		return pagesOf(d)(before, max)

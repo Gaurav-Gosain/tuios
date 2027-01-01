@@ -3,12 +3,17 @@ package terminal
 import (
 	"context"
 	"errors"
+	"time"
 
 	uv "github.com/charmbracelet/ultraviolet"
 	"tuios.dev/vt/snapshot"
 )
 
-const historyReadLines = 1024
+const (
+	historyReadLines = 1024
+	historyReadAhead = 32
+	historyReadQuick = time.Second
+)
 
 // ErrHistoryGone says that the daemon dropped or renumbered lines before a
 // HistoryRead got them.
@@ -58,9 +63,18 @@ func (h *HistoryRead) End() int { return int(h.last - h.base) }
 // it does not run on the update loop. It returns ErrHistoryGone when a line is
 // gone, and the error of ctx when that ends first. fn then saw only a part.
 func (h *HistoryRead) Rows(ctx context.Context, fn func(index int, line uv.Line, wrapped, padded bool)) error {
+	var waiting []historyAsk
+	asked, ahead := h.first, 1
 	for next := h.first; next < h.last; {
-		start, before := next, min(next+historyReadLines, h.last)
-		page, err := h.page(ctx, before, int(before-next))
+		for len(waiting) < ahead && asked < h.last {
+			before := min(asked+historyReadLines, h.last)
+			waiting = append(waiting, h.ask(asked, before))
+			asked = before
+		}
+		ask := waiting[0]
+		waiting = waiting[1:]
+		start, before := next, ask.before
+		page, took, err := ask.wait(ctx)
 		switch {
 		case err != nil:
 			return err
@@ -76,31 +90,50 @@ func (h *HistoryRead) Rows(ctx context.Context, fn func(index int, line uv.Line,
 		if err != nil {
 			return err
 		}
-		if next == start {
+		switch {
+		case next == start:
 			return errHistoryShort
+		case next < before:
+			waiting = append([]historyAsk{h.ask(next, before)}, waiting...)
+		case took < historyReadQuick:
+			ahead = min(2*ahead, historyReadAhead)
+		default:
+			ahead = 1
 		}
 	}
 	return nil
 }
 
-func (h *HistoryRead) page(ctx context.Context, before int64, limit int) (*snapshot.HistoryPage, error) {
-	type reply struct {
-		page *snapshot.HistoryPage
-		err  error
-	}
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-	got := make(chan reply, 1)
+type historyAnswer struct {
+	page *snapshot.HistoryPage
+	took time.Duration
+	err  error
+}
+
+type historyAsk struct {
+	before int64
+	got    chan historyAnswer
+}
+
+func (h *HistoryRead) ask(from, before int64) historyAsk {
+	got := make(chan historyAnswer, 1)
 	go func() {
-		page, err := h.fetch(before, limit)
-		got <- reply{page, err}
+		began := time.Now()
+		page, err := h.fetch(before, int(before-from))
+		got <- historyAnswer{page, time.Since(began), err}
 	}()
+	return historyAsk{before, got}
+}
+
+func (a historyAsk) wait(ctx context.Context) (*snapshot.HistoryPage, time.Duration, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, 0, err
+	}
 	select {
-	case r := <-got:
-		return r.page, r.err
+	case r := <-a.got:
+		return r.page, r.took, r.err
 	case <-ctx.Done():
-		return nil, ctx.Err()
+		return nil, 0, ctx.Err()
 	}
 }
 
