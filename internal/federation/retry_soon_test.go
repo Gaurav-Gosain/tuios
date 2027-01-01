@@ -35,3 +35,44 @@ func TestRetryRightAfterATryIsKept(t *testing.T) {
 		t.Fatal("the link did not dial again")
 	}
 }
+
+// TestAHostThatCallsIsDialedAgain covers a machine that was off and is back: it
+// opens its own link to this machine, and the link to it must not wait for the
+// end of its backoff. A machine that calls again and again, and that this
+// machine cannot reach, costs one more dial and not one per call.
+func TestAHostThatCallsIsDialedAgain(t *testing.T) {
+	table, problems := NewTable([]Host{{Name: "box", Addr: "box"}})
+	if len(problems) > 0 {
+		t.Fatal(problems[0])
+	}
+	dials := make(chan time.Time, 8)
+	m := New(table, Options{
+		InitialBackoff: time.Minute,
+		MaxBackoff:     time.Minute,
+		Dial: func(context.Context, Host) (Transport, error) {
+			dials <- time.Now()
+			return nil, errors.New("the host is off")
+		},
+	})
+	m.Start(t.Context())
+	t.Cleanup(m.Stop)
+	<-dials
+	if got := m.SettledReport(t.Context(), "box").Status; got != StatusUnreachable {
+		t.Fatalf("the host has the status %s", got)
+	}
+	m.PeerCame("box")
+	select {
+	case <-dials:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the link did not dial the host that called")
+	}
+	for range 5 {
+		m.PeerCame("box")
+	}
+	m.PeerCame("nobody")
+	select {
+	case <-dials:
+		t.Fatal("a host that calls often is dialed each time")
+	case <-time.After(300 * time.Millisecond):
+	}
+}

@@ -503,6 +503,16 @@ func (m *Manager) Retry(host string) bool {
 	return true
 }
 
+// PeerCame says that the host itself just opened a link to this machine, so it
+// is on and reachable. A link that waits out its backoff dials again now. It
+// does so once per MaxBackoff, for a host that can reach this machine and
+// cannot be reached from it.
+func (m *Manager) PeerCame(host string) {
+	if l := m.link(host); l != nil {
+		l.peerCame()
+	}
+}
+
 // AskWaiting makes every link that holds an ssh to a host with no daemon ask
 // that host again now, over the ssh it has, and waits until each answered or
 // ctx ends. It dials nothing: a host whose link is down is left to its

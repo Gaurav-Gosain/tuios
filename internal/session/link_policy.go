@@ -448,6 +448,7 @@ func (d *Daemon) verbLinkPeer(cs *connState, params json.RawMessage) (any, *verb
 		cs.mu.Unlock()
 	}
 	LogBasic("Link %s names its peer %q (pinned %v)", cs.clientID, peer, p.Pinned)
+	d.dialPeerBack(peer)
 	out := map[string]any{"type": "link_peer", "peer": peer, "close_token": token, "x11": x11}
 	if x11 && p.X11Hold {
 		key := LinkX11AuthPath(d.manager.SocketPath(), peer)
@@ -464,6 +465,17 @@ func (d *Daemon) verbLinkPeer(cs *connState, params json.RawMessage) (any, *verb
 		cs.mu.Unlock()
 	}
 	return out, nil
+}
+
+func (d *Daemon) dialPeerBack(peer string) {
+	if peer == "" || d.federation == nil {
+		return
+	}
+	for _, name := range d.federation.Table().Names() {
+		if strings.EqualFold(name, peer) {
+			d.federation.PeerCame(name)
+		}
+	}
 }
 
 func (d *Daemon) noteLinkClosedOnPurpose(token string) {

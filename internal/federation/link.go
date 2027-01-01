@@ -154,6 +154,7 @@ type link struct {
 	rtt             time.Duration
 	lastOK          time.Time
 	lastTry         time.Time
+	peerDial        time.Time
 
 	drops        int
 	dropReason   string
@@ -450,6 +451,19 @@ func (l *link) retry() {
 		time.AfterFunc(retryMinGap-since, func() { poke(l.wake) })
 	case recent:
 	case !up:
+		poke(l.wake)
+	}
+}
+
+func (l *link) peerCame() {
+	l.mu.Lock()
+	now := l.opts.now()
+	dial := l.status != StatusUp && l.status != StatusApproval && (l.peerDial.IsZero() || now.Sub(l.peerDial) >= l.opts.MaxBackoff)
+	if dial {
+		l.peerDial = now
+	}
+	l.mu.Unlock()
+	if dial {
 		poke(l.wake)
 	}
 }
