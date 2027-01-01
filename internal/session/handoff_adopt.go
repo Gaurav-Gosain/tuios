@@ -198,6 +198,11 @@ func (d *Daemon) adopt(fd int, fb *adoptFallback, kept map[int]int) error {
 		if pid := p.ShellPID(); pid > 0 && !p.IsExited() {
 			panescope.Place(pid, LogBasic)
 			leaders = append(leaders, pid)
+			if s := p.owner(); s != nil {
+				if w, ok := findWindowStatePtr(s.GetState(), p.windowID); ok && w.PTYID == p.ID {
+					s.limitChild(w)
+				}
+			}
 		}
 	}
 	go procprio.Raise(leaders...)

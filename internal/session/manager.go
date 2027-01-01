@@ -55,6 +55,7 @@ type Manager struct {
 	dragAndDrop         atomic.Bool
 	programResume       atomic.Bool
 	keepLeftovers       atomic.Bool
+	agentMemory         atomic.Uint64
 	subagentFade        time.Duration
 	saveEvery           time.Duration
 	sshAgentFollow      atomic.Bool
@@ -231,6 +232,10 @@ func (m *Manager) ProgramResume() bool { return m.programResume.Load() }
 // SetKeepLeftovers records the opposite of daemon.stop_leftovers, for the panes
 // that close from now on.
 func (m *Manager) SetKeepLeftovers(keep bool) { m.keepLeftovers.Store(keep) }
+
+// SetAgentMemory records the memory limit in bytes of the next agent panes that
+// an agent opens. Zero is no limit.
+func (m *Manager) SetAgentMemory(most uint64) { m.agentMemory.Store(most) }
 
 // DragAndDrop is what SetDragAndDrop last set, false when nothing did.
 func (m *Manager) DragAndDrop() bool { return m.dragAndDrop.Load() }
@@ -412,6 +417,9 @@ func (m *Manager) CreateSession(name string, cfg *SessionConfig, width, height i
 	}
 	if cfg.KeepLeftovers == nil {
 		cfg.KeepLeftovers = m.keepLeftovers.Load
+	}
+	if cfg.AgentMemory == nil {
+		cfg.AgentMemory = m.agentMemory.Load
 	}
 	if cfg.ProgramResume == nil {
 		cfg.ProgramResume = m.ProgramResume

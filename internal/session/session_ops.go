@@ -8,6 +8,7 @@ import (
 	"os"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -588,6 +589,7 @@ func (s *Session) AddDaemonWindowWith(opts NewWindowOptions, onExit func(ptyID s
 		_ = s.ClosePTY(pty.ID)
 		return WindowState{}, err
 	}
+	s.limitChild(&win)
 	return win, nil
 }
 
@@ -736,11 +738,36 @@ func (s *Session) closeDaemonWindow(target, by string, closePTY func(string) err
 }
 
 func (s *Session) restOfChild(closed *WindowState) func() {
-	pty := s.GetPTY(closed.PTYID)
-	if s.config != nil && s.config.KeepLeftovers != nil && s.config.KeepLeftovers() || closed.AgentLink == nil || closed.StartedBy == nil || closed.Host != "" || pty == nil || pty.proc == nil {
+	pty := s.childPTY(closed)
+	if s.config != nil && s.config.KeepLeftovers != nil && s.config.KeepLeftovers() || pty == nil {
 		return func() {}
 	}
 	return panescope.EndRest(pty.proc.Pid, sessionsAt, LogBasic)
+}
+
+func (s *Session) childPTY(w *WindowState) *PTY {
+	pty := s.GetPTY(w.PTYID)
+	if w.AgentLink == nil || w.StartedBy == nil || w.Host != "" || pty == nil || pty.proc == nil {
+		return nil
+	}
+	return pty
+}
+
+func (s *Session) limitChild(w *WindowState) {
+	pty := s.childPTY(w)
+	if pty == nil || s.config == nil || s.config.AgentMemory == nil {
+		return
+	}
+	most := s.config.AgentMemory()
+	if most == 0 {
+		return
+	}
+	mb, window := strconv.FormatUint(most>>20, 10), shortID(w.ID)
+	go panescope.Limit(pty.proc.Pid, most, func(ended uint64) {
+		pty.limitHit.Store(time.Now().UnixNano())
+		LogBasic("Window %s in session %s reached its memory limit of %s MB (daemon.agent_memory_mb). Programs that the system ended: %d", window, s.Name(), mb, ended)
+		pty.queueFaultNotice([]byte("\r\n\x1b[1mtuios: this pane reached its memory limit of " + mb + " MB, so the system ended " + strconv.FormatUint(ended, 10) + " of its programs. To change the limit, set daemon.agent_memory_mb.\x1b[m\r\n"))
+	}, LogBasic)
 }
 
 func sessionsAt(socket string) (int, error) {

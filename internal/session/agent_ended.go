@@ -448,9 +448,11 @@ func endSignal(code, sig int) int {
 	return sig
 }
 
-func (d *Daemon) whyAgentEnded(code, sig int) string {
+func (d *Daemon) whyAgentEnded(p *PTY, code, sig int) string {
 	n := endSignal(code, sig)
 	switch {
+	case n == int(syscall.SIGKILL) && time.Since(time.Unix(0, p.limitHit.Load())) < oomRecent:
+		return "the system killed it because its pane reached its memory limit"
 	case n == int(syscall.SIGKILL) && d.oom.tookOne(time.Now()):
 		return "the system killed it because memory ran out"
 	case n == int(syscall.SIGKILL):
@@ -480,7 +482,7 @@ func (d *Daemon) keepEndedAgent(sess *Session, p *PTY, tell bool) bool {
 		return false
 	}
 	code, _ := p.ExitStatus()
-	why := d.whyAgentEnded(code, p.ExitSignal())
+	why := d.whyAgentEnded(p, code, p.ExitSignal())
 	if failed && p.ExitSignal() == 0 {
 		why = noStartWords(code)
 	}
@@ -582,7 +584,7 @@ func (d *Daemon) noteShellAgentEnd(sess *Session, ev SessionEvent) {
 		if ev.CommandSeq != 0 && pty.ShellFacts().CommandSeq != ev.CommandSeq {
 			return
 		}
-		d.agentEndedAt(sess, w, d.whyAgentEnded(code, 0), w.AgentLaunch.Led, ev.commandAt)
+		d.agentEndedAt(sess, w, d.whyAgentEnded(pty, code, 0), w.AgentLaunch.Led, ev.commandAt)
 	}()
 }
 

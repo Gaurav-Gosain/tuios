@@ -633,6 +633,7 @@ func init() {
 			{path: "daemon.resume_agents"},
 			{path: "daemon.resume_programs"},
 			{path: "daemon.stop_leftovers"},
+			{path: "daemon.agent_memory_mb"},
 			{path: "tasks.auto_stage", label: "Move task cards"},
 			{path: "tasks.machine_cap", label: "Agents before Any machine looks elsewhere"},
 			{path: "tasks.attachment_max_mib", label: "Largest file on a card (MiB)"},

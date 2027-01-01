@@ -2513,6 +2513,14 @@
     "default": "true"
   },
   {
+    "path": "daemon.agent_memory_mb",
+    "type": "int",
+    "section": "daemon",
+    "description": "Most memory in MB for the pane of an agent that another agent started. At the limit the system ends the largest program in the pane. Applies to the next pane. 0 uses 12288. A negative number sets no limit. Linux with systemd only.",
+    "default": "",
+    "zero": 1
+  },
+  {
     "path": "daemon.stop_leftovers",
     "type": "bool",
     "section": "daemon",

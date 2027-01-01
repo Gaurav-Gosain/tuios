@@ -231,6 +231,16 @@ func EndRest(pid int, sessions func(socket string) (int, error), logf func(strin
 	return endRest(pid, sessions, logf)
 }
 
+// Limit sets a memory limit of most bytes, and a quarter of it for swap, on the
+// scope of the pane with the first process pid. It waits up to 15 seconds for
+// the scope, so call it in a goroutine. When the scope uses all of it, the
+// kernel ends the program in it that uses most. tell then gets the number of
+// programs that ended. It must not block. logf gets a line when the limit
+// cannot be set.
+func Limit(pid int, most uint64, tell func(ended uint64), logf func(string, ...any)) {
+	limit(pid, most, tell, logf)
+}
+
 // Left is what one pane left: programs that run in its scope after its first
 // process ended.
 type Left struct {

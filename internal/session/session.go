@@ -1278,6 +1278,7 @@ type PTY struct {
 	logging        atomic.Bool
 	result         atomic.Pointer[paneResult]
 	faultNotices   faultNoticeQueue
+	limitHit       atomic.Int64
 	focusReporting bool
 	hasFocus       func() bool
 
@@ -1752,6 +1753,9 @@ type SessionConfig struct {
 	// KeepLeftovers reports whether daemon.stop_leftovers is off, read when a
 	// pane closes. Nil means on. See Session.restOfChild.
 	KeepLeftovers func() bool
+	// AgentMemory is the memory limit in bytes of an agent pane that an agent
+	// opens, read when the pane opens. Nil or zero is no limit.
+	AgentMemory func() uint64
 	// SubagentFade is how long a finished subagent that was done or stopped
 	// stays on the list. Zero is defaultSubagentFade. The manager stamps it
 	// from daemon.subagent_fade_seconds.

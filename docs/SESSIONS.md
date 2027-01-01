@@ -779,6 +779,14 @@ How the service and the daemon work together:
   the pane and its programs when systemd answers. When there is no user manager,
   the panes stay in the daemon's unit. Run `install-service` again to add `OOMPolicy=continue` to
   a unit that an older tuios wrote.
+- **A pane that an agent opens has a memory limit.** When an agent starts another
+  agent, the scope of the new pane can use 12 GB of memory and 3 GB of swap. At
+  the limit, the system ends the program in the pane that uses most. The pane
+  and the daemon log say so. The agent itself can be that program. Files in
+  `/tmp` count when `/tmp` is in memory. Your own panes have no limit. Set
+  [`daemon.agent_memory_mb`](config-options.md#daemon.agent_memory_mb) to change
+  the limit, or to a negative number for no limit. The swap limit is a quarter
+  of it.
 - **A closed agent pane leaves no idle programs.** tuios stops the programs that
   a closed pane left when an agent started the agent in it and all of them are
   idle. It leaves all of them when one of them works, listens on a TCP port,

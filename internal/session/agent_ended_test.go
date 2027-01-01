@@ -487,10 +487,10 @@ func TestMemoryIsTheReasonOnlyWithProof(t *testing.T) {
 	d.oom.read = o.read
 	d.oom.pressure(time.Now())
 	kills++
-	if why := d.whyAgentEnded(-1, 9); why != "the system killed it because memory ran out" {
+	if why := d.whyAgentEnded(&PTY{}, -1, 9); why != "the system killed it because memory ran out" {
 		t.Errorf("why = %q", why)
 	}
-	if why := d.whyAgentEnded(1, 0); why != "it ended with exit status 1" {
+	if why := d.whyAgentEnded(&PTY{}, 1, 0); why != "it ended with exit status 1" {
 		t.Errorf("why = %q", why)
 	}
 }

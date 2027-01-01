@@ -140,7 +140,8 @@ type leftPane struct {
 
 func (p leftPane) runs() bool {
 	raw, _ := os.ReadFile(fmt.Sprintf("/proc/%d/cgroup", p.left))
-	return strings.Contains(string(raw), p.scope)
+	_, err := os.Readlink(fmt.Sprintf("/proc/%d/exe", p.left))
+	return err == nil && strings.Contains(string(raw), p.scope)
 }
 
 func leavingPane(t *testing.T, base, sess, name, parent, program string) leftPane {
@@ -283,6 +284,67 @@ func TestAClosedAgentPaneLeavesNoIdlePrograms(t *testing.T) {
 		if strings.Contains(list, p.scope) {
 			t.Errorf("ASSERTION: doctor closed-panes lists %s, which left nothing:\n%s", p.scope, list)
 		}
+	}
+}
+
+// TestAnAgentPaneHasAMemoryLimit gives the panes that an agent opens a limit of
+// 96 MB, upgrades the daemon, and lets a program in one of them take 300 MB.
+// The system must end that program only. The pane and the log say so. A pane of
+// the person has no limit, and the same program runs on in it.
+//
+// It needs a user manager kept for tests, as TestPaneRunsInItsOwnScope does.
+//
+// Negative control: see NEGATIVE_CONTROLS.md, "A pane's own scope".
+func TestAnAgentPaneHasAMemoryLimit(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("systemd scopes are on Linux")
+	}
+	requireReal(t, "the scope holds the daemon's own pane processes")
+	ownUserManager(t)
+	base := t.TempDir()
+	t.Setenv(testknob.Env, testknob.Merge(os.Getenv(testknob.Env), "pane_scope=1"))
+	writeConfig(t, base, "[daemon]\nagent_memory_mb = 96\n")
+	startHandoffDaemon(t, base, "pane_scope=1")
+	const sess = "e2e-limit"
+	lead := leadPane(t, base, sess)
+
+	start := filepath.Join(base, "start")
+	take := "while ! [ -e " + start + " ]; do sleep 0.1; done; exec perl -e '$x=\"x\" x 300_000_000; substr($x,$_*4096,1)=\"y\" for 0..70000; sleep 600'"
+	child := leavingPane(t, base, sess, "child", lead, take)
+	person := leavingPane(t, base, sess, "person", "", take)
+	limitOf := func(p leftPane, file string) string {
+		raw, _ := os.ReadFile(fmt.Sprintf("/proc/%d/cgroup", p.left))
+		dir := strings.TrimPrefix(strings.TrimSpace(string(raw)), "0::")
+		raw, _ = os.ReadFile(filepath.Join("/sys/fs/cgroup", dir, file))
+		return strings.TrimSpace(string(raw))
+	}
+	waitUntil(t, "the pane of the agent has its limit", uiTimeout, func() (bool, string) {
+		ram, swap := limitOf(child, "memory.max"), limitOf(child, "memory.swap.max")
+		return ram == "100663296" && swap == "25165824", ram + " " + swap
+	})
+	if ram := limitOf(person, "memory.max"); ram != "max" {
+		t.Fatalf("ASSERTION: a pane of the person has a limit of %s", ram)
+	}
+	if _, out, err := daemonUpgrade(t, base, copyTuios(t)); err != nil {
+		t.Fatalf("daemon upgrade: %v\n%s", err, out)
+	}
+	if err := os.WriteFile(start, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	waitUntil(t, "the system ends the program", uiTimeout, func() (bool, string) { return !child.runs(), "" })
+	waitUntil(t, "the pane says why", uiTimeout, func() (bool, string) {
+		screen, _ := tuiosCLI(t, base, "capture-pane", "-s", sess, "-w", child.window)
+		return strings.Contains(strings.Join(strings.Fields(screen), " "), "this pane reached its memory limit of 96 MB"), screen
+	})
+	waitUntil(t, "the log says why", uiTimeout, func() (bool, string) {
+		raw, _ := os.ReadFile(daemonLogOf(t, base))
+		return strings.Contains(string(raw), "reached its memory limit of 96 MB"), string(raw)
+	})
+	if !person.runs() {
+		t.Error("ASSERTION: the program in the pane of the person ended")
+	}
+	if raw, _ := exec.Command("systemctl", "--user", "is-active", child.scope).Output(); strings.TrimSpace(string(raw)) != "active" {
+		t.Errorf("ASSERTION: the pane ended with the program: %s", raw)
 	}
 }
 

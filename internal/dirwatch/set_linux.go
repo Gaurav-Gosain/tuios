@@ -55,6 +55,12 @@ func NewContentSet(notify func(dir string)) (*Set, error) {
 	return newSet(notify, entryMask|unix.IN_CLOSE_WRITE)
 }
 
+// NewFileSet is NewSet for single files: Add takes a file, and a write to it is
+// reported as a change of it. It also works for the event files of a cgroup.
+func NewFileSet(notify func(file string)) (*Set, error) {
+	return newSet(notify, fileMask)
+}
+
 // AddFile starts watching the file at path for writes, in a content set.
 func (s *Set) AddFile(path string) error { return s.Add(filepath.Dir(path)) }
 

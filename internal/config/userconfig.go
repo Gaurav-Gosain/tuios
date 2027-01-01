@@ -463,6 +463,10 @@ type DaemonConfig struct {
 	// closes, for an agent that another agent started. Nil means on, the
 	// default. See internal/panescope.EndRest for what it leaves alone.
 	StopLeftovers *bool `toml:"stop_leftovers"`
+	// AgentMemoryMB is the most memory in MB that the pane of an agent can
+	// use when another agent started it. Zero is the default, 12288. Negative
+	// is no limit. See internal/panescope.Limit.
+	AgentMemoryMB int `toml:"agent_memory_mb"`
 	// PersistScrollback saves each pane's history with its session, and a
 	// restore after a daemon restart or a reboot shows it again above the new
 	// shell. Nil means on, the default. The files hold whatever the panes
@@ -519,6 +523,13 @@ type DaemonConfig struct {
 func (d DaemonConfig) ProgramResumeOn() bool {
 	return d.ResumePrograms == nil || *d.ResumePrograms
 }
+
+// AgentMemoryLimit is agent_memory_mb in bytes, 0 for no limit.
+func (d DaemonConfig) AgentMemoryLimit() uint64 {
+	return uint64(max(cmp.Or(d.AgentMemoryMB, defaultAgentMemoryMB), 0)) << 20
+}
+
+const defaultAgentMemoryMB = 12288
 
 // StopLeftoversOn reports whether the daemon stops what a closed agent pane
 // leaves. See DaemonConfig.StopLeftovers.
@@ -1577,6 +1588,7 @@ func defaultConfigBase() *UserConfig {
 			KeepAwake:                   KeepAwakeOff,
 			AgentDetectSeconds:          2,
 			AgentStallSeconds:           30,
+			AgentMemoryMB:               defaultAgentMemoryMB,
 			SubagentFadeSeconds:         60,
 			CleanupSeconds:              30,
 			PRPollSeconds:               60,

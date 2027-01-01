@@ -24,3 +24,5 @@ func mayHold(int) bool { return false }
 func endRest(int, func(string) (int, error), func(string, ...any)) func() { return func() {} }
 
 func left() []Left { return nil }
+
+func limit(int, uint64, func(uint64), func(string, ...any)) {}

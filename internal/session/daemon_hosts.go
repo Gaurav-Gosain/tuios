@@ -94,6 +94,7 @@ func (d *Daemon) applyUserConfig(cfg *config.UserConfig, byPerson bool) {
 	d.manager.SetDragAndDrop(cfg.Panes.DragAndDrop)
 	d.manager.SetProgramResume(cfg.Daemon.ProgramResumeOn())
 	d.manager.SetKeepLeftovers(!cfg.Daemon.StopLeftoversOn())
+	d.manager.SetAgentMemory(cfg.Daemon.AgentMemoryLimit())
 	d.manager.SetScrollbackLines(cfg.Appearance.ScrollbackLines)
 	d.manager.SetNewWindowInheritCwd(newWindowInheritCwd(cfg))
 	d.setups.waiting.Store(!d.setups.applyConfig(cfg.Worktree.Setup, cfg.Worktree.SetupAsync, byPerson))

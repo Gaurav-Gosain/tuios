@@ -55,6 +55,7 @@ func DaemonConfigFromUser(uc *config.UserConfig) *DaemonConfig {
 	cfg.ResumeAgents = uc.Daemon.ResumeAgents
 	cfg.ResumePrograms = uc.Daemon.ProgramResumeOn()
 	cfg.KeepLeftovers = !uc.Daemon.StopLeftoversOn()
+	cfg.AgentMemory = uc.Daemon.AgentMemoryLimit()
 	cfg.WindowSize = uc.Daemon.WindowSize
 	cfg.SingleClient = uc.Daemon.SingleClient
 	cfg.SSHAgent = uc.Daemon.SSHAgent

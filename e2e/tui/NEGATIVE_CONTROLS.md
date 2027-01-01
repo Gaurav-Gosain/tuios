@@ -6096,6 +6096,8 @@ serves or holds sessions stays. `TestStopLeftoversOffLeavesEveryProgram` turns
 `daemon.stop_leftovers` off, and an idle program must stay. Both have the same
 gate. `TestServesFor` in `internal/panescope` holds the check for a TCP listener
 and for a client outside the pane. It runs everywhere on Linux.
+`TestAnAgentPaneHasAMemoryLimit` gives the panes that an agent opens 96 MB. It
+upgrades the daemon, and then a program takes 300 MB. It has the same gate.
 
 The gated tests run in a container with a systemd user manager of its own. To
 make one:
@@ -6116,7 +6118,7 @@ podman exec -u tester -e XDG_RUNTIME_DIR=/run/user/1000 scope-test \
   systemd-run --user --pipe --wait --collect -p WorkingDirectory=/src/e2e/tui \
   -E TUIOS_E2E=1 -E TUIOS_E2E_OWN_USER_MANAGER=1 -E TUIOS_E2E_BIN=/src/out/tuios \
   -E XDG_RUNTIME_DIR=/run/user/1000 -E TMPDIR=/home/tester \
-  /src/out/e2e.test -test.v -test.run 'Scope$|ManagerIsSilent$|ClosedAgentPane|StopLeftovers'
+  /src/out/e2e.test -test.v -test.run 'Scope$|ManagerIsSilent$|ClosedAgentPane|StopLeftovers|MemoryLimit'
 podman stop scope-test
 ```
 
@@ -6136,6 +6138,12 @@ podman stop scope-test
 | A daemon without sessions stays | `daemonsIn`: the daemon that answered is not noted | the same ("the daemon stops (tuios)") | **caught** |
 | A job that still works is stopped | `keepFor`: the comparison of the work cut | the same ("the log says why it leaves a program: they still work") | **caught** |
 | The option does nothing | `restOfChild`: the test of `KeepLeftovers` cut | `TestStopLeftoversOffLeavesEveryProgram` ("the program ended with daemon.stop_leftovers off") | **caught** |
+| The pane of an agent gets no limit | `AddDaemonWindowWith`: the `limitChild` call cut | `TestAnAgentPaneHasAMemoryLimit` ("the pane of the agent has its limit") | **caught** |
+| The limit does not count swap | `limitBody`: `MemorySwapMax` cut | the same ("the pane of the agent has its limit") | **caught** |
+| A pane of the person gets a limit | `childPTY`: the tests of `AgentLink` and `StartedBy` cut | the same ("a pane of the person has a limit of 100663296") | **caught** |
+| A limit is not watched after a live upgrade | `handoff_adopt.go`: the `limitChild` call cut | the same ("the pane says why") | **caught** |
+| The pane does not say why | `limitChild`: the notice cut | the same ("the pane says why") | **caught** |
+| The log does not say why | `limitChild`: the log line cut | the same ("the log says why") | **caught** |
 | A closed pane does not end the wait | `runAgentProto`: the wait does not end with the context | `TestAClosedPaneStartsNoAgent` ("the closed pane still opened a conversation") | **caught** |
 
 ## The OOM score of the daemon
