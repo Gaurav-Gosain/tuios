@@ -397,6 +397,9 @@ func (w *Window) LoadSearchHistory() {
 		fetch := r.fetch
 		stop := !r.known || r.localEpoch != span.local || pageIndex(r.daemonBase) > idx || fetch == nil || time.Since(r.failed[idx]) < historyRetry
 		cached := r.holdsLocked(idx, span)
+		if cached {
+			r.touchLocked(idx)
+		}
 		req := pageRequest{
 			wantedPage: wantedPage{idx: idx, local: span.local, generation: generation + r.snapshots},
 			gen:        r.gen, drops: r.drops,

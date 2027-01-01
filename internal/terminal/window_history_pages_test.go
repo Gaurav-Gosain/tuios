@@ -192,3 +192,26 @@ func TestPaneTextRowsAskForDaemonHistory(t *testing.T) {
 		t.Fatalf("%d rows, want 38", n)
 	}
 }
+
+func TestSearchKeepsNewestCachedPage(t *testing.T) {
+	w, _ := windowWithDaemonHistory(t, (maxHistoryPages+2)*historyPageLines)
+	span := w.remoteLines()
+	last := pageIndex(span.first + int64(span.n) - 1)
+	i := int(last*historyPageLines - span.first)
+	r := w.remote.Load()
+	for _, idx := range []int64{last, pageIndex(span.first), pageIndex(span.first) + 1} {
+		req := pageRequest{wantedPage: wantedPage{idx: idx, local: span.local}, gen: r.gen, drops: r.drops}
+		if !w.readHistoryPage(r, r.fetch, req) {
+			t.Fatalf("Could not load page %d", idx)
+		}
+	}
+	w.LoadSearchHistory()
+	var found bool
+	w.ScrollbackRows(i, i+1, func(_ int, line uv.Line) bool {
+		found = line != nil
+		return true
+	})
+	if !found {
+		t.Fatalf("The search evicted row %d from the newest page", i)
+	}
+}
