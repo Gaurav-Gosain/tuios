@@ -505,6 +505,7 @@ func TestParityNumbers(t *testing.T) {
 		}
 		want := "Hide the focused pane"
 		if restore {
+			p.current().Focus.Set(p.data().Minimized[0].ID)
 			want = "Restore all hidden panes"
 		}
 		p.check(parityRow{id, fmt.Sprintf("%d minimized", len(p.data().Minimized)), "", want, func() bool {
@@ -517,9 +518,13 @@ func TestParityNumbers(t *testing.T) {
 	for n := 9; n > 0; n-- {
 		for len(p.data().Minimized) < n {
 			count := len(p.data().Minimized)
-			p.arrange("minimize", "", func() bool { return len(p.data().Minimized) > count })
+			p.arrange("minimize", "", func() bool {
+				d := p.data()
+				return len(d.Minimized) > count && !slices.ContainsFunc(d.Minimized, func(x proto.Pane) bool { return slices.Contains(p.current().Panes.Peek(), x.ID) })
+			})
 		}
 		id := p.data().Minimized[n-1].ID
+		p.current().Focus.Set(p.data().Minimized[0].ID)
 		p.check(parityRow{"minimize_prefix_restore_" + strconv.Itoa(n), fmt.Sprintf("%d minimized", n), "", fmt.Sprintf("Restore minimized pane %d", n), func() bool { return slices.Contains(p.current().Panes.Peek(), id) }})
 	}
 }

@@ -288,9 +288,10 @@ func (sh *Handlers) register(r *Registry) {
 		r.Handle(arrange("mode", func(p *proto.ArrangeParams) { p.Mode = mode }), id)
 	}
 	for id, op := range map[string]string{"layout.next": "next", "layout.tiling": "tiling", "layout.rotate": "rotate",
-		"layout.equalize": "equalize", "layout.float": "float", "minimize_window": "minimize", "restore_all": "restore"} {
+		"layout.equalize": "equalize", "layout.float": "float", "minimize_window": "minimize"} {
 		r.Handle(arrange(op, nil), id)
 	}
+	r.Handle(arrange("restore", func(p *proto.ArrangeParams) { p.Pane = "" }), "restore_all")
 	for _, id := range []string{"layout.master.position", "layout.master.add", "layout.master.remove", "layout.master.swap",
 		"layout.scroll.width", "layout.scroll.max", "layout.scroll.consume", "layout.scroll.expel",
 		"layout.scroll.moveLeft", "layout.scroll.moveRight"} {

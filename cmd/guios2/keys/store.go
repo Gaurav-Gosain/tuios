@@ -119,12 +119,15 @@ func StoreActions(r *Router, st *store.Store) {
 	r.Handle(session(-1), "prev_session")
 	for name, op := range arrangeOps {
 		r.Handle(with(func(s *store.Session, f string) {
+			if op == "restore" {
+				f = ""
+			}
 			st.Arrange(proto.ArrangeParams{Session: s.ID, Op: op, Pane: f})
 		}), name)
 	}
 	for n := 1; n <= 9; n++ {
-		r.Handle(with(func(s *store.Session, f string) {
-			st.Arrange(proto.ArrangeParams{Session: s.ID, Op: "restore", Pane: f, Delta: n})
+		r.Handle(with(func(s *store.Session, _ string) {
+			st.Arrange(proto.ArrangeParams{Session: s.ID, Op: "restore", Delta: n})
 		}), "minimize_prefix_restore_"+strconv.Itoa(n))
 	}
 	snap := func(what, where string) func(Action) {
