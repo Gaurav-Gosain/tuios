@@ -56,13 +56,7 @@ func (d *Daemon) verbOpenHostConnection(cs *connState, params json.RawMessage) (
 		return nil, hostConnectionError(p.Host, err)
 	}
 
-	var report federation.HostReport
-	for _, r := range d.federation.Reports(ctx) {
-		if r.Host == p.Host {
-			report = r
-			break
-		}
-	}
+	report, _ := d.federation.Report(p.Host)
 
 	LogBasic("Client %s connected through to host %s", cs.clientID, p.Host)
 	cs.abandon = func() { _ = conn.Close() }
