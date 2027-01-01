@@ -204,10 +204,15 @@ type resumeRig struct {
 
 func newResumeRig(t *testing.T, hold time.Duration) *resumeRig {
 	t.Helper()
+	return newKeyRig(t, hold, "")
+}
+
+func newKeyRig(t *testing.T, hold time.Duration, options string) *resumeRig {
+	t.Helper()
 	d := startFakeDaemon(t)
 	s := newSigner(t)
 	keys := filepath.Join(t.TempDir(), "authorized_keys")
-	if err := os.WriteFile(keys, []byte(keyLine("", s)), 0o600); err != nil {
+	if err := os.WriteFile(keys, []byte(keyLine(options, s)), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	slog := &logLines{}
@@ -331,9 +336,18 @@ func TestLinkStreamOutlivesAnOutage(t *testing.T) {
 // be a new session with a new stream: the daemon must see one link
 // connection only.
 func TestLinkMovesFromTCPToQUIC(t *testing.T) {
+	t.Run("link", func(t *testing.T) {
+		linkMovesToQUIC(t, trpclient.Options{LinkResume: true, PreferQUIC: true})
+	})
+	t.Run("link later", func(t *testing.T) { linkMovesToQUIC(t, trpclient.Options{MayLink: true}) })
+}
+
+func linkMovesToQUIC(t *testing.T, o trpclient.Options) {
 	r := newResumeRig(t, 0)
 	r.relay.blockUDP.Store(true)
-	c := r.dial(t, trpclient.Options{LinkResume: true, PreferQUIC: true, UpgradeAfter: 200 * time.Millisecond})
+	o.UpgradeAfter = 200 * time.Millisecond
+	c := r.dial(t, o)
+	c.BecomeLink()
 	if k := c.Kind(); k != "tcp" {
 		t.Fatalf("the first connection is %s, want tcp while UDP is blocked", k)
 	}

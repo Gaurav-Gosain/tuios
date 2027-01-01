@@ -72,6 +72,8 @@ type Options struct {
 	// streams then go on across the change of connection. A host link sets
 	// it.
 	LinkResume bool
+	// MayLink makes the client able to become a host link later (BecomeLink).
+	MayLink bool
 	// PreferQUIC makes a client that connected over TCP try QUIC again in the
 	// background, and move the session to QUIC when it works. TCP cannot
 	// outlive a change of network path, QUIC can.
@@ -129,6 +131,7 @@ type Client struct {
 	ctx    context.Context
 	cancel context.CancelFunc
 	name   string
+	link   atomic.Bool
 
 	mu     sync.Mutex
 	conn   transport.Conn
@@ -184,6 +187,7 @@ func Dial(ctx context.Context, opts Options) (*Client, error) {
 		links:    map[*linkresume.Conn]struct{}{},
 		cleanup:  func() {},
 	}
+	c.link.Store(opts.LinkResume)
 	if c.interval == 0 {
 		c.interval = opts.Beat
 	}
@@ -342,7 +346,7 @@ func (c *Client) establish(ctx context.Context, conn transport.Conn) error {
 	if c.opts.StateSync {
 		caps |= session.CapStateSync
 	}
-	if c.opts.LinkResume {
+	if c.opts.LinkResume || c.opts.MayLink {
 		caps |= linkresume.Cap
 	}
 	if c.opts.HostAttach {
@@ -369,7 +373,7 @@ func (c *Client) establish(ctx context.Context, conn transport.Conn) error {
 		return err
 	}
 	lostSession := token != nil && !cs.Resumed
-	if lostSession && c.opts.LinkResume {
+	if lostSession && c.link.Load() {
 		_ = conn.CloseWithError(session.CodeOK, "")
 		return ErrSessionLost
 	}
@@ -406,7 +410,7 @@ func (c *Client) establish(ctx context.Context, conn transport.Conn) error {
 	}
 	c.opts.Logf("trp: connected to %s over %s%s, %s", c.name, conn.Kind(), c.pathText(conn), how)
 	c.tellPath()
-	if c.opts.PreferQUIC && conn.Kind() == transport.KindTCP && !c.dialer.NoQUIC {
+	if c.prefersQUIC(conn) {
 		go c.upgrade(conn)
 	}
 	go c.readControl(ctl)
@@ -431,6 +435,28 @@ func (c *Client) establish(ctx context.Context, conn transport.Conn) error {
 		b.connected(conn)
 	}
 	return nil
+}
+
+func (c *Client) prefersQUIC(conn transport.Conn) bool {
+	return (c.opts.PreferQUIC || c.opts.MayLink && c.link.Load()) && conn.Kind() == transport.KindTCP && !c.dialer.NoQUIC
+}
+
+// BecomeLink makes a client with MayLink work as one with LinkResume and
+// PreferQUIC from now on, on the connection that it has. A device learns that
+// its key may open host link streams only when the server refuses it another
+// stream, and needs no second connection then.
+func (c *Client) BecomeLink() {
+	c.connMu.Lock()
+	defer c.connMu.Unlock()
+	if !c.opts.MayLink || c.link.Swap(true) {
+		return
+	}
+	c.mu.Lock()
+	conn := c.conn
+	c.mu.Unlock()
+	if c.prefersQUIC(conn) {
+		go c.upgrade(conn)
+	}
 }
 
 func (c *Client) stateSyncOn() bool {
@@ -460,7 +486,7 @@ func (c *Client) supervise() {
 			c.fail(pe)
 			return
 		}
-		if c.opts.Once || c.opts.LinkResume && !c.linkResume() {
+		if c.opts.Once || c.link.Load() && !c.linkResume() {
 			_ = conn.CloseWithError(session.CodeOK, "")
 			if why == nil {
 				why = errors.New("the server closed the connection")
@@ -495,7 +521,7 @@ func (c *Client) supervise() {
 				return
 			}
 			wait := min(time.Duration(50<<min(try, 6))*time.Millisecond, 2*time.Second)
-			if c.opts.LinkResume && c.Down() > slowRetryAfter {
+			if c.link.Load() && c.Down() > slowRetryAfter {
 				wait = slowRetry
 			}
 			wait += time.Duration(rand.Int64N(int64(wait / 4)))

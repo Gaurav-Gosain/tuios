@@ -102,7 +102,7 @@ func allOf(err, target error) bool {
 }
 
 func (r *trpWays) client(ctx context.Context, link bool) (*trpclient.Client, error) {
-	return trpclient.Dial(ctx, trpclient.Options{Addr: r.cfg.Addrs[0], Dial: r.dial, Pin: r.cfg.Pin, Signers: []ssh.Signer{r.cfg.Key}, Build: r.cfg.ClientVersion, LinkResume: link, PreferQUIC: link, Beat: trpBeat})
+	return trpclient.Dial(ctx, trpclient.Options{Addr: r.cfg.Addrs[0], Dial: r.dial, Pin: r.cfg.Pin, Signers: []ssh.Signer{r.cfg.Key}, Build: r.cfg.ClientVersion, LinkResume: link, MayLink: !link, PreferQUIC: link, Beat: trpBeat})
 }
 
 const (
@@ -192,22 +192,34 @@ func DialTRP(ctx context.Context, cfg TRPConfig) (daemonclient.Transport, string
 	if err == nil {
 		return &DirectTRP{Client: c, way: r.w}, addr, nil
 	}
-	_ = c.Close()
 	if refused, ok := errors.AsType[*trpclient.StreamRefusedError](err); !ok || !refused.Key() {
+		_ = c.Close()
 		return nil, addr, &HelloError{err}
 	}
-	l, err := newTRPLink(cfg, r)
+	c.BecomeLink()
+	l, err := newTRPLink(cfg, r, c)
 	if err != nil {
+		_ = c.Close()
 		return nil, addr, err
 	}
-	if err := sayHello(ctx, l, cfg.ClientVersion); err != nil {
-		if st := l.Status(); st.State == daemonclient.TransportDown || st.Detail != "" {
-			err = errors.New(st.Text + " " + st.Detail)
-		}
+	if err := l.answered(ctx); err != nil {
 		_ = l.Close()
 		return nil, addr, &HelloError{err}
 	}
 	return l, l.Addr(), nil
+}
+
+func (t *TRPLink) answered(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, trpHelloWait)
+	defer cancel()
+	if t.mgr.SettledReport(ctx, linkHostName).Up() {
+		return nil
+	}
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	st := t.Status()
+	return errors.New(st.Text + " " + st.Detail)
 }
 
 func sayHello(ctx context.Context, t daemonclient.Transport, version string) error {
@@ -239,17 +251,22 @@ type TRPLink struct {
 	rest atomic.Bool
 }
 
-func newTRPLink(cfg TRPConfig, r *trpWays) (*TRPLink, error) {
+func newTRPLink(cfg TRPConfig, r *trpWays, first *trpclient.Client) (*TRPLink, error) {
 	t := &TRPLink{kick: make(chan struct{}, 1)}
+	var have atomic.Pointer[trpclient.Client]
+	have.Store(first)
 	logf := cfg.Log
 	if logf == nil {
 		logf = func(format string, args ...any) { log.Printf("link: "+format, args...) }
 	}
 	l, err := startLink(federation.Host{Addr: r.w.order()[0], Transport: federation.TransportTRP}, r.w, federation.Options{
 		DialStreams: func(ctx context.Context, _ federation.Host) (federation.StreamLink, error) {
-			c, err := r.client(ctx, true)
-			if err != nil {
-				return nil, err
+			c := have.Swap(nil)
+			if c == nil {
+				var err error
+				if c, err = r.client(ctx, true); err != nil {
+					return nil, err
+				}
 			}
 			t.cur.Store(c)
 			go r.better(c, t.kick, logf)

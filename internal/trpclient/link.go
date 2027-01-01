@@ -160,7 +160,7 @@ func DialLink(ctx context.Context, h federation.Host) (federation.StreamLink, er
 func (c *Client) linkResume() bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return c.opts.LinkResume && c.caps&linkresume.Cap != 0
+	return c.link.Load() && c.caps&linkresume.Cap != 0
 }
 
 func newStreamID() string {

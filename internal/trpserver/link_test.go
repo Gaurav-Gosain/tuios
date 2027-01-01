@@ -39,6 +39,7 @@ type fakeDaemon struct {
 
 	silent    atomic.Bool
 	serveMain func(net.Conn)
+	serveLink func(net.Conn, *bufio.Reader)
 }
 
 func startFakeDaemon(t *testing.T) *fakeDaemon {
@@ -97,6 +98,13 @@ func startFakeDaemon(t *testing.T) *fakeDaemon {
 				_ = jsonx.Unmarshal(line, &req)
 				d.peers <- req.Params
 				_, _ = io.WriteString(c, `{"id":0,"result":{}}`+"\n")
+				d.mu.Lock()
+				serve := d.serveLink
+				d.mu.Unlock()
+				if serve != nil {
+					serve(c, br)
+					return
+				}
 				_, _ = io.Copy(c, br)
 			}()
 		}
