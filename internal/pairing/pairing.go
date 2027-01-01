@@ -20,6 +20,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/hostsetup"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/Gaurav-Gosain/tuios/internal/testknob"
 )
 
@@ -47,7 +48,7 @@ func Earlier(device, fp string, hosts map[string]config.HostConfig, keysPath str
 		if len(tables) > 1 {
 			return name, false
 		}
-		lines := slices.DeleteFunc(slices.Clone(all), func(k hostsetup.PinnedKey) bool { return !strings.EqualFold(k.Name, name) })
+		lines := sortx.DeleteFunc(slices.Clone(all), func(k hostsetup.PinnedKey) bool { return !strings.EqualFold(k.Name, name) })
 		if slices.ContainsFunc(lines, func(k hostsetup.PinnedKey) bool { return k.Pair == "" }) {
 			return name, false
 		}

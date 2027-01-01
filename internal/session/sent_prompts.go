@@ -13,6 +13,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/agentproto"
 	"github.com/Gaurav-Gosain/tuios/internal/invisible"
 	"github.com/Gaurav-Gosain/tuios/internal/lazyre"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 	"github.com/Gaurav-Gosain/tuios/internal/transcriptview"
 )
 
@@ -76,7 +77,7 @@ func (s *sentPrompts) add(p sentPrompt) {
 	for i > 0 && n != 0 && !s.list[i-1].Expired && promptNumber(s.list[i-1].ID) > n {
 		i--
 	}
-	s.list = slices.Insert(s.list, i, &p)
+	s.list = sortx.Insert(s.list, i, &p)
 	oldest := len(s.list) - sentPromptsKept - 1
 	if oldest < 0 || s.list[oldest].Expired {
 		return
@@ -100,7 +101,7 @@ func (s *sentPrompts) pin(p sentPrompt) {
 		return
 	}
 	p.Pinned, p.Expired = true, true
-	s.list = slices.Insert(s.list, 0, &p)
+	s.list = sortx.Insert(s.list, 0, &p)
 }
 
 func (s *sentPrompts) update(id string, f func(*sentPrompt)) {

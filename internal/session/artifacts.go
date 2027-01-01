@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 // The kinds of artifact.
@@ -158,7 +159,7 @@ func (d *Daemon) verbArtifactList(cs *connState, params json.RawMessage) (any, *
 	}
 	d.artifacts.mu.Unlock()
 	hold := func(own string, deny func(why string) *verbError) *verbError {
-		recs = slices.DeleteFunc(recs, func(r artifactRec) bool { return !d.artifactInScope(own, &r) })
+		recs = sortx.DeleteFunc(recs, func(r artifactRec) bool { return !d.artifactInScope(own, &r) })
 		if len(recs) > 0 {
 			return nil
 		}

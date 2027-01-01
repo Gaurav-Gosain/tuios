@@ -12,6 +12,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/federation"
 	"github.com/Gaurav-Gosain/tuios/internal/integration"
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 // CrewMap is the view of one machine. Window IDs are local to that machine.
@@ -393,7 +394,7 @@ func (d *Daemon) crewSnapshot(cs *connState, single *Session) CrewMap {
 		case person:
 			events = s.crew.snapshot()
 			if !mail {
-				events = slices.DeleteFunc(events, func(e CrewEvent) bool {
+				events = sortx.DeleteFunc(events, func(e CrewEvent) bool {
 					return e.Kind == "mail" || e.Kind == "question" || e.Kind == "answer"
 				})
 			}

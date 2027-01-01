@@ -3,6 +3,8 @@ package session
 import (
 	"slices"
 	"strings"
+
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
 const uncertainPrompt = "The previous version may have sent a Codex prompt. Check the conversation before you send it again."
@@ -53,7 +55,7 @@ func (a *attentionStore) fillWarningsLocked() {
 
 func (a *attentionStore) forgetWarningsLocked(session, window string) {
 	n := len(a.pendingWarnings)
-	a.pendingWarnings = slices.DeleteFunc(a.pendingWarnings, func(it AttentionItem) bool {
+	a.pendingWarnings = sortx.DeleteFunc(a.pendingWarnings, func(it AttentionItem) bool {
 		return it.Session == session && (window == "" || it.Window == window)
 	})
 	if n != len(a.pendingWarnings) {

@@ -1247,7 +1247,7 @@ func (m *OS) openInbox(filter, focus string, probe bool) {
 	if m.hasResumeLead() {
 		m.foreignSessionReplan = true
 	}
-	m.Notifications = slices.DeleteFunc(m.Notifications, func(n Notification) bool {
+	m.Notifications = sortx.DeleteFunc(m.Notifications, func(n Notification) bool {
 		return n.Target != nil && n.Target.inboxHint
 	})
 	m.staleRights()

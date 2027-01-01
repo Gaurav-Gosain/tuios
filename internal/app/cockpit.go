@@ -401,7 +401,7 @@ func (m *OS) lostInboxItem(before []ckRow) bool {
 		}
 		return true
 	}
-	left := slices.DeleteFunc(slices.Clone(old.batch), func(it session.AttentionItem) bool {
+	left := sortx.DeleteFunc(slices.Clone(old.batch), func(it session.AttentionItem) bool {
 		return ck.closing[it.ID] && m.inboxIndex(it.ID) < 0
 	})
 	switch len(left) {

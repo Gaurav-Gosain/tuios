@@ -1,6 +1,10 @@
 package session
 
-import "slices"
+import (
+	"slices"
+
+	"github.com/Gaurav-Gosain/tuios/internal/sortx"
+)
 
 func (o *hostOutbox) prepareNews() bool {
 	if o == nil {
@@ -21,7 +25,7 @@ func (o *hostOutbox) prepareNews() bool {
 		e := &entries[i]
 		relay := *e.News
 		lead := e.newsLead()
-		relay.Facts = slices.DeleteFunc(slices.Clone(relay.Facts), func(f newsFact) bool {
+		relay.Facts = sortx.DeleteFunc(slices.Clone(relay.Facts), func(f newsFact) bool {
 			if f.State == AgentStateNone {
 				return false
 			}
