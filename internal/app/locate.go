@@ -1,14 +1,11 @@
 package app
 
 import (
-	"bufio"
 	"context"
 	"errors"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -29,9 +26,7 @@ const overlayKindLocate = "locate"
 const LocateCommand = "Locate"
 
 const (
-	locateMaxHits     = 10000
-	locatePreviewMax  = 2 << 20
-	locateLineReadMax = 64 << 10
+	locatePreviewMax = 2 << 20
 )
 
 type locateRow struct {
@@ -93,18 +88,9 @@ func (f *locateFinder) load(cwd, hit string) (p locatePreview, ok bool) {
 	return p, true
 }
 
-type locateFed struct {
-	mu    sync.Mutex
-	hits  []locate.Hit
-	done  bool
-	exit  string
-	full  bool
-	nudge chan struct{}
-}
-
 type locateFedMsg struct {
 	gen  uint64
-	feed *locateFed
+	feed *locate.Feed
 }
 
 type locatePreviewMsg struct {
@@ -182,109 +168,18 @@ func (m *OS) RunLocate(line, dir string) tea.Cmd {
 	m.raiseOverlay(overlayKindLocate)
 	ctx, cancel := context.WithCancel(context.Background())
 	l.cancel = cancel
-	feed := &locateFed{nudge: make(chan struct{}, 1)}
-	go feed.run(ctx, cancel, line, dir)
-	return m.listenLocate(l.gen, feed)
+	return m.listenLocate(l.gen, locate.Run(ctx, line, dir))
 }
 
-func (m *OS) listenLocate(gen uint64, feed *locateFed) tea.Cmd {
+func (m *OS) listenLocate(gen uint64, feed *locate.Feed) tea.Cmd {
 	stop := m.stopSignal()
 	return func() tea.Msg {
 		select {
-		case <-feed.nudge:
+		case <-feed.More():
 		case <-stop:
 			return nil
 		}
 		return locateFedMsg{gen: gen, feed: feed}
-	}
-}
-
-func (f *locateFed) run(ctx context.Context, cancel context.CancelFunc, line, dir string) {
-	defer cancel()
-	var cmd *exec.Cmd
-	if runtime.GOOS == "windows" {
-		cmd = exec.CommandContext(ctx, "cmd", "/C", line)
-	} else {
-		cmd = exec.CommandContext(ctx, "/bin/sh", "-c", line)
-	}
-	cmd.Dir = dir
-	pr, pw, err := os.Pipe()
-	if err != nil {
-		f.finish(err.Error(), false)
-		return
-	}
-	cmd.Stdout, cmd.Stderr = pw, pw
-	err = cmd.Start()
-	_ = pw.Close()
-	if err != nil {
-		_ = pr.Close()
-		f.finish("did not start", false)
-		return
-	}
-	full := f.read(pr, cancel)
-	_ = pr.Close()
-	err = cmd.Wait()
-	exit := ""
-	var ee *exec.ExitError
-	switch {
-	case full:
-	case errors.As(err, &ee):
-		exit = "exit " + strconv.Itoa(ee.ExitCode())
-	case err != nil:
-		exit = err.Error()
-	}
-	f.finish(exit, full)
-}
-
-func (f *locateFed) read(r io.Reader, cancel context.CancelFunc) (full bool) {
-	br := bufio.NewReaderSize(r, 32<<10)
-	var p locate.Parser
-	count := 0
-	for {
-		line, err := readLocateLine(br)
-		if h, ok := p.Feed(line); ok {
-			f.mu.Lock()
-			f.hits = append(f.hits, h)
-			f.mu.Unlock()
-			f.poke()
-			if count++; count >= locateMaxHits {
-				cancel()
-				return true
-			}
-		}
-		if err != nil {
-			return false
-		}
-	}
-}
-
-func readLocateLine(br *bufio.Reader) (string, error) {
-	var sb strings.Builder
-	for {
-		chunk, isPrefix, err := br.ReadLine()
-		if sb.Len() < locateLineReadMax {
-			sb.Write(chunk)
-		}
-		if err != nil {
-			return sb.String(), err
-		}
-		if !isPrefix {
-			return sb.String(), nil
-		}
-	}
-}
-
-func (f *locateFed) finish(exit string, full bool) {
-	f.mu.Lock()
-	f.done, f.exit, f.full = true, exit, full
-	f.mu.Unlock()
-	f.poke()
-}
-
-func (f *locateFed) poke() {
-	select {
-	case f.nudge <- struct{}{}:
-	default:
 	}
 }
 
@@ -294,10 +189,7 @@ func (m *OS) locateFed(msg locateFedMsg) tea.Cmd {
 		return nil
 	}
 	f := msg.feed
-	f.mu.Lock()
-	hits, done, exit, full := f.hits, f.done, f.exit, f.full
-	f.hits = nil
-	f.mu.Unlock()
+	hits, done, exit, full := f.Take()
 	m.addLocateHits(hits)
 	if done {
 		l.running, l.exit, l.cancel = false, exit, nil
@@ -313,7 +205,7 @@ func (m *OS) addLocateHits(hits []locate.Hit) {
 		l.seen = map[string]bool{}
 	}
 	for _, h := range hits {
-		if len(l.rows) >= locateMaxHits {
+		if len(l.rows) >= locate.MaxHits {
 			l.full = true
 			break
 		}

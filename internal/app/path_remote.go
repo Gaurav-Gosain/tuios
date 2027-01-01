@@ -16,6 +16,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
+	"github.com/Gaurav-Gosain/tuios/internal/faropen"
 	"github.com/Gaurav-Gosain/tuios/internal/fileops"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
@@ -399,33 +400,22 @@ func (m *OS) pathAction(host, p string, line int, act pathAct) tea.Cmd {
 }
 
 func (m *OS) systemOpenGuard(name string, dir bool, perm uint32) string {
-	if m.filesRules().Remote.OpenPrograms {
-		return ""
-	}
-	if !dir && perm&0o111 != 0 || config.IsProgramName(name) {
-		return printableTitle(name) + " can run as a program. tuios does not open programs or scripts with the system app. Turn on files.remote.open_programs to allow it."
-	}
-	return ""
+	return faropen.ProgramNote(name, dir, perm, m.filesRules())
 }
 
-func openTypeKey(name string) string { return strings.ToLower(path.Ext(name)) }
-
 func (m *OS) askOpenType(ask farOpenAsk) tea.Cmd {
-	key := openTypeKey(ask.name)
+	key := faropen.TypeOf(ask.name)
 	if ask.dir || m.openTypesOK[key] || m.filesRules().Remote.OpenTypeAllowed(ask.name) {
 		m.runFarAsk(ask)
 		return m.TakeSidebarCmd()
 	}
 	ask.typeAsk = true
-	what := "this type of file"
-	if key != "" {
-		what = key + " files"
-	}
-	open := "Open " + printableTitle(ask.name)
+	copied := ""
 	if ask.host != "" {
-		open = "Open a " + m.farCopyWord() + " of " + printableTitle(ask.name)
+		copied = m.farCopyWord()
 	}
-	m.offerFarOpen(ask, open+" with the system app? Click to open it. tuios asks once for "+what+".")
+	question, why := faropen.TypeAsk(ask.name, copied)
+	m.offerFarOpen(ask, question+" Click to open it. "+why)
 	return nil
 }
 
