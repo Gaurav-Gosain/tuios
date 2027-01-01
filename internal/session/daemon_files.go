@@ -27,20 +27,43 @@ func (d *Daemon) handleReadDir(cs *connState, msg *Message) error {
 			Dir: payload.Dir, Err: "There is no folder to show.",
 		})
 	}
-	if host := d.windowHost(sessionID, payload.WindowID); host != "" {
-		return d.reply(cs, msg, MsgDirListing, d.remoteListing(host, dir, payload.Max))
+	host := d.windowHost(sessionID, payload.WindowID)
+	if host == "" {
+		dir = pathroot.ExpandHome(dir)
+		if verr := d.checkLinkRead(cs, dir); verr != nil {
+			return d.reply(cs, msg, MsgDirListing, &DirListingPayload{Dir: payload.Dir, Err: verr.Message})
+		}
 	}
-	dir = pathroot.ExpandHome(dir)
-
-	if verr := d.checkLinkRead(cs, dir); verr != nil {
-		return d.reply(cs, msg, MsgDirListing, &DirListingPayload{Dir: payload.Dir, Err: verr.Message})
+	list := func() error {
+		if host != "" {
+			return d.reply(cs, msg, MsgDirListing, d.remoteListing(host, dir, payload.Max))
+		}
+		out := listDir(dir, payload.Max)
+		if spoofCheckWanted(payload) {
+			out.Spoofed = d.paneIsSpoofed(sessionID, payload.WindowID, dir)
+		}
+		return d.reply(cs, msg, MsgDirListing, out)
 	}
-	out := listDir(dir, payload.Max)
-	if spoofCheckWanted(payload) {
-		out.Spoofed = d.paneIsSpoofed(sessionID, payload.WindowID, dir)
+	if cs.listings.Add(1) > listingsTogether || msg.ReqID == 0 || !d.requests.tryEnter() {
+		defer cs.listings.Add(-1)
+		return list()
 	}
-	return d.reply(cs, msg, MsgDirListing, out)
+	finished := func() {
+		d.requests.leave()
+		cs.listings.Add(-1)
+	}
+	if !d.goTracked(func() {
+		defer finished()
+		if err := list(); err != nil {
+			debugLog("[DAEMON] listing reply for %s: %v", cs.clientID, err)
+		}
+	}) {
+		finished()
+	}
+	return nil
 }
+
+const listingsTogether = 32
 
 func spoofCheckWanted(p ReadDirPayload) bool {
 	return !p.Pinned && p.WindowID != ""

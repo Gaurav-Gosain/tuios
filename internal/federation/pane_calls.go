@@ -19,7 +19,7 @@ const (
 
 func isPaneCall(verb string) bool {
 	switch verb {
-	case "resize-pane", "close-pane", "pane-agent", "pane-cwd", "pane-ports":
+	case "resize-pane", "close-pane", "pane-agent", "pane-cwd", "pane-ports", "read-dir":
 		return true
 	}
 	return false

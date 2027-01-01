@@ -388,6 +388,8 @@ type connState struct {
 
 	pushOrigin string
 
+	listings atomic.Int32
+
 	mu               sync.Mutex
 	sessionID        string
 	sessionName      string
