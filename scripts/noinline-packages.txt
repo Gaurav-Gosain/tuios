@@ -23,6 +23,8 @@ path
 path/filepath
 internal/filepathlite
 net
+# Wrappers around one system call each, which costs far more than the call.
+golang.org/x/sys/unix
 # Share the formatting code used to construct errors and command output.
 fmt
 # Share context helpers and number conversion. Keep time inlined.

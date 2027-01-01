@@ -25,6 +25,8 @@ const startTimeout = 15 * time.Second
 
 // Ask is a file or a folder of the machine Host that the person wants to open.
 type Ask struct {
+	_ [0]func()
+
 	Host, Path, Name string
 	// Dir marks a folder. Big tells that the person agreed to a large copy.
 	Dir, Big bool

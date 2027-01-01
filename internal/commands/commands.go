@@ -49,6 +49,8 @@ type Facts struct {
 
 // Command is one row of the table.
 type Command struct {
+	_ [0]func()
+
 	// ID is the row's own name. It is the action, except for the rows that
 	// share an action or have none.
 	ID string
