@@ -246,6 +246,9 @@ func CopyWord(files config.FilesConfig) string {
 // Finish makes the copy of a job that ended ready to open and returns its path.
 // note says why it is not ready.
 func Finish(job Job, readOnly bool) (at, note string) {
+	if err := openedcopy.KeepLinksInside(job.Place.Path); err != nil {
+		return "", "The copy of " + printable(job.Ask.Name) + " has a link that leads out of it. Nothing was opened."
+	}
 	if err := openedcopy.SetReadOnly(job.Place.Path, readOnly); err != nil {
 		return "", "tuios could not make the copy of " + printable(job.Ask.Name) + " read-only. Nothing was opened."
 	}
