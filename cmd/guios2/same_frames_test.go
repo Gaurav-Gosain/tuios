@@ -50,6 +50,16 @@ func sameFrames(t *testing.T, dir string, dark bool) {
 	panes := func() []string { return p.current().Panes.Peek() }
 	settle()
 
+	fill := p.ch.palette.ShowLate("Run a program", "Scanning for programs…", "No program matches")
+	shot("programs-scan")
+	fill(nil)
+	settle()
+	p.trigger("launcher", "")
+	p.wait("the programs", func() bool { return p.ch.palette.Chosen.Peek() != "" })
+	shot("programs")
+	p.ch.palette.Open.Set(false)
+	settle()
+
 	p.ch.palette.Show()
 	shot("palette-open")
 	for _, q := range []string{"split", "layout", "scratch"} {

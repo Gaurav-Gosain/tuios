@@ -106,6 +106,7 @@ func (a *app) openPrograms() {
 	if sess == nil {
 		return
 	}
+	fill := a.ch.palette.ShowLate("Run a program", "Scanning for programs…", "No program matches")
 	a.ask(sess.ID, "list-programs", map[string]any{}, func(raw json.RawMessage, err error) {
 		var res struct {
 			Programs []struct {
@@ -117,6 +118,7 @@ func (a *app) openPrograms() {
 			err = json.Unmarshal(raw, &res)
 		}
 		if err != nil {
+			fill(nil)
 			a.say(actions.PlainErr(err))
 			return
 		}
@@ -128,7 +130,7 @@ func (a *app) openPrograms() {
 				a.ask(sess.ID, "new-window", map[string]any{"name": p.Name, "command": []string{p.Path}}, a.opened(sess.ID))
 			}))
 		}
-		a.ch.palette.ShowCustom("Run a program", items)
+		fill(items)
 	})
 }
 

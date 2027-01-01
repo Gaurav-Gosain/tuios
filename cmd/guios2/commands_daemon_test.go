@@ -87,7 +87,16 @@ func TestCommandsRunInTheDaemon(t *testing.T) {
 	}
 
 	run("launcher")
-	p.wait("the programs show", func() bool { return p.ch.palette.Open.Peek() && p.tt.HasText("Run a program") })
+	if !p.ch.palette.Open.Peek() || !p.tt.HasText("Run a program") {
+		t.Error("the program list does not open at once")
+	}
+	p.tt.Type("zsh")
+	stageWaitUntil(t, p.tt, 30*time.Second, "the program in the list", func() bool {
+		return strings.HasPrefix(p.ch.palette.Chosen.Peek(), "program:") && !p.tt.HasText("Scanning for programs…")
+	})
+	if got := p.ch.palette.Query.Peek(); got != "zsh" {
+		t.Errorf("the search field has %q after the programs came, want what was typed", got)
+	}
 	p.ch.palette.Open.Set(false)
 
 	before := p.data().Panes

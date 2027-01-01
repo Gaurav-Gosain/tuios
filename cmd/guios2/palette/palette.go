@@ -155,6 +155,9 @@ type Palette struct {
 	customItems     []*Item
 	customMakeLabel func(name string) string
 	customMakeRun   func(name string)
+	late            *ui.Signal[[]*Item]
+	lateWait        string
+	lateNone        string
 }
 
 type spec struct {
@@ -221,7 +224,7 @@ func (p *Palette) Show() { p.ShowWith("") }
 
 // ShowWith opens the palette with a query typed, from a handler.
 func (p *Palette) ShowWith(q string) {
-	p.searchFiles = nil
+	p.searchFiles, p.late = nil, nil
 	p.customLabel = ""
 	p.customItems = nil
 	p.customMakeLabel = nil
@@ -236,14 +239,36 @@ func (p *Palette) ShowCustom(label string, items []*Item) {
 	p.ShowCustomWithCreate(label, items, nil, nil)
 }
 
+// ShowLate opens the palette on a list that comes later, with wait in place of
+// the rows until then, and none when no row matches. The returned function puts
+// the items in, or closes the list for nil. It does nothing once the palette is
+// closed or shows something else.
+func (p *Palette) ShowLate(label, wait, none string) func(items []*Item) {
+	late := ui.NewSignalFunc([]*Item(nil), func(a, b []*Item) bool { return false })
+	p.showCustom(label, []*Item{}, func() { p.late, p.lateWait, p.lateNone = late, wait, none })
+	return func(items []*Item) {
+		switch {
+		case p.late != late || !p.Open.Peek():
+		case items == nil:
+			p.Open.Set(false)
+		default:
+			late.Set(items)
+		}
+	}
+}
+
 // ShowCustomWithCreate opens the palette showing a custom list where typing an
 // unmatched name and pressing Enter invokes onCreate.
 func (p *Palette) ShowCustomWithCreate(label string, items []*Item, makeLabel func(name string) string, onCreate func(name string)) {
-	p.searchFiles = nil
+	p.showCustom(label, items, func() { p.customMakeLabel, p.customMakeRun = makeLabel, onCreate })
+}
+
+func (p *Palette) showCustom(label string, items []*Item, set func()) {
+	p.searchFiles, p.late = nil, nil
 	p.customLabel = label
 	p.customItems = items
-	p.customMakeLabel = makeLabel
-	p.customMakeRun = onCreate
+	p.customMakeLabel, p.customMakeRun = nil, nil
+	set()
 	p.Query.Set("")
 	p.Closing.Set("")
 	first := ""
@@ -262,8 +287,7 @@ func (p *Palette) ShowCustomWithCreate(label string, items []*Item, makeLabel fu
 
 // ShowFileSearch runs find off the UI thread for each settled query.
 func (p *Palette) ShowFileSearch(find func(string) ([]*Item, string)) {
-	p.ShowCustom("Find a file", []*Item{})
-	p.searchFiles = find
+	p.showCustom("Find a file", []*Item{}, func() { p.searchFiles = find })
 }
 
 // Items returns every row of the palette, unranked and in the order of the
@@ -707,7 +731,17 @@ func (p *Palette) body() {
 		items = sp.items()
 	}
 	var rows *ui.Memo[[]row]
-	if p.searchFiles != nil {
+	if late := p.late; late != nil {
+		wait, none := p.lateWait, p.lateNone
+		sp.none = func() string {
+			if late.Get() == nil {
+				return wait
+			}
+			return none
+		}
+		rows = ui.NewMemoFunc(func() []row { return sp.rank(late.Get(), p.Query.Get()) }, nil)
+		ui.Watch(func() int { return len(late.Get()) }, func(int, int) { p.Chosen.Set(firstOn(rows.Peek(), p.Query.Peek())) })
+	} else if p.searchFiles != nil {
 		rows = p.fileResults(&sp, p.searchFiles)
 	} else {
 		rows = ui.NewMemoFunc(func() []row { return sp.rank(items, p.Query.Get()) }, nil)
