@@ -19,7 +19,7 @@ var machineLoadCache struct {
 	loadOK        bool
 }
 
-func machineLoad(infos []SessionInfo) federation.Load {
+func machineLoad(working int) federation.Load {
 	c := &machineLoadCache
 	c.Lock()
 	if time.Since(c.at) >= machineLoadEvery {
@@ -30,14 +30,7 @@ func machineLoad(infos []SessionInfo) federation.Load {
 		}
 	}
 	ok := c.loadOK
-	l := federation.Load{Cores: runtime.NumCPU(), Load1: c.load1, MemPct: c.memPct, LoadOK: &ok}
+	l := federation.Load{Cores: runtime.NumCPU(), Load1: c.load1, MemPct: c.memPct, LoadOK: &ok, Working: working}
 	c.Unlock()
-	for _, s := range infos {
-		for _, w := range s.Windows {
-			if w.AgentState == string(AgentStateWorking) {
-				l.Working++
-			}
-		}
-	}
 	return l
 }

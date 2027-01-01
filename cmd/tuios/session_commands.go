@@ -52,26 +52,11 @@ func runAttach(sessionName string, createIfMissing bool) error {
 		return err
 	}
 
-	if sessionName != "" && !createIfMissing {
-		if err := ensureAttachTargetOrStart(sessionName); err != nil {
-			return err
-		}
-	} else {
-		if running, err := session.DaemonAvailable(); err != nil {
-			return err
-		} else if !running {
-			saved := session.ReportBeforeStart(os.Stdout, sessionName)
-			if err := ensureDaemonWithNotice(saved > 0 || sessionName != ""); err != nil {
-				return err
-			}
-		}
+	if err := session.CheckSocketEnv(); err != nil {
+		return err
 	}
 
-	if attachFocusWindow != "" && sessionName != "" {
-		focusBeforeAttach(sessionName, attachFocusWindow)
-	}
-
-	return runDaemonSession(sessionName, createIfMissing)
+	return runSessionOnMode("", sessionName, createIfMissing, time.Time{}, true, false)
 }
 
 func focusBeforeAttach(sessionName, window string) {
@@ -90,92 +75,12 @@ func focusBeforeAttach(sessionName, window string) {
 
 var attachNotices []string
 
-func ensureAttachTargetOrStart(sessionName string) error {
-	if err := session.CheckSocketEnv(); err != nil {
-		return err
-	}
-	client, err := dialVerb()
-	if err == nil {
-		defer func() { _ = client.Close() }()
-		return ensureAttachTargetWith(client, sessionName)
-	}
-	if !daemonsock.Absent(err) {
-		if _, availErr := session.DaemonAvailable(); availErr != nil {
-			return availErr
-		}
-		return err
-	}
-	session.ReportBeforeStart(os.Stdout, sessionName)
-	if err := ensureDaemon(); err != nil {
-		return err
-	}
-	return ensureAttachTarget(sessionName, false)
-}
-
-func ensureAttachTarget(sessionName string, createIfMissing bool) error {
-	if sessionName == "" || createIfMissing {
-		return nil
-	}
-
-	client, err := dialVerb()
-	if err != nil {
-		return err
-	}
-	defer func() { _ = client.Close() }()
-	return ensureAttachTargetWith(client, sessionName)
-}
-
-func ensureAttachTargetWith(client *session.VerbClient, sessionName string) error {
-	sessions, err := listSessionInfos(client)
-	if err != nil {
-		return nil
-	}
-
-	names := make([]string, 0, len(sessions))
-	for _, s := range sessions {
-		names = append(names, s.Name)
-		if s.Name != sessionName {
-			continue
-		}
-		if s.Attached {
-			_, policy := attachSessionInfo(client, sessionName)
-			attachNotices = append(attachNotices, sharedSessionNotice(sessionName, policy))
-		}
-		if s.Restored {
-			attachNotices = append(attachNotices, fmt.Sprintf("Session %q was %s: %s.", sessionName, session.RestoredTag, session.RestoredNote))
-		}
-		return nil
-	}
-	if len(names) > 0 {
-		current, _ := attachSessionInfo(client, sessionName)
-		if current != "" && current != sessionName {
-			return explainRenamedSession(sessionName, current, nil)
-		}
-	}
-	return explainMissingSession(sessionName, names)
-}
-
 func explainRenamedSession(old, current string, err error) error {
 	return &diagnosticError{
 		What: fmt.Sprintf("Session %q now uses the name %q.", old, current),
 		Fix:  "run " + agentAttachCommand("", current),
 		Err:  err,
 	}
-}
-
-func attachSessionInfo(client *session.VerbClient, name string) (current, windowSize string) {
-	raw, err := client.Call("session-info", map[string]any{"session": name})
-	if err != nil {
-		return "", ""
-	}
-	var res struct {
-		Name       string `json:"session_name"`
-		WindowSize string `json:"window_size"`
-	}
-	if jsonx.Unmarshal(raw, &res) != nil {
-		return "", ""
-	}
-	return res.Name, res.WindowSize
 }
 
 func sharedSessionNotice(name, policy string) string {
@@ -232,24 +137,13 @@ func prepareFirstConfig() {
 
 func runNewSession(sessionName string) error {
 	prepareFirstConfig()
-	if err := ensureDaemon(); err != nil {
+	if err := checkTerminal(); err != nil {
 		return err
 	}
-
-	if sessionName == "" {
-		client := session.NewTUIClient()
-		if err := client.Connect(version, 80, 24); err != nil {
-			return explainDialError(err)
-		}
-
-		existingNames := client.AvailableSessionNames()
-		_ = client.Close()
-
-		sessionName = generateUniqueSessionName(existingNames)
-		fmt.Printf("Creating session '%s'\n", sessionName)
+	if err := session.CheckSocketEnv(); err != nil {
+		return err
 	}
-
-	return runDaemonSession(sessionName, true)
+	return runSessionOnMode("", sessionName, true, time.Time{}, true, sessionName == "")
 }
 
 func runNewSessionDetached(sessionName string) error {
@@ -357,6 +251,10 @@ func runDaemonSession(sessionName string, createNew bool) error {
 }
 
 func runSessionOn(host, sessionName string, createNew bool, hostDeadline time.Time) error {
+	return runSessionOnMode(host, sessionName, createNew, hostDeadline, false, false)
+}
+
+func runSessionOnMode(host, sessionName string, createNew bool, hostDeadline time.Time, startDaemon, pickNewName bool) error {
 	if err := checkTerminal(); err != nil {
 		return err
 	}
@@ -425,14 +323,33 @@ func runSessionOn(host, sessionName string, createNew bool, hostDeadline time.Ti
 		client.StartDir, _ = os.Getwd()
 	}
 	width, height := hostTerminalSize()
-	if host == "" {
+	if host == "" && !pickNewName {
 		client.EarlyAttach = &session.EarlyAttach{Name: sessionName, CreateNew: createNew}
 	}
 
 	var wait *hostWait
 	if host == "" {
+		if attachFocusWindow != "" && sessionName != "" {
+			focusBeforeAttach(sessionName, attachFocusWindow)
+		}
 		if err := client.ConnectWithCapabilities(version, width, height, clientCaps); err != nil {
-			return explainDialError(err)
+			if startDaemon && local && daemonsock.Absent(err) {
+				saved := session.ReportBeforeStart(os.Stdout, sessionName)
+				if err := ensureDaemonWithNotice(saved > 0 || sessionName != "" || createNew); err != nil {
+					return err
+				}
+				if attachFocusWindow != "" && sessionName != "" {
+					focusBeforeAttach(sessionName, attachFocusWindow)
+				}
+				if !pickNewName {
+					client.EarlyAttach = &session.EarlyAttach{Name: sessionName, CreateNew: createNew}
+				}
+				if err := client.ConnectWithCapabilities(version, width, height, clientCaps); err != nil {
+					return explainDialError(err)
+				}
+			} else {
+				return explainDialError(err)
+			}
 		}
 	} else {
 		budget, out := hostAttachBudget, hostWaitOut
@@ -455,8 +372,11 @@ func runSessionOn(host, sessionName string, createNew bool, hostDeadline time.Ti
 	}
 	clientLogf("[CLIENT] Connected to daemon")
 
-	if host != "" && sessionName == "" && createNew {
+	if (pickNewName || host != "") && sessionName == "" && createNew {
 		sessionName = generateUniqueSessionName(client.AvailableSessionNames())
+		if host == "" && !quiet {
+			fmt.Printf("Creating session '%s'\n", sessionName)
+		}
 	}
 
 	clientLogf("[CLIENT] Attaching to session '%s' (createNew=%v)", sessionName, createNew)
@@ -495,6 +415,14 @@ func runSessionOn(host, sessionName string, createNew bool, hostDeadline time.Ti
 		}
 	}
 	clientLogf("[CLIENT] Attached to session, got state")
+	if host == "" {
+		if !attachDetachOthers && client.AttachedClientCount() > 1 {
+			attachNotices = append(attachNotices, sharedSessionNotice(client.SessionName(), client.AttachedSizePolicy()))
+		}
+		if client.AttachedWasRestored() {
+			attachNotices = append(attachNotices, fmt.Sprintf("Session %q was %s: %s.", client.SessionName(), session.RestoredTag, session.RestoredNote))
+		}
+	}
 	for _, notice := range attachNotices {
 		if !quiet {
 			fmt.Println(notice)

@@ -56,11 +56,7 @@ func (d *Daemon) handleHello(cs *connState, msg *Message) error {
 			cs.clientID, payload.CellWidth, payload.CellHeight, payload.KittyGraphics, payload.SixelGraphics, payload.TerminalName)
 	}
 
-	sessions := d.manager.ListSessions()
-	names := make([]string, len(sessions))
-	for i, s := range sessions {
-		names[i] = s.Name
-	}
+	names := d.manager.SessionNames()
 
 	return d.sendMessage(cs, MsgWelcome, &WelcomePayload{
 		Version:               d.version,
@@ -206,7 +202,7 @@ func (d *Daemon) handleAttach(cs *connState, msg *Message) error {
 		session.Resize(payload.Width, payload.Height)
 	}
 
-	session.ClearRestored()
+	wasRestored := session.ClearRestored()
 
 	d.recountTUIClients(session.ID)
 	if previousSession != "" && previousSession != session.ID {
@@ -245,6 +241,7 @@ func (d *Daemon) handleAttach(cs *connState, msg *Message) error {
 		SizedByKind:   layout.SizedByKind,
 		ClientID:      cs.clientID,
 		ClientCount:   d.getSessionClientCount(session.ID),
+		Restored:      wasRestored,
 	})
 	attachLocked = false
 	session.attachMu.Unlock()

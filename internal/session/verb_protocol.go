@@ -931,7 +931,7 @@ func (d *Daemon) verbHello(cs *connState, params json.RawMessage) (any, *verbErr
 		}
 	}
 
-	infos := d.manager.ListSessions()
+	sessionCount, workingCount := d.manager.HelloCounts()
 	res := map[string]any{
 		"type":           "hello",
 		"protocol":       VerbProtocolVersion,
@@ -941,8 +941,8 @@ func (d *Daemon) verbHello(cs *connState, params json.RawMessage) (any, *verbErr
 		"instance":       d.instance,
 		"render":         renderer != nil,
 		"highlight":      highlights(),
-		"sessions":       len(infos),
-		"load":           machineLoad(infos),
+		"sessions":       sessionCount,
+		"load":           machineLoad(workingCount),
 		"link_policy":    true,
 		"pane_grants":    true,
 		"expect":         true,

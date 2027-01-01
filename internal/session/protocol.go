@@ -647,6 +647,10 @@ type AttachedPayload struct {
 	// ClientCount is how many TUI clients the session has with this one. A
 	// client alone in its session draws no leftover.
 	ClientCount int `json:"client_count,omitempty"`
+	// Restored reports that the session came back from a saved snapshot and
+	// this attach is the first one to clear the restored mark. False from an
+	// older daemon.
+	Restored bool `json:"restored,omitempty"`
 }
 
 // NewPayload requests creation of a new session.

@@ -199,6 +199,7 @@ type TUIClient struct {
 	sizedBy                atomic.Pointer[sessionSizer]
 	selfID                 atomic.Pointer[string]
 	attachClients          atomic.Int64
+	attachedRestored       atomic.Bool
 	tmlLink                bool
 	themeEvents            bool
 	dirChangedHandler      func(dir string)
@@ -574,7 +575,29 @@ func (c *TUIClient) takeAttachReply(resp *Message) (*SessionState, error) {
 	c.sizedBy.Store(&sessionSizer{machine: payload.SizedBy, client: payload.SizedByClient, kind: payload.SizedByKind})
 	c.selfID.Store(&payload.ClientID)
 	c.attachClients.Store(int64(payload.ClientCount))
+	c.attachedRestored.Store(payload.Restored)
 	return payload.State, nil
+}
+
+// AttachedClientCount returns the number of TUI clients attached to the
+// session as reported by the last attach reply.
+func (c *TUIClient) AttachedClientCount() int {
+	return int(c.attachClients.Load())
+}
+
+// AttachedSizePolicy returns the session's window_size policy as reported by
+// the last attach reply.
+func (c *TUIClient) AttachedSizePolicy() string {
+	if p := c.sizePolicy.Load(); p != nil {
+		return *p
+	}
+	return ""
+}
+
+// AttachedWasRestored reports whether the last attach reply cleared the
+// session's restored mark.
+func (c *TUIClient) AttachedWasRestored() bool {
+	return c.attachedRestored.Load()
 }
 
 func (c *TUIClient) noteAttached(payload *AttachedPayload) {

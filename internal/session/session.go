@@ -3244,17 +3244,36 @@ func (s *Session) MarkRestored() {
 // "unexpected response". Nothing needs the push: every surface that shows the
 // mark for a session it is not attached to reads it from the session listing,
 // which is polled.
-func (s *Session) ClearRestored() {
+func (s *Session) ClearRestored() bool {
 	s.stateMu.RLock()
 	restored := s.state.Restored
 	s.stateMu.RUnlock()
 	if !restored {
-		return
+		return false
 	}
 	_, _ = s.mutateStateLocked(func(st *SessionState) error {
 		st.Restored = false
 		return nil
 	})
+	return true
+}
+
+func (s *Session) workingPaneCount() int {
+	s.stateMu.RLock()
+	defer s.stateMu.RUnlock()
+	n := 0
+	for i := range s.state.Windows {
+		w := &s.state.Windows[i]
+		if len(s.paneWaits) > 0 {
+			row := *w
+			s.showPaneWaitLocked(&row)
+			w = &row
+		}
+		if w.ShownAgentState() == AgentStateWorking {
+			n++
+		}
+	}
+	return n
 }
 
 // SetOption records a daemon-owned session option under stateMu. It is the write

@@ -683,8 +683,7 @@ func (m *Manager) deleteSessionIf(name, id string) error {
 	return nil
 }
 
-// ListSessions returns information about all sessions.
-func (m *Manager) ListSessions() []SessionInfo {
+func (m *Manager) orderedSessions() []*Session {
 	ordered := m.AllSessions()
 	ranks := make(map[*Session]int, len(ordered))
 	for _, session := range ordered {
@@ -703,12 +702,38 @@ func (m *Manager) ListSessions() []SessionInfo {
 		}
 		return ordered[i].Created.Before(ordered[j].Created)
 	})
+	return ordered
+}
 
+// ListSessions returns information about all sessions.
+func (m *Manager) ListSessions() []SessionInfo {
+	ordered := m.orderedSessions()
 	infos := make([]SessionInfo, 0, len(ordered))
 	for _, session := range ordered {
 		infos = append(infos, session.Info())
 	}
 	return infos
+}
+
+// SessionNames returns the names of all live sessions in listing order without
+// collecting per-pane summaries or reading process working directories.
+func (m *Manager) SessionNames() []string {
+	ordered := m.orderedSessions()
+	names := make([]string, len(ordered))
+	for i, session := range ordered {
+		names[i] = session.Name()
+	}
+	return names
+}
+
+// HelloCounts returns the number of live sessions and working agent panes
+// without collecting per-pane summaries or reading process working directories.
+func (m *Manager) HelloCounts() (sessions, working int) {
+	all := m.AllSessions()
+	for _, s := range all {
+		working += s.workingPaneCount()
+	}
+	return len(all), working
 }
 
 // AllSessions returns every live session. It backs the daemon's agent-state

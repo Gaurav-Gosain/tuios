@@ -86,7 +86,8 @@ func (d *Daemon) noteAgentStarted(sess *Session, window string) {
 }
 
 func (d *Daemon) poolLoadNow() poolLoad {
-	ml := machineLoad(d.manager.ListSessions())
+	_, working := d.manager.HelloCounts()
+	ml := machineLoad(working)
 	l := poolLoad{Cores: ml.Cores, Load1: ml.Load1, LoadOK: ml.Known(), MemPct: ml.MemPct, Working: ml.Working, Instance: d.instance}
 	p := &d.pool
 	p.mu.Lock()

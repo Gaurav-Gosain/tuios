@@ -281,7 +281,8 @@ func (d *Daemon) verbListHosts(cs *connState, params json.RawMessage) (any, *ver
 		return nil, verr
 	}
 	far := cs != nil && cs.viaLink
-	out := map[string]any{"type": "host_list", "events_push": true, "load": machineLoad(d.manager.ListSessions())}
+	_, working := d.manager.HelloCounts()
+	out := map[string]any{"type": "host_list", "events_push": true, "load": machineLoad(working)}
 	if problems := d.configProblems(); len(problems) > 0 {
 		out["config_problems"] = problems
 	}
