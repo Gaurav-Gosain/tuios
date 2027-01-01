@@ -30,14 +30,16 @@ import (
 )
 
 type shot struct {
-	name  string
-	prep  func(a *phone.App, b *phonetest.Backend)
-	act   func(tt *ui.Tester)
-	hooks func(h *phone.Hooks)
-	asked bool
-	keys  phone.KeyBarMode
-	files func(f *phonetest.Files)
-	kept  string
+	name          string
+	prep          func(a *phone.App, b *phonetest.Backend)
+	act           func(tt *ui.Tester)
+	hooks         func(h *phone.Hooks)
+	asked         bool
+	onlyTerminals bool
+	choose        bool
+	keys          phone.KeyBarMode
+	files         func(f *phonetest.Files)
+	kept          string
 }
 
 type device struct {
@@ -257,6 +259,14 @@ func shots() []shot {
 			}
 		}
 	}
+	plain := func(_ *phone.App, b *phonetest.Backend) {
+		b.Panes = []dc.WindowRow{{ID: "w1", DisplayName: "build"}, {ID: "w2", DisplayName: "logs"}}
+	}
+	commands := func(a *phone.App, b *phonetest.Backend) {
+		plain(a, b)
+		a.SetTab(phone.TabTerminal)
+	}
+	empty := func(_ *phone.App, b *phonetest.Backend) { b.Machines = nil }
 	return append(slices.Concat(talkShots(), machineShots(), tailShots(), settingShots(), reviewShots(), previewShots()), []shot{
 		{name: "home"},
 		{name: "home-ask", prep: ask()},
@@ -475,6 +485,30 @@ func shots() []shot {
 			click("New project")(tt)
 		}},
 		{name: "projects-menu", prep: tab(phone.TabProjects), act: click("Menu of web, devbox · ~/src/web")},
+		{name: "start-choice", choose: true, prep: empty},
+		{name: "only-connect", onlyTerminals: true, prep: empty},
+		{name: "only-home", onlyTerminals: true, prep: plain},
+		{name: "only-empty", onlyTerminals: true, prep: func(a *phone.App, b *phonetest.Backend) {
+			plain(a, b)
+			b.Machines = b.Machines[:1]
+			b.Machines[0].State.Sessions = nil
+		}},
+		{name: "machine-terminals", prep: func(a *phone.App, b *phonetest.Backend) {
+			b.Machines = b.Machines[:1]
+			b.Machines[0].State.AgentsDisabled = true
+			b.Panes = []dc.WindowRow{
+				{ID: "w1", DisplayName: "Claude", Harness: "claude-code", Foreground: "claude", Cwd: "/src/web"},
+				{ID: "w2", DisplayName: "Codex", Harness: "codex", CustomName: "build"},
+			}
+			a.SetTab(phone.TabTerminal)
+		}},
+		{name: "only-keys", onlyTerminals: true, keys: phone.KeyBarAlways, prep: commands},
+		{name: "only-actions", onlyTerminals: true, keys: phone.KeyBarAlways, prep: commands, act: click("Actions")},
+		{name: "only-next", onlyTerminals: true, keys: phone.KeyBarAlways, prep: commands, act: func(tt *ui.Tester) {
+			if _, ok := tt.AccessNamed("Next key page"); ok {
+				click("Next key page")(tt)
+			}
+		}},
 		{name: "terminal", prep: tab(phone.TabTerminal)},
 		{name: "pane", prep: pane("web")},
 		{name: "pane-select", prep: pane("web"), act: hold(120, 302)},
@@ -827,7 +861,7 @@ func draw(path string, d device, sh shot, dark bool) ([]string, error) {
 	if d.name == halfFolded {
 		b.Fold = phone.Fold{Posture: appui.Tabletop, Hinge: appui.Rect{Y: d.h / 2, W: d.w}, Separating: true}
 	}
-	a := phone.New(b, h, phone.Settings{Notifications: true, FitPanes: true, NotifyAsked: sh.asked, KeyBar: sh.keys})
+	a := phone.New(b, h, phone.Settings{OnlyTerminals: sh.onlyTerminals, ChooseMode: sh.choose, Notifications: true, FitPanes: true, NotifyAsked: sh.asked, KeyBar: sh.keys})
 	a.Now = func() time.Time { return phonetest.Now }
 	store.Moved = a.FilesChanged
 	if sh.prep != nil {
