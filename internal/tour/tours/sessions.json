@@ -24,6 +24,7 @@
       "title": "Go to a session",
       "target": "panel",
       "page": "sessions",
+      "wait": "chosen",
       "text": "Choose a session and press `Enter`. Type a new name to make a new session."
     },
     {

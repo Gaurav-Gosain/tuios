@@ -460,6 +460,11 @@ func (m *OS) tourDid(wait string) bool {
 		did := m.tour.away && !held
 		m.tour.away = m.tour.away || held
 		return did
+	case "chosen":
+		open := m.tourShown("sessions")
+		did := m.tour.away && !open
+		m.tour.away = m.tour.away || open
+		return did
 	case "look":
 		return m.explorer.open && m.explorer.look
 	case "two":
