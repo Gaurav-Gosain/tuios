@@ -1,4 +1,4 @@
-// Command deferoverlay shares deferred calls, error formatting and JSON object construction in release builds.
+// Command deferoverlay shares deferred calls, formatted output and JSON object construction in release builds.
 // It keeps the original source paths and line numbers for stack traces.
 package main
 
@@ -49,6 +49,9 @@ func generate(root, out string) (string, error) {
 		dst, err := rewrite(path, src)
 		if err == nil {
 			dst, err = rewriteCalls(path, dst)
+		}
+		if err == nil {
+			dst, err = rewritePrint(rel, dst)
 		}
 		if err == nil {
 			dst, err = rewriteObjects(rel, dst)
