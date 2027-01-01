@@ -2,7 +2,7 @@ package commands
 
 var shared = []Command{
 	{ID: "launcher", Action: "launcher", Name: "Run a program", Group: Run},
-	{ID: "command_line", Action: "command_line", Name: "Run a tuios command", Also: "Command prompt", Group: Run},
+	{ID: "command_line", Action: "command_line", Name: "Run a tuios command", Also: "Command prompt", Group: Run, Label: "Command line"},
 	{ID: "start_screensaver", Action: "start_screensaver", Name: "Start the screen saver", Group: View},
 	{ID: "screenshot_window", Action: "screenshot_window", Name: "Screenshot this window", Group: Window},
 	{ID: "screenshot", Action: "screenshot", Name: "Screenshot a region", Hint: "drag to select", Group: Window},
