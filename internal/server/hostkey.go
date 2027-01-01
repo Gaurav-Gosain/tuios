@@ -37,7 +37,7 @@ func writeHostKey(path string) error {
 	if err != nil {
 		return err
 	}
-	if err := privateKeyDir(filepath.Dir(path)); err != nil {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
 	pubPath := path + ".pub"
@@ -49,17 +49,6 @@ func writeHostKey(path string) error {
 	}
 	line := strings.TrimSpace(string(gossh.MarshalAuthorizedKey(sshPub))) + keyComment()
 	return writeNewFile(pubPath, []byte(line))
-}
-
-func privateKeyDir(dir string) error {
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return err
-	}
-	info, err := os.Stat(dir)
-	if err != nil || info.Mode().Perm() == 0o700 {
-		return err
-	}
-	return os.Chmod(dir, 0o700) //nolint:gosec // a folder needs the execute bit
 }
 
 func writeNewFile(path string, data []byte) error {

@@ -119,3 +119,26 @@ func TestMiddlewareRunsFromTheLastToTheFirst(t *testing.T) {
 		t.Fatalf("the order is %v, want %v", got, want)
 	}
 }
+
+func TestHostKeyPreservesExistingFolderMode(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Unix folder permissions")
+	}
+	dir := t.TempDir()
+	if err := os.Chmod(dir, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "host_key.pub"), []byte("existing"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := ensureHostKey(filepath.Join(dir, "host_key")); err == nil {
+		t.Fatal("Expected the existing public key to stop creation")
+	}
+	info, err := os.Stat(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := info.Mode().Perm(); got != 0o750 {
+		t.Fatalf("The folder mode changed from 0750 to %04o", got)
+	}
+}
