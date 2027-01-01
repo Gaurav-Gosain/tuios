@@ -305,7 +305,7 @@
   },
   {
     "n": "file-hash",
-    "p": "*path;offset:int=0;length:int;part:bool;part_id",
+    "p": "*path;offset:int=0;length:int;part:bool;part_id;copy_root",
     "r": "sha256;bytes:int"
   },
   {
@@ -345,8 +345,8 @@
   },
   {
     "n": "file-stat",
-    "p": "*path;part:bool;part_id;relation_to;names:[]string;hold",
-    "r": "path;exists:bool;size:int;info:object;relation;infos:[]object;hold:object;protected;receive:bool"
+    "p": "*path;part:bool;part_id;relation_to;names:[]string;hold;pin",
+    "r": "path;exists:bool;size:int;info:object;relation;infos:[]object;hold:object;protected;receive:bool;links:bool;link;resolved"
   },
   {
     "n": "file-trash",
@@ -360,7 +360,7 @@
   },
   {
     "n": "file-walk",
-    "p": "*path;stream:bool",
+    "p": "*path;stream:bool;links:bool",
     "r": "entries:[]object;bytes:int;skipped:[]object;skipped_count:int;denied:int",
     "s": "stream=true"
   },
@@ -666,7 +666,7 @@
   },
   {
     "n": "open-file-stream",
-    "p": "*path;mode=read{read|write|range};offset:int=0;length:int;part_id;sum:bool;progress:bool;compress:any;hold;confirmed",
+    "p": "*path;mode=read{read|write|range};offset:int=0;length:int;part_id;sum:bool;progress:bool;compress:any;hold;confirmed;copy_root",
     "r": "size:int;mtime:int;compressed:bool;sum:bool;part_size:int;length:int",
     "s": "*"
   },

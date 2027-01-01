@@ -22,6 +22,8 @@ import (
 )
 
 type fileEnd struct {
+	source    string
+	copyRoot  string
 	confirmed string
 	human     bool
 	d         *Daemon
@@ -67,6 +69,9 @@ func (e fileEnd) writeFS(paths ...string) (fileFS, error) {
 }
 
 type statResult struct {
+	resolved  string
+	links     bool
+	link      []byte
 	protected string
 	receive   bool
 	exists    bool
@@ -94,16 +99,23 @@ func (e fileEnd) stat(ctx context.Context, path string) (statResult, error) {
 		if err := e.readable(p); err != nil {
 			return statResult{}, err
 		}
-		fi, err := os.Stat(p)
+		fi, err := os.Lstat(p)
 		if errors.Is(err, fs.ErrNotExist) {
 			return statResult{}, nil
 		}
 		if err != nil {
 			return statResult{}, err
 		}
-		return statResult{exists: true, isDir: fi.IsDir(), size: fi.Size(), perm: uint32(fi.Mode().Perm()), mtime: fi.ModTime().UnixMilli()}, nil
+		if fi.Mode()&fs.ModeSymlink != 0 {
+			target, err := os.Readlink(p)
+			return statResult{links: true, exists: true, link: []byte(target)}, err
+		}
+		return statResult{links: true, exists: true, isDir: fi.IsDir(), size: fi.Size(), perm: uint32(fi.Mode().Perm()), mtime: fi.ModTime().UnixMilli()}, nil
 	}
 	var r struct {
+		Resolved  string   `json:"resolved"`
+		Links     bool     `json:"links"`
+		Link      []byte   `json:"link"`
 		Protected string   `json:"protected"`
 		Receive   bool     `json:"receive"`
 		Exists    bool     `json:"exists"`
@@ -113,7 +125,10 @@ func (e fileEnd) stat(ctx context.Context, path string) (statResult, error) {
 	if err := e.call(ctx, "file-stat", map[string]any{"path": path}, &r); err != nil {
 		return statResult{}, err
 	}
-	return statResult{protected: r.Protected, receive: r.Receive, exists: r.Exists, isDir: r.Info.isDirLike(), size: r.Size, perm: r.Info.Perm, mtime: r.Info.MTime}, nil
+	if r.Info.Kind == "symlink" && len(r.Link) == 0 {
+		r.Link = []byte(r.Info.Link)
+	}
+	return statResult{resolved: r.Resolved, links: r.Links, link: r.Link, protected: r.Protected, receive: r.Receive, exists: r.Exists, isDir: r.Info.Kind == "dir" || !r.Links && r.Info.isDirLike(), size: r.Size, perm: r.Info.Perm, mtime: r.Info.MTime}, nil
 }
 
 const (
@@ -198,10 +213,6 @@ func (e fileEnd) partSize(ctx context.Context, path, id string) (int64, error) {
 
 func (e fileEnd) hash(ctx context.Context, path string, off, length int64) (string, error) {
 	if e.local() {
-		if e.acc == (access{}) {
-			sum, _, err := hashRange(ctx, path, off, length)
-			return sum, err
-		}
 		f, _, verr, err := e.d.accOpenRead(e.acc, path)
 		if verr != nil {
 			return "", callError(verr)
@@ -214,6 +225,9 @@ func (e fileEnd) hash(ctx context.Context, path string, off, length int64) (stri
 		return sum, err
 	}
 	params := map[string]any{"path": path, "offset": off}
+	if e.copyRoot != "" {
+		params["copy_root"] = e.copyRoot
+	}
 	if length >= 0 {
 		params["length"] = length
 	}
@@ -274,6 +288,9 @@ func (e fileEnd) openRead(ctx context.Context, path string, off int64, compress 
 	}
 	c.count(e.wire)
 	params := map[string]any{"path": path, "mode": "read", "offset": off, "sum": off == 0}
+	if e.copyRoot != "" {
+		params["copy_root"] = e.copyRoot
+	}
 	if compress {
 		params["compress"] = "auto"
 	}
@@ -535,7 +552,7 @@ func (e fileEnd) abort(ctx context.Context, path, id string) error {
 			return err
 		}
 		defer fsys.Close()
-		err = fsys.Remove(fsys.partName(path, id))
+		err = fsys.discardPart(fsys.partName(path, id))
 		if e.gate != nil {
 			e.d.linkFiles.partDone(e.gate, fsys.partName(path, id))
 		}
@@ -554,9 +571,9 @@ func (e fileEnd) mkdir(ctx context.Context, path string) error {
 				return nil
 			}
 		}
-		fsys, err := e.writeFS(path)
-		if err != nil {
-			return err
+		fsys, v := e.d.copyWriteFS(e.acc, nil, path)
+		if v != nil {
+			return callError(v)
 		}
 		defer fsys.Close()
 		if verr := e.d.prepareCopyDir(e.gate, fsys, path, e.hold); verr != nil {
@@ -659,13 +676,13 @@ func (e fileEnd) holdOn(ctx context.Context, path string) (pathHold, error) {
 	return r.Hold, err
 }
 
-func (e fileEnd) walk(ctx context.Context, path string) (walkResult, error) {
+func (e fileEnd) walk(ctx context.Context, path string, links bool) (walkResult, error) {
 	if e.local() {
 		root, verr := e.d.accWalkRoot(e.acc, path)
 		if verr != nil {
 			return walkResult{}, callError(verr)
 		}
-		w, err := walkTree(root, fileWalkMax, e.d.linkWalkDenied(e.acc.cs))
+		w, err := walkTree(root, fileWalkMax, links, e.d.linkWalkDenied(e.acc.cs))
 		if isWalkTooLarge(err) {
 			return walkResult{}, permanent(ErrVerbInvalidParams, err.Error())
 		}
@@ -677,7 +694,11 @@ func (e fileEnd) walk(ctx context.Context, path string) (walkResult, error) {
 	}
 	defer func() { _ = c.Close() }()
 	c.count(e.wire)
-	raw, err := c.call(ctx, "file-walk", map[string]any{"path": path, "stream": true}, 2*time.Minute)
+	params := map[string]any{"path": path, "stream": true}
+	if links {
+		params["links"] = true
+	}
+	raw, err := c.call(ctx, "file-walk", params, 2*time.Minute)
 	if err != nil {
 		return walkResult{}, err
 	}

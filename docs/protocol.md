@@ -2113,7 +2113,7 @@ These verbs act on the files of the machine whose daemon answers them. To reach 
 
 [`file-stat`](protocol-verbs.md#file-stat), [`file-list`](protocol-verbs.md#file-list), [`file-read`](protocol-verbs.md#file-read), [`file-hash`](protocol-verbs.md#file-hash), [`file-find`](protocol-verbs.md#file-find), [`file-walk`](protocol-verbs.md#file-walk), [`file-mkdir`](protocol-verbs.md#file-mkdir), [`file-rename`](protocol-verbs.md#file-rename), [`file-remove`](protocol-verbs.md#file-remove), [`file-trash`](protocol-verbs.md#file-trash), [`file-untrash`](protocol-verbs.md#file-untrash), [`open-file-stream`](protocol-verbs.md#open-file-stream), [`file-commit`](protocol-verbs.md#file-commit), [`file-drop-dir`](protocol-verbs.md#file-drop-dir), [`transfer-start`](protocol-verbs.md#transfer-start), [`transfer-list`](protocol-verbs.md#transfer-list), [`transfer-pause`](protocol-verbs.md#transfer-pause).
 
-A copy goes on after the client exits, after a dropped link and after a daemon restart. Each file is checked with sha256 before it is put in place, and keeps the permission bits and modification time of the original. A destination that exists answers `file_exists` unless the call passes `conflict`: `replace`, `keep-both`, `merge` (a folder into a folder) or `fail`. With `move`, the original is removed after every file is checked. Links, named pipes, sockets and devices in a folder are not copied. The row counts them in `skipped`. See [Remote Hosts](https://tuios.dev/docs/remote-hosts#copy-files-between-machines).
+A copy goes on after the client exits, after a dropped link and after a daemon restart. Each file is checked with sha256 before it is put in place, and keeps the permission bits and modification time of the original. A destination that exists answers `file_exists` unless the call passes `conflict`: `replace`, `keep-both`, `merge` (a folder into a folder) or `fail`. With `move`, the original is removed after every file is checked. A folder copy preserves symbolic links. A move leaves them in place. The row counts skipped links, named pipes, sockets and devices in `skipped`. See [Remote Hosts](https://tuios.dev/docs/remote-hosts#copy-files-between-machines).
 
 More verbs, `open-pane`, `pane-agent`, `pane-cwd`, `pane-ports`, `resize-pane`, `read-dir`, `wait-dir`, `close-pane`, `pane-calls`, `paste-pane-image` and `link-peer`, are what one daemon calls on another to run a window's process on a different machine. You do not normally call them yourself.
 
@@ -8320,7 +8320,7 @@ this section is the contract around them.
 | `file-preview` | What Quick Look in the GUI shows of one file, made on the machine the file is on. An image comes back scaled to `max_px` (default 1600, at most 4096) on its long side, a PDF page (`page`, with `pages_known` to skip the count) and a film frame as an image when that machine has `pdftoppm` and `ffmpeg`, the words of a PDF page from `pdftotext` when `words` is set, the film frame at `at_ms` (with `duration_known` to skip `ffprobe`, and `no_frame` for only the facts), a JSON file laid out when `format` is set, the listing of a tar, tar.gz or zip file (`kind` `archive`), one GIF frame by `page`, permissions, git state, diff and PDF words when `details` is set, text as its first 256 KiB, and anything else as its type and size (`kind` `binary`). Without `pdftoppm` a PDF up to 8 MiB is sent as it is. A WebP or a BMP, and a picture whose decode would take more than 256 MB here (a large progressive JPEG), is sent as it is, up to 16 MiB, with its own `mime`, for the client to decode. The file is opened once, with the read rules of `file-read`, and the tools read that open file, not the path. ffmpeg and ffprobe open only the file and only the MP4, QuickTime, Matroska, WebM and AVI containers. A pipe or a device is described, not read. Names in an archive listing are cut at 4096 bytes with "...", a JSON layout over 16 MiB comes back unformatted, and a GIF whose frames with the canvas would pass the decode cap comes back with its first frame only. |
 | `file-preview-run` | Runs a quick look previewer of the machine the file is on, and returns what it printed. The previewers come from that machine's own config and plugins. The caller sends only the path and the size, never a command. |
 | `file-hash` | The sha256 of a file, of a range of it (`offset`, `length`), or of a copy's part (`part`, `part_id`). |
-| `file-walk` | Every file and folder under a folder, for a folder copy, at most 20000 entries. With `stream`, up to 1000000 entries, one JSON line each after the reply, then a last line `{end, bytes, skipped, skipped_count, denied}`, or `{end, code, error}`. Each entry has `rel` (slash separated), `size`, `dir`, `perm` and `mtime`. Links are not followed. A link, a named pipe, a socket and a device are not copied: `skipped` names the first 200 with `rel` and `kind`, and `skipped_count` counts all of them. Over a link, an entry in the read deny list is left out and not named. `denied` counts those entries, and a denied folder counts once. |
+| `file-walk` | Every file and folder under a folder, for a folder copy, at most 20000 entries. With `stream`, up to 1000000 entries, one JSON line each after the reply, then a last line `{end, bytes, skipped, skipped_count, denied}`, or `{end, code, error}`. Each entry has `rel` (slash separated), `size`, `dir`, `perm` and `mtime`. The walk never follows links. With `links`, a symbolic link has a base64 `link` field with its target bytes. Otherwise the walk skips links. `skipped` lists the first 200 skipped items. `skipped_count` counts them all. Over a link, an entry in the read deny list is left out and not named. `denied` counts those entries, and a denied folder counts once. |
 | `file-find` | Finds files under a folder: by the words of `query` (`what` `name`), the files that changed last (`recent`), or what git status names (`changed`, with `git` on each entry). It looks for at most two seconds and at 200000 names, and `capped` says that it stopped. It leaves out `.git`, `node_modules` and, unless `hidden` is set, names that start with a dot. |
 | `file-mkdir` | Makes a folder and its parents. With `receive`, it ignores `path` and makes the receive folder: where a copy from the caller lands when it names no folder. The first explicit folder wins. The default is Downloads for broad links and Downloads/tuios for files alone. The reply's `path` names it. |
 | `file-rename` | Moves a path on one disk. It does not replace what is at `to` unless `replace` is set. Another disk answers `cross_device`. |
@@ -8399,6 +8399,12 @@ A record is a header line, the bytes, and a trailer line:
 ```
 
 - A folder is a header with `kind` `dir` and nothing after it.
+- A named path can include symbolic links. When a link changes the path, `file-stat` returns the resolved path in `resolved`.
+  A copy can pass its ID in `pin` to `file-stat` to hold the destination folder until the connection closes.
+  A tree stream never follows a link below that folder.
+- When both daemons return `links: true` from `file-stat`, the sender can request links in `file-walk`.
+  The write header has `kind` `symlink` and the same `link` field as the walk.
+  It has no body or trailer. The reply includes the SHA-256 of the target bytes.
 - A file the reading side could not read is a header with `code` and `error`,
   and nothing after it.
 - A file that got shorter while it was read keeps its length, padded with
@@ -8587,10 +8593,11 @@ A read over a link opens the file, then checks the path the system has for
 the open file against the same rules. A rename between the check and the open
 cannot swap a denied file in. On macOS a path through
 `/System/Volumes/Data` is judged by its short name, such as `/Users/...`, for
-reads and writes. A regular file with more than one name (a hard
-link) is `forbidden` to read, hash, stream or copy over a link, because no
-check of its path shows what else it is. To share such a file, copy it to a
-new file first. `read-dir`, `wait-dir` and the binary `MsgReadDir` and
+reads and writes. A copy can read a file with hard links only if it can check every name against the read rules.
+A hard link outside the source folder can hide a protected name. The remote copy refuses that file.
+The tree stream checks names in its source folder. For a single file, the copy checks its parent folder.
+The copy passes that folder as `copy_root` to `file-hash` and `open-file-stream`.
+Other reads still refuse hard links. `read-dir`, `wait-dir` and the binary `MsgReadDir` and
 `MsgWatchDir` keep to the read rules too, so a machine with only `list` cannot
 list or watch `~/.ssh` or `/proc`. `file-walk` over a link leaves out every
 entry in the read deny list, so a walk of the home folder, and the file list of

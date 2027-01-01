@@ -101,6 +101,10 @@
       {
         "name": "part_id",
         "description": "The copy's part id, up to 32 hex digits: the part is .NAME.tuios-part-ID, so two copies to one path write two parts. Omit for .NAME.tuios-part."
+      },
+      {
+        "name": "copy_root",
+        "description": "For a copy, open the file under this folder without following links."
       }
     ],
     "returns": [
@@ -326,6 +330,10 @@
       {
         "name": "hold",
         "description": "The id of a hold of the caller, or an empty string. The reply then says who holds the path."
+      },
+      {
+        "name": "pin",
+        "description": "The copy ID. Hold the destination folder open until the caller closes this connection."
       }
     ],
     "returns": [
@@ -364,6 +372,18 @@
       {
         "name": "receive",
         "description": "true for a receive folder that does not exist yet. A copy into it makes it."
+      },
+      {
+        "name": "links",
+        "description": "This daemon supports symbolic links in copies."
+      },
+      {
+        "name": "link",
+        "description": "The target bytes of a symbolic link in base64."
+      },
+      {
+        "name": "resolved",
+        "description": "The resolved path when a symbolic link changes the path."
       }
     ],
     "examples": [
@@ -372,7 +392,7 @@
     ]
   },
   "file-walk": {
-    "description": "List every file and folder under a folder on this machine, for a folder copy. At most 20000 entries in one reply; with stream, up to 1000000 entries, one JSON line each after the reply, and a last line {end, bytes, skipped, skipped_count, denied} or {end, code, error}. Links are not followed: a link, a named pipe, a socket and a device are not copied, and skipped names them. Over a link, an entry in the read deny list is left out and not named, and denied counts it.",
+    "description": "List every file and folder under a folder on this machine, for a folder copy. At most 20000 entries in one reply; with stream, up to 1000000 entries, one JSON line each after the reply, and a last line {end, bytes, skipped, skipped_count, denied} or {end, code, error}. The walk never follows symbolic links. It skips links unless you set links. It always skips pipes, sockets and devices. Over a link, an entry in the read deny list is left out and not named, and denied counts it.",
     "params": [
       {
         "name": "path",
@@ -381,6 +401,10 @@
       {
         "name": "stream",
         "description": "Send the entries after the reply, one JSON line each, for a folder of more than 20000 entries."
+      },
+      {
+        "name": "links",
+        "description": "Include symbolic links. The link field contains the target bytes in base64."
       }
     ],
     "returns": [
@@ -451,6 +475,10 @@
       {
         "name": "confirmed",
         "description": "The protected destination that the person approved for this file. The receiver checks the path and the caller."
+      },
+      {
+        "name": "copy_root",
+        "description": "For a copy, open the source under this folder without following links."
       }
     ],
     "returns": [

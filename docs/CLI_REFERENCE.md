@@ -7631,6 +7631,20 @@ Run 'tuios hosts test build' to find out why.
 The copy does not wait for the answer. The Copies panel shows the same text for
 the selected copy. `--json` gives it as `relay`, with `host` and `via`.
 
+#### Links in a copy
+
+The source and destination paths you give can include symbolic links.
+tuios resolves these paths when the copy starts. It checks access to the resolved paths.
+Inside the source folder, the copy preserves each symbolic link and its exact target.
+Inside the destination folder, the copy never writes through a symbolic link.
+If a link blocks a folder, remove the link or choose another destination.
+If a daemon lacks support, the copy skips symbolic links and exits with code 3.
+
+Each hard link becomes a separate file. For a single file, tuios checks the parent folder.
+A remote copy refuses a file with a hard link outside the source folder.
+The other name could belong to a protected file. tuios cannot check it outside that folder.
+Make an independent copy of the file first. Then share that copy.
+
 #### A host that goes away
 
 When a host is not reachable, the copy waits for it in the daemon. It goes on
@@ -7651,6 +7665,8 @@ Cancel the copy, or keep it running? [c/k]
 copy with `tuios transfers`. `c`, or a second Ctrl+C, cancels the copy, and the
 command exits 130. Without a terminal, with `--json`, or on SIGTERM, the
 command cancels the copy at once.
+
+A failed or cancelled copy removes its part file. If the receiver is offline, repeat the copy to remove the part.
 
 #### In a pane
 

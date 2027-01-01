@@ -248,7 +248,7 @@ func (s *Store) Between(from, file, to, dir string) (Copy, error) {
 	if err != nil {
 		return Copy{}, err
 	}
-	return s.begin(session.Endpoint{Host: from, Path: file}, session.Endpoint{Host: to, Path: path.Join(dir, path.Base(file))}, session.CopyOptions{Conflict: "ask"}, note{For: ToFolder})
+	return s.begin(session.Endpoint{Host: from, Path: file}, session.Endpoint{Host: to, Path: dir}, session.CopyOptions{Place: "into", Conflict: "ask"}, note{For: ToFolder})
 }
 
 func (s *Store) takes(machine, dir string) (string, error) {

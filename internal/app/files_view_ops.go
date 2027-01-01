@@ -248,7 +248,8 @@ func (m *OS) filesSend(srcHost, srcDir string, srcLocal bool, names []string, ds
 	for _, name := range names {
 		params := map[string]any{
 			"src":      map[string]any{"host": srcHost, "path": filesJoinOn(srcDir, name)},
-			"dst":      map[string]any{"host": dstHost, "path": filesJoinOn(dstDir, name)},
+			"dst":      map[string]any{"host": dstHost, "path": dstDir},
+			"place":    "into",
 			"conflict": "ask",
 			"each":     "ask",
 			"move":     move,
@@ -737,7 +738,7 @@ func (s *filesSide) arrivalName(r session.TransferRow) string {
 	if i := strings.LastIndexByte(p, '\\'); i >= 2 && p[1] == ':' && !strings.Contains(p, "/") {
 		dir, name = p[:max(3, i)], p[i+1:]
 	}
-	if s.isDir(dir) {
+	if s.isDir(dir) || r.Target != "" && s.isDir(path.Dir(r.Target)) {
 		return name
 	}
 	return ""

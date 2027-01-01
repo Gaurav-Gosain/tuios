@@ -10,6 +10,8 @@ import (
 )
 
 type realDirs struct {
+	tree    *os.Root
+	stage   *os.Root
 	at      time.Time
 	dirs    map[string]string
 	rootsOK bool

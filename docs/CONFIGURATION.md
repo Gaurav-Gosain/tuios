@@ -4601,9 +4601,9 @@ files_read_roots = ["~/share"]
 
 The rule covers `file-read`, `file-preview`, `file-hash`, `file-walk`, a copy out, and the
 names and sizes `file-stat` and `file-list` show. The read deny list still
-holds inside every root. A file with more than one name (a hard link) is never
-read over a link, inside a root or outside one. Copy it to a new file to share
-it. A reload that removes or widens `files_read_roots`
+holds inside every root. A copy checks every hard link to a file in the source folder.
+A name outside the source folder could refer to a protected file.
+tuios refuses that file because it cannot check every name. Make a separate copy before you share it. A reload that removes or widens `files_read_roots`
 waits for `tuios config apply`. A reload that narrows it applies at once.
 
 **How much a link may write.** A write over a link must leave
@@ -6251,7 +6251,7 @@ A path is absolute or starts with `~`. Some places are always closed, whatever t
 - **Writes** never go into `~/.ssh`, `~/.gnupg`, cloud and git credentials, shell start files such as `.bashrc` and `.zshrc`, login items, crontabs, `/proc`, or tuios's own config and state.
 - **Reads** never return keys, credentials, keyrings, shell histories, browser profiles, `/proc`, or tuios's own state. A public `*.pub` key in `~/.ssh` is the one exception.
 - Reads also never return `~/.gitconfig`, `~/.config/git`, shell start files or `~/.config/environment.d`. The list also covers the snap and flatpak browser folders, Thunderbird, Signal, Discord, Slack, Telegram, VS Code and common crypto wallets. A folder copy over a link leaves these entries out.
-- A file with more than one name (a hard link) is never read over a link. Copy it to a new file to share it.
+- A remote copy refuses hard links with names outside the source folder. Those names can refer to protected files.
 
 The read rules and `files_read_roots` also apply to a kitty image that a program names by path in a pane that runs on this machine for the other machine. See [Kitty images in the pane](https://tuios.dev/docs/remote-hosts#kitty-images-in-the-pane).
 

@@ -26,6 +26,7 @@ const treeLineMax = 64 << 10
 const treeDirSyncEvery = 256
 
 type treeHeader struct {
+	Link     []byte `json:"link,omitempty"`
 	Rel      string `json:"rel,omitempty"`
 	Kind     string `json:"kind,omitempty"`
 	Size     int64  `json:"size,omitempty"`
@@ -90,6 +91,12 @@ func writeTreeLine(w io.Writer, v any) error {
 var errTreeStream = errors.New("the tree stream is out of step")
 
 func serveTreeRead(ctx context.Context, d *Daemon, acc access, root string, compress bool, in *bufio.Reader, out io.Writer) error {
+	r, err := openRealDir(root, false)
+	if err != nil {
+		return err
+	}
+	acc.tree = &fileFS{root: r, dir: root, held: &heldDir{}}
+	defer acc.tree.Close()
 	bw := bufio.NewWriterSize(out, 256<<10)
 	buf := make([]byte, 256<<10)
 	for {
@@ -195,7 +202,17 @@ func serveTreeWrite(ctx context.Context, d *Daemon, acc access, root, partID str
 	defer releaseStream()
 	bw := bufio.NewWriterSize(out, 64<<10)
 	buf := make([]byte, 256<<10)
-	rd := &realDirs{}
+	tree, err := d.openCopyTree(acc.cs, root, partID)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tree.Close() }()
+	rd := &realDirs{tree: tree}
+	defer func() {
+		if rd.stage != nil {
+			_ = rd.stage.Close()
+		}
+	}()
 	dirty := map[string]int{}
 	syncDirs := func(fsys fileFS) {
 		for dir := range dirty {
@@ -296,13 +313,28 @@ func serveTreeWrite(ctx context.Context, d *Daemon, acc access, root, partID str
 			continue
 		}
 		p := filepath.Join(root, filepath.FromSlash(hdr.Rel))
+		if hdr.Kind == "symlink" {
+			a := d.putCopyLink(acc, rd, p, hdr)
+			if err := ack(a); err != nil {
+				return err
+			}
+			continue
+		}
 		if hdr.Kind == "dir" {
-			fsys, verr := d.accWriteFSIn(acc, rd, p)
+			fsys, verr := d.copyWriteFS(acc, rd, p)
 			if verr == nil {
 				last.Close()
 				last = fsys
-				if fi, err := fsys.Stat(fsys.confineDir(p)); err == nil && fi.IsDir() {
-					continue
+				if fi, err := fsys.Lstat(fsys.confineDir(p)); err == nil {
+					if fi.IsDir() {
+						continue
+					}
+					if fi.Mode()&fs.ModeSymlink != 0 {
+						if err := ack(treeAck{Rel: hdr.Rel, Code: ErrVerbForbidden, Error: copyFolderLink(p)}); err != nil {
+							return err
+						}
+						continue
+					}
 				}
 				if verr = d.prepareCopyDir(acc.cs, fsys, p, hdr.Hold); verr == nil {
 					if err := fsys.MkdirAll(fsys.confineDir(p), 0o755); err != nil {
@@ -384,6 +416,7 @@ func (pf *treePending) finish(ctx context.Context, partID string) (treeAck, stri
 	}
 	final, _, skipped, verr := commitPart(ctx, pf.fsys, pf.fsys.confine(pf.p), partID, pf.want, conflict, pf.hdr.Perm, pf.hdr.MTime, commitOpts{known: pf.sum, label: pf.hdr.Label, noDirSync: true, held: pf.held})
 	if verr != nil {
+		_ = pf.fsys.Remove(pf.confined)
 		return treeAck{Rel: pf.rel, Code: verr.Code, Error: verr.Message, SHA256: pf.sum}, ""
 	}
 	dir := ""
@@ -485,6 +518,7 @@ func takeTreeFile(d *Daemon, acc access, rd *realDirs, p, partID string, hdr tre
 	if fi, err := f.Stat(); err != nil || fi.Size() != 0 {
 		if err := f.Truncate(0); err != nil {
 			_ = f.Close()
+			_ = fsys.Remove(confined)
 			fail()
 			v := fileError("write", p, err)
 			return drop(v.Code, v.Message)
@@ -562,7 +596,7 @@ func (d *Daemon) verbOpenTreeStream(cs *connState, params json.RawMessage) (any,
 	}
 	switch p.Mode {
 	case "read":
-		real, verr := d.linkWalkRoot(cs, root)
+		real, verr := d.accWalkRoot(access{cs: cs}, root)
 		if verr != nil {
 			return nil, verr
 		}
@@ -582,7 +616,7 @@ func (d *Daemon) verbOpenTreeStream(cs *connState, params json.RawMessage) (any,
 		if p.PartID == "" {
 			return nil, invalidParam("part_id", "a tree write needs the copy's part id")
 		}
-		fsys, verr := d.linkWriteFS(cs, filepath.Join(root, "tuios-tree"))
+		fsys, verr := d.copyWriteFS(access{cs: cs}, nil, filepath.Join(root, "tuios-tree"))
 		if verr != nil {
 			return nil, verr
 		}
@@ -634,6 +668,12 @@ func (d *Daemon) checkFiles(ctx context.Context, acc access, root string, rels [
 			continue
 		}
 		out[i].Exists, out[i].Kind, out[i].Size, out[i].MTime = true, kindOf(fi.Mode()), fi.Size(), fi.ModTime().UnixMilli()
+		if hash && fi.Mode()&fs.ModeSymlink != 0 {
+			if target, err := os.Readlink(p); err == nil {
+				sum := sha256.Sum256([]byte(target))
+				out[i].SHA256 = hex.EncodeToString(sum[:])
+			}
+		}
 		if hash && fi.Mode().IsRegular() && hashed+fi.Size() <= fileCheckHashBytes {
 			f, _, verr, err := d.accOpenRead(acc, p)
 			if verr != nil {
@@ -774,6 +814,9 @@ func (m *transferManager) treeCopy(ctx context.Context, j *transferJob, src, dst
 	wg.Go(func() {
 		bw := bufio.NewWriterSize(in.w, 64<<10)
 		for _, f := range files {
+			if f.e.Link != nil {
+				continue
+			}
 			if err := writeTreeLine(bw, treeRequest{Rel: f.e.Rel, Size: f.e.Size, MTime: f.e.MTime}); err != nil {
 				errs <- err
 				return
@@ -846,13 +889,21 @@ func (m *transferManager) treeCopy(ctx context.Context, j *transferJob, src, dst
 				return err
 			}
 			if hdr.End {
+				for _, task := range files {
+					if task.e.Link == nil {
+						continue
+					}
+					if err := writeTreeLine(bw, treeHeader{Rel: task.e.Rel, Kind: "symlink", Link: task.e.Link, Conflict: task.action, Label: j.opts.Label, Hold: j.opts.Hold}); err != nil {
+						return err
+					}
+				}
 				if err := writeTreeLine(bw, treeHeader{End: true}); err != nil {
 					return err
 				}
 				return bw.Flush()
 			}
 			task, ok := byRel[hdr.Rel]
-			if !ok || hdr.Size < 0 {
+			if !ok || task.e.Link != nil || hdr.Size < 0 {
 				return errfmt.Errorf("%w: %s sent a file the copy did not ask for", errTreeStream, src.name())
 			}
 			if hdr.Code != "" {

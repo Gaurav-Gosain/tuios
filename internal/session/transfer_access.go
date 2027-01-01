@@ -1,13 +1,14 @@
 package session
 
 import (
-	"errors"
 	"io/fs"
 	"os"
+	"path/filepath"
 )
 
 type access struct {
 	cs   *connState
+	tree *fileFS
 	pane string
 }
 
@@ -37,33 +38,70 @@ func (d *Daemon) accCheckRead(a access, path string) *verbError {
 	return d.checkLinkRead(a.cs, path)
 }
 
+func (d *Daemon) openCopySource(cs *connState, path, root string) (*os.File, fs.FileInfo, *verbError, error) {
+	if root == "" {
+		return d.openLinkRead(cs, path)
+	}
+	dir, v := expandPath(root)
+	if v != nil {
+		return nil, nil, v, nil
+	}
+	if v := d.checkLinkRead(cs, dir); v != nil {
+		return nil, nil, v, nil
+	}
+	r, err := openRealDir(dir, false)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	tree := &fileFS{root: r, dir: dir, held: &heldDir{}}
+	defer tree.Close()
+	return d.accOpenRead(access{cs: cs, tree: tree}, path)
+}
+
 func (d *Daemon) accOpenRead(a access, path string) (*os.File, fs.FileInfo, *verbError, error) {
-	if a.pane == "" {
-		return d.openLinkRead(a.cs, path)
+	if v := d.accCheckRead(a, path); v != nil {
+		return nil, nil, v, nil
 	}
-	if verr := d.accCheckRead(a, path); verr != nil {
-		return nil, nil, verr, nil
+	tree := a.tree
+	if tree == nil && a.pane != "" {
+		f, v := a.paneFS()
+		if v != nil {
+			return nil, nil, v, nil
+		}
+		f.held = &heldDir{}
+		tree = &f
+		defer tree.Close()
 	}
-	fsys, verr := a.paneFS()
-	if verr != nil {
-		return nil, nil, verr, nil
+	if tree == nil {
+		parent := filepath.Dir(path)
+		r, err := openRealDir(parent, false)
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		tree = &fileFS{root: r, dir: parent, held: &heldDir{}}
+		defer tree.Close()
 	}
-	defer fsys.Close()
-	f, fi, err := openRegularIn(fsys, fsys.confine(path))
-	if err != nil && (errors.Is(err, fs.ErrPermission) || isRootEscape(err)) {
-		return nil, nil, paneRefused(path, a.pane), nil
+	f, fi, err := openRegularIn(*tree, path)
+	if err != nil {
+		return nil, nil, nil, err
 	}
-	return f, fi, nil, err
+	if a.cs != nil && a.cs.viaLink {
+		if v := d.checkOpenedSource(a.cs, f, path, tree); v != nil {
+			_ = f.Close()
+			return nil, nil, v, nil
+		}
+	}
+	return f, fi, nil, nil
 }
 
 func (d *Daemon) accWalkRoot(a access, path string) (string, *verbError) {
-	if a.pane == "" {
-		return d.linkWalkRoot(a.cs, path)
-	}
 	if verr := d.accCheckRead(a, path); verr != nil {
 		return "", verr
 	}
-	return realPath(path), nil
+	if a.pane != "" && !pathUnder(path, a.pane) {
+		return "", paneRefused(path, a.pane)
+	}
+	return path, nil
 }
 
 func (d *Daemon) accWriteFS(a access, paths ...string) (fileFS, *verbError) {
@@ -81,9 +119,4 @@ func (d *Daemon) accWriteFSIn(a access, rd *realDirs, paths ...string) (fileFS, 
 		}
 	}
 	return a.paneFS()
-}
-
-func isRootEscape(err error) bool {
-	var pe *fs.PathError
-	return errors.As(err, &pe) && pe.Err != nil && pe.Err.Error() == "path escapes from parent"
 }

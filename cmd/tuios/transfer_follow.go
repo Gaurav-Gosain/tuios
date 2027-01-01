@@ -27,6 +27,7 @@ import (
 )
 
 type copyRow struct {
+	Move             bool `json:"move"`
 	progressAt       time.Time
 	ID               string                 `json:"id"`
 	Name             string                 `json:"name"`
@@ -856,6 +857,18 @@ func (f *follower) summary() int {
 			continue
 		}
 		code = worseExit(code, rowExit(r, f.explicit))
+		if r.State == "done" && r.Skipped > 0 {
+			for _, s := range r.SkippedItems {
+				if s.Kind == "symlink" {
+					message := "tuios skipped symbolic links because an older daemon cannot copy them."
+					if r.Move {
+						message = "tuios left symbolic links in the source folder."
+					}
+					_, _ = fmt.Fprintln(f.stderr, message)
+					break
+				}
+			}
+		}
 		if f.out == outJSON {
 			if r.ended() && f.lastState[id] == "" {
 				f.jsonRow(r, "")
@@ -928,9 +941,14 @@ func (f *follower) notes(r *copyRow) {
 	if r.Skipped > 0 {
 		items := make([]fileNote, 0, len(r.SkippedItems))
 		for _, s := range r.SkippedItems {
+			if s.Kind == "symlink" {
+				continue
+			}
 			items = append(items, fileNote{rel: s.Rel + " (" + s.Kind + ")"})
 		}
-		list(f.stdout, fmt.Sprintf("%s %s not files or folders, so %s not copied:", commas(r.Skipped), plural.Word(r.Skipped, "item is", "items are"), plural.Word(r.Skipped, "it was", "they were")), items, r.Skipped)
+		if len(items) > 0 || len(r.SkippedItems) == 0 {
+			list(f.stdout, "tuios skipped these items.", items, r.Skipped-len(r.SkippedItems)+len(items))
+		}
 	}
 	if r.Denied > 0 {
 		_, _ = fmt.Fprintf(f.stdout, "%s %s not copied. A linked machine may not read keys, credentials or shell start files.\n", commas(r.Denied), plural.Word(r.Denied, "item was", "items were"))

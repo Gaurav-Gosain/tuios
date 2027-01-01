@@ -106,6 +106,11 @@ type transferJob struct {
 	filesDone        int
 	finished         map[string]bool
 	target           string
+	namedTarget      string
+	resolvedSource   string
+	pinDir           string
+	partMu           sync.Mutex
+	partTarget       string
 	current          string
 	curBase          int64
 	curSize          int64
@@ -208,6 +213,7 @@ func (m *transferManager) failRevoked() {
 			cancel()
 			continue
 		}
+		m.abortParts(j)
 		m.note(j, false)
 		select {
 		case j.wake <- struct{}{}:
@@ -256,6 +262,7 @@ type transferManager struct {
 	running chan struct{}
 	small   chan struct{}
 	writes  writeGate
+	folders sync.Map
 	dir     string
 	changed func(TransferRow)
 }
@@ -303,7 +310,7 @@ func (j *transferJob) clashes(other *transferJob) bool {
 		return false
 	}
 	key, name := busyKey(j.dst.Host, j.dst.Path), transferName(j.src.Path)
-	if target := other.getTarget(); target != "" {
+	if target := other.busyTarget(); target != "" {
 		target = busyKey(other.dst.Host, target)
 		return target == key || j.nests() && target == busyKey(j.dst.Host, joinRemote(j.dst.Path, name))
 	}
@@ -480,9 +487,11 @@ func (m *transferManager) run(j *transferJob) {
 
 		switch {
 		case stop == transferStopRevoke:
+			m.abortParts(j)
 			m.note(j, false)
 			return
 		case err == nil:
+			m.abortParts(j)
 			j.set(func(j *transferJob) {
 				if j.to(transferDone) {
 					j.ended = time.Now()
@@ -517,6 +526,7 @@ func (m *transferManager) run(j *transferJob) {
 				j.set(func(j *transferJob) { j.restarts++ })
 				continue
 			}
+			m.abortParts(j)
 			j.set(func(j *transferJob) {
 				if !j.to(transferFailed) {
 					return
@@ -601,7 +611,7 @@ func (m *transferManager) attempt(ctx context.Context, j *transferJob, slot *fun
 	src := m.end(j, j.src.Host)
 	dst := m.end(j, j.dst.Host)
 
-	info, err := src.stat(ctx, j.src.Path)
+	info, err := src.namedSource(ctx, j)
 	if err != nil {
 		return classify(err)
 	}
@@ -615,6 +625,13 @@ func (m *transferManager) attempt(ctx context.Context, j *transferJob, slot *fun
 	if err != nil {
 		return classify(err)
 	}
+	if j.pinDir != "" {
+		release, err := dst.holdFolder(ctx, j)
+		if err != nil {
+			return classify(err)
+		}
+		defer release()
+	}
 	if err := m.checkMoveHolds(ctx, j, src, dst, target); err != nil {
 		return err
 	}
@@ -623,6 +640,15 @@ func (m *transferManager) attempt(ctx context.Context, j *transferJob, slot *fun
 	}
 	if j.opts.NoTimes {
 		info.mtime = 0
+	}
+	if info.links && !src.local() {
+		src.copyRoot = src.source
+		if !info.isDir {
+			src.copyRoot = path.Dir(src.source)
+		}
+	}
+	if info.link != nil {
+		return m.attemptLink(ctx, j, dst, info, target)
 	}
 	if !info.isDir {
 		return m.attemptFile(ctx, j, src, dst, info, target)
@@ -646,19 +672,28 @@ func (m *transferManager) resolveTarget(ctx context.Context, j *transferJob, dst
 	if place == "contents" && !info.isDir {
 		place = "auto"
 	}
+	named := target
+	st, err := dst.namedStat(ctx, target, j)
+	if err != nil {
+		return "", err
+	}
+	if st.resolved != "" {
+		target = st.resolved
+	}
+	if st.resolved != "" || st.isDir && st.links {
+		j.pinDir = dst.folderOf(target, st.isDir)
+	}
 	if place == "auto" || place == "into" {
-		st, err := dst.stat(ctx, target)
-		if err != nil {
-			return "", err
-		}
 		switch {
 		case st.exists && st.isDir || !st.exists && place == "into" && j.opts.Mkdir:
 			target = joinRemote(target, transferName(j.src.Path))
+			named = joinRemote(named, transferName(j.src.Path))
 		case place == "into" && st.receive:
 			if err := dst.mkdir(ctx, target); err != nil {
 				return "", err
 			}
 			target = joinRemote(target, transferName(j.src.Path))
+			named = joinRemote(named, transferName(j.src.Path))
 		case place == "into" && !st.exists:
 			return "", permanent(ErrVerbNoFile, missingCopyFolder(j.dst.String()))
 		case place == "into":
@@ -666,14 +701,15 @@ func (m *transferManager) resolveTarget(ctx context.Context, j *transferJob, dst
 		}
 	}
 	if j.src.Host == j.dst.Host {
-		s, t := filepath.Clean(j.src.Path), filepath.Clean(target)
+		from := cmp.Or(j.resolvedSource, j.src.Path)
+		s, t := filepath.Clean(from), filepath.Clean(target)
 		if s == t {
-			return "", permanent(ErrVerbInvalidParams, "the copy would land on the file it copies: "+j.src.String())
+			return "", permanent(ErrVerbInvalidParams, "Both paths name one file. Choose another destination.")
 		}
 		if info.isDir && pathUnder(t, s) {
 			return "", permanent(ErrVerbInvalidParams, "a folder cannot be copied into itself: "+j.dst.String())
 		}
-		rel, _, err := dst.relation(ctx, j.src.Path, target)
+		rel, _, err := dst.relation(ctx, from, target)
 		if err != nil {
 			return "", err
 		}
@@ -684,16 +720,16 @@ func (m *transferManager) resolveTarget(ctx context.Context, j *transferJob, dst
 			return "", permanent(ErrVerbInvalidParams, "a folder cannot be copied into itself: "+j.dst.String())
 		}
 	}
-	key := busyKey(j.dst.Host, target)
+	key := busyKey(j.dst.Host, named)
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for _, id := range m.order {
 		o := m.jobs[id]
-		if o != j && o.dst.Host == j.dst.Host && !transferEnded(o.getState()) && busyKey(o.dst.Host, o.getTarget()) == key {
+		if o != j && o.dst.Host == j.dst.Host && !transferEnded(o.getState()) && busyKey(o.dst.Host, o.busyTarget()) == key {
 			return "", permanent(ErrVerbBusy, "another copy writes "+target+" now: "+o.id)
 		}
 	}
-	j.set(func(j *transferJob) { j.target = target })
+	j.set(func(j *transferJob) { j.target, j.namedTarget = target, named })
 	return target, nil
 }
 
@@ -743,8 +779,8 @@ func (m *transferManager) attemptFile(ctx context.Context, j *transferJob, src, 
 		if existing.isDir {
 			return permanent(ErrVerbFileExists, j.dst.Host+":"+target+" is a folder, so the file cannot go there")
 		}
-		if existing.size == info.size {
-			same, sum, err := m.sameFile(ctx, src, dst, j.src.Path, target)
+		if existing.link == nil && existing.size == info.size {
+			same, sum, err := m.sameFile(ctx, src, dst, src.source, target)
 			if err != nil {
 				return classify(err)
 			}
@@ -796,8 +832,8 @@ func (m *transferManager) attemptFile(ctx context.Context, j *transferJob, src, 
 			return classify(err)
 		}
 	}
-	got, skipped, sum, err := m.copyFile(ctx, j, src, dst, fileCopy{
-		rel: name, from: j.src.Path, to: target, size: info.size, conflict: action,
+	got, skipped, sum, err := m.copyWithPart(ctx, j, src, dst, fileCopy{
+		rel: name, from: src.source, to: target, size: info.size, conflict: action,
 		perm: info.perm, mtime: info.mtime, srcMTime: info.mtime,
 	})
 	if err != nil {
@@ -907,15 +943,27 @@ func (m *transferManager) attemptDir(ctx context.Context, j *transferJob, src, d
 	final := j.final
 	j.mu.Unlock()
 	merging := final != ""
+	links := dst.local()
 	dstPath := target
 	if final != "" {
 		dstPath = final
+		if !links {
+			st, err := dst.stat(ctx, dstPath)
+			if err != nil {
+				return classify(err)
+			}
+			links = st.links
+		}
 	} else {
 		existing, err := dst.stat(ctx, dstPath)
 		if err != nil {
 			return classify(err)
 		}
+		links = links || existing.links
 		if existing.exists {
+			if existing.link != nil {
+				return permanent(ErrVerbForbidden, copyFolderLink(dstPath))
+			}
 			if !existing.isDir {
 				return permanent(ErrVerbFileExists, j.dst.Host+":"+dstPath+" is a file, so the folder cannot go there")
 			}
@@ -945,7 +993,8 @@ func (m *transferManager) attemptDir(ctx context.Context, j *transferJob, src, d
 		}
 	}
 
-	w, err := src.walk(ctx, j.src.Path)
+	links = links && info.links && !j.opts.Move
+	w, err := src.walk(ctx, src.source, links)
 	if err != nil {
 		return classify(err)
 	}
@@ -957,6 +1006,9 @@ func (m *transferManager) attemptDir(ctx context.Context, j *transferJob, src, d
 	}
 	files := 0
 	for _, e := range entries {
+		if e.Link != nil && (!links || e.Dir || e.Size != 0 || len(e.Link) == 0) {
+			return permanent(ErrVerbInvalidParams, "The source sent an invalid symbolic link. Check the source folder.")
+		}
 		if !safeRel(e.Rel) {
 			return permanent(ErrVerbInvalidParams, j.src.String()+" names a file outside the folder: "+echoName(e.Rel)+". Nothing outside the folder was written.")
 		}
@@ -1028,7 +1080,7 @@ func (m *transferManager) attemptDir(ctx context.Context, j *transferJob, src, d
 		if err := m.linkAllowed(j); err != nil {
 			return err
 		}
-		res, err := m.treeCopy(ctx, j, src, dst, j.src.Path, dstPath, dirs, small, perm, mtime)
+		res, err := m.treeCopy(ctx, j, src, dst, src.source, dstPath, dirs, small, perm, mtime)
 		var ve *VerbCallError
 		if errors.As(err, &ve) && ve.Code == ErrVerbUnknownVerb {
 			LogBasic("Transfer %s: a far daemon has no tree stream, so each file goes by itself", j.id)
@@ -1037,7 +1089,13 @@ func (m *transferManager) attemptDir(ctx context.Context, j *transferJob, src, d
 					return classify(err)
 				}
 			}
-			large = append(small, large...)
+			for _, task := range small {
+				if task.e.Link != nil {
+					j.skipLink(task.e.Rel)
+				} else {
+					large = append(large, task)
+				}
+			}
 			res, err = nil, nil
 		}
 		if err != nil {
@@ -1050,6 +1108,10 @@ func (m *transferManager) attemptDir(ctx context.Context, j *transferJob, src, d
 			if r.code == ErrVerbHashMismatch {
 				for _, t := range small {
 					if t.e.Rel == r.rel {
+						if t.e.Link != nil {
+							failed = append(failed, r)
+							break
+						}
 						large = append(large, t)
 						break
 					}
@@ -1065,14 +1127,15 @@ func (m *transferManager) attemptDir(ctx context.Context, j *transferJob, src, d
 		}
 		e := t.e
 		fc := fileCopy{
-			rel: e.Rel, from: joinRemote(j.src.Path, e.Rel), to: joinRemote(dstPath, e.Rel),
+			rel: e.Rel, from: joinRemote(src.source, e.Rel), to: joinRemote(dstPath, e.Rel),
 			size: e.Size, base: j.done.Load(), conflict: t.action, perm: perm(e), mtime: mtime(e), srcMTime: e.MTime,
 		}
-		_, skipped, sum, err := m.copyFile(ctx, j, src, dst, fc)
+		_, skipped, sum, err := m.copyWithPart(ctx, j, src, dst, fc)
 		if err != nil {
 			c := classify(err)
 			var te *transferError
 			if errors.As(c, &te) && !te.retry && te.code != ErrVerbHashMismatch && ctx.Err() == nil {
+				m.abortParts(j)
 				failed = append(failed, treeResult{rel: e.Rel, code: te.code, msg: te.msg})
 				m.fileEvent(j, e.Rel, "failed", "", te.code, te.msg)
 				continue
@@ -1166,7 +1229,8 @@ func (m *transferManager) checkAhead(ctx context.Context, j *transferJob, src, d
 	}
 	var sameSize []string
 	for i, e := range todo {
-		if t := there[i]; t.Exists && t.Kind == "file" && t.Size == e.Size {
+		t := there[i]
+		if t.Exists && ((e.Link == nil && t.Kind == "file" && t.Size == e.Size) || (e.Link != nil && t.Kind == "symlink")) {
 			sameSize = append(sameSize, e.Rel)
 		}
 	}
@@ -1181,7 +1245,7 @@ func (m *transferManager) checkAhead(ctx context.Context, j *transferJob, src, d
 			out, err := dst.check(ctx, dstPath, sameSize, true)
 			theirs <- res{out, err}
 		}()
-		ours, err := src.check(ctx, j.src.Path, sameSize, true)
+		ours, err := src.check(ctx, src.source, sameSize, true)
 		t := <-theirs
 		if err != nil {
 			return nil, 0, classify(err)
@@ -1207,7 +1271,7 @@ func (m *transferManager) checkAhead(ctx context.Context, j *transferJob, src, d
 		case !t.Exists:
 			tasks = append(tasks, fileTask{e: e, action: keepAction(each)})
 			continue
-		case t.Kind != "file":
+		case t.Kind != "file" && !(t.Kind == "symlink" && e.Link != nil):
 			extra += e.Size
 			j.set(func(j *transferJob) { j.conflictsLeft++ })
 			m.fileEvent(j, e.Rel, "conflict", "", ErrVerbFileExists, "a "+t.Kind+" is in the way")
@@ -1687,23 +1751,6 @@ func (j *transferJob) rateLocked() float64 {
 	return float64(j.samples[n-1].acked-before) / elapsed.Seconds()
 }
 
-func (m *transferManager) abortParts(j *transferJob) {
-	ctx, cancel := context.WithTimeout(m.d.ctx, 10*time.Second)
-	defer cancel()
-	dst := m.end(j, j.dst.Host)
-	j.mu.Lock()
-	isDir, final, current, target := j.isDir, j.final, j.current, j.target
-	j.mu.Unlock()
-	if target == "" {
-		target = j.dst.Path
-	}
-	if isDir && final != "" && current != "" {
-		target = joinRemote(final, current)
-	}
-	_ = dst.abort(ctx, target, j.id)
-	_ = dst.abort(ctx, target, j.id+rangedPartTag)
-}
-
 // TransferRow is one job in transfer-list.
 type TransferRow struct {
 	ID    string   `json:"id"`
@@ -1775,7 +1822,7 @@ func (j *transferJob) row() TransferRow {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	r := TransferRow{
-		ID: j.id, Name: transferName(j.src.Path), Src: j.src, Dst: j.dst, Final: j.final, Target: j.target,
+		ID: j.id, Name: transferName(j.src.Path), Src: j.src, Dst: j.dst, Final: j.final, Target: cmp.Or(j.namedTarget, j.target),
 		Kind: "file", Move: j.opts.Move, State: j.state, Size: j.size, Done: j.done.Load(), Wire: j.wire.Load(),
 		Files: j.files, FilesDone: j.filesDone, Current: j.current,
 		Error: j.errText, Code: j.errCode, ResumedFrom: j.resumedAt, Resumes: j.resumes,
@@ -2124,7 +2171,7 @@ func (m *transferManager) control(j *transferJob, op string) {
 			j.to(transferCancelled)
 			j.ended = time.Now()
 			j.mu.Unlock()
-			go m.abortParts(j)
+			m.abortParts(j)
 			select {
 			case j.wake <- struct{}{}:
 			default:

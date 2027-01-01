@@ -301,3 +301,29 @@ func TestCopierKeepsToTheRulesOfTheMachine(t *testing.T) {
 	mustHold(t, there, []byte("old words"))
 	mustHold(t, filepath.Join(dir, "note (from tablet).txt"), []byte("new words"))
 }
+
+func TestCopierThroughLinkedFolder(t *testing.T) {
+	_, home, mine, start := copierRig(t)
+	c := start()
+	disk := filepath.Join(home, "Downloads", "disk")
+	if err := os.MkdirAll(disk, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("disk", filepath.Join(home, "Downloads", "dev")); err != nil {
+		t.Fatal(err)
+	}
+	src, back := filepath.Join(mine, "note"), filepath.Join(mine, "back")
+	want := randomFile(t, src, 4096)
+	far := Endpoint{Host: "far", Path: "~/Downloads/dev/note"}
+	for _, ends := range [][2]Endpoint{{{Path: src}, far}, {far, {Path: back}}} {
+		row, err := c.Start(ends[0], ends[1], CopyOptions{Conflict: "ask"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if r := copyState(t, c, row.ID, "done", "failed"); r.State != "done" {
+			t.Fatal(r.Error)
+		}
+	}
+	mustHold(t, filepath.Join(disk, "note"), want)
+	mustHold(t, back, want)
+}

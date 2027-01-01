@@ -232,12 +232,13 @@ var linkReadDenyOnlyHome = []string{
 }
 
 type fileFS struct {
-	stage *os.Root
-	part  string
-	root  *os.Root
-	dir   string
-	link  bool
-	rd    *realDirs
+	copyPath bool
+	stage    *os.Root
+	part     string
+	root     *os.Root
+	dir      string
+	link     bool
+	rd       *realDirs
 
 	denied func(path string, change bool) bool
 	held   *heldDir
@@ -302,7 +303,7 @@ func (f fileFS) in(path string, change bool, do func(dir *os.Root, base string) 
 	if err != nil {
 		return err
 	}
-	if !f.link {
+	if f.held == nil {
 		return do(f.root, r)
 	}
 	if err := f.deniedNow(path, change); err != nil {
@@ -322,7 +323,7 @@ func (f fileFS) deniedNow(path string, change bool) error {
 
 func (f fileFS) atFile(path string, change bool, do func(dir *os.Root, base string) error) error {
 	return f.in(path, change, func(dir *os.Root, base string) error {
-		if f.link {
+		if f.held != nil {
 			if li, err := dir.Lstat(base); err != nil {
 				return err
 			} else if li.Mode()&(fs.ModeSymlink|fs.ModeIrregular) != 0 {
@@ -339,7 +340,7 @@ func (f fileFS) OpenFile(path string, flag int, perm os.FileMode) (file *os.File
 	}
 	change := flag&(os.O_WRONLY|os.O_RDWR|os.O_CREATE|os.O_TRUNC|os.O_APPEND) != 0
 	err = f.in(path, change, func(dir *os.Root, base string) error {
-		if f.link {
+		if f.held != nil {
 			file, err = pathroot.OpenFileIn(dir, base, flag, perm)
 		} else {
 			file, err = dir.OpenFile(base, flag, perm)
@@ -397,7 +398,7 @@ func (f fileFS) Rename(from, to string) error {
 	if err != nil {
 		return err
 	}
-	if !f.link {
+	if f.held == nil {
 		return f.root.Rename(a, b)
 	}
 	if err := cmp.Or(f.deniedNow(from, true), f.deniedNow(to, true)); err != nil {
@@ -434,7 +435,7 @@ func (f fileFS) MkdirAll(path string, perm os.FileMode) error {
 	if r == "." {
 		return nil
 	}
-	if !f.link {
+	if f.held == nil {
 		return f.root.MkdirAll(r, perm)
 	}
 	if err := f.deniedNow(path, false); err != nil {
@@ -448,7 +449,7 @@ func (f fileFS) MkdirAll(path string, perm os.FileMode) error {
 
 //go:noinline
 func (f fileFS) Close() {
-	if f.stage != nil {
+	if f.stage != nil && (f.rd == nil || f.rd.stage != f.stage) {
 		_ = f.stage.Close()
 	}
 	if f.held != nil {
@@ -869,16 +870,20 @@ func (d *Daemon) openLinkRead(cs *connState, path string) (f *os.File, fi fs.Fil
 }
 
 func (d *Daemon) checkOpenedForLink(cs *connState, f *os.File, path string) *verbError {
+	return d.checkOpenedSource(cs, f, path, nil)
+}
+
+func (d *Daemon) checkOpenedSource(cs *connState, f *os.File, path string, tree *fileFS) *verbError {
 	if real, ok := fdPath(f); ok {
 		if verr := d.checkLinkRead(cs, real); verr != nil {
 			return verr
 		}
 	}
 	if fi, err := f.Stat(); err == nil && fi.Mode().IsRegular() {
-		if n, err := fileLinks(f); err == nil && n > 1 {
+		if n, err := fileLinks(f); err != nil || n > 1 && (tree == nil || !d.allNamesReadable(cs, tree, f, fi, n)) {
 			policy := d.linkPolicy(cs)
 			LogBasic("Link %s (peer %q) refused a file read of %s: the file has %d names", cs.clientID, policy.Peer, path, n)
-			return verbErrDetail(ErrVerbForbidden, peerName(policy.Peer)+" cannot read "+echoName(path)+". The file has other names (hard links), so tuios cannot tell what it is, and a linked machine does not read it.", "Nothing was read. To share it, copy it to a new file first.")
+			return verbErrDetail(ErrVerbForbidden, peerName(policy.Peer)+" cannot read "+echoName(path)+". A hard link may be outside the source folder. Copy the file to a new file first. Then share that file.", "The copy must check every name to protect private files.")
 		}
 	}
 	return nil
@@ -1123,7 +1128,7 @@ func (f fileFS) confine(p string) string {
 	if f.stage != nil && p == f.part {
 		return p
 	}
-	if f.root == nil {
+	if f.copyPath || f.root == nil {
 		return p
 	}
 	real := f.rd.parent(p)
@@ -1134,7 +1139,7 @@ func (f fileFS) confine(p string) string {
 }
 
 func (f fileFS) confineDir(p string) string {
-	if f.root == nil {
+	if f.copyPath || f.root == nil {
 		return p
 	}
 	real := f.rd.dir(p)

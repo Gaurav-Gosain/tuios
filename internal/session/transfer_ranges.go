@@ -297,6 +297,9 @@ func (e fileEnd) openReadRange(ctx context.Context, path string, off, length int
 	}
 	c.count(e.wire)
 	params := map[string]any{"path": path, "mode": "read", "offset": off, "length": length}
+	if e.copyRoot != "" {
+		params["copy_root"] = e.copyRoot
+	}
 	if compress {
 		params["compress"] = "auto"
 	}

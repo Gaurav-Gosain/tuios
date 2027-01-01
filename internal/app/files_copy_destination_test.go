@@ -12,6 +12,7 @@ func TestFilesCopyDestination(t *testing.T) {
 		name, dir, final, target, want string
 	}{
 		{"keep both", "/in", "/in/a-2.md", "/in/a.md", "a-2.md"},
+		{"linked folder", "/in", "/disk/a-2.md", "/in/a.md", "a-2.md"},
 		{"renamed", "/in", "", "/in/b.md", "b.md"},
 		{"inside directory", "/in/a.md", "/in/a.md/a.md", "/in/a.md/a.md", "a.md"},
 		{"outside directory", "/in", "/in/a.md/a.md", "/in/a.md/a.md", ""},

@@ -182,9 +182,11 @@ func (d *Daemon) claimLinkWriteIn(cs *connState, rd *realDirs, path, part string
 	if u.parts[peer] == nil {
 		u.parts[peer] = map[string]bool{}
 	}
-	for p := range u.parts[peer] {
-		if _, err := os.Lstat(p); err != nil {
-			delete(u.parts[peer], p)
+	if len(u.parts[peer]) >= linkPartsMax {
+		for p := range u.parts[peer] {
+			if _, err := os.Lstat(p); errors.Is(err, fs.ErrNotExist) {
+				delete(u.parts[peer], p)
+			}
 		}
 	}
 	if !partExists && !u.parts[peer][part] && len(u.parts[peer]) >= linkPartsMax {

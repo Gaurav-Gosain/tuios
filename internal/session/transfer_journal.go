@@ -322,6 +322,7 @@ func (m *transferManager) load() {
 	for _, j := range ended {
 		m.expireLater(j)
 	}
+	m.restorePartTargets()
 	m.parts.sweep(m.partIDs(), time.Now())
 	for _, j := range resumed {
 		m.publish(EventTransfer, "state", j)
@@ -338,6 +339,7 @@ func (m *transferManager) partIDs() map[string]bool {
 	out := make(map[string]bool, len(m.jobs))
 	for id := range m.jobs {
 		out[id] = true
+		out[id+rangedPartTag] = true
 	}
 	return out
 }
@@ -450,7 +452,7 @@ func (p *partDirs) sweep(keep map[string]bool, now time.Time) {
 				left++
 				continue
 			}
-			if err := os.Remove(filepath.Join(dir, e.Name())); err == nil {
+			if removeStalePart(dir, e.Name(), fi) {
 				LogBasic("Removed the stale part %s, which no copy will finish", filepath.Join(dir, e.Name()))
 			} else {
 				left++

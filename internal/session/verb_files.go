@@ -259,7 +259,14 @@ func (fsys fileFS) checkCopyFolder(dir string) *verbError {
 }
 
 func openPart(fsys fileFS, part string) (*os.File, error) {
-	return openPartMode(fsys, part, false)
+	f, err := openPartMode(fsys, part, false)
+	if err == nil {
+		if err := holdPartFile(f); err != nil {
+			_ = f.Close()
+			return nil, &fs.PathError{Op: "lock", Path: part, Err: err}
+		}
+	}
+	return f, err
 }
 
 func openPartMode(fsys fileFS, part string, exclusive bool) (*os.File, error) {
@@ -315,12 +322,32 @@ func (d *Daemon) copyFS(acc access, rd *realDirs, path, id string) (fileFS, *ver
 }
 
 func (d *Daemon) preparePart(acc access, rd *realDirs, path, id, confirmed string) (fileFS, *verbError) {
+	f, v := d.prepareStaging(acc, rd, path, id, confirmed)
+	if v != nil || rd != nil || d == nil || d.transfers == nil {
+		return f, v
+	}
+	if pinned, ok := d.transfers.folders.Load(folderKey(acc.cs, id)); ok {
+		root := pinned.(*os.Root)
+		if !pathUnder(path, root.Name()) {
+			f.Close()
+			return fileFS{}, fileError("copy", path, pathroot.ErrLink)
+		}
+		if err := f.useFolder(root, root.Name()); err != nil {
+			f.Close()
+			return fileFS{}, fileError("open", path, err)
+		}
+	}
+	return f, nil
+}
+
+func (d *Daemon) prepareStaging(acc access, rd *realDirs, path, id, confirmed string) (fileFS, *verbError) {
 	var fsys fileFS
 	var verr *verbError
 	if confirmed != "" {
 		fsys, verr = d.openWriteRoots(acc.cs, rd, confirmed, path)
+		fsys.copyPath = true
 	} else {
-		fsys, verr = d.accWriteFSIn(acc, rd, path)
+		fsys, verr = d.copyWriteFS(acc, rd, path)
 	}
 	if verr != nil {
 		return fileFS{}, verr
@@ -334,29 +361,44 @@ func (d *Daemon) preparePart(acc access, rd *realDirs, path, id, confirmed strin
 	}
 	if d == nil || d.transfers == nil || d.transfers.parts == nil || drop || acc.pane != "" {
 		fsys.Close()
-		return d.accWriteFSIn(acc, rd, path, part)
+		return d.copyWriteFS(acc, rd, path, part)
 	}
 	dir := filepath.Join(d.transfers.journal(), "parts")
-	if err := os.MkdirAll(dir, 0700); err != nil {
-		fsys.Close()
-		return fileFS{}, fileError("prepare the copy", path, err)
+	if rd != nil && rd.stage != nil {
+		dir = rd.stage.Name()
+	} else {
+		if err := os.MkdirAll(dir, 0700); err != nil {
+			fsys.Close()
+			return fileFS{}, fileError("prepare the copy", path, err)
+		}
+		dir = realPath(dir)
 	}
-	dir = realPath(dir)
 	target := fsys.confine(path)
 	if !sameCopyVolume(target, dir, fsKey) {
 		fsys.Close()
-		return d.accWriteFSIn(acc, rd, path, part)
+		return d.copyWriteFS(acc, rd, path, part)
 	}
-	r, err := openRealDir(dir, false)
-	if err != nil {
-		fsys.Close()
-		return fileFS{}, fileError("prepare the copy", path, err)
+	var r *os.Root
+	if rd != nil {
+		r = rd.stage
+	}
+	if r == nil {
+		var err error
+		r, err = openRealDir(dir, false)
+		if err != nil {
+			fsys.Close()
+			return fileFS{}, fileError("prepare the copy", path, err)
+		}
+		if rd != nil {
+			rd.stage = r
+		}
 	}
 	owner := "local"
 	if cs != nil && cs.viaLink {
 		owner = "link:" + linkPeerKey(cs)
 	}
 	digest := sha256.Sum256([]byte(owner + "\x00" + target))
+	fsys.rd = rd
 	fsys.stage = r
 	fsys.part = partPath(filepath.Join(dir, hex.EncodeToString(digest[:])), id)
 	return fsys, nil
@@ -408,7 +450,7 @@ func (f fileFS) publishPart(part, final string, replace bool) error {
 		defer func() { _ = dst.Close() }()
 		return publish(dst, filepath.Base(final))
 	}
-	if !f.link {
+	if f.held == nil {
 		a, err := f.rel(part)
 		if err != nil {
 			return err
@@ -428,6 +470,7 @@ func (f fileFS) publishPart(part, final string, replace bool) error {
 func (d *Daemon) verbFileStat(cs *connState, params json.RawMessage) (any, *verbError) {
 	var p struct {
 		Path       string   `json:"path"`
+		Pin        string   `json:"pin"`
 		Part       bool     `json:"part"`
 		PartID     string   `json:"part_id"`
 		RelationTo string   `json:"relation_to"`
@@ -444,6 +487,9 @@ func (d *Daemon) verbFileStat(cs *connState, params json.RawMessage) (any, *verb
 	if verr != nil {
 		return nil, verr
 	}
+	if p.Pin != "" {
+		return d.pinFolder(cs, path, p.Pin)
+	}
 	protected := d.protectedFile(cs, path)
 	if protected != "" && p.Part {
 		return map[string]any{"path": path, "size": 0, "exists": false}, nil
@@ -454,7 +500,18 @@ func (d *Daemon) verbFileStat(cs *connState, params json.RawMessage) (any, *verb
 	if p.Names != nil {
 		return d.fileStatNames(cs, path, p.Names)
 	}
-	out := map[string]any{"path": path}
+	out := map[string]any{"path": path, "links": true}
+	if !p.Part && p.Hold == nil && p.RelationTo == "" {
+		if resolved := realPath(path); resolved != path {
+			if protected == "" {
+				if v := d.checkLinkRead(cs, resolved); v != nil {
+					return nil, v
+				}
+			}
+			home, _ := os.UserHomeDir()
+			out["resolved"] = tildePath(resolved, realPath(home))
+		}
+	}
 	if protected != "" {
 		out["protected"] = protected
 	}
@@ -498,6 +555,9 @@ func (d *Daemon) verbFileStat(cs *connState, params json.RawMessage) (any, *verb
 		return nil, fileError("stat", path, err)
 	}
 	info := describe(target, fi)
+	if info.Kind == "symlink" {
+		out["link"] = []byte(info.Link)
+	}
 	out["exists"], out["info"], out["size"] = true, info, info.Size
 	return out, nil
 }
@@ -760,7 +820,7 @@ func (d *Daemon) verbFileMkdir(cs *connState, params json.RawMessage) (any, *ver
 			return map[string]any{"path": path}, nil
 		}
 	}
-	fsys, verr := d.linkWriteFS(cs, path)
+	fsys, verr := d.copyWriteFS(access{cs: cs}, nil, path)
 	if verr != nil {
 		return nil, verr
 	}
@@ -903,11 +963,12 @@ func (c ctxReader) Read(p []byte) (int, error) {
 
 func (d *Daemon) verbFileHash(cs *connState, params json.RawMessage) (any, *verbError) {
 	var p struct {
-		Path   string `json:"path"`
-		Offset int64  `json:"offset"`
-		Length *int64 `json:"length"`
-		Part   bool   `json:"part"`
-		PartID string `json:"part_id"`
+		CopyRoot string `json:"copy_root"`
+		Path     string `json:"path"`
+		Offset   int64  `json:"offset"`
+		Length   *int64 `json:"length"`
+		Part     bool   `json:"part"`
+		PartID   string `json:"part_id"`
 	}
 	if verr := decodeParams(params, &p); verr != nil {
 		return nil, verr
@@ -936,7 +997,7 @@ func (d *Daemon) verbFileHash(cs *connState, params json.RawMessage) (any, *verb
 		defer fsys.Close()
 		f, _, err = openRegularIn(fsys, fsys.partName(path, p.PartID))
 	} else {
-		f, _, verr, err = d.openLinkRead(cs, path)
+		f, _, verr, err = d.openCopySource(cs, path, p.CopyRoot)
 		if verr != nil {
 			return nil, verr
 		}
@@ -954,6 +1015,7 @@ func (d *Daemon) verbFileHash(cs *connState, params json.RawMessage) (any, *verb
 
 func (d *Daemon) verbOpenFileStream(cs *connState, params json.RawMessage) (any, *verbError) {
 	var p struct {
+		CopyRoot  string          `json:"copy_root"`
 		Confirmed string          `json:"confirmed"`
 		Path      string          `json:"path"`
 		Mode      string          `json:"mode"`
@@ -990,7 +1052,7 @@ func (d *Daemon) verbOpenFileStream(cs *connState, params json.RawMessage) (any,
 	}
 	switch p.Mode {
 	case "read", "":
-		f, fi, verr, err := d.openLinkRead(cs, path)
+		f, fi, verr, err := d.openCopySource(cs, path, p.CopyRoot)
 		if verr != nil {
 			return nil, verr
 		}
@@ -1431,7 +1493,7 @@ func (d *Daemon) verbFileAbort(cs *connState, params json.RawMessage) (any, *ver
 	}
 	defer fsys.Close()
 	part := fsys.partName(path, p.PartID)
-	err := fsys.Remove(fsys.confine(part))
+	err := fsys.discardPart(fsys.confine(part))
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, fileError("remove the part of", path, err)
 	}
@@ -1455,7 +1517,8 @@ type WalkEntry struct {
 	Perm uint32 `json:"perm,omitempty"`
 	// MTime is the file's modification time in Unix ms, for the copy to
 	// keep.
-	MTime int64 `json:"mtime,omitempty"`
+	MTime int64  `json:"mtime,omitempty"`
+	Link  []byte `json:"link,omitempty"`
 }
 
 // SkippedItem is something in a folder that a copy does not carry: a link,
@@ -1487,9 +1550,9 @@ func skippedKind(m fs.FileMode) string {
 	return "other"
 }
 
-func walkTree(root string, limit int, denied func(string) bool) (walkResult, error) {
+func walkTree(root string, limit int, links bool, denied func(string) bool) (walkResult, error) {
 	var out walkResult
-	err := walkTreeTo(root, limit, countDenied(denied, &out.denied), func(e WalkEntry) error {
+	err := walkTreeTo(root, limit, links, countDenied(denied, &out.denied), func(e WalkEntry) error {
 		out.entries = append(out.entries, e)
 		out.total += e.Size
 		return nil
@@ -1515,23 +1578,26 @@ func countDenied(denied func(string) bool, n *int) func(string) bool {
 	}
 }
 
-func walkTreeTo(root string, limit int, denied func(string) bool, emit func(WalkEntry) error, skip func(SkippedItem)) error {
+func walkTreeTo(root string, limit int, links bool, denied func(string) bool, emit func(WalkEntry) error, skip func(SkippedItem)) error {
 	n := 0
-	return filepath.WalkDir(root, func(p string, de fs.DirEntry, err error) error {
+	dir, err := openRealDir(root, false)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = dir.Close() }()
+	return fs.WalkDir(dir.FS(), ".", func(rel string, de fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
-		if p == root {
+		if rel == "." {
 			return nil
 		}
-		if denied != nil && denied(p) {
+		if denied != nil && denied(filepath.Join(root, filepath.FromSlash(rel))) {
 			if de.IsDir() {
 				return filepath.SkipDir
 			}
 			return nil
 		}
-		rel, _ := filepath.Rel(root, p)
-		rel = filepath.ToSlash(rel)
 		if n >= limit {
 			return errWalkTooLarge(limit)
 		}
@@ -1539,6 +1605,16 @@ func walkTreeTo(root string, limit int, denied func(string) bool, emit func(Walk
 		case de.IsDir():
 			n++
 			return emit(WalkEntry{Rel: rel, Dir: true})
+		case links && de.Type()&fs.ModeSymlink != 0:
+			if isPartName(de.Name()) {
+				return nil
+			}
+			target, err := dir.Readlink(filepath.FromSlash(rel))
+			if err != nil {
+				return err
+			}
+			n++
+			return emit(WalkEntry{Rel: rel, Link: []byte(target)})
 		case de.Type().IsRegular():
 			if isPartName(de.Name()) {
 				return nil
@@ -1573,6 +1649,7 @@ func (d *Daemon) verbFileWalk(cs *connState, params json.RawMessage) (any, *verb
 	var p struct {
 		Path   string `json:"path"`
 		Stream bool   `json:"stream"`
+		Links  bool   `json:"links"`
 	}
 	if verr := decodeParams(params, &p); verr != nil {
 		return nil, verr
@@ -1581,7 +1658,7 @@ func (d *Daemon) verbFileWalk(cs *connState, params json.RawMessage) (any, *verb
 	if verr != nil {
 		return nil, verr
 	}
-	root, verr := d.linkWalkRoot(cs, path)
+	root, verr := d.accWalkRoot(access{cs: cs}, path)
 	if verr != nil {
 		return nil, verr
 	}
@@ -1600,7 +1677,7 @@ func (d *Daemon) verbFileWalk(cs *connState, params json.RawMessage) (any, *verb
 			var total int64
 			var skipped []SkippedItem
 			count, denied := 0, 0
-			err := walkTreeTo(root, fileWalkMax, countDenied(d.linkWalkDenied(cs), &denied), func(e WalkEntry) error {
+			err := walkTreeTo(root, fileWalkMax, p.Links, countDenied(d.linkWalkDenied(cs), &denied), func(e WalkEntry) error {
 				total += e.Size
 				return enc.Encode(e)
 			}, func(s SkippedItem) {
@@ -1623,7 +1700,7 @@ func (d *Daemon) verbFileWalk(cs *connState, params json.RawMessage) (any, *verb
 		}
 		return map[string]any{"path": path, "stream": true}, nil
 	}
-	w, err := walkTree(root, FileWalkReplyMax, d.linkWalkDenied(cs))
+	w, err := walkTree(root, FileWalkReplyMax, p.Links, d.linkWalkDenied(cs))
 	if isWalkTooLarge(err) {
 		return nil, newVerbError(ErrVerbInvalidParams, "copy: "+err.Error()+". Ask with stream for a larger folder")
 	}
