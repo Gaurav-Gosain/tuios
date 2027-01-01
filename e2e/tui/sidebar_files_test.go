@@ -802,7 +802,7 @@ func runsAs(t *testing.T, shell string) string {
 	return strings.TrimPrefix(filepath.Base(strings.TrimSpace(string(out))), "-")
 }
 
-var shPrompt = regexp.MustCompile(`│\$ *│`)
+var shPrompt = regexp.MustCompile(`│(sh-[0-9.]+)?\$ *│`)
 
 func shPromptBack(s tuitest.Screen) bool {
 	_, rows := s.Size()

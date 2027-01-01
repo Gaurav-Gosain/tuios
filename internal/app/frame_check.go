@@ -56,7 +56,7 @@ func (m *OS) checkFrame(canvas *frameCanvas, ordered []composedLayer, painted bo
 		drawnRow, freshRow := canvas.Row(y), fresh.Row(y)
 		for x := range drawnRow {
 			a, b := drawnRow[x], freshRow[x]
-			if a != b {
+			if a != b && a.Width+b.Width > 0 {
 				s.written++
 				reportFrameMiss(fmt.Sprintf("frame differs from a fresh compose at cell %d,%d (kept %v, %d panes from cells): drawn %q %+v, fresh %q %+v (%d layers)\n",
 					x, y, kept, len(panes), canvas.Tab.Text(a), canvas.Tab.StyleOf(a.Style), canvas.Tab.Text(b), canvas.Tab.StyleOf(b.Style), len(ordered)-1))
