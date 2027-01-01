@@ -20,7 +20,7 @@ func paletteWantsSettings(q string) bool {
 	if _, only := helpQuery(q); only {
 		return false
 	}
-	if _, filtered, _ := splitPaletteQuery(q); filtered {
+	if _, filtered, _ := commands.SplitState(q); filtered {
 		return false
 	}
 	return true

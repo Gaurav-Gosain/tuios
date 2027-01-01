@@ -10,7 +10,7 @@ import (
 	"testing"
 )
 
-const handoffLayout = "5:d6dfdebacbd1e7fc"
+const handoffLayout = "5:4d2d606adaa9fb94"
 
 var sharedHandoffTypes = []reflect.Type{
 	reflect.TypeFor[shellRecord](), reflect.TypeFor[shellCommandRecord](), reflect.TypeFor[eventCounters](), reflect.TypeFor[resizeMark](),
