@@ -46,13 +46,7 @@ func (d *Daemon) takeInput(cs *connState, msg *Message) error {
 	cs.inputMu.Unlock()
 
 	first := make(chan struct{})
-	if !d.goTracked(func() { cs.runInputLine(ptyID, line, write, first) }) {
-		cs.inputMu.Lock()
-		delete(cs.inputLines, ptyID)
-		cs.inputMu.Unlock()
-		write()
-		return nil
-	}
+	go cs.runInputLine(ptyID, line, write, first)
 	aside := time.NewTimer(inputStepAside)
 	defer aside.Stop()
 	select {

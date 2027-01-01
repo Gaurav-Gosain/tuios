@@ -155,6 +155,22 @@ func TestAPaneThatDoesNotReadHoldsNoOtherPane(t *testing.T) {
 	})
 }
 
+// TestAStopDoesNotWaitForAPaneThatDoesNotRead: a stop ends the panes, and that
+// ends the write. It once waited 5 s for the write first.
+func TestAStopDoesNotWaitForAPaneThatDoesNotRead(t *testing.T) {
+	r := newInputRig(t)
+	release := r.hold(0)
+	defer release()
+	r.send(t, 0, "held")
+	r.send(t, 1, "key")
+	r.wants(t, 1, "key")
+	began := time.Now()
+	r.d.Stop()
+	if took := time.Since(began); took > 4*time.Second {
+		t.Errorf("the stop took %v", took)
+	}
+}
+
 // TestInputForAStuckPaneHasALimit: input that waits for one pane is refused
 // over the limit, and what was taken goes in whole.
 func TestInputForAStuckPaneHasALimit(t *testing.T) {
