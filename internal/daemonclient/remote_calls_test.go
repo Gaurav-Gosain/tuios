@@ -190,3 +190,33 @@ func TestALostReadMovesTheNextChange(t *testing.T) {
 		}
 	})
 }
+
+// TestReadTogether: reads that go out together each have their own answer, and go
+// again on a new connection when the old one had ended. A verb that changes
+// something does not go with them.
+func TestReadTogether(t *testing.T) {
+	d := &slowDaemon{cut: map[string]bool{}}
+	r := NewRemote(d, "test")
+	defer r.Close()
+	reads := func() []*StateRead { return []*StateRead{{Verb: "list-agents"}, {Verb: "list-hosts"}} }
+	got := reads()
+	if run, err := r.ReadTogether(got); err != nil || run != "one" || string(got[0].Result) != "{}" || string(got[1].Result) != "{}" {
+		t.Fatalf("run %q, %v, answers %s and %s", run, err, got[0].Result, got[1].Result)
+	}
+	_ = r.free[0].conn.Close()
+	if _, err := r.ReadTogether(reads()); err != nil {
+		t.Errorf("on a connection that had ended: %v", err)
+	}
+	if opens, _, _, _ := d.count(); opens != 2 {
+		t.Errorf("%d connections, want 2", opens)
+	}
+	if _, err := r.ReadTogether([]*StateRead{{Verb: "list-agents"}, {Verb: "send-text"}}); err == nil {
+		t.Error("send-text went with the reads")
+	}
+	d.mu.Lock()
+	d.cut["list-agents"] = true
+	d.mu.Unlock()
+	if _, err := r.ReadTogether(reads()); !VerbReplyLost(err) || r.Instance() != "" {
+		t.Errorf("a lost connection gave %v, run %q", err, r.Instance())
+	}
+}

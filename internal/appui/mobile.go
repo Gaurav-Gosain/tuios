@@ -1,6 +1,7 @@
 package appui
 
 import (
+	"cmp"
 	"context"
 	"maps"
 	"slices"
@@ -113,23 +114,13 @@ func (m *MobileModel) Read(what Lists) error {
 	if next.AgentsDisabled {
 		what &= ListSessions | ListHosts
 	}
+	m.asking = what&ListItems != 0
 	m.mu.Unlock()
 	if what == 0 {
 		return nil
 	}
-	var err error
-	if what&ListAgents != 0 {
-		next.Agents, err = m.r.Agents()
-	}
-	if err == nil && what&ListItems != 0 {
-		m.mu.Lock()
-		read := !m.st.AgentsDisabled
-		m.asking = read
-		m.mu.Unlock()
-		if read {
-			next.Items, err = m.attention()
-		}
-	}
+	got := m.readLists(what&ListAgents != 0, what&ListItems != 0, what&ListSessions != 0, what&ListHosts != 0)
+	err := cmp.Or(got.agentsErr, got.itemsErr)
 	if dc.VerbErrCode(err) == "agents_disabled" {
 		m.mu.Lock()
 		m.machineDisabled = true
@@ -138,13 +129,7 @@ func (m *MobileModel) Read(what Lists) error {
 		what &= ListSessions | ListHosts
 		err = nil
 	}
-	if err == nil && what&ListSessions != 0 {
-		next.Sessions, err = m.r.Sessions()
-		next.Daemon = m.r.Instance()
-	}
-	if err == nil && what&ListHosts != 0 {
-		next.Hosts, next.Local, err = m.r.Hosts()
-	}
+	err = cmp.Or(err, got.sessionsErr, got.hostsErr)
 	m.mu.Lock()
 	if m.st.AgentsDisabled {
 		what &= ListSessions | ListHosts
@@ -153,20 +138,20 @@ func (m *MobileModel) Read(what Lists) error {
 		m.st.Err = err.Error()
 	} else {
 		if what&ListAgents != 0 {
-			keepWorks(next.Agents, m.st.Agents, time.Now())
-			m.st.Agents, m.st.Refreshed = next.Agents, time.Now()
+			keepWorks(got.agents, m.st.Agents, time.Now())
+			m.st.Agents, m.st.Refreshed = got.agents, time.Now()
 		}
 		if what&ListItems != 0 {
-			m.st.Items = next.Items
+			m.st.Items = got.items
 			for _, n := range m.news {
 				m.st.Items = applyAttention(m.st.Items, n.action, n.item)
 			}
 		}
 		if what&ListSessions != 0 {
-			m.st.Sessions, m.st.Daemon = next.Sessions, next.Daemon
+			m.st.Sessions, m.st.Daemon = got.sessions, got.run
 		}
 		if what&ListHosts != 0 {
-			m.st.Hosts, m.st.Local = next.Hosts, next.Local
+			m.st.Hosts, m.st.Local = got.hosts, got.local
 		}
 		if what == AllLists || m.st.AgentsDisabled && what == ListSessions|ListHosts {
 			m.st.Refreshed = time.Now()

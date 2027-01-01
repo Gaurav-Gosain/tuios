@@ -383,10 +383,14 @@ func (c *VerbClient) ReadState(reads []*StateRead) error {
 			}
 		}
 	}
+	return c.readTogether(reads)
+}
+
+func (c *VerbClient) readTogether(reads []*StateRead) error {
 	c.callMu.Lock()
 	defer c.callMu.Unlock()
 	if c.broken != nil {
-		return errfmt.Errorf("%w (%v)", ErrVerbClientBroken, c.broken)
+		return &verbNotSentError{errfmt.Errorf("%w (%v)", ErrVerbClientBroken, c.broken)}
 	}
 	for len(reads) > 0 {
 		n := min(len(reads), 16)
@@ -402,7 +406,7 @@ func (c *VerbClient) ReadState(reads []*StateRead) error {
 		_ = c.conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
 		if _, err := c.conn.Write(lines); err != nil {
 			c.broken = err
-			return err
+			return &verbNotSentError{errfmt.Errorf("failed to send request: %w", err)}
 		}
 		for i := range n {
 			reads[i].Result, reads[i].Err = c.receive(first+i, defaultCallTimeout)

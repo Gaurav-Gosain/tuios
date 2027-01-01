@@ -4,6 +4,8 @@ import (
 	"context"
 	"slices"
 	"strings"
+
+	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 )
 
 const (
@@ -26,6 +28,35 @@ func (r *Remote) turn(verb string) chan struct{} {
 		return r.starts
 	}
 	return r.order
+}
+
+// ReadTogether sends reads that do not need each other on one connection, in
+// one round trip. Each read has its own result or the error of the daemon. It
+// returns the run of the daemon that answered, or why the connection ended.
+func (r *Remote) ReadTogether(reads []*StateRead) (string, error) {
+	for _, rd := range reads {
+		if r.turn(rd.Verb) != r.reads {
+			return "", errfmt.Errorf("%s does not only read", rd.Verb)
+		}
+	}
+	r.calls.RLock()
+	defer r.calls.RUnlock()
+	r.reads <- struct{}{}
+	defer func() { <-r.reads }()
+	for attempt := 0; ; attempt++ {
+		vc, err := r.take(true)
+		if err != nil {
+			return "", err
+		}
+		if err = vc.readTogether(reads); err == nil {
+			return r.give(vc, true), nil
+		}
+		_ = vc.Close()
+		r.lost()
+		if attempt > 0 || !VerbNotSent(err) {
+			return "", err
+		}
+	}
 }
 
 func (r *Remote) take(apart bool) (*VerbClient, error) {

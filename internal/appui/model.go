@@ -189,14 +189,8 @@ func (m *Model) refresh(mask refreshMask) (retryMask, refusedMask refreshMask, e
 	}
 
 	var (
-		agents    []dc.Agent
-		items     []dc.AttentionItem
-		sessions  []dc.SessionRow
-		hosts     []dc.HostReport
-		local     dc.HostReport
-		okMask    refreshMask
-		firstErr  error
-		linkBroke bool
+		okMask   refreshMask
+		firstErr error
 	)
 	record := func(bit refreshMask, err error) {
 		if err == nil {
@@ -211,60 +205,34 @@ func (m *Model) refresh(mask refreshMask) (retryMask, refusedMask refreshMask, e
 			return
 		}
 		retryMask |= bit
-		if isTransportErr(err) {
-			linkBroke = true
-		}
 	}
 
-	if mask&refreshAgents != 0 {
-		var callErr error
-		agents, callErr = m.r.Agents()
-		record(refreshAgents, callErr)
-	}
-	if mask&refreshAttention != 0 {
-		if linkBroke {
-			retryMask |= refreshAttention
-		} else {
-			var callErr error
-			items, callErr = m.attention()
-			record(refreshAttention, callErr)
-		}
-	}
-	if mask&refreshSessions != 0 {
-		if linkBroke {
-			retryMask |= refreshSessions
-		} else {
-			var callErr error
-			sessions, callErr = m.r.Sessions()
-			record(refreshSessions, callErr)
-		}
-	}
-	if mask&refreshHosts != 0 {
-		if linkBroke {
-			retryMask |= refreshHosts
-		} else {
-			var callErr error
-			hosts, local, callErr = m.r.Hosts()
-			record(refreshHosts, callErr)
+	got := m.readLists(mask&refreshAgents != 0, mask&refreshAttention != 0, mask&refreshSessions != 0, mask&refreshHosts != 0)
+	for _, l := range []struct {
+		bit refreshMask
+		err error
+	}{{refreshAgents, got.agentsErr}, {refreshAttention, got.itemsErr}, {refreshSessions, got.sessionsErr}, {refreshHosts, got.hostsErr}} {
+		if mask&l.bit != 0 {
+			record(l.bit, l.err)
 		}
 	}
 
 	m.mu.Lock()
 	if okMask&refreshAgents != 0 {
-		m.st.Agents = agents
+		m.st.Agents = got.agents
 	}
 	if okMask&refreshAttention != 0 {
-		merged := items
+		merged := got.items
 		for _, ev := range m.attDuring[attMark:] {
 			merged = applyAttention(merged, ev.action, ev.item)
 		}
 		m.st.Items = merged
 	}
 	if okMask&refreshSessions != 0 {
-		m.st.Sessions = sessions
+		m.st.Sessions = got.sessions
 	}
 	if okMask&refreshHosts != 0 {
-		m.st.Hosts, m.st.Local = hosts, local
+		m.st.Hosts, m.st.Local = got.hosts, got.local
 	}
 	if okMask != 0 {
 		if m.st.Opened == opened {

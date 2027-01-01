@@ -93,7 +93,7 @@ func TestMobileDisabledMachine(t *testing.T) {
 		s.mu.Lock()
 		calls := maps.Clone(s.calls)
 		s.mu.Unlock()
-		if calls["list-agents"] != 2 || calls["list-sessions"] != 2 || calls["list-hosts"] != 2 || verb == "list-agents" && calls["list-attention"] != 0 {
+		if calls["list-agents"] != 2 || calls["list-sessions"] != 2 || calls["list-hosts"] != 2 || verb == "list-agents" && calls["list-attention"] > 1 {
 			t.Fatal(calls)
 		}
 	}
