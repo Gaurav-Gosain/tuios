@@ -226,10 +226,11 @@ func (d *Daemon) waitForSaves(deadline time.Time, extra ...*fileSaver) bool {
 }
 
 const (
-	saveReplyWait   = 2 * time.Second
 	takenAwayLocked = "The access is gone and stays gone, but tuios cannot save the new state yet. Check the disk. If tuios restarts before that, other panes can lose access too, and an older version may not restore the session."
 	takenAwayUnsafe = "The change holds only until tuios stops. tuios cannot save it, so the access can come back after a restart, a crash, a reboot or a downgrade. Repair the disk, then take the access away again."
 )
+
+var saveReplyWait = 2 * time.Second
 
 func (f *fileSaver) isLocked() bool {
 	f.mu.Lock()

@@ -263,6 +263,9 @@ func TestEveryVerbExampleReachesItsHandler(t *testing.T) {
 	}
 	t.Setenv("PATH", "/usr/bin:/bin")
 	t.Chdir(testutil.GitRepo(t))
+	wait := saveReplyWait
+	t.Cleanup(func() { saveReplyWait = wait })
+	saveReplyWait = answerBudget / 2
 	d, socketPath := startTestDaemon(t)
 
 	names := make([]string, 0, len(verbRegistry()))
