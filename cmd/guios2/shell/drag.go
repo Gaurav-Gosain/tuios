@@ -39,8 +39,6 @@ func newColumnDrag() columnDrag {
 		mark: ui.NewSignal(layout.Rect{}), shift: ui.NewSignalFunc(map[string]float32(nil), maps.Equal), placed: ui.NewSignal(false)}
 }
 
-func (t *strip) dragging() bool { return len(t.drag.panes.Get()) > 0 }
-
 func (t *strip) title(id string, e ui.PointerEvent) {
 	d := &t.drag
 	if e.Button != 0 && e.Kind != ui.PointerCancel {
@@ -134,7 +132,7 @@ func (t *strip) carry() {
 		for _, id := range r.Order[:len(r.Order)-r.Floats] {
 			b := r.Rects[id]
 			if id != d.id && p.X >= b.X && p.X < b.X+b.W && p.Y >= b.Y && p.Y < b.Y+b.H {
-				d.target, mark = id, b
+				d.target = id
 				d.side, mark = t.beside(id, p, b)
 			}
 		}
