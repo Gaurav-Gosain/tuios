@@ -5,6 +5,10 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/Gaurav-Gosain/mygo/v2/ui"
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/prefs"
+	"github.com/Gaurav-Gosain/tuios/internal/config"
+	"github.com/Gaurav-Gosain/tuios/internal/guios/settings"
 	"github.com/Gaurav-Gosain/tuios/internal/testutil"
 )
 
@@ -29,5 +33,18 @@ func linkNatives(dir, natives string) {
 	if home := filepath.Join(dir, ".cache", "mygo"); home != mygo {
 		_ = os.MkdirAll(filepath.Dir(home), 0o755)
 		_ = os.Symlink(mygo, home)
+	}
+}
+
+func testPrefs() *prefs.Prefs {
+	set := settings.Default()
+	set.FontFamily = "JetBrainsMono Nerd Font Mono"
+	set.NotifyWaiting = true
+	set.NotifyDone = true
+	set.NotifyFailed = true
+	return &prefs.Prefs{
+		Settings:   ui.NewSignalFunc(set, func(a, b settings.Settings) bool { return false }),
+		TuiosTheme: ui.NewSignal([2]string{"", ""}),
+		Dock:       ui.NewSignalFunc(config.DockConfig{}, func(a, b config.DockConfig) bool { return false }),
 	}
 }

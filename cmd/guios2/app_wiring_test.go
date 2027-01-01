@@ -18,7 +18,6 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/agents"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/changes"
-	"github.com/Gaurav-Gosain/tuios/cmd/guios2/prefs"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/slot"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/theme"
 	"github.com/Gaurav-Gosain/tuios/internal/appui"
@@ -26,23 +25,9 @@ import (
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/client"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/proto"
-	"github.com/Gaurav-Gosain/tuios/internal/guios/settings"
 	"github.com/Gaurav-Gosain/tuios/internal/review"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 )
-
-func testPrefs() *prefs.Prefs {
-	set := settings.Default()
-	set.FontFamily = "JetBrainsMono Nerd Font Mono"
-	set.NotifyWaiting = true
-	set.NotifyDone = true
-	set.NotifyFailed = true
-	return &prefs.Prefs{
-		Settings:   ui.NewSignalFunc(set, func(a, b settings.Settings) bool { return false }),
-		TuiosTheme: ui.NewSignal([2]string{"", ""}),
-		Dock:       ui.NewSignalFunc(config.DockConfig{}, func(a, b config.DockConfig) bool { return false }),
-	}
-}
 
 func requestApprovalAsync(t *testing.T, socketPath, sessName, winID, summary string) <-chan string {
 	t.Helper()

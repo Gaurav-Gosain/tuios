@@ -164,7 +164,7 @@ func TestTourPaneMenuMouse(t *testing.T) {
 	mustCLI(t, base, "tour", "tiling")
 	waitText(t, term, "split card", "Split right", "Next")
 	mouseClick(t, term, 75, 0, tuitest.MouseRight, 0)
-	waitText(t, term, "pane menu", "Split down", "Zoom")
+	waitText(t, term, "pane menu", "Split down", "Toggle zoom")
 	clickLastOnText(t, term, "Split right", 72)
 	waitText(t, term, "width card", "Change the width")
 	mouseDrag(t, term, 59, 12, 53, 12, tuitest.MouseLeft, 0)

@@ -227,7 +227,7 @@ func startStageWithLink(t *testing.T, rtDir string, connect func(*stagePipe) boo
 		t.Setenv("XDG_CACHE_HOME", filepath.Join(fakeHome, ".cache"))
 	}
 	t.Setenv("HOME", fakeHome)
-	t.Setenv("SHELL", "/bin/zsh")
+	t.Setenv("SHELL", "/bin/sh")
 	farSock = filepath.Join(rtDir, "far.sock")
 	t.Setenv("XDG_RUNTIME_DIR", rtDir)
 	t.Setenv("TUIOS_SOCKET", "")

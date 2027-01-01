@@ -90,9 +90,10 @@ func TestClickingAPaneKeepsTheOthersInOrder(t *testing.T) {
 	a, b, c := rects[0], rects[1], rects[2]
 
 	bcX, bcY, aX, aY := -1, -1, -1, -1
+	screen := term.Screen()
 	for y := range 40 {
 		for x := range 120 {
-			if bcX < 0 && insideContent(b, x, y) && insideContent(c, x, y) && !covers(a, x, y) {
+			if bcX < 0 && insideContent(b, x, y) && insideContent(c, x, y) && !covers(a, x, y) && cellAt(screen, x, y) != ' ' {
 				bcX, bcY = x, y
 			}
 			if aX < 0 && insideContent(a, x, y) && !covers(b, x, y) && !covers(c, x, y) {

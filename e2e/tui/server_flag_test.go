@@ -161,7 +161,7 @@ func TestNamedServersAreIsolated(t *testing.T) {
 	dump := filepath.Join(base, "foo-pane.env")
 	listed := filepath.Join(base, "foo-pane.ls")
 	if out, err := serverCLI(t, base, "foo", "send-text", "-s", "s-foo",
-		"env > "+dump+"; "+tuiosBin+" ls --json > "+listed+".tmp && mv "+listed+".tmp "+listed+"\n"); err != nil {
+		"env > "+dump+".tmp && mv "+dump+".tmp "+dump+"; "+tuiosBin+" ls --json > "+listed+".tmp && mv "+listed+".tmp "+listed+"\n"); err != nil {
 		t.Fatalf("send-text to s-foo: %v: %s", err, out)
 	}
 	env := envOf(waitForFileWith(t, dump, "TUIOS_SERVER="))

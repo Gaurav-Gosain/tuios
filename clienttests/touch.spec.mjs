@@ -543,7 +543,7 @@ test.describe('a finger on tuios itself', () => {
     // Asked of the items, because the menu's heading is the pane title, and
     // that is whatever the shell sets.
     expect(text, 'the long press opened no pane menu').toContain('Split right');
-    expect(text, 'the menu that opened is not the pane menu').toContain('Close pane');
+    expect(text, 'the menu that opened is not the pane menu').toContain('Close window');
   });
 
   // Turning the phone is the one gesture that is not a touch at all, and it was
