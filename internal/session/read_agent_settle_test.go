@@ -15,9 +15,10 @@ func TestAWaitOutlivesAPromptThatWasJustAnswered(t *testing.T) {
 			d, sp := startTestDaemon(t)
 			ag := startBlockedAgent(t, d, sp, "settle", "claude-code", mode)
 			id := d.notePrompt(ag.sess, ag.window, "count the files")
+			answer := func() *ReadAgentPrompt { return d.promptAnswer(ag.sess, id, waitForAnswer).Prompt }
 			final := func() bool {
 				t.Helper()
-				p := d.promptAnswer(ag.sess, id, waitForAnswer).Prompt
+				p := answer()
 				if p.Status != PromptAnswerAsks {
 					t.Fatalf("the prompt is %+v, want asks", p)
 				}
