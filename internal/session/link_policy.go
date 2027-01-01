@@ -2,6 +2,7 @@ package session
 
 import (
 	"bufio"
+	"context"
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/json"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/lazyre"
+	"github.com/Gaurav-Gosain/tuios/internal/netwatch"
 	"github.com/Gaurav-Gosain/tuios/internal/plural"
 )
 
@@ -522,4 +524,11 @@ func verbLinkCaps(verb string) (need linkNeed, known bool) {
 		return 0, false
 	}
 	return e.link, true
+}
+
+func (d *Daemon) watchNetwork() func(context.Context, func()) {
+	if d.hostDial != nil || d.hostDialStreams != nil {
+		return nil
+	}
+	return netwatch.Watch
 }
