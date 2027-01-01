@@ -892,7 +892,7 @@ func (a *App) keysCard(c *ui.Context, pal *palette) {
 	}
 	var groups []config.KeybindingGroup
 	if name, ok := strings.CutPrefix(menu, declaredMenuPrefix); ok && tk.reg.GetConfig() != nil {
-		groups = config.MenuKeybindingGroups(&tk.reg.GetConfig().Keybindings, name)
+		groups = config.MenuKeybindingGroups(&tk.reg.GetConfig().Keybindings, name, nil)
 	}
 	for _, g := range config.PrefixMenuGroups(tk.reg, menu, config.MenuState{Daemon: true, Minimized: -1}) {
 		if len(groups) > 0 && strings.HasPrefix(menu, declaredMenuPrefix) {

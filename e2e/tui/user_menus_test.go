@@ -157,7 +157,7 @@ toggle_zoom = ["z"]
 	s = term.Screen()
 	oldX, oldY, _ := dockCellFind(s, "Old spelling")
 	leftClick(t, term, oldX+2, oldY)
-	waitMenu(t, term, "old spelling submenu", "Old spelling", "Toggle pane zoom")
+	waitMenu(t, term, "old spelling submenu", "Old spelling", "Toggle zoom")
 	fmt.Fprintf(&log, "== old spelling\n%s\n", term.Screen().Text())
 	if !strings.Contains(term.Screen().Text(), "Keep this folder") {
 		t.Errorf("ASSERTION: the old spelling did not open as a submenu:\n%s", term.Screen().Text())

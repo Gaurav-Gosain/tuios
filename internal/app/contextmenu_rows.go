@@ -1,10 +1,12 @@
 package app
 
 import (
+	"cmp"
 	"slices"
 	"strconv"
 	"strings"
 
+	"github.com/Gaurav-Gosain/tuios/internal/commands"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/invisible"
 )
@@ -284,10 +286,7 @@ func (m *OS) menuRowsOf(name string, entries []config.MenuEntry) []menuRow {
 				}
 			}
 			if spec, ok := config.LookupAction(e.Action); len(out) == n && ok {
-				label := spec.Desc
-				if label == "" {
-					label = e.Action
-				}
+				label := cmp.Or(commands.SharedName(e.Action), spec.Desc, e.Action)
 				out = append(out, menuRow{action: e.Action, label: label})
 			}
 		}

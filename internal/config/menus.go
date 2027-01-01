@@ -169,8 +169,9 @@ func menuScopes(kb *KeybindingsConfig, scopes []Scope) []Scope {
 // MenuKeybindingGroups is the which-key panel of a declared menu, drawn from
 // the keys it has: menus come first, then the keys in order, then the cancel
 // key. A key that opens another menu is marked as one and shows that menu's
-// title.
-func MenuKeybindingGroups(kb *KeybindingsConfig, name string) []KeybindingGroup {
+// title. nameOf gives an action the name that the client shows for it in other
+// places, "" for none. Nil describes each action.
+func MenuKeybindingGroups(kb *KeybindingsConfig, name string, nameOf func(action string) string) []KeybindingGroup {
 	menu, ok := kb.Menu(name)
 	if !ok {
 		return nil
@@ -185,7 +186,7 @@ func MenuKeybindingGroups(kb *KeybindingsConfig, name string) []KeybindingGroup 
 		if slices.Contains(keys, "esc") {
 			escBound = true
 		}
-		row := Keybinding{Key: strings.Join(keys, "/"), Description: menuRowDescription(kb, action), Action: action}
+		row := Keybinding{Key: strings.Join(keys, "/"), Description: menuRowDescription(kb, action, nameOf), Action: action}
 		if l := menu.labels[action]; l != "" {
 			row.Description = l
 		}
@@ -240,9 +241,14 @@ func orderedMenuGroups(groups [][]string, rows []Keybinding, escBound bool) []Ke
 	return out
 }
 
-func menuRowDescription(kb *KeybindingsConfig, action string) string {
+func menuRowDescription(kb *KeybindingsConfig, action string, nameOf func(string) string) string {
 	if c, ok := kb.CommandFor(action); ok {
 		return c.Label()
+	}
+	if nameOf != nil {
+		if name := nameOf(action); name != "" {
+			return name
+		}
 	}
 	return describeAction(action)
 }

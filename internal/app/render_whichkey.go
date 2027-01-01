@@ -11,6 +11,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
+	"github.com/Gaurav-Gosain/tuios/internal/commands"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
@@ -395,7 +396,7 @@ func (m *OS) whichKeyMenu() (string, []config.KeybindingGroup) {
 		if kb == nil {
 			return m.Menu, nil
 		}
-		return kb.MenuTitle(m.Menu), config.MenuKeybindingGroups(kb, m.Menu)
+		return kb.MenuTitle(m.Menu), config.MenuKeybindingGroups(kb, m.Menu, commands.SharedName)
 	case m.SubMenu == SubMenuMinimize:
 		minimizedCount := 0
 		for _, win := range m.Windows {

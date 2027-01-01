@@ -96,7 +96,7 @@ split_vertical = ["y"]
 
 func TestMenuPanelListsMenusFirstAndCancelLast(t *testing.T) {
 	cfg := loadTOML(t, nestedMenusTOML)
-	rows := MenuKeybindingGroups(&cfg.Keybindings, "split")[0].Bindings
+	rows := MenuKeybindingGroups(&cfg.Keybindings, "split", nil)[0].Bindings
 	var keys []string
 	for _, r := range rows {
 		keys = append(keys, r.Key)
@@ -109,7 +109,7 @@ func TestMenuPanelListsMenusFirstAndCancelLast(t *testing.T) {
 	}
 
 	cfg.Keybindings.Menus["split"].Keys["menu_cancel"] = []string{"esc"}
-	rows = MenuKeybindingGroups(&cfg.Keybindings, "split")[0].Bindings
+	rows = MenuKeybindingGroups(&cfg.Keybindings, "split", nil)[0].Bindings
 	if n := len(rows); rows[n-1].Key == "esc" && rows[n-1].Description == "Cancel" {
 		t.Errorf("esc is bound in the menu, but the panel still adds its own cancel row: %+v", rows)
 	}

@@ -289,7 +289,7 @@ func (a *App) declaredMenuRows() []helpRow {
 			}
 		}
 		title := kb.MenuTitle(name)
-		for _, g := range config.MenuKeybindingGroups(kb, name) {
+		for _, g := range config.MenuKeybindingGroups(kb, name, nil) {
 			for _, b := range g.Bindings {
 				keys := b.Key
 				if lead != "" {

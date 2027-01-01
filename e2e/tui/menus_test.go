@@ -25,6 +25,7 @@ sticky = true
 
 [keybindings.menus.resize.keys]
 resize_pane_left_5 = ["h"]
+split_vertical = ["y"]
 `
 
 // TestDeclaredMenuSplitsFromTheLeader: leader t s y reaches a menu the config
@@ -81,6 +82,9 @@ func TestDeclaredStickyMenuStaysOpenUntilAnUnboundKey(t *testing.T) {
 	}
 	if err := term.WaitForText("Narrow the focused pane by 5", uiTimeout); err != nil {
 		t.Fatalf("the resize menu's panel never showed: %v\n%s", err, term.Snapshot())
+	}
+	if s := term.Screen().Text(); !strings.Contains(s, "Split right") {
+		t.Errorf("ASSERTION: the declared menu does not name the split as the palette does\n%s", s)
 	}
 	waitShrinks := func(from int, what string) int {
 		t.Helper()

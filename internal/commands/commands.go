@@ -128,6 +128,26 @@ func Name(id string) string {
 	return ""
 }
 
+// SharedName returns the name of the command of both clients with an action,
+// and "" for none. An action of the leader key has the name of its twin
+// without the leader key. The actions that move a window and follow it have
+// none, because the table names them as the ones that only move it.
+func SharedName(action string) string {
+	action = strings.TrimPrefix(action, "prefix_")
+	if action == "" || strings.HasPrefix(action, "move_and_follow_") {
+		return ""
+	}
+	if action == "toggle_zoom" {
+		action = "fullscreen"
+	}
+	for i := range All() {
+		if c := &shared[i]; strings.TrimPrefix(c.Action, "prefix_") == action {
+			return c.Name
+		}
+	}
+	return ""
+}
+
 // Rows is a list that Rank and Order read by position.
 type Rows struct {
 	Len   int

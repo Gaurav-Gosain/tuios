@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/Gaurav-Gosain/tuios/internal/commands"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 )
 
@@ -22,7 +23,7 @@ func (r *Router) menuTitle(menu string) string {
 
 func (r *Router) groups(menu string) []config.KeybindingGroup {
 	if name, ok := strings.CutPrefix(menu, config.MenuSectionPrefix); ok {
-		return config.MenuKeybindingGroups(&r.cfg.Keybindings, name)
+		return config.MenuKeybindingGroups(&r.cfg.Keybindings, name, commands.Name)
 	}
 	var out []config.KeybindingGroup
 	for _, g := range config.PrefixMenuGroups(r.reg, menu, config.MenuState{Daemon: true, Minimized: -1, Handles: r.Handles}) {
