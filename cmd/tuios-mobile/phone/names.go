@@ -27,14 +27,19 @@ func ownName(w dc.WindowRow) string {
 	return ""
 }
 
-func (a *App) windowsOf(machine, session string) ([]dc.WindowRow, error) {
+func agentWindow(w dc.WindowRow) bool {
+	return w.Harness != "" || w.Agent != "" && w.Agent != "none"
+}
+
+func (a *App) windowsOf(machine, session string, agents bool) ([]dc.WindowRow, error) {
 	ws, err := a.B.Windows(machine, session)
 	ws = slices.Clone(ws)
 	used := map[string]int{}
 	for i := range ws {
 		w := &ws[i]
-		if a.Settings().OnlyTerminals && (w.Harness != "" || w.Agent != "" && w.Agent != "none") {
+		if !agents && agentWindow(*w) {
 			w.DisplayName, w.Title, w.Foreground = w.CustomName, "", ""
+			w.Harness, w.Agent = "", ""
 		}
 		if defaultTitle(w.Title, w.ID) {
 			w.Title = ""

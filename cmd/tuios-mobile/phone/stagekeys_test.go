@@ -149,7 +149,7 @@ func TestPaneNames(t *testing.T) {
 		{ID: id("8"), Title: "api"},
 		{ID: id("9"), Foreground: "api"},
 	}}
-	ws, _ := New(b, Hooks{}, Settings{}).windowsOf("m", "s")
+	ws, _ := New(b, Hooks{}, Settings{}).windowsOf("m", "s", true)
 	for i, want := range []string{"vim", "src", "src 2", "~", "/", "Shell", "api", "api", "api 3"} {
 		if got := windowTitle(ws[i]); got != want {
 			t.Errorf("pane %d is called %q, want %q", i+1, got, want)

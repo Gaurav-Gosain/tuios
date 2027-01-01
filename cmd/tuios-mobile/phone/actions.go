@@ -92,8 +92,9 @@ func (a *App) runAction(r Route, id string) {
 }
 
 func (a *App) stepWindow(r Route, next bool) {
+	agents := a.agentsOn(r.Machine)
 	go func() {
-		ws, err := a.windowsOf(r.Machine, r.Session)
+		ws, err := a.windowsOf(r.Machine, r.Session, agents)
 		if err != nil || len(ws) < 2 {
 			return
 		}
@@ -128,8 +129,9 @@ func (a *App) stepSession(r Route, next bool) {
 		i = (i - 1 + len(names)) % len(names)
 	}
 	sess := names[i]
+	agents := a.agentsOn(r.Machine)
 	go func() {
-		ws, err := a.windowsOf(r.Machine, sess)
+		ws, err := a.windowsOf(r.Machine, sess, agents)
 		if err != nil || len(ws) == 0 {
 			return
 		}

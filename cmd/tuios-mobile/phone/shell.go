@@ -87,7 +87,9 @@ func (a *App) shell(warm bool) {
 	a.bigPicturePart()
 	a.notices()
 	a.watchKeyboard()
-	a.voiceLayer()
+	if !a.terminalsOnly() {
+		a.voiceLayer()
+	}
 }
 
 func (a *App) pages() {

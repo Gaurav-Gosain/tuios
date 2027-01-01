@@ -172,7 +172,7 @@ func (a *App) endSession(t Target) {
 		return
 	}
 	go func() {
-		ws, err := a.windowsOf(now.Machine, now.Session)
+		ws, err := a.B.Windows(now.Machine, now.Session)
 		a.later(func() {
 			if err == nil {
 				now, err = a.check(now)
@@ -196,7 +196,7 @@ func (a *App) askEnd(t Target, saw []dc.WindowRow, fail string) {
 		return out
 	}
 	a.askSure("End "+t.Session+"?", endNote(len(saw)), "End the "+a.sessionWord(), func() {
-		ws, err := a.windowsOf(t.Machine, t.Session)
+		ws, err := a.B.Windows(t.Machine, t.Session)
 		if err == nil && slices.ContainsFunc(ids(ws), func(id string) bool { return !slices.Contains(ids(saw), id) }) {
 			a.later(func() { a.askEnd(t, ws, fail) })
 			return

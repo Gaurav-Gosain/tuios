@@ -212,7 +212,16 @@ func (a *App) paneRow(r Route) Row {
 }
 
 func (a *App) paneName(r Route) string {
-	if st := a.stageOf(r); len(st.pending) > 0 && st.titles[r.Window] != "" {
+	st := a.stageOf(r)
+	if !a.agentsOn(r.Machine) {
+		for _, w := range st.ws {
+			if w.ID == r.Window && agentWindow(w) {
+				w.Foreground = ""
+				return cmp.Or(w.CustomName, plainName(w))
+			}
+		}
+	}
+	if len(st.pending) > 0 && st.titles[r.Window] != "" {
 		return st.titles[r.Window]
 	}
 	if ag := a.paneRow(r).Agent; ag != nil && ag.Name != "" && !defaultTitle(ag.Name, r.Window) {
@@ -222,7 +231,7 @@ func (a *App) paneName(r Route) string {
 	if defaultTitle(title, r.Window) {
 		title = ""
 	}
-	return cmp.Or(a.stageOf(r).titles[r.Window], title, "Shell")
+	return cmp.Or(st.titles[r.Window], title, "Shell")
 }
 
 func (a *App) choosePane(r Route) {
@@ -316,6 +325,7 @@ func (a *App) readStage(st *stage) {
 	target := a.stageTarget(st, r.Window)
 	space := st.space
 	known := st.loaded
+	agents := a.agentsOn(r.Machine)
 	may := a.machineOf(r.Machine) != nil && !a.viewOnly(r.Machine)
 	go func() {
 		laid := make(chan layoutRead, 1)
@@ -323,7 +333,7 @@ func (a *App) readStage(st *stage) {
 			tree, err := a.B.Layout(r.Machine, r.Session)
 			laid <- layoutRead{tree, err}
 		}()
-		ws, err := a.windowsOf(r.Machine, r.Session)
+		ws, err := a.windowsOf(r.Machine, r.Session, agents)
 		if i := slices.IndexFunc(ws, func(w dc.WindowRow) bool { return w.ID == r.Window }); i >= 0 {
 			space = ws[i].Workspace
 			if w := ws[i]; err == nil && may && w.Exited && !w.KeepOpen && w.PTY != "" {
@@ -351,7 +361,7 @@ func (a *App) readStage(st *stage) {
 		a.soon(func() {
 			st.busy = false
 			held := st.drag != nil || st.pull != nil
-			old := held || st.rev != rev || a.known.rev != edits
+			old := held || st.rev != rev || a.known.rev != edits || agents != a.agentsOn(r.Machine)
 			if (st.again || old) && !held {
 				defer a.readStage(st)
 			}

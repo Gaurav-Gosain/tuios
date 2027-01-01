@@ -70,7 +70,7 @@ func (a *App) terminalSettings() {
 }
 
 func (a *App) deviceSettings() {
-	if a.Hooks.Speech != nil {
+	if !a.terminalsOnly() && a.Hooks.Speech != nil {
 		section("Dictation", "")
 		card(func() {
 			a.voiceChoices()

@@ -733,3 +733,26 @@ func TestTabletTitleWithFourWorkspaces(t *testing.T) {
 		t.Errorf("the tablet truncated the session title at %v", title)
 	}
 }
+
+func TestMachineWithoutAgentsHasPlainTitles(t *testing.T) {
+	for _, d := range devices {
+		r := open(t, d, func(b *phonetest.Backend) {
+			b.Machines = b.Machines[:1]
+			b.Machines[0].State.AgentsDisabled = true
+			b.Panes = []dc.WindowRow{{ID: "w1", DisplayName: "Claude", Harness: "claude-code", Foreground: "claude", Cwd: "/src/web"}, {ID: "w2", DisplayName: "Codex", Harness: "codex", CustomName: "build"}}
+		})
+		r.a.SetTab(phone.TabTerminal)
+		r.until("pane from the folder", func() bool { return r.onScreen("Terminal web") })
+		r.settle()
+		r.noAgents()
+		r.sees("build")
+	}
+}
+
+func TestTerminalSettingsWithoutMessages(t *testing.T) {
+	r := openSet(t, anIPhone, phone.Hooks{Speech: &phone.Speech{}}, onlyTerminals(), plainPanes)
+	r.settings()
+	r.hides("Dictation")
+	r.hides("Show the read aloud button")
+	r.noAgents()
+}
