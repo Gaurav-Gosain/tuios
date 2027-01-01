@@ -76,6 +76,11 @@ func newMailPane(t *testing.T, name, harnessID, body string) *mailPane {
 		info, running := d.foregroundResolver(sess)(target.PTYID)
 		return running && !info.atShell() && strings.Contains(strings.Join(info.argv, " "), script) && pty.BracketedPasteOn()
 	})
+	if boxes := strings.Count(body, proofClaudeBox); boxes == 1 {
+		eventually(t, "the prompt box is on the screen", 5*time.Second, func() bool {
+			return strings.Count(strings.Join(pty.tailText(12), "\n"), proofBox) >= 2
+		})
+	}
 	return p
 }
 
