@@ -8,6 +8,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/Gaurav-Gosain/mygo/v2/plugins/terminal"
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
@@ -82,6 +83,9 @@ type Pane struct {
 	once        sync.Once
 	link        link
 	closed      bool
+
+	times       times
+	timesQueued atomic.Bool
 }
 
 // Keys takes keys and text typed in a pane, as the tuios key router.
@@ -127,6 +131,7 @@ func New(id string, dial client.Dialer, set settings.Settings) *Pane {
 		term:  ui.NewSignal[*terminal.Terminal](nil),
 		copy:  ui.NewSignal[*copymode.Mode](nil),
 
+		times:      newTimes(),
 		history:    ui.NewSignal[*scrollback](nil),
 		historyVer: ui.NewSignal(0),
 
@@ -175,6 +180,9 @@ func (p *Pane) show(focus func() bool) ui.Element {
 	box.Children(func() {
 		ui.Box().Style(liftBox, s.Top(func() float32 { return -p.lift() }), s.Bottom(p.lift)).Children(func() {
 			p.body(c, focus)
+			if p.group != nil {
+				ui.Show(func() bool { return p.group.timesOn.Get() && p.term.Get() != nil && p.copy.Get() == nil }, p.timesView)
+			}
 		})
 		p.decisionBar()
 		p.scrollbackDialog()
@@ -200,6 +208,9 @@ func (p *Pane) body(c *ui.Context, focus func() bool) {
 		} else {
 			p.view = terminal.View(t).Style(fill)
 			p.outer(p.view)
+			if p.group != nil {
+				p.followScroll(t)
+			}
 		}
 		if focus() {
 			p.view.Focus()

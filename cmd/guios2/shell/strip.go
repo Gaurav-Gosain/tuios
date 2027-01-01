@@ -59,6 +59,8 @@ type strip struct {
 	drag   columnDrag
 	float  floatHold
 	size   func() ui.Size
+	stage  ui.Element
+	frames map[string]ui.Element
 }
 
 func newStrip(st *store.Store, sess *store.Session) *strip {

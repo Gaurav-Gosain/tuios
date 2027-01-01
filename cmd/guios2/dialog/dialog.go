@@ -11,6 +11,7 @@ package dialog
 
 import (
 	"embed"
+	"runtime"
 
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
@@ -81,6 +82,9 @@ type Frame struct {
 	Cancel string
 	// Primary is the main action, on the right. Nil for none.
 	Primary *Button
+	// Second is another way to go on, left of Primary. Nil for none. Ctrl
+	// or Cmd with Enter runs it.
+	Second *Button
 	// Width is the panel's width, 0 for Width.
 	Width float32
 	// FocusBody tells that an element of the body takes the focus as the
@@ -136,6 +140,10 @@ func Show(open *ui.Signal[bool], f Frame, body func()) {
 		if f.Primary != nil {
 			panel.OnShortcut(0, ui.KeyEnter, run(f.Primary))
 		}
+		if f.Second != nil {
+			panel.OnShortcut(ui.Ctrl, ui.KeyEnter, run(f.Second))
+			panel.OnShortcut(ui.Cmd, ui.KeyEnter, run(f.Second))
+		}
 		Head(f.Icon, f.Title, f.Subtitle)
 		if body != nil {
 			ui.Column().Style(bodyStyle).Children(body)
@@ -161,6 +169,9 @@ func Show(open *ui.Signal[bool], f Frame, body func()) {
 				}
 				return
 			}
+			if f.Second != nil {
+				SecondaryButton(f.Second.Label, f.Second.Keys, run(f.Second))
+			}
 			b := PrimaryButton(f.Primary.Label, f.Primary.Keys, run(f.Primary))
 			if f.Primary.Disabled != nil {
 				b.Disabled(f.Primary.Disabled)
@@ -185,6 +196,14 @@ func Head(ic *ui.SVG, title, sub string) {
 			}
 		})
 	})
+}
+
+// SendKeys is the key hint of Second.
+func SendKeys() string {
+	if runtime.GOOS == "darwin" {
+		return "⌘↵"
+	}
+	return "Ctrl ↵"
 }
 
 func hint(keys string) {

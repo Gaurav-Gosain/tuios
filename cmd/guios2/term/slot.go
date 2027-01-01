@@ -27,6 +27,9 @@ type Panes struct {
 	watched atomic.Pointer[string]
 	moving  atomic.Bool
 
+	timesOn *ui.Signal[bool]
+	timed   atomic.Bool
+
 	light, dark *terminal.Theme
 
 	// Hooks are what the panes ask of the app. Set them before a pane
@@ -45,7 +48,7 @@ type Panes struct {
 // NewPanes returns the panes of the daemon dial names. keys sees the keys
 // typed in each, and may be nil.
 func NewPanes(dial client.Dialer, set settings.Settings, keys Keys) *Panes {
-	return &Panes{dial: dial, set: set, keys: keys, m: map[string]*Pane{}, moved: ui.NewSignal(0),
+	return &Panes{dial: dial, set: set, keys: keys, m: map[string]*Pane{}, moved: ui.NewSignal(0), timesOn: ui.NewSignal(false),
 		multi: ui.NewSignalFunc[map[string]string](nil, maps.Equal)}
 }
 

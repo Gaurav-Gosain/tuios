@@ -72,6 +72,9 @@ func BuildPreview(st *store.Store, it *Item, width, height float32) PreviewState
 	if it == nil {
 		return PreviewState{Title: "Command palette", Detail: "Search commands, sessions and windows."}
 	}
+	if it.About != "" {
+		return PreviewState{Title: it.Title, Detail: it.About}
+	}
 	if it.Kind == KindSession {
 		sid := strings.TrimPrefix(it.Key, "s:")
 		if sess := st.Session(sid); sess != nil {

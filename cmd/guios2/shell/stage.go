@@ -181,7 +181,9 @@ func (v *stageView) session(st *store.Store, sess *store.Session, animateWS, for
 			previewing = true
 		}
 	})
-	ui.Box().Style(stageStyle, motion).OnScroll(strip.scroll).Children(func() {
+	strip.frames = map[string]ui.Element{}
+	strip.stage = ui.Box().Style(stageStyle, motion).OnScroll(strip.scroll)
+	strip.stage.Children(func() {
 		ui.For(sess.Panes, func(id string) string { return id }, func(id string) {
 			v.pane(st, sess, id, res, strip, !initialPanes[id] && !previewing)
 			previewing = false
@@ -351,7 +353,9 @@ func (v *stageView) pane(st *store.Store, sess *store.Session, id string, res *u
 	pose, moved := strip.pose(id)
 	kind := slot.KindOf(p.Data.Peek())
 	above := func() bool { return z.Get() >= floatLayer }
-	ui.Column().Style(paneBox,
+	frame := ui.Column()
+	strip.frames[id] = frame
+	frame.Style(paneBox,
 		paneMotion, pose,
 		s.Left(func() float32 { return rect.Get().X }),
 		s.Top(func() float32 { return rect.Get().Y }),

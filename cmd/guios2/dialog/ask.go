@@ -25,6 +25,14 @@ type Ask struct {
 	Destroy bool
 	// Run runs the action.
 	Run func()
+	// Other is a second way to go on, left of Action, and RunOther runs it.
+	Other    string
+	RunOther func()
+	// Cancel is the text of the button that closes, "" for "Not now".
+	Cancel string
+	// List shows lines under Detail, and After a last line under them.
+	List  []string
+	After string
 	// RunText, when set, makes the question ask for a line of text,
 	// Value at first, and runs with what the user typed. Enter runs it.
 	RunText func(text string)
@@ -67,7 +75,10 @@ func (a *Asker) View() {
 		if q == nil {
 			return
 		}
-		f := Frame{Icon: q.Icon, Title: q.Title, Subtitle: q.Subtitle}
+		f := Frame{Icon: q.Icon, Title: q.Title, Subtitle: q.Subtitle, Cancel: q.Cancel}
+		if q.Other != "" {
+			f.Second = &Button{Label: q.Other, Run: q.RunOther}
+		}
 		if q.PickFolder {
 			f.Width = 520
 		}
@@ -89,6 +100,16 @@ func (a *Asker) View() {
 			body = func() {
 				if q.Detail != "" {
 					ui.Text(q.Detail).Style(textStyle)
+				}
+				if len(q.List) > 0 {
+					ui.Column().Style(listStyle).Children(func() {
+						for _, l := range q.List {
+							ui.Text(l).Style(textStyle)
+						}
+					})
+				}
+				if q.After != "" {
+					ui.Text(q.After).Style(textStyle)
 				}
 				if len(q.Swatches) > 0 && text != nil {
 					ui.Row().Style(s.Direction(s.Horizontal), s.Wrap(true), s.Gap(6)).Children(func() {
@@ -120,6 +141,8 @@ func (a *Asker) View() {
 		Show(open, f, body)
 	})
 }
+
+var listStyle = s.Of(s.Width(s.Fill), s.Padding(10, 12), s.Gap(4), s.Radius(8), s.Background(theme.Well))
 
 var (
 	pickerBar = s.Of(s.Direction(s.Horizontal), s.Gap(6), s.Align(s.Center), s.Width(s.Fill))

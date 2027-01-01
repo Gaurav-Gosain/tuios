@@ -2,6 +2,7 @@ package copymode
 
 import (
 	"math"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -15,19 +16,43 @@ import (
 )
 
 // Look is how copy mode shows its rows: the terminal's font, the height of
-// a row and the room around the rows.
+// a row, the width of a character, nil to work it out from the font, and the
+// room around the rows.
 type Look struct {
 	Font       terminal.Font
 	RowHeight  float32
+	Cell       func() float32
 	PadX, PadY float32
 }
 
-func (l Look) cellWidth() float32 {
+// CellWidth is the width of a character.
+func (l Look) CellWidth() float32 {
+	if l.Cell != nil {
+		return l.Cell()
+	}
 	size := l.Font.Size
 	if size == 0 {
 		size = 13
 	}
-	return float32(math.Ceil(float64(size * 0.6)))
+	return float32(math.Ceil(float64(size * advance)))
+}
+
+func (l Look) spacing() float32 {
+	if l.Cell == nil || l.Font.Size <= 0 {
+		return 0
+	}
+	return l.Cell() - l.Font.Size*advance
+}
+
+func (l Look) features() string {
+	set := make([]string, 0, len(l.Font.Features))
+	for _, f := range l.Font.Features {
+		if off, ok := strings.CutPrefix(f, "-"); ok {
+			f = off + "=0"
+		}
+		set = append(set, strings.TrimPrefix(f, "+"))
+	}
+	return strings.Join(set, ", ")
 }
 
 var (
@@ -49,6 +74,12 @@ func (client) Compose(string, int, bool, int, int)        {}
 func (client) EndComposition()                            {}
 func (client) TextInputState() ui.TextInputState          { return ui.TextInputState{} }
 
+const (
+	advance = 0.6
+	hintBar = 16
+	hintGap = 4
+)
+
 // View shows m in the current parent and takes the keys typed in it. rows
 // is how many rows fit. done hears each key's effect, after the view
 // shows it.
@@ -65,7 +96,6 @@ func View(m *Mode, look Look, rows func() int, done func(Effect)) ui.Element {
 		ver.Set(ver.Peek() + 1)
 	})
 	rowH := look.RowHeight
-	cellW := look.cellWidth()
 	el := ui.Column().Style(box, s.Padding(look.PadY, look.PadX)).Label(locales.CopyModeLabel())
 	el.TextClient(client{m, after})
 	el.OnKey(func(k ui.KeyEvent) bool {
@@ -88,7 +118,7 @@ func View(m *Mode, look Look, rows func() int, done func(Effect)) ui.Element {
 			return
 		}
 		y := int(math.Floor(float64((p.Y - look.PadY) / rowH)))
-		x := int(math.Floor(float64((p.X - look.PadX) / cellW)))
+		x := int(math.Floor(float64((p.X - look.PadX) / look.CellWidth())))
 		m.Point(y, x, p.Kind == ui.PointerMove)
 		after(Effect{})
 	})
@@ -96,6 +126,9 @@ func View(m *Mode, look Look, rows func() int, done func(Effect)) ui.Element {
 	el.Children(func() {
 		ui.Dynamic(func() {
 			ver.Get()
+			if m.on != nil {
+				m.on.ver.Get()
+			}
 			dark := c.Theme().Dark
 			th := terminal.LightTheme()
 			if dark {
@@ -107,13 +140,25 @@ func View(m *Mode, look Look, rows func() int, done func(Effect)) ui.Element {
 			if dark {
 				pal = &darkPal
 			}
-			rowStyle := s.Of(s.Font(look.Font.Family), s.FontSize(look.Font.Size), s.Height(rowH), s.NoShrink(true), s.SingleLine(true))
+			rowStyle := s.Of(s.Font(look.Font.Family), s.FontSize(look.Font.Size), s.Height(rowH), s.NoShrink(true), s.SingleLine(true), s.FontFeatures(look.features()),
+				s.FixedLineHeight(rowH), s.LetterSpacing(look.spacing()))
 			for y := m.top; y < min(m.top+m.shown, len(m.rows)); y++ {
 				ui.Spans(m.rowSpans(y, th, pal)).Style(rowStyle)
 			}
-			ui.Spacer()
-			ui.Row().Style(status, s.Height(rowH+6)).Children(func() {
-				ui.Text(m.modeName()).Style(chip)
+			line := s.Height(rowH + 6)
+			if m.on == nil {
+				ui.Spacer()
+			} else {
+				line = s.Of(s.Position(s.Absolute), s.Left(look.PadX), s.Right(look.PadX), s.Bottom(hintGap), s.Height(hintBar), s.Background(theme.Pane))
+			}
+			if m.on != nil && m.message == "" {
+				return
+			}
+			ui.Row().Style(status, line).Children(func() {
+				mode := ui.Text(m.modeName()).Style(chip)
+				if m.on != nil {
+					mode.Style(s.Padding(0, 8))
+				}
 				switch {
 				case m.searching:
 					prompt := "/"
@@ -262,21 +307,28 @@ func (m *Mode) hintSpans(y int, th *terminal.Theme, pal *theme.Palette) []ui.Spa
 	var spans []ui.Span
 	x := 0
 	for _, h := range m.hints {
-		if h.y != y {
+		at := slices.IndexFunc(h.at, func(c stretch) bool { return c.y == y })
+		if at < 0 {
 			continue
 		}
-		if h.x > x {
-			spans = append(spans, ui.Span{Text: string(row[x:h.x]), Style: base})
+		c, used := h.at[at], 0
+		for _, before := range h.at[:at] {
+			used += before.n
 		}
-		if strings.HasPrefix(h.label, m.typed) {
-			n := min(len(h.label), h.n)
-			spans = append(spans,
-				ui.Span{Text: h.label[:n], Style: s.Of(s.Background(pal.Accent), s.TextColor(pal.AccentInk), s.FontWeight(s.Bold))},
-				ui.Span{Text: string(row[h.x+n : h.x+h.n]), Style: s.Of(base, s.Background(pal.AccentSoft))})
+		name := h.label[min(used, len(h.label)):]
+		if c.x > x {
+			spans = append(spans, ui.Span{Text: string(row[x:c.x]), Style: base})
+		}
+		if strings.HasPrefix(h.label, m.on.typed) {
+			n := min(len(name), c.n)
+			if n > 0 {
+				spans = append(spans, ui.Span{Text: name[:n], Style: s.Of(s.Background(pal.Accent), s.TextColor(pal.AccentInk), s.FontWeight(s.Bold))})
+			}
+			spans = append(spans, ui.Span{Text: string(row[c.x+n : c.x+c.n]), Style: s.Of(base, s.Background(pal.AccentSoft))})
 		} else {
-			spans = append(spans, ui.Span{Text: string(row[h.x : h.x+h.n]), Style: base})
+			spans = append(spans, ui.Span{Text: string(row[c.x : c.x+c.n]), Style: base})
 		}
-		x = h.x + h.n
+		x = c.x + c.n
 	}
 	if x < len(row) {
 		spans = append(spans, ui.Span{Text: string(row[x:]), Style: base})

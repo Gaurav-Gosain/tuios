@@ -31,6 +31,7 @@ type stageView struct {
 	pip        *pip
 	opts       *Options
 	strip      *strip
+	box        *stageView
 	origin     func() ui.Point
 }
 
@@ -75,6 +76,12 @@ func (v *stageView) scratchBox(st *store.Store, box *store.Session) {
 		}
 	})
 	inner := *v
+	v.box = &inner
+	ui.OnCleanup(func() {
+		if v.box == &inner {
+			v.box = nil
+		}
+	})
 	inner.size = func() ui.Size {
 		r := at.Get()
 		return ui.Size{Width: max(r.W-2*scratchBorder, 0), Height: max(r.H-2*scratchBorder-slot.PinnedHeight, 0)}

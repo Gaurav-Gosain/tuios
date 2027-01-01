@@ -193,6 +193,7 @@ func (p *Pane) output() {
 	if p.group == nil {
 		return
 	}
+	p.timesStale()
 	if id := p.group.watched.Load(); id == nil || *id != p.ID || !p.group.moving.CompareAndSwap(false, true) {
 		return
 	}

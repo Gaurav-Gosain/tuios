@@ -56,6 +56,15 @@ const (
 	KindCommand
 )
 
+// HelpToken starts a query that searches only the help, as in the terminal.
+const HelpToken = "?"
+
+const (
+	helpMore     = 3
+	helpAll      = 8
+	helpQueryMin = 3
+)
+
 // Item is a row the palette can run.
 type Item struct {
 	// Key names the row: "s:" and a session id, "p:" and a pane id, or
@@ -78,6 +87,11 @@ type Item struct {
 	// session, workspace or pane the window shows.
 	Off, Danger, Current bool
 	Status               proto.Status
+	// About is what the preview says about the row, "" for its default.
+	About string
+	// Enter is what the Enter key does to the row, "" for the word of its
+	// kind.
+	Enter string
 	// NoDot drops the status column, for rows that have no status.
 	NoDot         bool
 	words, state  string
@@ -125,6 +139,9 @@ type Palette struct {
 	// Facts tells what guios knows about itself, for the commands that apply
 	// only then. Nil offers every command.
 	Facts func() commands.Facts
+	// Help supplies at most n rows that answer a question about tuios. They
+	// follow the other rows, or stand alone behind HelpToken.
+	Help func(query string, n int) []*Item
 
 	st     *store.Store
 	reg    *actions.Registry
@@ -152,6 +169,7 @@ type spec struct {
 	groups   []func() string
 	counts   bool
 	commands bool
+	help     func(query string, n int) []*Item
 	items    func() []*Item
 	filter   func(q string) (kind int, only bool, rest string)
 	make     func(q string) (string, bool)
@@ -170,9 +188,20 @@ func New(st *store.Store, reg *actions.Registry, cfg func() *config.UserConfig) 
 	p := newPicker(st, reg, cfg)
 	p.spec = spec{
 		id: "palette.open", action: "command_palette", defaults: []string{"mod+shift+p"}, width: PreviewWidth, preview: true,
-		label: locales.PaletteLabel, hint: func() string { return Placeholder }, none: func() string { return "No matching commands" },
+		label: locales.PaletteLabel, hint: func() string { return Placeholder }, none: func() string {
+			if strings.HasPrefix(strings.TrimSpace(p.Query.Get()), HelpToken) {
+				return "Type a question about tuios"
+			}
+			return "No matching commands"
+		},
 		commands: true,
-		items:    p.Items,
+		help: func(query string, n int) []*Item {
+			if p.Help == nil {
+				return nil
+			}
+			return p.Help(query, n)
+		},
+		items: p.Items,
 		foot: func(*Item) [][2]string {
 			return [][2]string{{"↑", ""}, {"↓", "Select"}}
 		},
@@ -417,9 +446,31 @@ func startsWord(text, t string) bool {
 	return false
 }
 
+func (sp *spec) helpRows(query string) (rows []row, only bool) {
+	if sp.help == nil {
+		return nil, false
+	}
+	n := helpMore
+	q := strings.TrimSpace(query)
+	if rest, ok := strings.CutPrefix(q, HelpToken); ok {
+		q, n, only = strings.TrimSpace(rest), helpAll, true
+	}
+	if len(q) < helpQueryMin {
+		return nil, only
+	}
+	for _, it := range sp.help(q, n) {
+		rows = append(rows, row{it: it})
+	}
+	return rows, only
+}
+
 func (sp *spec) rank(items []*Item, query string) []row {
 	if sp.commands {
-		return rankCommands(items, query)
+		help, only := sp.helpRows(query)
+		if only {
+			return help
+		}
+		return append(rankCommands(items, query), help...)
 	}
 	var m fuzzy.Matcher
 	kind, only, q := 0, false, strings.TrimSpace(query)
@@ -623,6 +674,7 @@ func (p *Palette) body() {
 		items = p.customItems
 		sp.preview = false
 		sp.commands = false
+		sp.help = nil
 		sp.width = Width
 		sp.counts = false
 		sp.groups = []func() string{
@@ -844,6 +896,9 @@ func (p *Palette) foot(rows *ui.Memo[[]row]) {
 					it := p.item(rows.Get(), p.Chosen.Get())
 					if it == nil {
 						return "Run command"
+					}
+					if it.Enter != "" {
+						return it.Enter
 					}
 					switch it.Kind {
 					case KindSession:

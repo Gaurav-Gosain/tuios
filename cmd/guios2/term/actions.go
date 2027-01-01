@@ -51,6 +51,8 @@ func (ps *Panes) Actions(r *keys.Router, focused func() string) {
 		}
 	}, "multi_copy_mode")
 	r.Handle(copyOn(CopyHints), config.ActionHints)
+	r.Handle(copyOn(CopyHintsAll), "hints_all_panes")
+	r.Handle(copyOn(CopyPaths), "open_path_here")
 	r.Handle(copyOn(CopySearch), config.ActionCopyModeSearchForward)
 	r.Handle(copyOn(CopySearchBack), config.ActionCopyModeSearchBackward)
 	r.Handle(on((*Pane).Scrollback), "prefix_scrollback")

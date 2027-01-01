@@ -453,7 +453,7 @@ func TestParityOther(t *testing.T) {
 		{"cli.install", "Install the command"}, {"machine.forwards", "Port forwards"},
 		{"learn.tutor", "Tutor"},
 		{"rightSidebar.toggle prefix_toggle_other_rail", "Right sidebar"}, {"edit_theme theme.edit", "Edit theme"},
-		{"edit_scrollback", "Edit scrollback"}, {"open_keybind_presets", "Key presets"}, {"pick_path", "Pick a path"},
+		{"open_keybind_presets", "Key presets"}, {"pick_path", "Pick a path"},
 		{"prefix_debug toggle_logs toggle_cache_stats debug_prefix_cache", "Debug"}, {"debug_prefix_showkeys", "Press a key"},
 		{"prefix_tape toggle_tape_manager tape_prefix_review", "Tapes"}, {"set_note", "Session note"},
 		{"start_screensaver", "Screensaver"}, {"toggle_calm", "Calm"}, {"prefix_transfers", "Transfers"},

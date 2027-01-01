@@ -97,6 +97,7 @@ type app struct {
 	newPreviewPage func() (browser.Page, error)
 
 	uiCtx        *ui.Context
+	opens        opener
 	win          *mygo.Window
 	localName    string
 	notify       func(text string)
@@ -509,6 +510,9 @@ func newApp(opts appOptions) *app {
 	slot.Register(slot.TML, a.tmlSlot)
 	follow := func(c *config.UserConfig) {
 		rules := config.Resolve(c, config.Overrides{})
+		if was := a.st.Rules; was == nil && rules.TimeMarks || was != nil && was.TimeMarks != rules.TimeMarks {
+			a.panes.ShowTimeMarks(rules.TimeMarks)
+		}
 		a.st.Rules = &rules
 	}
 	follow(cfg)
@@ -636,6 +640,9 @@ func newApp(opts appOptions) *app {
 	a.wireGroup3Actions()
 	a.wireParityTools()
 	a.wireCommands()
+	a.wireReading()
+	a.wireNewTask()
+	a.wireTerminalCommands()
 	a.wireQuickTerminal()
 	routeEntries(a.ch.reg, a.router, a.st)
 	a.browsers = make(map[string]*browser.View)
@@ -656,6 +663,7 @@ func shortMachineName() string {
 
 func (a *app) View() {
 	a.uiCtx = ui.Current()
+	ui.Watch(a.place, func(_, _ [3]string) { a.panes.EndHints() })
 	a.st.SetNameSource(a.pr.Settings.Peek().SessionName)
 	ui.Watch(func() string { return a.pr.Settings.Get().SessionName }, func(source, _ string) { a.st.SetNameSource(source) })
 	ui.Effect(func() { a.panes.SetFont(a.pr.Settings.Get()) })
@@ -1192,7 +1200,9 @@ func (a *app) syncRemoteHostStores() {
 	}
 }
 
-func (a *app) openFileInPane(host, filePath string) error {
+func (a *app) openFileInPane(host, filePath string) error { return a.openFileAt(host, filePath, 0) }
+
+func (a *app) openFileAt(host, filePath string, line int) error {
 	if filePath == "" {
 		return errors.New("no file is selected")
 	}
@@ -1204,8 +1214,10 @@ func (a *app) openFileInPane(host, filePath string) error {
 	if err != nil {
 		return err
 	}
-	command := fileops.EditorCommand(argv, filePath, 0)
-	name := path.Base(strings.ReplaceAll(filePath, "\\", "/"))
+	return a.runInWindow(host, path.Base(strings.ReplaceAll(filePath, "\\", "/")), fileops.EditorCommand(argv, filePath, line))
+}
+
+func (a *app) runInWindow(host, name string, command []string) error {
 	sessName := a.selectedSessionName()
 
 	params := map[string]any{

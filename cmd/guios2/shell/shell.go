@@ -78,6 +78,45 @@ type Shell struct {
 	SidebarShown *ui.Signal[bool]
 	opts         Options
 	pip          *pip
+	stage        *stageView
+}
+
+// ShownPane is a pane on the stage: its box in the window and its layer. A pane
+// with a higher layer is over one with a lower layer.
+type ShownPane struct {
+	ID    string
+	Box   ui.Rect
+	Layer int
+}
+
+// Shown returns the panes that the stage shows and the part of the window they
+// show in. With the scratch terminal open, these are its panes.
+func (sh *Shell) Shown() ([]ShownPane, ui.Rect) {
+	v := sh.stage
+	if v == nil {
+		return nil, ui.Rect{}
+	}
+	if v.box != nil && v.box.strip != nil {
+		v = v.box
+	}
+	t := v.strip
+	if t == nil {
+		return nil, ui.Rect{}
+	}
+	var out []ShownPane
+	r := t.res.Peek()
+	for i, id := range r.Order {
+		el := t.frames[id]
+		if !el.Valid() {
+			continue
+		}
+		layer := i + 1
+		if i >= len(r.Order)-r.Floats {
+			layer += floatLayer
+		}
+		out = append(out, ShownPane{ID: id, Box: el.Bounds(), Layer: layer})
+	}
+	return out, t.stage.Bounds()
 }
 
 // New returns a shell over st.
@@ -171,7 +210,7 @@ func (sh *Shell) View() {
 			last = c.After(80*time.Millisecond, func() { sh.Store.SetGrid(g[0], g[1]) })
 		})
 	}
-	view := &stageView{size: stageSize, labels: sh.opts.LabelsActive, lineHeight: sh.opts.LineHeight, grid: grid, paneMenu: sh.opts.PaneMenu, pip: sh.pip, opts: &sh.opts}
+	sh.stage = &stageView{size: stageSize, labels: sh.opts.LabelsActive, lineHeight: sh.opts.LineHeight, grid: grid, paneMenu: sh.opts.PaneMenu, pip: sh.pip, opts: &sh.opts}
 	ui.Shortcut(ui.Cmd, ui.KeyB, func() { sh.SidebarShown.Set(!sh.SidebarShown.Peek()) })
 	ui.Row().Style(root).Children(func() {
 		ui.Box().Style(sidebarWrap,
@@ -227,7 +266,7 @@ func (sh *Shell) View() {
 					ui.Show(func() bool { return sh.Store.Conn.Get().Phase != store.Connected }, func() {
 						connView(sh.Store.Conn.Get, sh.opts.RetryConnect)
 					}, func() {
-						view.stage(sh.Store)
+						sh.stage.stage(sh.Store)
 					})
 				})
 				ui.Show(showPage, func() {
@@ -250,7 +289,7 @@ func (sh *Shell) View() {
 				ui.Show(func() bool { return sh.Store.Conn.Get().Phase != store.Connected }, func() {
 					connView(sh.Store.Conn.Get, sh.opts.RetryConnect)
 				}, func() {
-					view.stage(sh.Store)
+					sh.stage.stage(sh.Store)
 				})
 			}
 		})

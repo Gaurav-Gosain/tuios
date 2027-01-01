@@ -601,7 +601,7 @@ func (sh *Handlers) restartDaemon() {
 			}
 			go func() {
 				if err := sh.d.RestartDaemon(); err != nil {
-					sh.d.Post(func() { sh.d.Notify(err.Error()) })
+					sh.d.Post(func() { sh.d.Notify(PlainErr(err)) })
 				}
 			}()
 		},
@@ -672,7 +672,7 @@ func (sh *Handlers) runCommand(action string) {
 		if withCmd {
 			sc.Command = commandArgv(line, name, focus, dir)
 		}
-		sh.d.Store.ToggleScratch(s.ID, sc, func(err error) { sh.d.Notify(err.Error()) })
+		sh.d.Store.ToggleScratch(s.ID, sc, func(err error) { sh.d.Notify(PlainErr(err)) })
 	}
 	switch c.ResolvedType() {
 	case config.CommandTypePane:

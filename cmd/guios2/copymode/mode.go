@@ -14,7 +14,6 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/cmd/guios/locales"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
-	"github.com/Gaurav-Gosain/tuios/internal/hints"
 )
 
 type visual int
@@ -24,13 +23,6 @@ const (
 	visualChar
 	visualLine
 	visualBlock
-)
-
-// Hint actions: copy the text, type it into the pane, or open it.
-const (
-	HintCopy = iota
-	HintType
-	HintOpen
 )
 
 // Effect is what a key asks of the pane beyond copy mode itself.
@@ -43,12 +35,12 @@ type Effect struct {
 	// it.
 	Hint       string
 	HintAction int
-}
-
-type hint struct {
-	y, x, n int
-	text    string
-	label   string
+	// From is the pane the hint is on. Here asks to open its path with an app
+	// of this machine.
+	From string
+	Here bool
+	// Ends closes the labels on every pane that shows them.
+	Ends bool
 }
 
 // Mode is copy mode on one pane. It changes only through Key, Text and
@@ -79,9 +71,8 @@ type Mode struct {
 
 	message string
 
-	hints      []hint
-	typed      string
-	hintAction int
+	hints []hint
+	on    *labels
 
 	// Translate maps a key to the native key of the action the user bound
 	// it to in the copy mode table. Nil keeps every key.
@@ -123,83 +114,9 @@ func (m *Mode) restyle(th *terminal.Theme, dark bool) {
 	}
 }
 
-// Hints labels the links, paths, hashes and addresses on the last rows
-// of the pane. It reports false when there are none.
-func (m *Mode) Hints() bool { return m.hintsFrom(max(0, len(m.rows)-m.shown)) }
-
-func (m *Mode) hintsFrom(first int) bool {
-	builtins, _ := hints.ParseBuiltins(m.HintConfig.Builtins)
-	matcher, _ := hints.New(builtins, m.HintConfig.Patterns)
-	var found []hint
-	for y := first; y < min(first+m.shown, len(m.rows)); y++ {
-		row := string(m.rows[y])
-		for _, r := range matcher.Find(row) {
-			text := row[r.Start:r.End]
-			x := utf8.RuneCountInString(row[:r.Start])
-			found = append(found, hint{y: y, x: x, n: utf8.RuneCountInString(text), text: text})
-		}
-	}
-	if len(found) == 0 {
-		return false
-	}
-	for i, label := range hints.Labels(len(found), m.HintConfig.Alphabet) {
-		found[i].label = label
-	}
-	m.hints, m.typed, m.hintAction = found, "", HintCopy
-	m.top = first
-	m.message = "Type a label to copy. Use Ctrl with the label to open."
-	return true
-}
-
 // Search opens the search prompt, backward with back.
 func (m *Mode) Search(back bool) {
 	m.searching, m.back, m.editing = true, back, ""
-}
-
-func hintLetter(k string) (string, int, bool) {
-	action := HintCopy
-	for _, pre := range []string{"ctrl+", "super+"} {
-		if rest, ok := strings.CutPrefix(k, pre); ok {
-			k, action = rest, HintOpen
-		}
-	}
-	if len(k) != 1 {
-		return "", 0, false
-	}
-	if c := k[0]; c >= 'A' && c <= 'Z' {
-		if action == HintCopy {
-			action = HintType
-		}
-		k = strings.ToLower(k)
-	}
-	return k, action, true
-}
-
-func (m *Mode) hintKey(k string) Effect {
-	if k == "esc" || k == "q" && m.typed == "" {
-		return Effect{Close: true}
-	}
-	if k == "backspace" && m.typed != "" {
-		m.typed = m.typed[:len(m.typed)-1]
-		return Effect{}
-	}
-	letter, action, ok := hintLetter(k)
-	if !ok {
-		return Effect{}
-	}
-	m.typed += letter
-	m.hintAction = max(m.hintAction, action)
-	any := false
-	for _, h := range m.hints {
-		if h.label == m.typed {
-			return Effect{Close: true, Hint: h.text, HintAction: m.hintAction}
-		}
-		any = any || strings.HasPrefix(h.label, m.typed)
-	}
-	if !any {
-		m.typed, m.hintAction = "", HintCopy
-	}
-	return Effect{}
 }
 
 func wrapRows(text string, cols int) ([][]rune, []bool) {
@@ -386,7 +303,7 @@ func (m *Mode) Key(k string) Effect {
 	case "ctrl+l":
 		m.query = ""
 	case "s":
-		if !m.hintsFrom(m.top) {
+		if !label([]HintPane{{Mode: m, Row: m.cy, Col: m.cx}}, false) {
 			m.message = locales.CopyModeNoHints()
 		}
 		return Effect{}

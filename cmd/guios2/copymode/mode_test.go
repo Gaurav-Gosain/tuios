@@ -78,7 +78,7 @@ func TestSearch(t *testing.T) {
 // its text by how it is typed.
 func TestHints(t *testing.T) {
 	m := New(nil, page, 80)
-	if !m.Hints() {
+	if !label([]HintPane{{Mode: m, Row: m.cy, Col: m.cx}}, false) {
 		t.Fatal("no hints on a page with a link and a path")
 	}
 	if len(m.hints) != 2 || m.hints[0].text != "https://tuios.dev/a" || m.hints[1].text != "/tmp/x" {
@@ -87,11 +87,11 @@ func TestHints(t *testing.T) {
 	if e := m.Text("s"); e.Hint != "/tmp/x" || e.HintAction != HintCopy || !e.Close {
 		t.Errorf("s chose %+v", e)
 	}
-	m.Hints()
+	label([]HintPane{{Mode: m, Row: m.cy, Col: m.cx}}, false)
 	if e := m.Text("A"); e.Hint != "https://tuios.dev/a" || e.HintAction != HintType {
 		t.Errorf("A chose %+v", e)
 	}
-	m.Hints()
+	label([]HintPane{{Mode: m, Row: m.cy, Col: m.cx}}, false)
 	if e := m.Key("ctrl+a"); e.Hint != "https://tuios.dev/a" || e.HintAction != HintOpen {
 		t.Errorf("ctrl+a chose %+v", e)
 	}
@@ -100,8 +100,43 @@ func TestHints(t *testing.T) {
 	if len(m.hints) != 2 {
 		t.Errorf("s in copy mode labelled %d texts, want 2", len(m.hints))
 	}
-	if New(nil, "no links", 80).Hints() {
+	if label([]HintPane{{Mode: New(nil, "no links", 80)}}, false) {
 		t.Error("hints on a page with nothing to label")
+	}
+}
+
+// One set of labels runs over several panes. The same text has one label, a
+// path has one for each pane, the pane with the keys has the short ones, and
+// covered text has none.
+func TestLabelsOverPanes(t *testing.T) {
+	a := New(nil, "see https://tuios.dev/a and /tmp/x", 80)
+	b := New(nil, "https://tuios.dev/a\n/tmp/x\n/tmp/hidden", 80)
+	hide := func(row, _ int) bool { return row == 2 }
+	if !Label([]HintPane{{ID: "a", Mode: a}, {ID: "b", Mode: b, Hidden: hide}}, false) {
+		t.Fatal("no labels")
+	}
+	if a.hints[0].label != b.hints[0].label || a.hints[1].label == b.hints[1].label || len(b.hints) != 2 {
+		t.Fatalf("labels %+v and %+v", a.hints, b.hints)
+	}
+	if e := a.Text(b.hints[1].label); e.From != "b" || e.Hint != "/tmp/x" || !e.Ends {
+		t.Errorf("the path of the second pane gave %+v", e)
+	}
+	if !Label([]HintPane{{ID: "a", Mode: a}}, true) || len(a.hints) != 1 || a.hints[0].text != "/tmp/x" {
+		t.Fatalf("path labels %+v", a.hints)
+	}
+	if e := a.Text("a"); !e.Here {
+		t.Errorf("a path label gave %+v", e)
+	}
+}
+
+// A link that runs over the end of a row has one label and copies whole.
+func TestHintOverRows(t *testing.T) {
+	m := New(nil, "go to https://tuios.dev/docs/scrolling now", 20)
+	if !label([]HintPane{{Mode: m, Row: m.cy, Col: m.cx}}, false) || len(m.hints) != 1 || len(m.hints[0].at) != 2 {
+		t.Fatalf("hints %+v", m.hints)
+	}
+	if e := m.Text("a"); e.Hint != "https://tuios.dev/docs/scrolling" {
+		t.Errorf("the label gave %q", e.Hint)
 	}
 }
 

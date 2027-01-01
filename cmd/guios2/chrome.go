@@ -9,9 +9,12 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/actions"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/celebrate"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/dialog"
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/locate"
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/newtask"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/palette"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/plugins"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/prefs"
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/reader"
 	setwin "github.com/Gaurav-Gosain/tuios/cmd/guios2/settings"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/shell"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/spawn"
@@ -28,6 +31,9 @@ type chrome struct {
 	palette *palette.Palette
 	gotoP   *palette.Palette
 	spawn   *spawn.Sheet
+	newTask *newtask.Sheet
+	reader  *reader.Panel
+	locate  *locate.Panel
 	prefs   *setwin.Window
 	pr      *prefs.Prefs
 	start   *start.Start
@@ -63,6 +69,7 @@ func newChrome(st *store.Store, sh *shell.Shell, pr *prefs.Prefs, cfg *config.Us
 	conf := func() *config.UserConfig { return c.cfg }
 	c.palette = palette.New(st, c.reg, conf)
 	c.spawn = spawn.New(spawn.Deps{Store: st, Notify: c.notify, Post: func(fn func()) { c.ctx.Post(fn) }})
+	c.reader = reader.New()
 	c.start = start.New(start.Deps{Reg: c.reg, Config: conf})
 	c.reg.Handle(c.start.StartTour, "learn.tour")
 	c.reg.Handle(c.start.OpenHelp, "help.keys", "help")
@@ -129,6 +136,9 @@ func (c *chrome) View() {
 	c.palette.View()
 	c.gotoP.View()
 	c.spawn.View()
+	c.newTask.View()
+	c.reader.View()
+	c.locate.View()
 	c.start.TourView()
 	c.start.HelpView()
 	c.usage.View()

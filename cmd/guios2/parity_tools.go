@@ -36,7 +36,6 @@ type parityTools struct {
 	calm         *ui.Signal[bool]
 	screensaver  *ui.Signal[bool]
 	noteDraft    *ui.Signal[string]
-	scrollDraft  *ui.Signal[string]
 	pathItems    *ui.Signal[[]string]
 	noteSession  string
 }
@@ -50,7 +49,6 @@ func newParityTools() *parityTools {
 		calm:         ui.NewSignal(false),
 		screensaver:  ui.NewSignal(false),
 		noteDraft:    ui.NewSignal(""),
-		scrollDraft:  ui.NewSignal(""),
 		pathItems:    ui.NewSignalFunc[[]string](nil, func(_, _ []string) bool { return false }),
 	}
 }
@@ -82,7 +80,6 @@ func (a *app) wireParityTools() {
 	a.ch.reg.Handle(func() { a.openToolSheet("tutor") }, "learn.tutor")
 	a.ch.reg.Handle(func() { a.tools.rightSidebar.Set(!a.tools.rightSidebar.Peek()) }, "rightSidebar.toggle", "prefix_toggle_other_rail")
 	a.ch.reg.Handle(func() { a.openToolSheet("theme") }, "edit_theme", "theme.edit")
-	a.ch.reg.Handle(func() { a.openScrollbackEditor() }, "edit_scrollback")
 	a.ch.reg.Handle(func() { a.openToolSheet("look") }, "look_picker")
 	a.ch.reg.Handle(func() { a.openToolSheet("presets") }, "open_keybind_presets")
 	a.ch.reg.Handle(func() { a.openPathPicker() }, "pick_path")
@@ -183,7 +180,7 @@ func (a *app) toggleScratchPane() {
 	if s == nil {
 		return
 	}
-	a.st.ToggleScratch(s.ID, actions.ScratchFor(a.cfg, config.DefaultScratchName), func(err error) { a.say(plainErr(err)) })
+	a.st.ToggleScratch(s.ID, actions.ScratchFor(a.cfg, config.DefaultScratchName), func(err error) { a.say(actions.PlainErr(err)) })
 }
 
 func (a *app) openConversationsPalette() {
@@ -229,24 +226,13 @@ func (a *app) openSessionNote() {
 			err = json.Unmarshal(raw, &res)
 		}
 		if err != nil {
-			a.say(plainErr(err))
+			a.say(actions.PlainErr(err))
 			return
 		}
 		a.tools.noteSession = sid
 		a.tools.noteDraft.Set(res.Note)
 		a.openToolSheet("note")
 	})
-}
-
-func (a *app) openScrollbackEditor() {
-	text := ""
-	if ss := a.st.Active(); ss != nil {
-		if p := a.panes.Pane(ss.Focus.Peek()); p != nil && p.Terminal() != nil {
-			text = p.Terminal().Text()
-		}
-	}
-	a.tools.scrollDraft.Set(text)
-	a.openToolSheet("scrollback")
 }
 
 func (a *app) openPathPicker() {
@@ -344,17 +330,16 @@ func (a *app) parityToolsView() {
 
 func (a *app) renderToolSheet(which string) {
 	titles := map[string]string{
-		"transfers":  "Transfers",
-		"cli":        "Install the command",
-		"tutor":      "Tutor",
-		"theme":      "Edit theme",
-		"scrollback": "Edit scrollback",
-		"look":       "Choose a look",
-		"presets":    "Key presets",
-		"pickpath":   "Pick a path",
-		"debug":      "Debug",
-		"tapes":      "Tapes",
-		"note":       "Session note",
+		"transfers": "Transfers",
+		"cli":       "Install the command",
+		"tutor":     "Tutor",
+		"theme":     "Edit theme",
+		"look":      "Choose a look",
+		"presets":   "Key presets",
+		"pickpath":  "Pick a path",
+		"debug":     "Debug",
+		"tapes":     "Tapes",
+		"note":      "Session note",
 	}
 	title := titles[which]
 	if title == "" {
@@ -523,16 +508,6 @@ func (a *app) renderToolSheet(which string) {
 						})
 					}
 				})
-			case "scrollback":
-				ui.Text("Copy or edit captured terminal scrollback.").Style(s.FontSize(12.5), s.TextColor(theme.Text3))
-				ui.TextInputBase(a.tools.scrollDraft).Label("Scrollback text").
-					Style(s.Height(110), s.Padding(8), s.Radius(8), s.Background(theme.Well), s.BorderWidth(1), s.BorderColor(theme.Line), s.FontSize(12), s.TextColor(theme.Text))
-				ui.ButtonBase().Style(toolBtn, theme.PrimaryHover(), s.Background(theme.Accent), s.TextColor(theme.AccentInk)).
-					Label("Copy scrollback").OnClick(func() {
-					ui.Current().WriteClipboard(a.tools.scrollDraft.Peek())
-					a.notify("Copied scrollback.")
-					closeSheet()
-				}).Children(func() { ui.Text("Copy all") })
 			case "pickpath":
 				ui.Text("Choose a file or folder to paste into the focused pane.").Style(s.FontSize(12.5), s.TextColor(theme.Text3))
 				ui.Dynamic(func() {
@@ -600,7 +575,7 @@ func (a *app) renderToolSheet(which string) {
 					sid := a.tools.noteSession
 					a.ask(sid, "set-note", map[string]any{"note": strings.TrimSpace(a.tools.noteDraft.Peek())}, func(_ json.RawMessage, err error) {
 						if err != nil {
-							a.say(plainErr(err))
+							a.say(actions.PlainErr(err))
 							return
 						}
 						a.say("Saved the session note.")

@@ -74,6 +74,16 @@ func Read(folder string) Info {
 	return info
 }
 
+// CanPlan tells whether the agent id has a permission mode that only plans.
+func CanPlan(id string) bool {
+	reg, _ := harness.Load(harness.UserDir())
+	if reg == nil {
+		return false
+	}
+	m := reg.Lookup(id)
+	return m != nil && slices.Contains(m.Launch.Permissions, "plan")
+}
+
 // SortAgents puts the installed agents first, then the common ones.
 func SortAgents(a []Agent) {
 	rank := func(x Agent) int {

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
@@ -78,7 +77,7 @@ func (a *app) daemonAction(action string) {
 	run := func() {
 		a.ask(sess.ID, "run-command", map[string]any{"command": action}, func(_ json.RawMessage, err error) {
 			if err != nil {
-				a.say(plainErr(err))
+				a.say(actions.PlainErr(err))
 				return
 			}
 			a.refresh(sess.ID)
@@ -102,18 +101,6 @@ func (a *app) refresh(session string) {
 	}
 }
 
-func plainErr(err error) string {
-	msg := err.Error()
-	if msg == "" {
-		return "tuios could not do that."
-	}
-	msg = strings.ToUpper(msg[:1]) + msg[1:]
-	if !strings.HasSuffix(msg, ".") {
-		msg += "."
-	}
-	return msg
-}
-
 func (a *app) openPrograms() {
 	sess, _ := a.focused()
 	if sess == nil {
@@ -130,7 +117,7 @@ func (a *app) openPrograms() {
 			err = json.Unmarshal(raw, &res)
 		}
 		if err != nil {
-			a.say(plainErr(err))
+			a.say(actions.PlainErr(err))
 			return
 		}
 		items := make([]*palette.Item, 0, len(res.Programs))
@@ -148,7 +135,7 @@ func (a *app) openPrograms() {
 func (a *app) opened(session string) func(json.RawMessage, error) {
 	return func(_ json.RawMessage, err error) {
 		if err != nil {
-			a.say(plainErr(err))
+			a.say(actions.PlainErr(err))
 			return
 		}
 		a.refresh(session)
@@ -284,7 +271,7 @@ func (a *app) clearScrollback() {
 	}
 	a.ask(sess.ID, "clear-history", map[string]any{"window": focus, "screen": true}, func(_ json.RawMessage, err error) {
 		if err != nil {
-			a.say(plainErr(err))
+			a.say(actions.PlainErr(err))
 		}
 	})
 }
