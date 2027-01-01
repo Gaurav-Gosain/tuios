@@ -1,0 +1,33 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/Gaurav-Gosain/tuios/internal/testutil"
+)
+
+// TestMain isolates the whole test binary from the developer's own XDG
+// directories. The terminal library that mygo already downloaded stays in
+// reach, so that no run downloads it again.
+func TestMain(m *testing.M) {
+	kept, _ := os.UserCacheDir()
+	os.Exit(testutil.RunIsolated(m, func(dir string) { linkNatives(dir, filepath.Join(kept, "mygo", "natives")) }))
+}
+
+func linkNatives(dir, natives string) {
+	cache, err := os.UserCacheDir()
+	if err != nil {
+		return
+	}
+	mygo := filepath.Join(cache, "mygo")
+	_ = os.MkdirAll(mygo, 0o755)
+	if _, err := os.Stat(natives); err == nil {
+		_ = os.Symlink(natives, filepath.Join(mygo, "natives"))
+	}
+	if home := filepath.Join(dir, ".cache", "mygo"); home != mygo {
+		_ = os.MkdirAll(filepath.Dir(home), 0o755)
+		_ = os.Symlink(mygo, home)
+	}
+}

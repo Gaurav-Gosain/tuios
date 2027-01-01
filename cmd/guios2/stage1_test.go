@@ -212,6 +212,7 @@ func startStageDaemons(t *testing.T) (hubSock, farSock, fakeHome string) {
 
 func startStageWithLink(t *testing.T, rtDir string, connect func(*stagePipe) bool) (hubSock, farSock, fakeHome string) {
 	t.Helper()
+	t.Cleanup(xdg.Reload)
 	realHome, _ := os.UserHomeDir()
 	base := t.TempDir()
 	fakeHome = filepath.Join(base, "home")
@@ -237,7 +238,6 @@ func startStageWithLink(t *testing.T, rtDir string, connect func(*stagePipe) boo
 	t.Setenv("XDG_DATA_HOME", filepath.Join(base, "data"))
 	t.Setenv("XDG_STATE_HOME", filepath.Join(base, "state"))
 	xdg.Reload()
-	t.Cleanup(xdg.Reload)
 	hubSock, err := session.GetSocketPath()
 	if err != nil {
 		t.Fatalf("get socket path: %v", err)
