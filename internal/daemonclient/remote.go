@@ -15,14 +15,25 @@ import (
 )
 
 // Remote is an app's view of one machine's daemon over a Transport: its
-// calls, its events, its panes, and the person's answers. Calls share one
-// connection; each event watch and each pane stream has its own.
+// calls, its events, its panes, and the person's answers. A call that changes
+// something waits for the one before it. A call that only reads waits for no
+// other call: it takes a connection that is free, or opens one. So does a call
+// that starts an agent, since no other call can name the agent before it ends. Each event
+// watch and each pane stream has its own.
 type Remote struct {
 	t       Transport
 	version string
 
-	mu sync.Mutex
-	vc *VerbClient
+	calls  sync.RWMutex
+	order  chan struct{}
+	reads  chan struct{}
+	starts chan struct{}
+
+	mu    sync.Mutex
+	main  *VerbClient
+	stale bool
+	free  []*VerbClient
+	run   string
 
 	conditionsRun string
 	conditions    bool
@@ -37,7 +48,7 @@ type Remote struct {
 // NewRemote returns a Remote that opens its connections on t and announces
 // clientVersion in each hello. It opens nothing until the first call.
 func NewRemote(t Transport, clientVersion string) *Remote {
-	return &Remote{t: t, version: clientVersion, redial: make(chan struct{}, 1)}
+	return &Remote{t: t, version: clientVersion, redial: make(chan struct{}, 1), order: make(chan struct{}, 1), reads: make(chan struct{}, readsAtOnce), starts: make(chan struct{}, startsAtOnce)}
 }
 
 // Transport returns the transport the Remote opens its connections on.
@@ -48,13 +59,7 @@ func (r *Remote) Transport() Transport { return r.t }
 func (r *Remote) Instance() string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.vc == nil {
-		return ""
-	}
-	if d := r.vc.Daemon(); d != nil {
-		return d.Instance
-	}
-	return ""
+	return r.run
 }
 
 const remoteDialTimeout = 20 * time.Second
@@ -108,7 +113,7 @@ func (r *Remote) CallRun(instance, verb string, params, out any) (string, error)
 func (r *Remote) KnowsConditions(instance string) (bool, error) {
 	r.mu.Lock()
 	run, knows := r.conditionsRun, r.conditions
-	if r.vc == nil || run == "" || r.vc.Daemon() == nil || r.vc.Daemon().Instance != run {
+	if r.run != run {
 		run = ""
 	}
 	r.mu.Unlock()
@@ -142,34 +147,31 @@ func otherRun(instance string, d *DaemonHandshake) error {
 }
 
 func (r *Remote) callRaw(instance, verb string, params any) (json.RawMessage, string, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
+	r.calls.RLock()
+	defer r.calls.RUnlock()
+	turn := r.turn(verb)
+	apart := turn != r.order
+	turn <- struct{}{}
+	defer func() { <-turn }()
 	for attempt := 0; ; attempt++ {
-		if r.vc == nil {
-			ctx, cancel := context.WithTimeout(context.Background(), remoteDialTimeout)
-			vc, err := r.dial(ctx, false)
-			cancel()
-			if err != nil {
-				return nil, "", err
-			}
-			r.vc = vc
-		}
-		if err := otherRun(instance, r.vc.Daemon()); err != nil {
+		vc, err := r.take(apart)
+		if err != nil {
 			return nil, "", err
 		}
-		raw, err := r.vc.Call(verb, forDaemon(r.vc.Daemon(), params))
+		if err := otherRun(instance, vc.Daemon()); err != nil {
+			r.give(vc, apart)
+			return nil, "", err
+		}
+		raw, err := vc.Call(verb, forDaemon(vc.Daemon(), params))
 		if err == nil {
-			run := ""
-			if d := r.vc.Daemon(); d != nil {
-				run = d.Instance
-			}
-			return raw, run, nil
+			return raw, r.give(vc, apart), nil
 		}
 		if _, ok := errors.AsType[*VerbCallError](err); ok && !VerbNotSent(err) {
+			r.give(vc, apart)
 			return nil, "", err
 		}
-		_ = r.vc.Close()
-		r.vc = nil
+		_ = vc.Close()
+		r.lost()
 		if attempt > 0 || !VerbNotSent(err) {
 			return nil, "", err
 		}
@@ -510,12 +512,10 @@ func (r *Remote) OpenPane(ctx context.Context, params map[string]any) (*PaneStre
 
 // Close ends the Remote's connections and its transport.
 func (r *Remote) Close() error {
-	r.mu.Lock()
-	if r.vc != nil {
-		_ = r.vc.Close()
-		r.vc = nil
-	}
-	r.mu.Unlock()
+	r.calls.Lock()
+	r.lost()
+	r.dropStale()
+	r.calls.Unlock()
 	r.hmu.Lock()
 	if r.human != nil {
 		_ = r.human.Close()
