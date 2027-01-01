@@ -3640,7 +3640,7 @@ func (s *Session) mutateStateLocked(fn func(state *SessionState) error) (*Sessio
 	s.forgetSubagentsLocked(s.state)
 	pruneDeadLeaves(s.state)
 	s.keepStripLocked(shownBefore, stripBefore)
-	if s.focusIntent || !focusBefore.sameFocus(focusViewOf(s.state)) {
+	if s.focusIntent || focusBefore.window != s.state.FocusedWindowID {
 		restackLocked(s.state)
 	}
 	s.state.Version++
