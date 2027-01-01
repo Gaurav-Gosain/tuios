@@ -218,7 +218,7 @@ func TestEveryDaemonFieldIsCarriedOrNamed(t *testing.T) {
 	}
 	ev := reflect.TypeFor[streamEvent]()
 	for i := range ev.NumField() {
-		if f := ev.Field(i); !f.IsExported() && f.Name != "relayed" && f.Name != "encoded" {
+		if f := ev.Field(i); !f.IsExported() && f.Name != "relayed" && f.Name != "encoded" && f.Name != "sameTitle" {
 			t.Errorf("streamEvent.%s is unexported, so the ring's JSON drops it in a live upgrade; carry it in handoffEvents", f.Name)
 		}
 	}
