@@ -129,6 +129,7 @@ type agentQueues struct {
 	quiet      time.Duration
 	beforeType func(window string)
 	beforeWait func(window string)
+	beforeSend func(window string)
 	closed     bool
 	typing     int
 	idle       chan struct{}

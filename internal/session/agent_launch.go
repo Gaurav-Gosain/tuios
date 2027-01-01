@@ -442,6 +442,9 @@ func (d *Daemon) typePromptGuarded(sess *Session, windowID string, pastes []stri
 	})
 	held := ""
 	ctx = withSubmitGuard(ctx, func() *verbError {
+		if hook := d.queue.beforeSend; hook != nil {
+			hook(windowID)
+		}
 		if old != nil {
 			if !old.valid(d, sess, proof) {
 				held = mailHeldGone

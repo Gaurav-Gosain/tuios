@@ -38,6 +38,14 @@ func expectQueueState(p *mailPane, state string) bool {
 	return pq != nil && !pq.delivering && len(pq.entries) == 1 && pq.entries[0].state == state
 }
 
+func holdUntil(t *testing.T) (hook func(string), release func()) {
+	t.Helper()
+	done := make(chan struct{})
+	release = sync.OnceFunc(func() { close(done) })
+	t.Cleanup(release)
+	return func(string) { <-done }, release
+}
+
 func TestExpectPriorEnter(t *testing.T) {
 	for _, change := range []string{"cancel", "earlier conversation", "unknown earlier conversation", "unknown keys", "unknown buffer", "queued conversation"} {
 		t.Run(change, func(t *testing.T) {
@@ -105,20 +113,29 @@ func TestExpectQueuedEnter(t *testing.T) {
 			b, sess := p.window, p.sess
 			putAgent(t, sess, b, "claude-code", "", AgentStateDone)
 			x := map[string]any{"harness": "claude-code", "agent_session_id": "c1"}
+			var enter, retry func()
+			p.d.queue.beforeSend, enter = holdUntil(t)
+			p.d.queue.beforeWait, retry = holdUntil(t)
 			r := result(t, callP(c, t, "queue-prompt", map[string]any{"session": "work", "window": b, "text": "first", "expect": x}))
 			want := bracketedPasteStart + "first" + bracketedPasteEnd
 			eventually(t, "the paste arrives", 2*time.Second, func() bool { return strings.HasPrefix(p.received(), want) })
 			paintPane(t, p.pty, proofBox+"\r\n❯ first\r\n"+proofBox)
+			if change == "before Enter" {
+				putAgent(t, sess, b, "claude-code", "c2", AgentStateDone)
+			}
+			enter()
 			if change != "before Enter" {
 				want += "\r"
 				eventually(t, "the first Enter arrives", time.Second, func() bool { return strings.HasPrefix(p.received(), want) })
 			}
 			switch change {
-			case "before Enter", "before retry":
+			case "before Enter":
+			case "before retry":
 				putAgent(t, sess, b, "claude-code", "c2", AgentStateDone)
 			default:
 				want += "\r"
 			}
+			retry()
 			eventually(t, "the prompt stalls", 3*time.Second, func() bool { return expectQueueState(p, queueStalled) })
 			if change == "before retry" {
 				expectInput(t, p, want)
@@ -157,10 +174,13 @@ func TestExpectAnswerForNewConversation(t *testing.T) {
 			d, sess, b := p.d, p.sess, p.window
 			putAgent(t, sess, b, "claude-code", "c1", AgentStateDone)
 			x := map[string]any{"harness": "claude-code", "agent_session_id": "c1"}
+			var enter func()
+			d.queue.beforeSend, enter = holdUntil(t)
 			result(t, callP(c, t, "queue-prompt", map[string]any{"session": "work", "window": b, "text": "first", "expect": x}))
 			want := bracketedPasteStart + "first" + bracketedPasteEnd
 			eventually(t, "the paste arrives", 2*time.Second, func() bool { return strings.HasPrefix(p.received(), want) })
 			paintPane(t, p.pty, proofBox+"\r\n❯ first\r\n"+proofBox)
+			enter()
 			want += "\r\r"
 			eventually(t, "the first two attempts stall", 3*time.Second, func() bool {
 				return expectQueueState(p, queueStalled) && p.received() == want

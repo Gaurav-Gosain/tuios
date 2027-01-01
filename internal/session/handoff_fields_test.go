@@ -140,7 +140,7 @@ var handoffFields = []struct {
 	}},
 	{harnessProc{}, "pid start exe timed gone", nil},
 	{agentQueues{}, "panes seq bytes typed total sent mailing", map[string]string{
-		"a lock, a channel or a callback":         "mu beforeType beforeWait idle log",
+		"a lock, a channel or a callback":         "mu beforeType beforeSend beforeWait idle log",
 		"read again from the config":              "max rest quiet",
 		"settled by the upgrade before it writes": "closed typing",
 		"worked out again":                        "stamped questions",
