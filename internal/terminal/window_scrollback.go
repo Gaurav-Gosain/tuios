@@ -358,12 +358,15 @@ func BlockCorners(a, b Position) (topLeft, bottomRight Position) {
 
 // BlockRowSpan is the columns a block from left to right covers on one row. A
 // wide character on either edge is taken whole, so the span can be wider than
-// the block. cellAt reads the row, and returns nil past its end.
+// the block. cellAt reads the row, and returns nil past its end. It may return
+// the same pointer each time.
 func BlockRowSpan(left, right int, cellAt func(x int) *uv.Cell) (lo, hi int) {
 	lo, hi = left, right
 	for lo > 0 {
-		c, prev := cellAt(lo), cellAt(lo-1)
-		if c == nil || prev == nil || c.Width != 0 || c.Content != "" || prev.Width < 2 {
+		if c := cellAt(lo); c == nil || c.Width != 0 || c.Content != "" {
+			break
+		}
+		if prev := cellAt(lo - 1); prev == nil || prev.Width < 2 {
 			break
 		}
 		lo--
