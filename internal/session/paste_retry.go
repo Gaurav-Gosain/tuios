@@ -179,10 +179,10 @@ func (c *TUIClient) pasteHoldExpired(id, ping uint64) {
 	if !waiting {
 		return
 	}
-	logPrintf("The daemon did not answer a paste of %d bytes within %v. The input held behind it is sent now.", len(rec.data), c.pasteHoldTimeout)
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.releaseHoldLocked(rec.ptyID)
+	if rec.code == 0 {
+		logPrintf("The daemon did not answer a paste of %d bytes within %v. The input held behind it is sent now.", len(rec.data), c.pasteHoldTimeout)
+	}
+	c.settlePaste(rec)
 }
 
 func (c *TUIClient) takePasteReply(msg *Message) bool {

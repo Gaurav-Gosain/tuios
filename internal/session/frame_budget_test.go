@@ -805,3 +805,22 @@ func TestReconnectKeepsOnlyUnsentInputBehindPaste(t *testing.T) {
 		})
 	}
 }
+
+func TestPasteRefusalBeforeBarrierTimeout(t *testing.T) {
+	c := NewTUIClient()
+	rec := &pasteRecord{id: 1, ptyID: "pane"}
+	c.pastes = map[uint64]*pasteRecord{1: rec}
+	c.pasteBarriers = map[uint64]*pasteRecord{2: rec}
+	var notice string
+	c.OnPasteRefused(func(_, message string) { notice = message })
+	msg, err := NewMessage(MsgError, ErrorPayload{Code: ErrCodeForbidden})
+	if err != nil {
+		t.Fatal(err)
+	}
+	msg.ReqID = 1
+	c.takePasteReply(msg)
+	c.pasteHoldExpired(1, 2)
+	if notice != PasteRefusedForbidden {
+		t.Fatalf("Got %q after the daemon refused the paste", notice)
+	}
+}
