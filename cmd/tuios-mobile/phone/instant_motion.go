@@ -1,18 +1,22 @@
 package phone
 
 import (
+	"time"
+
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
 	"github.com/Gaurav-Gosain/tuios/internal/appui/arrange"
 )
+
+var glideTime = ui.Animation{Duration: 112 * time.Millisecond, Ease: ui.EaseOut}
 
 func (p *stagePart) glide(id string, at func() arrange.Rect) func() arrange.Rect {
 	st := p.st
 	c := ui.Current()
 	first := ui.Untrack(at)
 	edges := []*ui.Animated{
-		ui.NewAnimated(first.X, paneTime), ui.NewAnimated(first.Y, paneTime),
-		ui.NewAnimated(first.W, paneTime), ui.NewAnimated(first.H, paneTime),
+		ui.NewAnimated(first.X, glideTime), ui.NewAnimated(first.Y, glideTime),
+		ui.NewAnimated(first.W, glideTime), ui.NewAnimated(first.H, glideTime),
 	}
 	if provisional(st.real(id)) && !c.Preferences().ReduceMotion {
 		for _, g := range p.view.Peek().tree.Grips(p.view.Peek().box) {
@@ -25,8 +29,8 @@ func (p *stagePart) glide(id string, at func() arrange.Rect) func() arrange.Rect
 			}
 			edges[axis].Jump(pos + 0.92*size)
 			edges[axis+2].Jump(0.08 * size)
-			edges[axis].Animate(pos, paneTime)
-			edges[axis+2].Animate(size, paneTime)
+			edges[axis].Animate(pos, glideTime)
+			edges[axis+2].Animate(size, glideTime)
 			break
 		}
 	}
@@ -54,7 +58,7 @@ func (p *stagePart) glide(id string, at func() arrange.Rect) func() arrange.Rect
 				edge.Jump(v)
 			} else if edge.Target() != v {
 				edge.Jump(edge.Peek() + (v-edge.Peek())*0.08)
-				edge.Animate(v, paneTime)
+				edge.Animate(v, glideTime)
 			}
 		}
 	})

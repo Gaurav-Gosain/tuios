@@ -66,9 +66,6 @@ func (v *paneView) bars() ui.Element {
 		}
 	})
 	bars.Children(func() {
-		ui.Show(func() bool { return v.p.state.Get().opening }, func() {
-			txt("Opening the pane", font.Small, tone.Text3).Role(ui.RoleStatus).Style(s.Padding(6, 12))
-		})
 		ui.Show(func() bool {
 			err := v.p.state.Get().err
 			return err != "" && (err != Offline || v.a.tightTyping())
@@ -117,7 +114,7 @@ func (v *paneView) inputNotices(above bool) ui.Element {
 			needsRoom := v.a.shortInput() || v.a.agentsOn(v.r.Machine) && asksAt(v.a.machineOf(v.r.Machine), v.r)
 			return needsRoom == above
 		}, func() {
-			ui.Show(func() bool { return v.p.state.Get().waiting > 0 }, func() {
+			ui.Show(func() bool { h := v.p.state.Get(); return h.waiting > 0 && !h.opening }, func() {
 				txt("Your typing waits for the connection.", font.Small, tone.Need).Role(ui.RoleStatus).Style(s.Padding(4, 12))
 			})
 			ui.Show(func() bool {

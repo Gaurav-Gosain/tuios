@@ -69,6 +69,17 @@ func (v *paneView) toolsOf(rect ui.Rect, f termview.Frame) paneTools {
 }
 
 func (v *paneView) overlays() {
+	ui.Show(func() bool { return v.p.state.Get().opening }, func() {
+		row(s.Position(s.Absolute), s.Top(0), s.Bottom(0), s.Left(12), s.Right(12), s.Gap(8), s.Align(s.Center), s.Justify(s.Center)).IgnoreInput(true).Children(func() {
+			breathes(7, tone.Accent)
+			txt(func() string {
+				if v.p.state.Get().waiting > 0 {
+					return "Your typing waits for the connection."
+				}
+				return "Opening the pane"
+			}, font.Small, tone.Text2).Role(ui.RoleStatus).Style(s.Shrink(1), s.MinWidth(0))
+		})
+	})
 	is := func(fn func(paneTools) bool) func() bool { return func() bool { return fn(v.tools.Get()) } }
 	ui.Show(is(func(n paneTools) bool { return n.selected }), func() {
 		ui.Shortcut(0, ui.KeyBack, v.unselect)

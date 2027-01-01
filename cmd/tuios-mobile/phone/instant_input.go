@@ -69,6 +69,15 @@ func (a *App) bindPane(st *stage, local, id string) {
 			v.dressed = false
 		}
 		p.Pane = a.B.OpenPane(to.Machine, to.Session, id, p.changed)
+		if held := wait.term.Latched(); held != 0 {
+			t := p.Term()
+			if locked := wait.term.Locked(); locked != 0 {
+				t.Lock(locked, true)
+			}
+			if diff := held ^ t.Latched(); diff != 0 {
+				t.Latch(diff)
+			}
+		}
 		if len(wait.input) > 0 {
 			p.Send(wait.input)
 		}

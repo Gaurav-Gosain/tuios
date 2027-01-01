@@ -12,6 +12,7 @@ import (
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 
 	"github.com/Gaurav-Gosain/tuios/internal/appui/arrange"
+	"github.com/Gaurav-Gosain/tuios/internal/appui/termview"
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 )
 
@@ -179,5 +180,68 @@ func TestInstantConflict(t *testing.T) {
 	waitStage(t, tt, func() bool { return st.tree.A != nil && st.tree.A.Pane == "2" })
 	if st.pane != "one" || len(st.ws) != 2 {
 		t.Fatal("late reply stole focus or repeated the split")
+	}
+}
+
+func TestSplitFrames(t *testing.T) {
+	for _, side := range []arrange.Side{arrange.Right, arrange.Down} {
+		t.Run(string(side), func(t *testing.T) {
+			a, tt, b, st := slowStage(t)
+			start := tt.Now()
+			a.splitPane(onePane("one"), side)
+			defer func() { b.reply <- nil; waitStage(t, tt, func() bool { return len(st.pending) == 0 }) }()
+			var times []time.Duration
+			var worst, last time.Duration
+			for {
+				before := tt.Stats().Frames
+				begin := time.Now()
+				tt.Frame()
+				elapsed := time.Since(begin)
+				if tt.Stats().Frames > before {
+					times = append(times, elapsed)
+					worst = max(worst, elapsed)
+					last = tt.Now().Sub(start)
+				}
+				if !tt.FrameRequested() {
+					break
+				}
+				if tt.Now().Sub(start) > 144*time.Millisecond {
+					t.Fatalf("split still moving after %v", tt.Now().Sub(start))
+				}
+			}
+			t.Logf("%d frames in %v virtual time, slowest %v, frame times %v", len(times), last, worst, times)
+			if !provisional(st.pane) || len(times) < 2 {
+				t.Fatal("missed the opening transition")
+			}
+		})
+	}
+}
+
+func TestSplitTypingKeepsGridAndModifiers(t *testing.T) {
+	a, tt, b, st := slowStage(t)
+	a.splitPane(onePane("one"), arrange.Right)
+	tt.Advance(time.Second)
+	early := a.viewOf(t, st.route(st.pane))
+	before := early.box.Bounds()
+	tt.Type("a")
+	frames(tt)
+	if got := early.box.Bounds(); got != before {
+		t.Errorf("typing moved the grid from %v to %v", before, got)
+	}
+	a.pressNamed(early.r, "modifier:ctrl")
+	a.pressNamed(early.r, "modifier:ctrl")
+	a.pressNamed(early.r, "modifier:alt")
+	tt.Frame()
+	b.reply <- nil
+	waitStage(t, tt, func() bool { return st.pane == "2" })
+	term := early.p.Term()
+	if term.Locked() != termview.ModCtrl || term.Latched() != termview.ModCtrl|termview.ModAlt {
+		t.Errorf("lost modifiers on connection: latched %v locked %v", term.Latched(), term.Locked())
+	}
+	_, _ = term.Write([]byte("$ "))
+	early.p.check()
+	frames(tt)
+	if got := early.box.Bounds(); got != before {
+		t.Errorf("the first output moved the grid from %v to %v", before, got)
 	}
 }
