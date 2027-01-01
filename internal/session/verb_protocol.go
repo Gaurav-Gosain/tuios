@@ -475,12 +475,8 @@ func buildVerbRegistry() map[string]verbEntry {
 }
 
 func (d *Daemon) detectJSONClient(cs *connState, br *bufio.Reader) (bool, error) {
-	select {
-	case <-d.ctx.Done():
+	if d.ctx.Err() != nil || !cs.open() {
 		return false, nil
-	case <-cs.done:
-		return false, nil
-	default:
 	}
 	_ = cs.conn.SetReadDeadline(time.Now().Add(firstByteDeadline))
 	peeked, err := br.Peek(1)
@@ -516,12 +512,8 @@ func (d *Daemon) handleJSONConnection(cs *connState, br *bufio.Reader) {
 			lr.skipRest()
 			return
 		}
-		select {
-		case <-d.ctx.Done():
+		if d.ctx.Err() != nil || !cs.open() {
 			return
-		case <-cs.done:
-			return
-		default:
 		}
 
 		line := bytes.TrimSpace(raw)

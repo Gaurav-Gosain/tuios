@@ -296,10 +296,8 @@ func (d *Daemon) displayNoteUse(cs *connState, sessionID string) {
 	f := &d.display
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	select {
-	case <-cs.done:
+	if !cs.open() {
 		return
-	default:
 	}
 	list := f.bySession[sessionID]
 	if len(list) > 0 && list[0].clientID == cs.clientID {

@@ -14,6 +14,7 @@ import (
 
 type inputRig struct {
 	d    *Daemon
+	sock string
 	c    *TUIClient
 	sess *Session
 	pty  [2]*PTY
@@ -23,7 +24,7 @@ type inputRig struct {
 func newInputRig(t *testing.T) *inputRig {
 	t.Helper()
 	d, sp := startTestDaemon(t)
-	r := &inputRig{d: d, sess: makeSessionWithWindow(t, d, "work")}
+	r := &inputRig{d: d, sock: sp, sess: makeSessionWithWindow(t, d, "work")}
 	if _, err := r.sess.AddDaemonWindow("b", nil); err != nil {
 		t.Fatal(err)
 	}
@@ -82,6 +83,7 @@ func numbered(from, to int) string {
 //   - keys pass a paste before them
 //   - the client hears that its paste is in before it is
 //   - the input is lost when the client leaves or goes to another session
+//   - the client that left stays on the list, and its size holds the session
 //   - a prompt that the daemon types into one pane holds the keys of all
 func TestAPaneThatDoesNotReadHoldsNoOtherPane(t *testing.T) {
 	t.Run("order", func(t *testing.T) {
@@ -124,8 +126,23 @@ func TestAPaneThatDoesNotReadHoldsNoOtherPane(t *testing.T) {
 		r.send(t, 1, "key")
 		r.wants(t, 1, "key")
 		_ = r.c.Close()
+		waitUntil(t, func() bool {
+			r.d.clientsMu.Lock()
+			defer r.d.clientsMu.Unlock()
+			return len(r.d.clients) == 0
+		}, "the client that left is off the list")
+		other := attachTUI(t, r.sock, "work")
+		other.StartReadLoop()
+		if _, err := other.GetTerminalState(r.pty[1].ID, 0, 0); err != nil {
+			t.Error(err)
+		}
+		if got := r.d.openConns.Load(); got != 2 {
+			t.Errorf("%d connections have a place, want the new one and the one whose input waits", got)
+		}
+		_ = other.Close()
 		release()
 		r.wants(t, 0, numbered(0, 50))
+		waitUntil(t, func() bool { return r.d.openConns.Load() == 0 }, "the place of the connection is free")
 	})
 	t.Run("another session", func(t *testing.T) {
 		r := newInputRig(t)
@@ -168,6 +185,48 @@ func TestAStopDoesNotWaitForAPaneThatDoesNotRead(t *testing.T) {
 	r.d.Stop()
 	if took := time.Since(began); took > 4*time.Second {
 		t.Errorf("the stop took %v", took)
+	}
+}
+
+// TestInputThatWaitsWhenAClientEnds: input that waits goes on after a client
+// that left by itself, and is dropped for a client that the daemon closed. A
+// write that fails hard leaves nothing to wait for.
+func TestInputThatWaitsWhenAClientEnds(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		end          func(*connState)
+		broken, want bool
+	}{
+		{name: "left", end: func(cs *connState) { cs.inputsKept.Store(cs.open()); cs.drop() }, want: true},
+		{name: "closed", end: func(cs *connState) { cs.drop(); cs.inputsKept.Store(cs.open()) }},
+		{name: "broken", end: (*connState).drop, broken: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server, client := net.Pipe()
+			defer func() { _ = client.Close() }()
+			cs := &connState{conn: server, clientID: tc.name, done: make(chan struct{})}
+			ran, open := false, make(chan struct{})
+			line := &inputLine{waiting: []func(){func() { ran = true }}}
+			cs.inputLines = map[string]*inputLine{"pane": line}
+			go cs.runInputLine("pane", line, func() {
+				<-open
+				if tc.broken {
+					panic("a broken write")
+				}
+			}, make(chan struct{}))
+			tc.end(cs)
+			close(open)
+			over := make(chan struct{})
+			go func() { cs.waitInputs(); close(over) }()
+			select {
+			case <-over:
+			case <-time.After(10 * time.Second):
+				t.Fatal("the connection still waits for its input")
+			}
+			if ran != tc.want {
+				t.Errorf("the input that waited went in: %v, want %v", ran, tc.want)
+			}
+		})
 	}
 }
 

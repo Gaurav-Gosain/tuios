@@ -206,10 +206,8 @@ func (d *Daemon) agentNote(cs *connState, sock string, keys ...string) {
 	f := &d.sshAgent
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	select {
-	case <-cs.done:
+	if !cs.open() {
 		return
-	default:
 	}
 	for _, key := range keys {
 		list := f.bySession[key]

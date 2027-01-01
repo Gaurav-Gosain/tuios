@@ -393,6 +393,7 @@ type connState struct {
 	inputMu    sync.Mutex
 	inputLines map[string]*inputLine
 	inputsDone chan struct{}
+	inputsKept atomic.Bool
 	pingPane   string
 
 	heard    atomic.Uint64
@@ -1661,10 +1662,8 @@ const (
 func (cs *connState) takeBroadcastTicket(size int) (uint64, bool) {
 	cs.bcastMu.Lock()
 	defer cs.bcastMu.Unlock()
-	select {
-	case <-cs.done:
+	if !cs.open() {
 		return 0, false
-	default:
 	}
 	pending := cs.bcastNext - cs.bcastDone
 	if pending == 0 {
@@ -2002,6 +2001,7 @@ func (d *Daemon) handleConnectionOn(conn net.Conn, viaLink, linkHuman bool) {
 	defer func() {
 		LogBasic("Client %s disconnected", clientID)
 
+		cs.inputsKept.Store(cs.open())
 		cs.closeDone()
 		cs.stopDirWatch()
 		d.dropConnViewer(cs)
@@ -2063,6 +2063,7 @@ func (d *Daemon) handleConnectionOn(conn net.Conn, viaLink, linkHuman bool) {
 		}
 
 		_ = conn.Close()
+		cs.waitInputs()
 	}()
 
 	br := bufio.NewReaderSize(conn, connReadBuffer)
@@ -2082,14 +2083,9 @@ func (d *Daemon) serveConnection(cs *connState, br *bufio.Reader) {
 		return
 	}
 
-	defer cs.waitInputs()
 	for {
-		select {
-		case <-d.ctx.Done():
+		if d.ctx.Err() != nil || !cs.open() {
 			return
-		case <-cs.done:
-			return
-		default:
 		}
 
 		msg, release, err := d.readClientFrame(cs, br)

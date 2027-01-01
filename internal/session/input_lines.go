@@ -60,8 +60,10 @@ func (cs *connState) runInputLine(ptyID string, line *inputLine, write func(), f
 	defer func() {
 		if r := recover(); r != nil {
 			logPrintf("PANIC writing the input of %s: %v\n%s", cs.clientID, r, debug.Stack())
-			cs.closeDone()
-			_ = cs.conn.Close()
+			cs.drop()
+			cs.inputMu.Lock()
+			cs.endInputLine(ptyID)
+			cs.inputMu.Unlock()
 		}
 	}()
 	write()
@@ -70,11 +72,7 @@ func (cs *connState) runInputLine(ptyID string, line *inputLine, write func(), f
 		next := line.waiting
 		line.waiting, line.bytes = nil, 0
 		if len(next) == 0 {
-			delete(cs.inputLines, ptyID)
-			if cs.inputsDone != nil && len(cs.inputLines) == 0 {
-				close(cs.inputsDone)
-				cs.inputsDone = nil
-			}
+			cs.endInputLine(ptyID)
 		}
 		cs.inputMu.Unlock()
 		if first != nil {
@@ -85,12 +83,27 @@ func (cs *connState) runInputLine(ptyID string, line *inputLine, write func(), f
 			return
 		}
 		for _, f := range next {
-			select {
-			case <-cs.done:
-			default:
+			if cs.open() || cs.inputsKept.Load() {
 				f()
 			}
 		}
+	}
+}
+
+func (cs *connState) endInputLine(ptyID string) {
+	delete(cs.inputLines, ptyID)
+	if cs.inputsDone != nil && len(cs.inputLines) == 0 {
+		close(cs.inputsDone)
+		cs.inputsDone = nil
+	}
+}
+
+func (cs *connState) open() bool {
+	select {
+	case <-cs.done:
+		return false
+	default:
+		return true
 	}
 }
 
@@ -115,8 +128,5 @@ func (cs *connState) waitInputs() {
 	done := make(chan struct{})
 	cs.inputsDone = done
 	cs.inputMu.Unlock()
-	select {
-	case <-done:
-	case <-cs.done:
-	}
+	<-done
 }
