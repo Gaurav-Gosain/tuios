@@ -21,6 +21,30 @@ const (
 	pageLimit         = time.Minute
 )
 
+type startLog struct {
+	mu      sync.Mutex
+	text    strings.Builder
+	crashed chan struct{}
+	said    bool
+}
+
+func (l *startLog) Write(b []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	n, err := l.text.Write(b)
+	if !l.said && strings.Contains(l.text.String(), "Network service crashed") {
+		l.said = true
+		close(l.crashed)
+	}
+	return n, err
+}
+
+func (l *startLog) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.text.String()
+}
+
 func (r *rig) browse(t *testing.T, address string, done <-chan string, flags ...string) string {
 	t.Helper()
 	bin := ""
@@ -33,26 +57,35 @@ func (r *rig) browse(t *testing.T, address string, done <-chan string, flags ...
 	if bin == "" {
 		t.Skip("needs Chromium")
 	}
-	cmd := exec.Command(bin, append(append([]string{"--headless=new", "--disable-gpu", "--no-first-run", "--remote-debugging-port=0", "--window-size=393,660", "--user-data-dir=" + t.TempDir()}, flags...), address)...)
-	var out strings.Builder
-	cmd.Stderr = &out
-	select {
-	case <-r.asked:
-	default:
-	}
-	if err := cmd.Start(); err != nil {
-		t.Fatal(err)
-	}
-	stop := sync.OnceFunc(func() {
-		_ = cmd.Process.Kill()
-		_ = cmd.Wait()
-	})
-	defer stop()
-	select {
-	case <-r.asked:
-	case <-time.After(browserStartLimit):
-		stop()
-		t.Fatalf("Chromium did not ask for the page in %s:\n%s", browserStartLimit, out.String())
+	var out *startLog
+	stop := func() {}
+	defer func() { stop() }()
+	limit := time.After(browserStartLimit)
+	for asked := false; !asked; {
+		select {
+		case <-r.asked:
+		default:
+		}
+		out = &startLog{crashed: make(chan struct{})}
+		cmd := exec.Command(bin, append(append([]string{"--headless=new", "--disable-gpu", "--no-first-run", "--remote-debugging-port=0", "--window-size=393,660", "--user-data-dir=" + t.TempDir()}, flags...), address)...)
+		cmd.Stderr = out
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		stop = sync.OnceFunc(func() {
+			_ = cmd.Process.Kill()
+			_ = cmd.Wait()
+		})
+		select {
+		case <-r.asked:
+			asked = true
+		case <-out.crashed:
+			stop()
+			t.Log("the network process of Chromium crashed before it asked for the page, so Chromium starts again")
+		case <-limit:
+			stop()
+			t.Fatalf("Chromium did not ask for the page in %s:\n%s", browserStartLimit, out.String())
+		}
 	}
 	select {
 	case got := <-done:
