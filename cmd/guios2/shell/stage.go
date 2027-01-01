@@ -23,7 +23,7 @@ var (
 	empty      = s.Of(s.Grow(1), s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Gap(10), s.FontSize(13.5))
 	emptyBtn   = s.Of(s.Height(34), s.Padding(0, 14), s.Radius(8), s.Align(s.Center), s.Justify(s.Center), s.FontSize(13), s.FontWeight(s.Medium), s.Cursor(s.CursorPointer))
 	pill       = s.Of(s.Radius(1.5))
-	lifted     = s.Of(s.Shadow(s.BoxShadow{Y: 2, Blur: 8, Color: s.LightDark(s.RGBA(0, 0, 0, 0.16), s.RGBA(0, 0, 0, 0.4))}))
+	lifted     = theme.FloatShadow()
 	paneBadge  = s.Of(s.Position(s.Absolute), s.Top(38), s.Left(12), s.MinWidth(32), s.Height(32), s.Padding(0, 10), s.Radius(8),
 		s.Align(s.Center), s.Justify(s.Center), s.BorderWidth(1), s.FontSize(15), s.FontWeight(s.Semibold), s.FontFeatures("tnum"))
 )
@@ -373,9 +373,6 @@ func (v *stageView) pane(st *store.Store, sess *store.Session, id string, res *u
 			if focused.Get() {
 				return theme.FocusLine()
 			}
-			if above() {
-				return theme.Line2()
-			}
 			return theme.Line()
 		}),
 		s.Dynamic(func() s.Attr {
@@ -397,7 +394,8 @@ func (v *stageView) pane(st *store.Store, sess *store.Session, id string, res *u
 		Children(func() {
 			slot.FuncFor(kind)(slot.Pane{
 				Pane: p, Session: sess, Store: st, Focused: focused, Rect: rect,
-				Scroll: strip.scroll, DragTitle: func(e ui.PointerEvent) { strip.title(id, e) }, Click: func() { strip.click(id) },
+				Floating: func() bool { return above() && sess.LayoutMode.Get() != "floating" },
+				Scroll:   strip.scroll, DragTitle: func(e ui.PointerEvent) { strip.title(id, e) }, Click: func() { strip.click(id) },
 				Menu: func(m *ui.Menu) {
 					if paneMenu != nil {
 						paneMenu(m, sess.ID, id)

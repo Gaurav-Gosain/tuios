@@ -1005,6 +1005,28 @@ func TestSameTiledDrops(t *testing.T) {
 
 // TestSameFloating runs fixed steps with one pane that floats over a tiled
 // layout, and then with tiling off.
+func TestFloatingSign(t *testing.T) {
+	p := paritySetup(t)
+	p.session("Atlas", 2)
+	p.mount(false)
+	p.selectName("Atlas", 2)
+	p.focus(p.current().Panes.Peek()[0])
+	signs := func() (n int) {
+		for _, a := range p.tt.AccessAll() {
+			if a.Name == "Floating" {
+				n++
+			}
+		}
+		return n
+	}
+	p.layoutMode("bsp")
+	p.wait("no sign on a tiled pane", func() bool { return signs() == 0 })
+	p.trigger("window_prefix_float", "")
+	p.wait("one sign on the floating pane", func() bool { return signs() == 1 })
+	p.layoutMode("floating")
+	p.wait("no sign with tiling off", func() bool { return signs() == 0 })
+}
+
 func TestSameFloating(t *testing.T) {
 	r := sameSetup(t, 3)
 	for _, id := range []string{"terminal_focus_left", "window_prefix_float", "snap_left", "snap_corner_2", "unsnap", "terminal_focus_right", "next_window", "window_prefix_float", "window_prefix_float",

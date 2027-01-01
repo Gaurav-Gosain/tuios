@@ -18,6 +18,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/actions"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/desktop"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/keys"
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/prefs"
 	setwin "github.com/Gaurav-Gosain/tuios/cmd/guios2/settings"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/slot"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/store"
@@ -42,6 +43,7 @@ type parityRig struct {
 	hub, far, home, dir, page string
 	quit                      bool
 	config                    func(*config.UserConfig)
+	prefs                     *prefs.Prefs
 }
 
 func (p *parityRig) userConfig() *config.UserConfig {
@@ -103,7 +105,10 @@ func (p *parityRig) mount(dark bool) {
 		t.Fatal(err)
 	}
 	p.cl = cl
-	a := newApp(appOptions{KeepAwakeSupported: func() bool { return t.Name() == "TestParityPower" || t.Name() == "TestParityViews" }, Prefs: testPrefs(), Config: p.userConfig(), LocalName: "Local", Quit: func() { p.quit = true }, SendNotif: func(mygo.NotificationOptions) error { return nil }})
+	if p.prefs == nil {
+		p.prefs = testPrefs()
+	}
+	a := newApp(appOptions{KeepAwakeSupported: func() bool { return t.Name() == "TestParityPower" || t.Name() == "TestParityViews" }, Prefs: p.prefs, Config: p.userConfig(), LocalName: "Local", Quit: func() { p.quit = true }, SendNotif: func(mygo.NotificationOptions) error { return nil }})
 	p.app = a
 	a.InstallDesktop(&p.desk)
 	if t.Name() == "TestParityViews" {

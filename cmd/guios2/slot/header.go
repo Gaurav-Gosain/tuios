@@ -36,6 +36,7 @@ var (
 	promptIcon     = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4.5 6.5 8 3 11.5M8.5 12H13"/></svg>`))
 	sparkleIcon    = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"><path d="M8 2v12M2 8h12M3.8 3.8l8.4 8.4M12.2 3.8l-8.4 8.4"/></svg>`))
 	checkIcon      = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6"/><path d="m5.5 8.2 1.7 1.7 3.3-3.5"/></svg>`))
+	floatIcon      = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><rect x="5.5" y="2.5" width="8.5" height="7" rx="1.5"/><path d="M3.2 6.2H3A1.5 1.5 0 0 0 1.5 7.7V12A1.5 1.5 0 0 0 3 13.5h6.5a1.5 1.5 0 0 0 1.5-1.3"/></svg>`))
 	pulseIcon      = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 8h2.6l1.7-4 2.6 8 1.8-4h4.3"/></svg>`))
 )
 
@@ -71,11 +72,13 @@ var (
 	chip       = s.Of(s.FontSize(12), s.FontWeight(s.Medium), s.TextColor(theme.AccentText), s.Background(theme.AccentSoft), s.Radius(6), s.Padding(2, 8), s.SingleLine(true), s.NoShrink(true))
 	exitedText = s.Of(s.FontSize(12), s.FontWeight(s.Medium), s.TextColor(theme.Err), s.SingleLine(true), s.NoShrink(true))
 
-	prompt   = s.Of(s.Width(16), s.Height(16), s.TextColor(theme.Text3), s.NoShrink(true))
-	tileBox  = s.Of(s.Width(20), s.Height(20), s.NoShrink(true))
-	tileFace = s.Of(s.Width(20), s.Height(20), s.Radius(5), s.Align(s.Center), s.Justify(s.Center))
-	tileIcon = s.Of(s.Width(12), s.Height(12))
-	tileDot  = s.Of(s.Position(s.Absolute), s.Top(-2), s.Right(-2), s.Width(8), s.Height(8), s.Radius(4),
+	prompt    = s.Of(s.Width(16), s.Height(16), s.TextColor(theme.Text3), s.NoShrink(true))
+	floatMark = s.Of(s.Width(14), s.Height(14), s.NoShrink(true))
+	floatChip = s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(5), s.Padding(0, 4, 0, 0), s.NoShrink(true), s.TextColor(theme.Text2))
+	tileBox   = s.Of(s.Width(20), s.Height(20), s.NoShrink(true))
+	tileFace  = s.Of(s.Width(20), s.Height(20), s.Radius(5), s.Align(s.Center), s.Justify(s.Center))
+	tileIcon  = s.Of(s.Width(12), s.Height(12))
+	tileDot   = s.Of(s.Position(s.Absolute), s.Top(-2), s.Right(-2), s.Width(8), s.Height(8), s.Radius(4),
 		s.BorderWidth(1.5), s.BorderColor(theme.Pane))
 
 	controls = s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Gap(2), s.NoShrink(true))
@@ -175,6 +178,7 @@ func Header(p Pane) {
 		thin := ui.Row().Style(s.Height(layout.ThinHeader), s.Padding(0, 4), s.Justify(s.Center), s.NoShrink(true), s.Align(s.Center), s.Background(theme.PaneHdr)).OnHover(hovered.Set).ContextMenu(paneMenu(p))
 		titleDrag(thin, p)
 		thin.Children(func() {
+			floatSign(p)
 			ui.Text(p.Title).Hidden(hideTitle).Style(title, s.Grow(1), s.Margin(0, 5), s.FontSize(12), s.TextColor(func() s.Color {
 				if p.Focused.Get() {
 					return theme.AccentText()
@@ -260,7 +264,15 @@ func fullHeader(p Pane, multi ui.Reader[bool]) {
 		exited := ui.NewMemo(func() bool { return sigGet(p.Status) == proto.Exited })
 		mf := ui.NewMemo(func() bool { return p.Multifocus != nil && p.Multifocus() })
 		acc := ui.NewMemo(func() string { return sigGet(p.Accent) })
-		ui.Show(func() bool { return !tiny() && (exited.Get() || mf.Get() || acc.Get() != "") }, func() {
+		floats := ui.NewMemo(func() bool { return p.Floating != nil && p.Floating() })
+		ui.Show(func() bool { return !tiny() && (exited.Get() || mf.Get() || acc.Get() != "" || floats.Get()) }, func() {
+			ui.Show(floats.Get, func() {
+				ui.Row().Style(floatChip).Tooltip(floatTip).Children(func() {
+					ui.Icon(floatIcon).Style(floatMark).Label("Floating pane")
+					ui.Text("Floating").Style(s.FontSize(12), s.FontWeight(s.Medium), s.SingleLine(true)).
+						Hidden(func() bool { return p.Rect != nil && p.Rect.Get().W < 300 })
+				})
+			})
 			ui.Show(func() bool { return acc.Get() != "" }, func() {
 				ui.Box().Style(s.Width(8), s.Height(8), s.Radius(4), s.NoShrink(true), s.Background(func() s.Color { return theme.NamedAccentColor(acc.Get()) }))
 			})
@@ -290,6 +302,17 @@ func paneKind(agent, proc string) string {
 		return "server"
 	}
 	return "shell"
+}
+
+const floatTip = "This pane floats over the tiles"
+
+func floatSign(p Pane) {
+	if p.Floating == nil {
+		return
+	}
+	ui.Show(p.Floating, func() {
+		ui.Icon(floatIcon).Style(floatMark, s.TextColor(theme.Text2)).Label("Floating").Tooltip(floatTip)
+	})
 }
 
 func tile(p Pane) {

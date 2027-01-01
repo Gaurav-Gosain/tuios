@@ -43,6 +43,12 @@ func SoftShadow() s.Attr {
 	return s.Shadow(s.BoxShadow{Y: 2, Blur: 6, Color: s.LightDark(s.RGBA(0, 0, 0, 0.14), s.Transparent)})
 }
 
+// FloatShadow is SoftShadow for a pane that lies over other panes: dark windows
+// have it too, because there a quiet border alone does not part the two.
+func FloatShadow() s.Attr {
+	return s.Shadow(s.BoxShadow{Y: 2, Blur: 6, Color: s.LightDark(s.RGBA(0, 0, 0, 0.14), s.RGBA(0, 0, 0, 0.35))})
+}
+
 // RowHover applies the shared interactive row hover, subtle press, and focus
 // ring across navigation lists, tabs, and icon controls.
 func RowHover() s.Attr {

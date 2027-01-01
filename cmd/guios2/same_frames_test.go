@@ -28,6 +28,10 @@ func sameFrames(t *testing.T, dir string, dark bool) {
 	for i, name := range []string{"api", "web", "logs", "tests"} {
 		newDaemonWindow(t, p.vc, "Atlas", name, p.home, fmt.Sprintf("printf '\\033[32m%s\\033[0m ready on port 40%d0\\n\\n$ '; exec cat", name, i), 1)
 	}
+	p.prefs = testPrefs()
+	set := p.prefs.Settings.Peek().Clone()
+	set.CursorBlink = false
+	p.prefs.Settings.Set(set)
 	p.mount(dark)
 	p.selectName("Atlas", 5)
 	suffix := map[bool]string{true: "-dark", false: "-light"}[dark]

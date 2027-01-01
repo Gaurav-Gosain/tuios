@@ -42,6 +42,9 @@ type Pane struct {
 	// Multifocus tells whether the pane is in the multifocus set, the
 	// panes that take what is typed in the focused one. Nil means never.
 	Multifocus func() bool
+	// Floating tells whether the pane floats over a tiled layout, which its
+	// header shows with a sign. Nil means never.
+	Floating func() bool
 	// Menu builds the menu of a right-click on the header. Nil shows none.
 	Menu func(m *ui.Menu)
 	// ToggleMultifocus puts the pane in the multifocus set or takes it
