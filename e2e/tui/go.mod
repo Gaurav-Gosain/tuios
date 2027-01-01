@@ -82,7 +82,7 @@ require (
 	tuios.dev/tml v0.1.2-0.20261231053052-a73cb7edb7db // indirect
 	tuios.dev/ui v0.0.0-20270101154320-feaf97cb301c // indirect
 	tuios.dev/ui/chart v0.0.0-20270101175651-7a586d3394f6 // indirect
-	tuios.dev/ui/cli v0.0.0-20270101154320-feaf97cb301c // indirect
+	tuios.dev/ui/cli v0.0.0-20270101175804-1cbeda76e81e // indirect
 )
 
 replace github.com/Gaurav-Gosain/tuios => ../..
