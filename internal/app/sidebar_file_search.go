@@ -13,6 +13,7 @@ const (
 	fileSearchMaxDirs  = 1500
 	fileSearchMaxFiles = 5000
 	fileSearchBudget   = 2500 * time.Millisecond
+	fileSearchAhead    = 32
 )
 
 var fileSearchSkipDirs = map[string]bool{".git": true, "node_modules": true, ".venv": true, "target": true}
@@ -68,13 +69,30 @@ func (m *OS) openFileSearchAt(root, origin string, toView bool) tea.Cmd {
 	m.raiseOverlay("palette")
 	gen := m.fileSearchGen
 	cancel := m.fileSearchCancel
+	ahead := fileSearchAhead
+	if w := m.windowByID(origin); w != nil && w.Host != "" && client != nil {
+		if _, daemon := client.BuildMismatch(); daemon != "" {
+			ahead = 1
+		}
+	}
+	var read func(dir string) (*session.DirListingPayload, error)
+	if client != nil {
+		read = func(dir string) (*session.DirListingPayload, error) {
+			return client.ReadDir(origin, dir, fileViewMaxEntries, true)
+		}
+	}
 	return func() tea.Msg {
-		return scanSidebarFiles(root, origin, client, host, gen, cancel)
+		return scanSidebarFiles(root, origin, read, host, gen, cancel, ahead)
 	}
 }
 
-func scanSidebarFiles(root, origin string, client *session.TUIClient, host string, gen uint64, cancel *atomic.Bool) fileSearchMsg {
+func scanSidebarFiles(root, origin string, read func(dir string) (*session.DirListingPayload, error), host string, gen uint64, cancel *atomic.Bool, ahead int) fileSearchMsg {
 	msg := fileSearchMsg{Gen: gen, Root: root, Origin: origin}
+	type listed struct {
+		listing *session.DirListingPayload
+		err     error
+	}
+	var asked []chan listed
 	queue := []string{root}
 	deadline := time.Now().Add(fileSearchBudget)
 	for scanned := 0; len(queue) > 0 && len(msg.Paths) < fileSearchMaxFiles && scanned < fileSearchMaxDirs && !cancel.Load() && time.Now().Before(deadline); scanned++ {
@@ -82,8 +100,21 @@ func scanSidebarFiles(root, origin string, client *session.TUIClient, host strin
 		queue = queue[1:]
 		var entries []fileEntry
 		var capped bool
-		if client != nil {
-			listing, err := client.ReadDir(origin, dir, fileViewMaxEntries, true)
+		if read != nil {
+			for next := len(asked); len(asked) < ahead && next <= len(queue); next++ {
+				ch, want := make(chan listed, 1), dir
+				if next > 0 {
+					want = queue[next-1]
+				}
+				asked = append(asked, ch)
+				go func() {
+					listing, err := read(want)
+					ch <- listed{listing, err}
+				}()
+			}
+			answer := <-asked[0]
+			asked = asked[1:]
+			listing, err := answer.listing, answer.err
 			if err != nil || listing.Err != "" {
 				if dir == root {
 					msg.Err = "tuios could not search that folder."
