@@ -332,7 +332,7 @@ func tuiosFocus(block string, pid int) (app.RailFocus, bool) {
 	}
 	names, _ := listSessionNames(conn)
 	for _, name := range names {
-		panes, _ := listSessionPanes(conn, "", []string{name}, false, 0)
+		panes, _ := listSessionPanes(context.Background(), conn, "", []string{name}, false, 0)
 		for _, p := range panes {
 			if slices.Contains(p.RexBlocks, block) || p.Session == clientSession && p.Focused {
 				return app.RailFocus{Session: p.Session, Window: p.WindowID, Dir: p.Cwd}, true

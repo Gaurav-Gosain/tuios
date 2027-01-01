@@ -1333,7 +1333,10 @@ an existing caller:
   that predates `all_sessions` on `list-agents` is asked session by session.
 - `list-host-sessions` and `list-host-agents` answer for a host that did not
   answer with the rows it last gave, with `stale: true` and `fetched_at` (unix
-  seconds), beside the `error` it always had. Both gain `events`.
+  seconds), beside the `error` it always had. Both gain `events`. With
+  `wait_ms`, the verbs reply after that time at the latest, and a host that has
+  not answered yet has `no_answer: true`. The daemon keeps waiting for that
+  host, so a short wait does not end its connection.
 - `list-agents` takes the new param `all_sessions`, and every row gains
   `session`.
 - The `MsgHostsChanged` push to attached clients gains `Changed`, the hosts

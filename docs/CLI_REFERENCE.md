@@ -784,8 +784,9 @@ tuios ls [flags]
 
 **Flags:**
 - `--json`: Output as JSON. Saved sessions carry `"saved": true`
-- `--all-hosts`: Also list the sessions on every host in the `[hosts]` table. A host that does not answer gets a row saying so and never fails the command. Its sessions from when it last answered follow, under "As of ..., when it last answered", and are not counted in the total
+- `--all-hosts`: Also list the sessions on every host in the `[hosts]` table. See [Hosts that answer slowly](#hosts-that-answer-slowly). The last known sessions of a host that does not answer follow under "As of ..., when it last answered". The total does not count them
 - `--host <name>`: List the sessions on one host (`local` means this machine)
+- `--timeout <duration>`: With `--all-hosts`, how long to wait for all the other machines together (default `3s`)
 
 With no daemon running, `tuios ls` lists the sessions saved on disk instead,
 marked `saved`, and exits 3.
@@ -823,6 +824,21 @@ checkout) also carries `worktree`: the repository (`repo`, `repo_root`), the
 exists, and for one tuios made, its `base`, its fan `group` and the prompt a
 fan sent it. It is what the rail groups by. `global: true` marks a global session, and
 `restored: true` one rebuilt from saved state that nobody has attached to yet.
+
+#### Hosts that answer slowly
+
+`tuios ls --all-hosts`, `tuios list-windows --all-hosts` and
+`tuios list-agents --all-hosts` print what is known at once. The rows of each
+other machine follow when it answers. `--timeout` is one limit for all the
+machines together.
+
+A machine that does not answer before the limit stays in the list, as
+`build: no answer yet`. The command then exits `4`. A machine that tuios knows is
+down has a line with the reason, and does not change the exit status.
+
+With `--json`, the command prints once, when all the machines answered or the
+limit is over. The entry of a machine that did not answer has
+`"no_answer": true`.
 
 ### `tuios list-clients`
 
@@ -5204,7 +5220,8 @@ tuios list-windows [flags]
 - `--json`: Output as JSON (default is human-readable table)
 - `--all`: List the panes of every session on this machine, one row each
 - `--rail` includes the sidebar pane in the list for one session.
-- `--all-hosts`: Also list the panes of every session on each host in `[hosts]`
+- `--all-hosts`: Also list the panes of every session on each host in `[hosts]`. See [Hosts that answer slowly](#hosts-that-answer-slowly)
+- `--timeout <duration>`: With `--all-hosts`, how long to wait for all the other machines together (default `3s`)
 - `--foreground`: Read what holds each pane's terminal: `foreground_state` (`shell`, `program` or `unknown`) and the processes in the foreground, in `--json`
 - `--text <N>`: Add the last N lines of each pane's screen, up to 200
 
@@ -6059,7 +6076,10 @@ question.
 - `--all-sessions`: list every session on this machine. Each row is named
   `session/name`.
 - `--all-hosts`: list every session on every host, with a SESSION column. A
-  host that is down shows the rows it last gave.
+  host that is down shows the rows it last gave. See
+  [Hosts that answer slowly](#hosts-that-answer-slowly).
+- `--timeout DURATION`: with `--all-hosts`, how long to wait for all the other
+  machines together. The default is `3s`.
 - `--host NAME`: list one machine. `local` means this one.
 - `--select SELECTOR`: list the panes a [selector](AGENT_STATE.md#selectors)
   matches, in every session unless `-s` is given, and print the `--confirm`
@@ -9939,6 +9959,8 @@ tuios list-verbs --json          # for scripting
 - `3`: The command needed a daemon and found none running. `tuios ls` lists the
   sessions saved on disk instead, so a script can tell a stopped daemon from a
   running one with no sessions, which exits `0`
+- `4`: A listing with `--all-hosts` ended before every machine answered. The list
+  names each of them with `no answer yet`
 
 `tuios run` exits with the status of the command it ran, and `tuios popup
 --wait` returns its command's status in text mode. With `tuios popup --wait

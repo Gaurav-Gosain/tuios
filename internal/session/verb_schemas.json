@@ -532,12 +532,12 @@
   },
   {
     "n": "list-host-agents",
-    "p": "host;all:bool;select",
+    "p": "host;all:bool;select;wait_ms:int",
     "r": "hosts:[]string;select"
   },
   {
     "n": "list-host-sessions",
-    "p": "host;cached:bool",
+    "p": "host;cached:bool;wait_ms:int",
     "r": "hosts:[]string"
   },
   {

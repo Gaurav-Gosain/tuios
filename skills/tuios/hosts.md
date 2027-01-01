@@ -50,6 +50,10 @@ tuios ls --all-hosts
 tuios list-agents --all-hosts
 ```
 
+A listing with `--all-hosts` exits 4 when a machine did not answer within
+`--timeout` (3 s). That machine has a `no answer yet` line, and
+`"no_answer": true` in `--json`.
+
 `hosts add` also takes `--command PATH` for the tuios binary on the host,
 `--ssh-option ARG` for extra ssh arguments, `--connect-timeout SECONDS`, and
 `--repos-root DIR` for where its checkouts live. A change takes effect at once.

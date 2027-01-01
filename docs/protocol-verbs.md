@@ -2991,6 +2991,7 @@ List the agent panes of every session on this machine and on every configured ho
 | `host` | string |  |  | One host by name, or "local" for this machine. Omit for every host. |
 | `all` | bool |  |  | List every window on each host, not just the panes identified as agents. |
 | `select` | string |  |  | A selector: space-separated key:value terms, all of which must match, each with comma-separated alternatives. Keys: harness (id or program name), state, needs:you, session (glob), group (fan-out group, glob), host (local or a host name, glob), name (window name, glob), cwd (the directory or under it; ~ is home), task (a task card the pane holds, by id, glob), stage (the stage of a card the pane holds), parent and root (the parent agent pane, or the first of its chain, by window id or a start of it). Keeps only the rows it matches, on every host; a host term matches the entry's host. A host from before selectors sends no group, so a group term matches none of its rows. |
+| `wait_ms` | int |  |  | Milliseconds to wait for the hosts, for all of them together. The default and the maximum is 15000. 0 reads only what is known now. A host that has not answered in that time gets no_answer true, and its last known rows when there are some. |
 
 | Result field | Type | Description |
 |---|---|---|
@@ -3017,6 +3018,7 @@ List sessions on this machine and on every configured host. Hosts that do not an
 |---|---|---|---|---|
 | `host` | string |  |  | One host by name, or "local" for this machine. Omit for every host. |
 | `cached` | bool |  |  | Set this to true to read saved sessions without waiting for the hosts. |
+| `wait_ms` | int |  |  | Milliseconds to wait for the hosts, for all of them together. The default and the maximum is 15000. 0 reads only what is known now. A host that has not answered in that time gets no_answer true, and its last known rows when there are some. |
 
 | Result field | Type | Description |
 |---|---|---|

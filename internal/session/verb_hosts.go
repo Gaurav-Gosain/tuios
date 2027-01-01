@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
@@ -30,6 +29,63 @@ const federationVerbBudget = 15 * time.Second
 
 const hostAskBudget = 2 * time.Second
 
+const noHostAnswer = "The host has not answered yet."
+
+func (d *Daemon) hostAnswersBy(waitMS *int) (context.Context, context.CancelFunc) {
+	wait := federationVerbBudget
+	if waitMS != nil {
+		wait = min(time.Duration(max(*waitMS, 0))*time.Millisecond, wait)
+	}
+	return context.WithTimeout(d.ctx, wait)
+}
+
+func askHosts[E any](d *Daemon, wait context.Context, host string, live func(federation.HostReport) (E, bool), ask func(context.Context, federation.HostReport) E, late func(federation.HostReport) E) []E {
+	by := time.Now().Add(federationVerbBudget)
+	var out []E
+	var names []string
+	var answers []chan E
+	for _, name := range d.federation.Table().Names() {
+		if host != "" && name != host {
+			continue
+		}
+		answer := make(chan E, 1)
+		names, answers = append(names, name), append(answers, answer)
+		if r, ok := d.federation.Report(name); ok {
+			if e, ok := live(r); ok {
+				answer <- e
+				continue
+			}
+		}
+		go func() {
+			ctx, cancel := context.WithDeadline(d.ctx, by)
+			defer cancel()
+			r := d.federation.SettledReport(ctx, name)
+			if r.Status == federation.StatusConnecting {
+				answer <- late(r)
+				return
+			}
+			answer <- ask(ctx, r)
+		}()
+	}
+	for i, name := range names {
+		select {
+		case e := <-answers[i]:
+			out = append(out, e)
+			continue
+		default:
+		}
+		select {
+		case e := <-answers[i]:
+			out = append(out, e)
+		case <-wait.Done():
+			r, _ := d.federation.Report(name)
+			r.Host = name
+			out = append(out, late(r))
+		}
+	}
+	return out
+}
+
 type hostSessionsEntry struct {
 	Host   string             `json:"host"`
 	Status federation.Status  `json:"status"`
@@ -44,6 +100,7 @@ type hostSessionsEntry struct {
 type hostFreshness struct {
 	Stale     bool   `json:"stale,omitempty"`
 	FetchedAt int64  `json:"fetched_at,omitempty"`
+	NoAnswer  bool   `json:"no_answer,omitempty"`
 	Events    string `json:"events,omitempty"`
 }
 
@@ -317,6 +374,7 @@ func (d *Daemon) verbListHostSessions(cs *connState, params json.RawMessage) (an
 	var p struct {
 		Cached bool   `json:"cached"`
 		Host   string `json:"host"`
+		WaitMS *int   `json:"wait_ms"`
 	}
 	if verr := decodeParams(params, &p); verr != nil {
 		return nil, verr
@@ -341,7 +399,7 @@ func (d *Daemon) verbListHostSessions(cs *connState, params json.RawMessage) (an
 		return map[string]any{"type": "host_session_list", "hosts": entries}, nil
 	}
 
-	ctx, cancel := context.WithTimeout(d.ctx, federationVerbBudget)
+	ctx, cancel := d.hostAnswersBy(p.WaitMS)
 	defer cancel()
 	if p.Cached {
 		for _, name := range d.federation.Table().Names() {
@@ -359,46 +417,43 @@ func (d *Daemon) verbListHostSessions(cs *connState, params json.RawMessage) (an
 		}
 		return map[string]any{"type": "host_session_list", "hosts": entries}, nil
 	}
-	var reports []federation.HostReport
-	for _, r := range d.federation.Reports(ctx) {
-		if p.Host == "" || r.Host == p.Host {
-			reports = append(reports, r)
+	remote := askHosts(d, ctx, p.Host, func(r federation.HostReport) (hostSessionsEntry, bool) {
+		if r.Status != federation.StatusUp {
+			return hostSessionsEntry{}, false
 		}
-	}
-	remote := make([]hostSessionsEntry, len(reports))
-	var wg sync.WaitGroup
-	for i, r := range reports {
-		if r.Status == federation.StatusUp {
-			if cached, ok := d.fleet.liveSessions(r.Host); ok {
-				e := hostSessionsEntry{
-					Host:          r.Host,
-					Status:        r.Status,
-					Reason:        r.Reason,
-					Detail:        r.Detail,
-					Result:        cached,
-					hostFreshness: hostFreshness{Events: fleetEventsLive},
-				}
-				if cs != nil && cs.viaLink {
-					e.Reason = linkSafeReason(e.Status, e.Reason)
-				}
-				remote[i] = e
-				continue
-			}
-		}
-		wg.Go(func() {
-			remote[i] = d.hostSessionsEntryFor(ctx, cs, r)
-		})
-	}
-	wg.Wait()
+		cached, ok := d.fleet.liveSessions(r.Host)
+		e := hostSessionsHead(cs, r)
+		e.Result, e.Events = cached, fleetEventsLive
+		return e, ok
+	}, func(ctx context.Context, r federation.HostReport) hostSessionsEntry {
+		return d.hostSessionsEntryFor(ctx, cs, r)
+	}, func(r federation.HostReport) hostSessionsEntry {
+		e := hostSessionsHead(cs, r)
+		e.Events, _ = d.fleet.mode(r.Host)
+		e.Error, e.Code, e.NoAnswer = noHostAnswer, ErrVerbHostUnreachable, true
+		d.addKnownSessions(&e)
+		return e
+	})
 	entries = append(entries, remote...)
 	return map[string]any{"type": "host_session_list", "hosts": entries}, nil
 }
 
-func (d *Daemon) hostSessionsEntryFor(ctx context.Context, cs *connState, r federation.HostReport) hostSessionsEntry {
+func hostSessionsHead(cs *connState, r federation.HostReport) hostSessionsEntry {
 	e := hostSessionsEntry{Host: r.Host, Status: r.Status, Reason: r.Reason, Detail: r.Detail}
 	if cs != nil && cs.viaLink {
 		e.Reason = linkSafeReason(e.Status, e.Reason)
 	}
+	return e
+}
+
+func (d *Daemon) addKnownSessions(e *hostSessionsEntry) {
+	if cached, at := d.fleet.cachedSessions(e.Host); !at.IsZero() {
+		e.Result, e.Stale, e.FetchedAt = sessionRowsOut(cached), true, at.Unix()
+	}
+}
+
+func (d *Daemon) hostSessionsEntryFor(ctx context.Context, cs *connState, r federation.HostReport) hostSessionsEntry {
+	e := hostSessionsHead(cs, r)
 	e.Events, _ = d.fleet.mode(r.Host)
 	var rows []remoteSessionListRow
 	var err error
@@ -413,9 +468,7 @@ func (d *Daemon) hostSessionsEntryFor(ctx context.Context, cs *connState, r fede
 	}
 	if err != nil {
 		e.Error, e.Code = hostListingErrorText(err, "session list")
-		if cached, at := d.fleet.cachedSessions(r.Host); !at.IsZero() {
-			e.Result, e.Stale, e.FetchedAt = sessionRowsOut(cached), true, at.Unix()
-		}
+		d.addKnownSessions(&e)
 		return e
 	}
 	e.Result = sessionRowsOut(rows)
@@ -533,6 +586,7 @@ func (d *Daemon) verbListHostAgents(cs *connState, params json.RawMessage) (any,
 		Host   string `json:"host"`
 		All    bool   `json:"all"`
 		Select string `json:"select"`
+		WaitMS *int   `json:"wait_ms"`
 	}
 	if verr := decodeParams(params, &p); verr != nil {
 		return nil, verr
@@ -578,37 +632,33 @@ func (d *Daemon) verbListHostAgents(cs *connState, params json.RawMessage) (any,
 		return answer(entries)
 	}
 
-	ctx, cancel := context.WithTimeout(d.ctx, federationVerbBudget)
+	ctx, cancel := d.hostAnswersBy(p.WaitMS)
 	defer cancel()
-	var reports []federation.HostReport
-	for _, r := range d.federation.Reports(ctx) {
-		if p.Host == "" || r.Host == p.Host {
-			reports = append(reports, r)
+	remote := askHosts(d, ctx, p.Host, func(r federation.HostReport) (hostAgentsEntry, bool) {
+		if p.All || p.Host != "" && p.WaitMS == nil || r.Status != federation.StatusUp {
+			return hostAgentsEntry{}, false
 		}
-	}
-	remote := make([]hostAgentsEntry, len(reports))
-	var wg sync.WaitGroup
-	for i, r := range reports {
-		if !p.All && p.Host == "" && r.Status == federation.StatusUp {
-			if cached, ok := d.fleet.liveAgents(r.Host); ok {
-				remote[i] = hostAgentsEntry{
-					Host:          r.Host,
-					Status:        r.Status,
-					Reason:        r.Reason,
-					Agents:        cached,
-					Session:       soleSession(cached),
-					hostFreshness: hostFreshness{Events: fleetEventsLive},
-				}
-				continue
-			}
-		}
-		wg.Go(func() {
-			remote[i] = d.hostAgentsEntryFor(ctx, r, p.All)
-		})
-	}
-	wg.Wait()
+		cached, ok := d.fleet.liveAgents(r.Host)
+		e := hostAgentsEntry{Host: r.Host, Status: r.Status, Reason: r.Reason, Agents: cached, Session: soleSession(cached)}
+		e.Events = fleetEventsLive
+		return e, ok
+	}, func(ctx context.Context, r federation.HostReport) hostAgentsEntry {
+		return d.hostAgentsEntryFor(ctx, r, p.All)
+	}, func(r federation.HostReport) hostAgentsEntry {
+		e := hostAgentsEntry{Host: r.Host, Status: r.Status, Reason: r.Reason}
+		e.Events, _ = d.fleet.mode(r.Host)
+		e.Error, e.Code, e.NoAnswer = noHostAnswer, ErrVerbHostUnreachable, true
+		d.addKnownAgents(&e)
+		return e
+	})
 	entries = append(entries, remote...)
 	return answer(entries)
+}
+
+func (d *Daemon) addKnownAgents(e *hostAgentsEntry) {
+	if cached, at := d.fleet.cachedAgents(e.Host); !at.IsZero() {
+		e.Agents, e.Stale, e.FetchedAt = cached, true, at.Unix()
+	}
 }
 
 func (d *Daemon) hostAgentsEntryFor(ctx context.Context, r federation.HostReport, all bool) hostAgentsEntry {
@@ -626,9 +676,7 @@ func (d *Daemon) hostAgentsEntryFor(ctx context.Context, r federation.HostReport
 	}
 	if err != nil {
 		e.Error, e.Code = hostListingErrorText(err, "agent list")
-		if cached, at := d.fleet.cachedAgents(host); !at.IsZero() {
-			e.Agents, e.Stale, e.FetchedAt = cached, true, at.Unix()
-		}
+		d.addKnownAgents(&e)
 		return e
 	}
 	if !all {

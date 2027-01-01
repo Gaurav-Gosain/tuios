@@ -526,18 +526,22 @@ func (m *Manager) Reports(ctx context.Context) []HostReport {
 	names := m.Table().Names()
 	out := make([]HostReport, 0, len(names))
 	for _, name := range names {
-		l := m.link(name)
-		if l == nil {
-			out = append(out, m.unlinkedReport(name))
-			continue
-		}
-		select {
-		case <-l.settled:
-		case <-ctx.Done():
-		}
-		out = append(out, l.report())
+		out = append(out, m.SettledReport(ctx, name))
 	}
 	return out
+}
+
+// SettledReport is Reports for one host. It does not wait for any other host.
+func (m *Manager) SettledReport(ctx context.Context, host string) HostReport {
+	l := m.link(host)
+	if l == nil {
+		return m.unlinkedReport(host)
+	}
+	select {
+	case <-l.settled:
+	case <-ctx.Done():
+	}
+	return l.report()
 }
 
 // Report snapshots one host without waiting for anything. ok is false for a

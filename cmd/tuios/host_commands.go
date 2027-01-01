@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"sync/atomic"
+	"time"
 
 	"charm.land/lipgloss/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
@@ -198,13 +199,8 @@ func hostStatusColor(status string) color.Color {
 }
 
 type hostSessionsEntry struct {
-	Host      string `json:"host"`
-	Status    string `json:"status"`
-	Reason    string `json:"reason"`
-	Error     string `json:"error"`
-	Stale     bool   `json:"stale"`
-	FetchedAt int64  `json:"fetched_at"`
-	Sessions  []struct {
+	hostAnswer
+	Sessions []struct {
 		Name         string `json:"name"`
 		DisplayName  string `json:"display_name"`
 		WindowCount  int    `json:"window_count"`
@@ -218,34 +214,35 @@ type hostSessionsEntry struct {
 	} `json:"sessions"`
 }
 
-func runListSessionsAllHosts(host string, jsonOutput bool) error {
+func runListSessionsAllHosts(host string, wait time.Duration, jsonOutput bool) error {
 
 	params := map[string]any{}
 	if host != "" {
 		params["host"] = host
 	}
-	raw, err := localVerb("list-host-sessions", params, 0, jsonOutput)
-	if err != nil {
-		return err
-	}
+	wait = hostsWait(host, wait)
 	if jsonOutput {
-		return printVerbResult(markHostRows(raw), jsonOutput)
-	}
-
-	var res struct {
-		Hosts []hostSessionsEntry `json:"hosts"`
-	}
-	if err := jsonx.Unmarshal(raw, &res); err != nil {
-		return errfmt.Errorf("failed to parse response: %w", err)
+		raw, late, err := askHostsOnce("list-host-sessions", params, wait, true)
+		if err != nil {
+			return err
+		}
+		if err := printVerbResult(markHostRows(raw), true); err != nil {
+			return err
+		}
+		return lateStatus(late)
 	}
 
 	total, reachable := 0, 0
-	for _, h := range res.Hosts {
+	late, err := askEveryHost("list-host-sessions", params, wait, func(row json.RawMessage) error {
+		var h hostSessionsEntry
+		if err := jsonx.Unmarshal(row, &h); err != nil {
+			return errfmt.Errorf("failed to parse response: %w", err)
+		}
 		if h.Error != "" {
-			fmt.Printf("%s: %s\n", h.Host, hostTrouble(h.Status, h.Reason))
+			fmt.Println(h.trouble())
 			if !h.Stale || len(h.Sessions) == 0 {
 				fmt.Println()
-				continue
+				return nil
 			}
 			fmt.Printf("  As of %s, when it last answered:\n", formatTimeAgo(h.FetchedAt))
 		} else {
@@ -255,7 +252,7 @@ func runListSessionsAllHosts(host string, jsonOutput bool) error {
 		if len(h.Sessions) == 0 {
 			fmt.Println("  No sessions.")
 			fmt.Println()
-			continue
+			return nil
 		}
 		rowsBySpace := map[string][][]string{}
 		for _, s := range h.Sessions {
@@ -283,20 +280,19 @@ func runListSessionsAllHosts(host string, jsonOutput bool) error {
 		}
 		fmt.Println(renderSpaceGroups(rowsBySpace))
 		fmt.Println()
+		return nil
+	})
+	if err != nil {
+		return err
 	}
-	fmt.Printf("%s on %s.\n", plural.Count(total, "session"), plural.Count(reachable, "host"))
-	return nil
+	fmt.Printf("%s on %s.%s\n", plural.Count(total, "session"), plural.Count(reachable, "host"), lateNote(late))
+	return lateStatus(late)
 }
 
 type hostAgentsEntry struct {
-	Host      string `json:"host"`
-	Status    string `json:"status"`
-	Reason    string `json:"reason"`
-	Error     string `json:"error"`
-	Session   string `json:"session"`
-	Stale     bool   `json:"stale"`
-	FetchedAt int64  `json:"fetched_at"`
-	Agents    []struct {
+	hostAnswer
+	Session string `json:"session"`
+	Agents  []struct {
 		Session   string `json:"session"`
 		WindowID  string `json:"window_id"`
 		Name      string `json:"name"`
@@ -307,7 +303,7 @@ type hostAgentsEntry struct {
 	} `json:"agents"`
 }
 
-func runListAgentsAllHosts(host string, all bool, selector string, jsonOutput bool, fields agentFields) error {
+func runListAgentsAllHosts(host string, wait time.Duration, all bool, selector string, jsonOutput bool, fields agentFields) error {
 
 	params := map[string]any{"all": all}
 	if host != "" {
@@ -316,32 +312,33 @@ func runListAgentsAllHosts(host string, all bool, selector string, jsonOutput bo
 	if selector != "" {
 		params["select"] = selector
 	}
-	raw, err := localVerb("list-host-agents", params, 0, jsonOutput)
-	if err != nil {
-		return err
-	}
+	wait = hostsWait(host, wait)
 	if jsonOutput {
+		raw, late, err := askHostsOnce("list-host-agents", params, wait, true)
+		if err != nil {
+			return err
+		}
 		projected, err := fields.project(markHostRows(raw))
 		if err != nil {
 			return err
 		}
-		return printVerbResult(projected, true)
-	}
-
-	var res struct {
-		Hosts []hostAgentsEntry `json:"hosts"`
-	}
-	if err := jsonx.Unmarshal(raw, &res); err != nil {
-		return errfmt.Errorf("failed to parse response: %w", err)
+		if err := printVerbResult(projected, true); err != nil {
+			return err
+		}
+		return lateStatus(late)
 	}
 
 	total := 0
-	for _, h := range res.Hosts {
+	late, err := askEveryHost("list-host-agents", params, wait, func(row json.RawMessage) error {
+		var h hostAgentsEntry
+		if err := jsonx.Unmarshal(row, &h); err != nil {
+			return errfmt.Errorf("failed to parse response: %w", err)
+		}
 		if h.Error != "" {
-			fmt.Printf("%s: %s\n", h.Host, hostTrouble(h.Status, h.Reason))
+			fmt.Println(h.trouble())
 			if !h.Stale || len(h.Agents) == 0 {
 				fmt.Println()
-				continue
+				return nil
 			}
 			fmt.Printf("  As of %s, when it last answered:\n", formatTimeAgo(h.FetchedAt))
 		} else {
@@ -350,7 +347,7 @@ func runListAgentsAllHosts(host string, all bool, selector string, jsonOutput bo
 		if len(h.Agents) == 0 {
 			fmt.Println("  No agent panes.")
 			fmt.Println()
-			continue
+			return nil
 		}
 		rows := make([][]string, 0, len(h.Agents))
 		for _, a := range h.Agents {
@@ -374,9 +371,13 @@ func runListAgentsAllHosts(host string, all bool, selector string, jsonOutput bo
 		t := renderTable([]string{"SESSION", "ID", "NAME", "STATE", "HARNESS", "MAIL", "NOTE"}, rows, tableStyle{})
 		lipgloss.Println(t)
 		fmt.Println()
+		return nil
+	})
+	if err != nil {
+		return err
 	}
-	fmt.Printf("%s. A pane on another host is read only in this release.\n", plural.Count(total, "agent pane"))
-	return nil
+	fmt.Printf("%s. A pane on another host is read only in this release.%s\n", plural.Count(total, "agent pane"), lateNote(late))
+	return lateStatus(late)
 }
 
 func hostTrouble(status, reason string) string {

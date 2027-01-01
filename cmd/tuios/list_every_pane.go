@@ -2,18 +2,17 @@ package main
 
 import (
 	"cmp"
+	"context"
 	"encoding/json"
 	"fmt"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
-	"github.com/Gaurav-Gosain/tuios/internal/federation"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 )
@@ -49,9 +48,12 @@ type listError struct {
 	Host    string `json:"host,omitempty"`
 	Session string `json:"session,omitempty"`
 	Error   string `json:"error"`
+
+	NoAnswer bool `json:"no_answer,omitempty"`
 }
 
-func runListAllWindows(sessionName string, all, allHosts, foreground bool, text int, jsonOutput bool) error {
+func runListAllWindows(sessionName string, all, allHosts, foreground bool, text int, wait time.Duration, jsonOutput bool) error {
+	ctx, by := context.Background(), time.Now().Add(hostsWait("", wait))
 	if text < 0 || text > maxListText {
 		return errfmt.Errorf("--text takes a number of lines from 0 to %d", maxListText)
 	}
@@ -74,7 +76,7 @@ func runListAllWindows(sessionName string, all, allHosts, foreground bool, text 
 			return t.client, nil
 		}}
 		defer conn.Close()
-		p, e := listSessionPanes(conn, t.host, []string{t.session}, foreground, text)
+		p, e := listSessionPanes(ctx, conn, t.host, []string{t.session}, foreground, text)
 		panes, errs = append(panes, p...), append(errs, e...)
 		return printListedPanes(panes, errs, text, jsonOutput)
 	}
@@ -90,49 +92,40 @@ func runListAllWindows(sessionName string, all, allHosts, foreground bool, text 
 		errs = append(errs, listError{Error: explainVerbError("list-sessions", err).Error()})
 		names = []string{""}
 	}
-	p, e := listSessionPanes(conn, "", names, foreground, text)
+	p, e := listSessionPanes(ctx, conn, "", names, foreground, text)
 	panes, errs = append(panes, p...), append(errs, e...)
 
-	if allHosts {
-		raw, err := conn.CallWithTimeout("list-host-sessions", nil, listCallTimeout)
-		if err != nil {
-			errs = append(errs, listError{Error: explainVerbError("list-host-sessions", err).Error()})
-		} else {
-			var res struct {
-				Hosts []hostSessionsEntry `json:"hosts"`
-			}
-			if jsonx.Unmarshal(raw, &res) == nil {
-				hostPanes, hostErrs := make([][]listedPane, len(res.Hosts)), make([][]listError, len(res.Hosts))
-				var wg sync.WaitGroup
-				for i, h := range res.Hosts {
-					if h.Host == federation.LocalHostName {
-						continue
-					}
-					if h.Error != "" || h.Stale {
-						hostErrs[i] = []listError{{Host: h.Host, Error: hostTrouble(h.Status, h.Reason)}}
-						continue
-					}
-					wg.Go(func() {
-						hc := &daemonclient.Redialer{Dial: func() (*session.VerbClient, error) {
-							c, _, err := session.DialVerbClientThroughHost(h.Host, version)
-							return c, err
-						}}
-						defer hc.Close()
-						names := make([]string, len(h.Sessions))
-						for j, s := range h.Sessions {
-							names[j] = s.Name
-						}
-						hostPanes[i], hostErrs[i] = listSessionPanes(hc, h.Host, names, foreground, text)
-					})
-				}
-				wg.Wait()
-				for i := range res.Hosts {
-					panes, errs = append(panes, hostPanes[i]...), append(errs, hostErrs[i]...)
-				}
-			}
-		}
+	if !allHosts {
+		return printListedPanes(panes, errs, text, jsonOutput)
 	}
-	return printListedPanes(panes, errs, text, jsonOutput)
+	hosts, e := askHostPanes(conn, foreground, text, by)
+	errs = append(errs, e...)
+	if !jsonOutput {
+		printListErrors(errs)
+		printPaneRows(panes, text)
+	}
+	late, rows := 0, len(panes)
+	hosts.each(jsonOutput, func(h hostPanes) {
+		if h.late {
+			late++
+			h.errs = append(h.errs, hostAnswer{Host: h.host, NoAnswer: true}.listError())
+		}
+		if jsonOutput {
+			panes, errs = append(panes, h.panes...), append(errs, h.errs...)
+			return
+		}
+		rows += len(h.panes)
+		printListErrors(h.errs)
+		printPaneRows(h.panes, text)
+	})
+	if jsonOutput {
+		if err := printListedPanes(panes, errs, text, true); err != nil {
+			return err
+		}
+	} else if rows == 0 {
+		fmt.Println("No panes.")
+	}
+	return lateStatus(late)
 }
 
 func listSessionNames(client *daemonclient.Redialer) ([]string, error) {
@@ -179,7 +172,7 @@ type listedSession struct {
 	Windows []listedWindow `json:"windows"`
 }
 
-func listSessionPanes(client *daemonclient.Redialer, host string, names []string, foreground bool, text int) ([]listedPane, []listError) {
+func listSessionPanes(ctx context.Context, client *daemonclient.Redialer, host string, names []string, foreground bool, text int) ([]listedPane, []listError) {
 	var errs []listError
 	var lists []listedSession
 	asks := make([]map[string]any, len(names))
@@ -191,7 +184,9 @@ func listSessionPanes(client *daemonclient.Redialer, host string, names []string
 	}
 	client.CallEach("list-windows", asks, listCallTimeout, func(i int, raw json.RawMessage, err error) {
 		if err != nil {
-			errs = append(errs, listError{Host: host, Session: names[i], Error: explainVerbError("list-windows", err).Error()})
+			if ctx.Err() == nil {
+				errs = append(errs, listError{Host: host, Session: names[i], Error: explainVerbError("list-windows", err).Error()})
+			}
 			return
 		}
 		var list listedSession
@@ -220,6 +215,10 @@ func listSessionPanes(client *daemonclient.Redialer, host string, names []string
 			asks[i] = map[string]any{"session": p.Session, "window": p.WindowID, "source": "recent", "lines": text}
 		}
 		client.CallEach("capture-pane", asks, listCallTimeout, func(i int, raw json.RawMessage, err error) {
+			if err != nil && ctx.Err() != nil {
+				out[i].TextError = noAnswerYet
+				return
+			}
 			out[i].Text, out[i].TextError = listPaneText(raw, err, text)
 		})
 	}
@@ -300,20 +299,29 @@ func printListedPanes(panes []listedPane, errs []listError, text int, jsonOutput
 		outputJSON(out)
 		return nil
 	}
+	printListErrors(errs)
+	if len(panes) == 0 {
+		fmt.Println("No panes.")
+		return nil
+	}
+	printPaneRows(panes, text)
+	return nil
+}
+
+func printListErrors(errs []listError) {
 	for _, e := range errs {
 		where := plainLine(e.Session)
 		if e.Host != "" {
-			where = plainLine(e.Host) + ":" + where
+			where = strings.TrimSuffix(plainLine(e.Host)+":"+where, ":")
 		}
 		if where != "" {
 			where += ": "
 		}
 		fmt.Printf("%s%s\n", where, plainLine(e.Error))
 	}
-	if len(panes) == 0 {
-		fmt.Println("No panes.")
-		return nil
-	}
+}
+
+func printPaneRows(panes []listedPane, text int) {
 	for _, p := range panes {
 		where := plainLine(p.Session)
 		if p.Host != "" {
@@ -346,5 +354,4 @@ func printListedPanes(panes []listedPane, errs []listError, text int, jsonOutput
 			fmt.Printf("    │ %s\n", l)
 		}
 	}
-	return nil
 }

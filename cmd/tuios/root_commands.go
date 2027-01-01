@@ -19,19 +19,21 @@ func newLsCommand() *cobra.Command {
 	var lsJSON bool
 	var lsAllHosts bool
 	var lsHost string
+	var lsWait time.Duration
 	lsCmd := &cobra.Command{
 		Use:     "ls",
 		Short:   "List the tuios sessions",
 		Aliases: []string{"list-sessions"},
 		RunE: func(_ *cobra.Command, _ []string) error {
 			if lsAllHosts || lsHost != "" {
-				return runListSessionsAllHosts(lsHost, lsJSON)
+				return runListSessionsAllHosts(lsHost, lsWait, lsJSON)
 			}
 			return runListSessions(lsJSON)
 		},
 	}
 	addJSONFlag(lsCmd, &lsJSON)
 	lsCmd.Flags().BoolVar(&lsAllHosts, "all-hosts", false, "List sessions on this machine and on every host in the [hosts] config table")
+	addHostsWaitFlag(lsCmd, &lsWait)
 	lsCmd.Flags().StringVar(&lsHost, "host", "", "List sessions on one host by name (\"local\" means this machine)")
 	return lsCmd
 }
@@ -1007,12 +1009,13 @@ func newListWindowsCommand() *cobra.Command {
 	var listWindowsJSON bool
 	var listWindowsAll, listWindowsAllHosts, listWindowsRail, listWindowsForeground bool
 	var listWindowsText int
+	var listWindowsWait time.Duration
 	listWindowsCmd := &cobra.Command{
 		Use:   "list-windows",
 		Short: "List the panes in a session",
 		RunE: func(_ *cobra.Command, _ []string) error {
 			if listWindowsAll || listWindowsAllHosts || listWindowsText > 0 {
-				return runListAllWindows(listWindowsSession, listWindowsAll, listWindowsAllHosts, listWindowsForeground, listWindowsText, listWindowsJSON)
+				return runListAllWindows(listWindowsSession, listWindowsAll, listWindowsAllHosts, listWindowsForeground, listWindowsText, listWindowsWait, listWindowsJSON)
 			}
 			return queryWindows(listWindowsSession, listWindowsJSON, listWindowsRail, listWindowsForeground)
 		},
@@ -1021,6 +1024,7 @@ func newListWindowsCommand() *cobra.Command {
 	addJSONFlag(listWindowsCmd, &listWindowsJSON)
 	listWindowsCmd.Flags().BoolVar(&listWindowsAll, "all", false, "List the panes of every session on this machine, one row each")
 	listWindowsCmd.Flags().BoolVar(&listWindowsAllHosts, "all-hosts", false, "Also list the panes of every session on each host in [hosts]")
+	addHostsWaitFlag(listWindowsCmd, &listWindowsWait)
 	listWindowsCmd.Flags().BoolVar(&listWindowsRail, "rail", false, "Include the sidebar pane for one session. This has no effect with --all, --all-hosts or a positive --text count")
 	listWindowsCmd.Flags().BoolVar(&listWindowsForeground, "foreground", false, "Read what holds each pane's terminal: foreground_state (shell, program or unknown) and the processes in the foreground, in --json")
 	listWindowsCmd.Flags().IntVar(&listWindowsText, "text", 0, fmt.Sprintf("Add the last N lines of each pane's screen, up to %d. capture-pane's grants apply", maxListText))
@@ -1083,6 +1087,7 @@ func newListAgentsCommand() *cobra.Command {
 	var listAgentsAllHosts bool
 	var listAgentsAllSessions bool
 	var listAgentsHost string
+	var listAgentsWait time.Duration
 	var listAgentsSelect, listAgentsFields string
 	listAgentsCmd := &cobra.Command{
 		Use:   "list-agents",
@@ -1101,7 +1106,7 @@ func newListAgentsCommand() *cobra.Command {
 				if listAgentsSession != "" {
 					return errfmt.Errorf("--session names one machine's session, so it cannot be used with --all-hosts or --host. Every session on each host is listed, and each row names its session")
 				}
-				return runListAgentsAllHosts(listAgentsHost, listAgentsAll, listAgentsSelect, listAgentsJSON, fields)
+				return runListAgentsAllHosts(listAgentsHost, listAgentsWait, listAgentsAll, listAgentsSelect, listAgentsJSON, fields)
 			}
 			if listAgentsAllSessions && listAgentsSession != "" {
 				return errfmt.Errorf("--all-sessions lists every session, so it takes no --session")
@@ -1116,6 +1121,7 @@ func newListAgentsCommand() *cobra.Command {
 	addJSONFlag(listAgentsCmd, &listAgentsJSON)
 	listAgentsCmd.Flags().StringVar(&listAgentsFields, "fields", "", "With --json, show only these fields in each agent row. Separate names with commas")
 	listAgentsCmd.Flags().BoolVar(&listAgentsAllHosts, "all-hosts", false, "List agents on this machine and on every host in the [hosts] config table")
+	addHostsWaitFlag(listAgentsCmd, &listAgentsWait)
 	listAgentsCmd.Flags().StringVar(&listAgentsHost, "host", "", "List agents on one host by name (\"local\" means this machine)")
 	return listAgentsCmd
 }

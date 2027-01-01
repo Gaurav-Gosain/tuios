@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -76,7 +77,7 @@ func (f *listFleet) dial() (*session.VerbClient, error) {
 
 func (f *listFleet) list(names []string, text int) ([]listedPane, []listError) {
 	conn := &daemonclient.Redialer{Dial: f.dial}
-	panes, errs := listSessionPanes(conn, "far", names, true, text)
+	panes, errs := listSessionPanes(context.Background(), conn, "far", names, true, text)
 	conn.Close()
 	f.wg.Wait()
 	return panes, errs
