@@ -428,7 +428,7 @@ Answer with one line that tells a pane's agent about its unread mail, once per m
 | `window` | string |  |  | Window id or name. Omit to target the focused window. |
 | `reset` | bool |  | `false` | Announce all unread mail again, also mail announced before, and a hold that was announced before. A hook sets it when a conversation starts, resumes or is compacted, since the agent no longer holds the earlier notice. |
 | `lease` | bool |  | `false` | Mark the mail announced for 3 seconds only, and answer with a lease token. The mail is announced for good when the caller sends the token back in commit. A hook that missed its deadline sends nothing back, and the next call announces the mail again. |
-| `inline` | bool |  | `false` | With a lease, allow the Claude Code hook to include up to four short messages. A commit marks those messages as read. |
+| `inline` | bool |  | `false` | With a lease, allow the Claude Code hook to include up to four short messages. The sender must have the right to type into the pane, or be an agent that the pane started. A commit marks those messages as read. |
 | `commit` | int |  |  | A lease token from an earlier call. The call then only makes that lease's mail announced for good, and answers with committed. |
 | `harness` | string |  |  | Id of the harness whose hook asks. With it the call is held to the guard set-agent-state holds a hook's report to: a pane attributed to another harness, another conversation, or a harness outside the pane gets no notice, and the reason. |
 | `agent_session_id` | string |  |  | The harness's id for the conversation, read as report-agent-activity reads it. |

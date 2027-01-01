@@ -20,7 +20,7 @@
       },
       {
         "name": "inline",
-        "description": "With a lease, allow the Claude Code hook to include up to four short messages. A commit marks those messages as read."
+        "description": "With a lease, allow the Claude Code hook to include up to four short messages. The sender must have the right to type into the pane, or be an agent that the pane started. A commit marks those messages as read."
       },
       {
         "name": "commit",

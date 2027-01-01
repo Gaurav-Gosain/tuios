@@ -400,6 +400,14 @@ func (b *agentBus) stillUnread(sid, inbox string, claim *noticeClaim) bool {
 	return unread == claim.unread
 }
 
+func (d *Daemon) ownChildSent(m AgentMessage, reader string) bool {
+	if !m.FromProven || m.Origin != "" || m.LeadLink != "" {
+		return false
+	}
+	child, ok := d.windowOf(m.From)
+	return ok && child.Host == "" && isOwnChild(reader, *child)
+}
+
 func (d *Daemon) hookMail(sess *Session, w WindowState, sum mailSummary, token uint64, fallback string) string {
 	if sum.unread < 1 || sum.unread > 4 {
 		return fallback
@@ -409,7 +417,7 @@ func (d *Daemon) hookMail(sess *Session, w WindowState, sum mailSummary, token u
 		return fallback
 	}
 	for _, m := range msgs {
-		if m.ID > sum.newest || len(m.Attachments) > 0 || !d.mailSenderMayType(m.ID, sess, w) {
+		if m.ID > sum.newest || len(m.Attachments) > 0 || !d.mailSenderMayType(m.ID, sess, w) && !d.ownChildSent(m, w.ID) {
 			return fallback
 		}
 	}
