@@ -17,7 +17,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const dir = path.resolve(process.argv[2] || path.join(here, '../../.wasm-build/site'));
 const shot = process.argv[3];
-const port = 8700 + Math.floor(Math.random() * 200);
+const port = 8700 + Math.floor(Math.random() * 100);
 
 const modulePath = process.env.PLAYWRIGHT_CORE;
 const { chromium } = await import(modulePath ? pathToFileURL(path.resolve(modulePath)).href : 'playwright-core');

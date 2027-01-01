@@ -22,7 +22,7 @@ const dir = path.resolve(process.argv[2] || path.join(here, '../../.wasm-build/s
 const out = path.resolve(process.argv[3] || 'lesson-frames');
 const tracks = process.argv.slice(4);
 if (tracks.length === 0) tracks.push('basics');
-const port = 8700 + Math.floor(Math.random() * 200);
+const port = 8800 + Math.floor(Math.random() * 90);
 
 const modulePath = process.env.PLAYWRIGHT_CORE;
 const { chromium } = await import(modulePath ? pathToFileURL(path.resolve(modulePath)).href : 'playwright-core');
