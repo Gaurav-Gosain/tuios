@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
+	"github.com/Gaurav-Gosain/tuios/internal/hints"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 )
 
@@ -226,4 +227,57 @@ func TestLinkHoverDoesNotJoinAFullLineToTheNext(t *testing.T) {
 	if link.Y1 != 0 {
 		t.Errorf("the run ends on row %d, want row 0", link.Y1)
 	}
+}
+
+func TestPointerOverLinkMatchesFullResolve(t *testing.T) {
+	dir := t.TempDir()
+	content := strings.Join([]string{
+		"plain text with spaces   and 12345",
+		"see https://example.com/a/b and http://x.y/z ok",
+		"prefix " + "https://wrapped.example.com/" + strings.Repeat("x", 40) + "/end",
+		"\x1b]8;;https://osc8.example.com\x1b\\clicked link\x1b]8;;\x1b\\ normal",
+		"日本語 https://wide.example.com/c 🚀 /etc/hosts ./sub/file.go:12",
+		"ticket PROJ-123 and plain",
+	}, "\r\n")
+
+	checkAll := func(t *testing.T, m *OS, win *terminal.Window) {
+		t.Helper()
+		for y := range win.ContentHeight() {
+			for x := range win.ContentWidth() {
+				sx, sy := win.X+win.BorderOffset()+x, win.Y+win.BorderOffset()+y
+				got := m.PointerOverLink(sx, sy)
+				_, okLink := resolvePaneLink(win, x, y, &m.Settings)
+				_, okPath := m.panePathAt(win, x, y, pathPeek)
+				want := okLink || okPath
+				if got != want {
+					t.Fatalf("cell (%d,%d): PointerOverLink=%v, full resolve=%v (link=%v path=%v)", x, y, got, want, okLink, okPath)
+				}
+			}
+		}
+	}
+
+	m, win := linkTestOS(t, content)
+	win.Cwd = "file://" + dir
+	checkAll(t, m, win)
+
+	win.LockIO()
+	_, _ = win.Terminal.Write([]byte("\x1b[1;1Hnow https://mutated.example.com/1"))
+	win.UnlockIO()
+	checkAll(t, m, win)
+
+	rules, errs := hints.CompileLinkRules([]hints.LinkRuleSpec{{Regex: `PROJ-(\d+)`, URL: "https://tracker.example.com/$1"}})
+	if len(errs) > 0 {
+		t.Fatalf("compile rules: %v", errs)
+	}
+	m.Settings.LinkRules = rules
+	checkAll(t, m, win)
+
+	m.Settings.LinkRules = nil
+	win.LockIO()
+	for i := range 30 {
+		_, _ = win.Terminal.Write([]byte(strings.Repeat("scroll line ", 2) + "https://sb.example.com/p" + string(rune('a'+i%26)) + "\r\n"))
+	}
+	win.UnlockIO()
+	win.ScrollbackOffset = 5
+	checkAll(t, m, win)
 }

@@ -1,9 +1,38 @@
 package app
 
 import (
+	"bytes"
+
 	"github.com/Gaurav-Gosain/tuios/internal/config"
+	"github.com/Gaurav-Gosain/tuios/internal/hints"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
+	uv "github.com/charmbracelet/ultraviolet"
+	"tuios.dev/vt"
 )
+
+type pointerLinkRow struct {
+	winID     string
+	term      vt.Terminal
+	y, maxX   int
+	stamp     vt.RowStamp
+	stamped   bool
+	wraps     bool
+	hasScheme bool
+	hasSlash  bool
+	cell      uv.Cell
+	text      []byte
+	textStr   string
+	byteAt    []int
+}
+
+var pointerSchemeSep = []byte("://")
+
+func growInts(buf []int, n int) []int {
+	if cap(buf) < n {
+		return make([]int, n)
+	}
+	return buf[:n]
+}
 
 // LinkHoverActive reports whether the pointer is on a link. The motion filter
 // reads it so one event still arrives after the pointer leaves, which is what
@@ -51,14 +80,94 @@ func (m *OS) PointerOverLink(x, y int) bool {
 		return false
 	}
 	termX, termY, inContent := window.ScreenToTerminal(x, y)
-	if !inContent {
+	if !inContent || window == nil || window.Terminal == nil {
 		return false
 	}
-	if _, ok := resolvePaneLink(window, termX, termY, &m.Settings); ok {
+	if !window.TryRLockIO() {
+		return false
+	}
+	maxX := min(window.ContentWidth(), window.Terminal.Width())
+	if termX < 0 || termY < 0 || termX >= maxX || termY >= window.ContentHeight() {
+		window.RUnlockIO()
+		return false
+	}
+	c := &m.pointerRow
+	cell := paneCellInto(window, termX, termY, &c.cell)
+	if cell != nil && cell.Link.URL != "" {
+		window.RUnlockIO()
 		return true
 	}
-	_, ok := m.panePathAt(window, termX, termY, pathPeek)
-	return ok
+	if m.Settings.Links != config.LinksAll {
+		window.RUnlockIO()
+		return false
+	}
+	rules := m.Settings.LinkRules
+	if rules.Empty() && (cell == nil || cell.Content == "" || cell.Content == " ") {
+		window.RUnlockIO()
+		return false
+	}
+	wraps := paneRowWraps(window, termY) || paneRowWraps(window, termY-1)
+	if wraps {
+		if _, ok := bareLinkAt(window, termX, termY, maxX, rules); ok {
+			window.RUnlockIO()
+			return true
+		}
+	}
+	st, canStamp := window.Terminal.(rowStamper)
+	cacheable := window.ScrollbackOffset == 0 && canStamp
+	var stamp vt.RowStamp
+	hit := false
+	if cacheable {
+		stamp = st.RowStamp(termY)
+		hit = c.stamped && c.winID == window.ID && c.term == window.Terminal &&
+			c.y == termY && c.maxX == maxX && c.stamp == stamp && c.wraps == wraps
+	}
+	if !hit {
+		c.text, c.byteAt = appendPaneRowText(c.text[:0], growInts(c.byteAt, maxX), window, termY, maxX)
+		c.hasScheme = bytes.Contains(c.text, pointerSchemeSep)
+		c.hasSlash = bytes.IndexByte(c.text, '/') >= 0
+		c.textStr = ""
+		c.wraps = wraps
+		if cacheable {
+			c.winID, c.term, c.y, c.maxX, c.stamp, c.stamped = window.ID, window.Terminal, termY, maxX, stamp, true
+		} else {
+			c.stamped = false
+		}
+	}
+	window.RUnlockIO()
+
+	off := c.byteAt[termX]
+	if off < 0 {
+		return false
+	}
+	if !wraps && (c.hasScheme || !rules.Empty()) {
+		if c.textStr == "" {
+			c.textStr = string(c.text)
+		}
+		if _, ok := hints.LinkAt(c.textStr, off, rules); ok {
+			return true
+		}
+	}
+	if !c.hasSlash {
+		return false
+	}
+	if c.textStr == "" {
+		c.textStr = string(c.text)
+	}
+	s, e, ok := hints.PathAt(c.textStr, off)
+	if !ok {
+		return false
+	}
+	place := m.paneFilesPlace(window)
+	if place.why != "" || (place.host != "" && !m.farFilesOn(place.host)) {
+		return false
+	}
+	p, _, _ := hints.SplitLineCol(c.textStr[s:e])
+	abs, why := m.panePathOn(window, place.host, p)
+	if why != "" {
+		return false
+	}
+	return m.pathThere(place.host, abs, pathPeek)
 }
 
 // NotePointerSeen records where the host last put the pointer. The motion

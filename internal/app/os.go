@@ -575,6 +575,7 @@ type OS struct {
 	windowButtonHover                      string
 	linkHover                              PaneLink
 	linkHoverOn                            bool
+	pointerRow                             pointerLinkRow
 	timeMarks                              timeMarksState
 	kittyPosMap                            map[string]*WindowPositionInfo
 	kittyPosBacking                        []WindowPositionInfo
