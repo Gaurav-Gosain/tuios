@@ -479,3 +479,29 @@ func TestCockpitAllowIsAskThenEnter(t *testing.T) {
 	tr.press(key("enter"))
 	tr.waitFor("agent", func(e Event) bool { return data(e, "harness") == "claude-code" && data(e, "to") == "working" })
 }
+
+func TestTourCommandInBrowser(t *testing.T) {
+	tr := newTour(t)
+	tr.m.OS.Client = app.ClientBrowser
+	show := func(id string) { tr.update(CommandMsg{Name: "tour", Args: []string{id}}) }
+	show("sidebar")
+	if !tr.m.OS.TourOpen() {
+		t.Fatal("The browser did not open the sidebar tour")
+	}
+	tr.press(key("esc"))
+	if tr.m.OS.TourOpen() {
+		t.Fatal("Esc left the tour open")
+	}
+	show("sessions")
+	if tr.m.OS.TourOpen() {
+		t.Fatal("The browser offered a daemon session")
+	}
+	show("start")
+	if !tr.m.OS.TourOpen() {
+		t.Fatal("The first tour did not open")
+	}
+	tr.update(CommandMsg{Name: "reset"})
+	if tr.m.OS.TourOpen() {
+		t.Fatal("A lesson reset left the previous tour open")
+	}
+}

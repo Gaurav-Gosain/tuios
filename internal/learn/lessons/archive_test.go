@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -58,4 +59,23 @@ func TestBasicsWarnsBeforeClosing(t *testing.T) {
 		}
 	}
 	t.Fatal("missing close step")
+}
+
+func TestTerminalArchive(t *testing.T) {
+	full, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := LoadTerminal()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := *full
+	want.Tracks = nil
+	for _, id := range Terminal {
+		want.Tracks = append(want.Tracks, full.Find(id))
+	}
+	if !reflect.DeepEqual(&want, got) {
+		t.Fatal("The terminal lessons differ. Run go generate ./internal/learn/lessons.")
+	}
 }

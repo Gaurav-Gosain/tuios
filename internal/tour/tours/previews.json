@@ -1,0 +1,64 @@
+{
+  "id": "previews",
+  "title": "File previews",
+  "about": "Preview pictures, Markdown and code in Files",
+  "note": "It takes less than one minute.",
+  "order": 13,
+  "steps": [
+    {
+      "title": "Open Files",
+      "target": "title",
+      "wait": "files",
+      "around": true,
+      "text": "Press {prefix_file_search} to open the folder of the active pane."
+    },
+    {
+      "title": "Pictures",
+      "target": "files-look",
+      "page": "files",
+      "wait": "picture",
+      "hold_ms": 3300,
+      "text": "Select a picture. Press {files_quick_look} or click `look`. Press {zoom_in} to enlarge it or {zoom_fit} to fit it."
+    },
+    {
+      "title": "Read Markdown",
+      "target": "files-look",
+      "page": "files",
+      "wait": "markdown",
+      "hold_ms": 3300,
+      "text": "Select a Markdown file. Press {files_quick_look} or click `look`. Press {go_inside} to read inside it."
+    },
+    {
+      "title": "Read code",
+      "target": "files-look",
+      "page": "files",
+      "wait": "code",
+      "hold_ms": 3300,
+      "text": "Select a source file. Click `look` or press {files_quick_look}. Press {go_inside} and then {find} to search the code."
+    },
+    {
+      "title": "Open two sides",
+      "target": "files-side",
+      "page": "files",
+      "wait": "two",
+      "text": "Press {files_two_sides} to open another side. You can also click `two sides` when it appears."
+    },
+    {
+      "title": "Switch sides",
+      "target": "files-side",
+      "page": "files",
+      "wait": "side",
+      "text": "Press {files_other_side} to switch sides. You can also click the other side. Each side keeps its own folder."
+    },
+    {
+      "title": "Use another machine",
+      "target": "files-machine",
+      "page": "files",
+      "wait": "machine",
+      "hold_ms": 2200,
+      "text": "Click the machine name or press {files_machine} to see which machines you can use on this side.",
+      "if": "machines"
+    }
+  ],
+  "needs": "daemon"
+}

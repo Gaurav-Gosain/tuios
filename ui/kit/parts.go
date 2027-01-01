@@ -100,7 +100,7 @@ func Dot(f *ui.Frame, x, y int, tone ui.Tone) int {
 func Kbd(f *ui.Frame, x, y int, key string) int {
 	st := f.Style(slotKbd, 0)
 	f.Set(x, y, ' ', st)
-	n := f.Text(x+1, y, key, st, 32)
+	n := f.Text(x+1, y, key, st, len(key))
 	f.Set(x+1+n, y, ' ', st)
 	return n + 2
 }

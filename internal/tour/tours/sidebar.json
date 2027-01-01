@@ -1,0 +1,58 @@
+{
+  "id": "sidebar",
+  "title": "The sidebar",
+  "about": "Use the sidebar with the keys or the mouse",
+  "note": "It takes less than one minute.",
+  "order": 8,
+  "steps": [
+    {
+      "title": "Find the sidebar",
+      "target": "rail-header",
+      "text": "Press {prefix_toggle_sidebar} to show or hide the sidebar. Press it again to return. You can also choose `Toggle sidebar` twice.",
+      "wait": "toggle"
+    },
+    {
+      "title": "Focus the sidebar",
+      "target": "rail-files",
+      "wait": "rail",
+      "text": "Press {prefix_explore} or click a blank area. The badge says SIDEBAR. Files shows the folder of the active pane."
+    },
+    {
+      "title": "Sessions and panes",
+      "target": "rail-sessions",
+      "page": "rail",
+      "text": "Sessions lists your sessions. Click a session to go to it.",
+      "if": "daemon"
+    },
+    {
+      "title": "Other machines",
+      "target": "rail-machine",
+      "page": "rail",
+      "text": "Each machine has its own sessions. Point to a session to see its panes.",
+      "if": "machines"
+    },
+    {
+      "title": "Move between rows",
+      "target": "rail-terminals",
+      "page": "rail",
+      "wait": "row",
+      "text": "Terminals lists the panes. Press {cursor_down} or {cursor_up} to select another session or pane. You can also click a pane row."
+    },
+    {
+      "title": "Open a row menu",
+      "target": "rail-row",
+      "page": "rail",
+      "wait": "context",
+      "hold_ms": 1700,
+      "text": "Right-click a session or pane row. You can also select the row and press {menu}."
+    },
+    {
+      "title": "Resize the sidebar",
+      "target": "rail-edge",
+      "page": "rail",
+      "wait": "width",
+      "text": "Drag the edge beside the panes. On a pane row, press {narrow} to collapse the sidebar or {widen} to expand it."
+    }
+  ],
+  "needs": "rail"
+}

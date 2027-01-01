@@ -104,7 +104,6 @@ func TestTourStepsGoOnWhenDone(t *testing.T) {
 			{"The Files page", []any{tuitest.Enter}},
 			{"Look at a file", []any{" "}},
 			{"Open a second side", []any{"\\"}},
-			{"Choose a machine", []any{tuitest.Enter}},
 			{"Copy to the other side", []any{tuitest.Enter}},
 		}, "Follow a copy", "sort name"},
 		{"sessions", []step{
@@ -116,7 +115,7 @@ func TestTourStepsGoOnWhenDone(t *testing.T) {
 	} {
 		t.Run(c.id, func(t *testing.T) {
 			base := t.TempDir()
-			writeConfig(t, base, "[startup]\ndaemon = true\ntiled = true\n")
+			writeConfig(t, base, "[startup]\ndaemon = true\ntiled = true\n[appearance.selection]\ncopy_command = \"cat >/dev/null\"\n")
 			term := startIn(t, base, startOpts{cols: 120, rows: 34, daemonDefault: true})
 			waitBoot(t, term)
 			newWindow(t, term)
@@ -131,6 +130,13 @@ func TestTourStepsGoOnWhenDone(t *testing.T) {
 						t.Fatal(err)
 					}
 				}
+			}
+			if c.id == "workspaces" {
+				waitText(t, term, "scratch view", "─ scratch ─")
+				sendKeys(t, term, b, "g")
+				waitGone(t, term, "the scratch view", "─ scratch ─")
+				waitGone(t, term, "the final card", "The scratch pane")
+				return
 			}
 			waitText(t, term, "what comes after the last action", c.last)
 			sendKeys(t, term, tuitest.Esc)

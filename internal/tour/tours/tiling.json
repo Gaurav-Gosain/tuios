@@ -1,0 +1,54 @@
+{
+  "id": "tiling",
+  "title": "Split and resize panes",
+  "about": "Split right or down, resize, swap and zoom",
+  "note": "It takes less than one minute.",
+  "order": 10,
+  "steps": [
+    {
+      "title": "Split right",
+      "target": "title",
+      "wait": "pane",
+      "around": true,
+      "text": "Press {split_vertical} or right-click the pane and choose `Split right`. The new pane runs a shell.",
+      "if": "right"
+    },
+    {
+      "title": "Change the width",
+      "target": "title",
+      "wait": "resize",
+      "around": true,
+      "text": "Drag the divider or press {resize_master_shrink} to narrow the active pane."
+    },
+    {
+      "title": "Swap places",
+      "target": "title",
+      "wait": "move",
+      "around": true,
+      "text": "Press {swap_left} to swap with the pane on the left. You can also drag the title onto that pane."
+    },
+    {
+      "title": "Split down",
+      "target": "title",
+      "wait": "pane",
+      "around": true,
+      "text": "Press {split_horizontal} or right-click the pane and choose `Split down`.",
+      "if": "down"
+    },
+    {
+      "title": "Zoom a pane",
+      "target": "title",
+      "wait": "zoom",
+      "around": true,
+      "text": "Press {prefix_fullscreen} or right-click the pane and choose `Zoom`."
+    },
+    {
+      "title": "See all panes",
+      "target": "title",
+      "wait": "zoom",
+      "around": true,
+      "text": "Press {prefix_fullscreen} again or choose `Zoom` again."
+    }
+  ],
+  "needs": "tile"
+}

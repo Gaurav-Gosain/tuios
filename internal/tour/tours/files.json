@@ -19,20 +19,21 @@
       "page": "files",
       "wait": "look",
       "hold_ms": 2500,
-      "text": "Press {files_quick_look} to look at a file. Press it again to close the look."
+      "text": "Click a file. Press {files_quick_look} or click `look` to preview it."
     },
     {
       "title": "Open a second side",
       "target": "files-side",
       "page": "files",
       "wait": "two",
-      "text": "Press {files_two_sides} to see two folders side by side."
+      "text": "Press {files_two_sides} to open a second side. Click `two sides` when it appears."
     },
     {
       "title": "Choose a machine",
       "target": "files-machine",
       "page": "files",
-      "text": "Press {files_machine} to show the files of another machine on this side."
+      "text": "Press {files_machine} to show the files of another machine on this side.",
+      "if": "machines"
     },
     {
       "title": "Copy to the other side",

@@ -23,7 +23,7 @@ import (
 // that keeps the two in step.
 var Commands = []string{
 	"action", "agent", "cascade", "celebrate", "closeWindow", "layout", "mode",
-	"newWindow", "notify", "reset", "set", "tape", "theme", "themeJSON", "tiling", "type", "workspace",
+	"newWindow", "notify", "reset", "set", "tape", "theme", "themeJSON", "tiling", "tour", "type", "workspace",
 }
 
 // RunCommand lets the page set the scene for a step or play a step for the
@@ -34,6 +34,10 @@ func (m *Model) RunCommand(name string, args ...string) tea.Cmd {
 	o := m.OS
 	arg := func(i int) string { return argAt(args, i) }
 	switch name {
+	case "tour":
+		if o.Client == app.ClientBrowser && arg(0) != "" {
+			return o.StartTour(arg(0))
+		}
 	case "notify":
 		level := arg(1)
 		if level == "" {
@@ -145,6 +149,9 @@ func (m *Model) RunCommand(name string, args ...string) tea.Cmd {
 
 func (m *Model) reset() {
 	o := m.OS
+	if o.TourOpen() {
+		o.TourInput(tea.KeyPressMsg{Code: tea.KeyEsc})
+	}
 	o.HideShownScratch()
 	for i := len(o.Windows) - 1; i >= 0; i-- {
 		o.DeleteWindow(i)

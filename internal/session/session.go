@@ -1702,6 +1702,7 @@ func (s *Session) GraphicsCapabilities() (kitty, sixel bool) {
 
 // SessionConfig holds configuration for a session.
 type SessionConfig struct {
+	practice  bool
 	Term      string
 	ColorTerm string
 	Shell     string
@@ -1966,6 +1967,9 @@ func NewSession(name string, cfg *SessionConfig, width, height int) (*Session, e
 
 	session.stateDirty.init()
 	session.saveStale.init()
+	if cfg != nil && cfg.practice {
+		return session, nil
+	}
 	saveEvery := resurrectionInterval
 	if cfg != nil && cfg.SaveEvery > 0 {
 		saveEvery = cfg.SaveEvery
@@ -3651,18 +3655,20 @@ func (s *Session) Stop() {
 	if s.stopResurrection != nil {
 		s.stopResurrection()
 	}
-	final := s.ResurrectionState()
-	if s.holdingCheckpoint() {
-		logPrintf("Session %q keeps its last saved layout: panes were killed by a signal just before the stop", s.Name())
-	} else {
-		if err := s.persist(final); err != nil {
-			LogError("Final resurrection save for session %q failed, it will not come back: %v", s.Name(), err)
+	if s.config == nil || !s.config.practice {
+		final := s.ResurrectionState()
+		if s.holdingCheckpoint() {
+			logPrintf("Session %q keeps its last saved layout: panes were killed by a signal just before the stop", s.Name())
+		} else {
+			if err := s.persist(final); err != nil {
+				LogError("Final resurrection save for session %q failed, it will not come back: %v", s.Name(), err)
+			}
+			s.persistMu.Lock()
+			s.saveHistory(final, true)
+			s.persistMu.Unlock()
 		}
-		s.persistMu.Lock()
-		s.saveHistory(final, true)
-		s.persistMu.Unlock()
-	}
 
+	}
 	s.stopAgentHoldTimer()
 	s.idle.stop()
 	s.agentMetaPrune.stop()

@@ -1,0 +1,41 @@
+{
+  "id": "commands",
+  "title": "The palette and menus",
+  "about": "Find commands, pane actions and keys",
+  "note": "It takes less than one minute.",
+  "order": 16,
+  "steps": [
+    {
+      "title": "Open the palette",
+      "target": "title",
+      "wait": "palette",
+      "hold_ms": 1800,
+      "around": true,
+      "text": "Press {command_palette}. Type part of a command name to filter the list."
+    },
+    {
+      "title": "Find the help",
+      "target": "title",
+      "wait": "help",
+      "around": true,
+      "text": "Press {command_palette}. Type `Show help` and select the command."
+    },
+    {
+      "title": "Open the pane menu",
+      "target": "title",
+      "wait": "context",
+      "hold_ms": 1800,
+      "around": true,
+      "text": "Right-click the title or press {open_pane_menu}. The menu acts on this pane."
+    },
+    {
+      "title": "See the next key",
+      "target": "menu",
+      "wait": "menu",
+      "hold_ms": 2500,
+      "text": "Press {leader} and wait for the menu. It lists the next keys. Some keys open another menu.",
+      "if": "menu"
+    }
+  ],
+  "needs": "panes"
+}

@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
 	kcell "tuios.dev/cell"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
@@ -158,16 +159,16 @@ func TestTourPaletteOrder(t *testing.T) {
 	m := tourOS(t)
 	m.IsDaemonSession = true
 	for query, want := range map[string]string{
-		"":               "start workspaces copy files sessions review",
-		"tour":           "start workspaces copy files sessions review",
-		"show me around": "start workspaces copy files sessions review",
-		"learn":          "start workspaces copy files sessions review",
+		"":               "start workspaces copy files sessions review sidebar",
+		"tour":           "start workspaces copy files sessions review sidebar",
+		"show me around": "start workspaces copy files sessions review sidebar",
+		"learn":          "start workspaces copy files sessions review sidebar",
 		"sessions":       "sessions",
 	} {
 		var got []string
 		for _, it := range FilterCommandPalette(m.tourPaletteItems(), query) {
 			for _, tr := range tour.All() {
-				if strings.EqualFold(it.Name, tourPalettePrefix+tr.Title) {
+				if !tr.Advanced() && strings.EqualFold(it.Name, tourPalettePrefix+tr.Title) {
 					got = append(got, tr.ID)
 				}
 			}
@@ -177,6 +178,119 @@ func TestTourPaletteOrder(t *testing.T) {
 		}
 		if s := strings.Join(got, " "); s != want {
 			t.Errorf("%q lists %q, want %q", query, s, want)
+		}
+	}
+}
+
+func TestTourLevels(t *testing.T) {
+	m := tourOS(t)
+	m.IsDaemonSession = true
+	m.SidebarAgentsSeen = true
+	for _, query := range []string{"tour", "learn", ""} {
+		advanced := false
+		for _, it := range FilterCommandPalette(m.tourPaletteItems(), query) {
+			if strings.HasPrefix(it.Name, "Advanced tour: ") {
+				advanced = true
+			} else if advanced {
+				t.Fatalf("%q lists %q after advanced tours", query, it.Name)
+			}
+		}
+	}
+}
+
+func TestTourPaneVisible(t *testing.T) {
+	for _, screen := range []kcell.Rect{{W: 120, H: 34}, {W: 80, H: 24}} {
+		m := tourOS(t)
+		m.Width, m.Height = screen.W, screen.H
+		m.Settings.SidebarEnabled = false
+		m.Settings.Motion = config.MotionNone
+		m.StartTour("start")
+		for _, tr := range tour.All() {
+			for _, step := range tr.Steps {
+				if step.Target != "pane" && step.Target != "title" {
+					continue
+				}
+				v := &m.tour.view.Steps[0]
+				v.Title, v.Text = step.Title, step.Text
+				v.Text, _ = m.tourText(v.Text)
+				m.tour.steps[0] = step
+				for _, width := range []int{screen.W / 2, screen.W} {
+					w := m.GetFocusedWindow()
+					w.X, w.Y, w.Width, w.Height = 0, 0, width, screen.H-2
+					m.MarkAllDirty()
+					m.composeView()
+					want := kcell.Rect{W: width, H: w.Height}
+					card := m.tour.view.Rect()
+					lit := v.Target.Intersect(want)
+					over := card.Intersect(lit)
+					visible := lit.W*lit.H - max(over.W, 0)*max(over.H, 0)
+					if card.Empty() || visible*5 < 3*want.W*want.H || width == screen.W/2 && !over.Empty() {
+						t.Errorf("%s at %v: pane %v light %v card %v", step.Title, screen, want, lit, card)
+					}
+				}
+			}
+		}
+	}
+}
+
+func TestTourPracticeListPrivate(t *testing.T) {
+	for _, size := range [][2]int{{120, 34}, {80, 24}, {50, 20}} {
+		m := tourOS(t)
+		m.Width, m.Height = size[0], size[1]
+		m.IsDaemonSession = true
+		m.SessionName = "private-example"
+		m.Settings.Motion = config.MotionNone
+		if _, err := m.startTour("manage"); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(m.tour.practice.Close)
+		c := newFrameCanvas(kcell.NewTable(), nil, m.Width, m.Height)
+		render := func() kcell.Rect {
+			t.Helper()
+			c.SetString(0, 0, m.SessionName, 0)
+			m.drawTour(c, time.Now())
+			r := m.tour.view.Steps[m.tour.at].Target
+			if r.Empty() || !r.Intersect(m.tour.view.Rect()).Empty() || strings.Contains(c.Buffer.String(), m.SessionName) {
+				t.Fatalf("%v: list %v, card %v, frame\n%s", size, r, m.tour.view.Rect(), c.Buffer.String())
+			}
+			return r
+		}
+		for i := range 6 {
+			r := render()
+			normal := c.At(r.X+4, r.Y+3).Style
+			m.TourInput(tea.KeyPressMsg{Code: tea.KeyEnter})
+			r = render()
+			y := r.Y + []int{5, 5, 4, 4, 4, 3}[i]
+			if c.At(r.X+4, y).Style == normal {
+				t.Errorf("no highlight after action %d at %v", i+1, size)
+			}
+			m.stepTour(time.Now().Add(2 * time.Second))
+			if i < 5 {
+				render()
+				if c.At(r.X+4, y).Style != normal {
+					t.Errorf("highlight remains after action %d at %v", i+1, size)
+				}
+			}
+		}
+		if m.TourOpen() {
+			t.Fatal("Practice stayed open after Close")
+		}
+	}
+}
+
+// TestToursComeAfterCommandsUnlessAskedFor checks that a word from a command
+// finds the command first, and that "tour" still finds the tours first.
+func TestToursComeAfterCommandsUnlessAskedFor(t *testing.T) {
+	m := tourOS(t)
+	m.PaletteSettingItems = getSettingPaletteItems(m)
+	m.rebuildPaletteItems()
+	for query, first := range map[string]bool{"sections": false, "sidebar": false, "files": false, "session": false, "tour": true, "advanced": true, "tutorial": true} {
+		rows := FilterCommandPalette(m.allPaletteItems(), query)
+		if len(rows) == 0 {
+			t.Fatalf("%q finds nothing", query)
+		}
+		if got := rows[0].tour > 0; got != first {
+			t.Errorf("%q: the first row is %q", query, rows[0].Name)
 		}
 	}
 }

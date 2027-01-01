@@ -40,6 +40,18 @@ and the `_js.go` files are browser-only. Everything else is the tuios every
 other build runs. `prepare.sh` explains the two dependencies that need a patch
 to build for js, and when that can go.
 
+### Try an in-app tour
+
+Open the demo with `?tour=sidebar` to try the sidebar with two sample panes.
+The demo uses the same cards and key bindings as the terminal.
+Press Esc to leave the tour.
+If you also specify `?track`, the track takes priority.
+Tours do not record lesson progress.
+
+For a headless check, build with `--raw` and run `node cmd/tuios-wasm/smoke-tours.mjs`.
+The check uses Node and `@xterm/headless`. Set `XTERM_HEADLESS` to the package directory if Node cannot find it.
+The browser has no daemon. Session management and file transfers require a local installation.
+
 ## The page API
 
 The program sets a global `tuios` before it starts, and calls
@@ -312,6 +324,7 @@ races a key. An unknown command or a bad argument does nothing.
 | `agent` | `state`, `message?`, `kind?` | set the focused pane's agent state, without waiting for the fake agent |
 | `tape` | `script`, `name?` | play a tape script |
 | `celebrate` | `"big"?`, `"still"?`, `"x,y"?` or a window id | confetti drawn by tuios in terminal cells. `still` is a static sparkle for reduced motion |
+| `tour` | `id` | Start an in-app tour in the browser. A running lesson blocks this command. |
 | `reset` | | no windows, workspace 1, tiling on in bsp, window mode, the starting theme, the shipped keys, the rail closed, no overlay, beam or picture-in-picture. The fake files and repository stay as they are |
 
 ## Learn mode

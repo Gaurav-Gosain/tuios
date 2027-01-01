@@ -157,6 +157,9 @@ func (fx *copyModeEffects) apply(o *app.OS, window *terminal.Window) (*app.OS, t
 }
 
 func (fx *copyModeEffects) clipboardCmd(o *app.OS) tea.Cmd {
+	if o != nil && fx.clipboard != "" {
+		o.TourCopied()
+	}
 	if o != nil && o.Settings.CopyCommand != "" {
 		return o.Yank(fx.clipboard)
 	}

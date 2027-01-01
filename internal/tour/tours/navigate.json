@@ -1,0 +1,41 @@
+{
+  "id": "navigate",
+  "title": "Find panes and workspaces",
+  "about": "Search across sessions and switch workspaces",
+  "note": "It takes less than one minute.",
+  "order": 18,
+  "steps": [
+    {
+      "title": "Search everywhere",
+      "target": "title",
+      "wait": "sessions",
+      "hold_ms": 2500,
+      "around": true,
+      "text": "Press {goto_picker} for one list of agents, sessions, workspaces and panes. Type part of a name to filter the list."
+    },
+    {
+      "title": "Limit the list",
+      "target": "workspaces",
+      "wait": "sessions",
+      "hold_ms": 2000,
+      "around": true,
+      "text": "Press {prefix_workspace_switcher} to list workspaces in this session."
+    },
+    {
+      "title": "Visit another workspace",
+      "target": "workspaces",
+      "wait": "trip",
+      "around": true,
+      "text": "Press {other_workspace} and then {this_workspace} to return. You can also click the numbers in the dock.",
+      "if": "panes"
+    },
+    {
+      "title": "Return to a pane",
+      "target": "title",
+      "around": true,
+      "text": "Press {last_pane} to go back to the previous pane. You can also click the pane.",
+      "if": "panes"
+    }
+  ],
+  "needs": "daemon"
+}

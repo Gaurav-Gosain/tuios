@@ -54,6 +54,7 @@ type LessonHooks struct {
 // keeps no step logic of its own.
 type Lessons struct {
 	surface string
+	load    func() (*lessons.File, error)
 	hooks   LessonHooks
 
 	mu          sync.Mutex
@@ -82,8 +83,8 @@ type untilWait struct {
 // lessons load on the first start, so a program that never starts one does
 // not pay for decoding them: in the browser that is about 200 ms before the
 // first frame.
-func NewLessons(surface string, hooks LessonHooks) *Lessons {
-	return &Lessons{surface: surface, hooks: hooks}
+func NewLessons(surface string, load func() (*lessons.File, error), hooks LessonHooks) *Lessons {
+	return &Lessons{surface: surface, load: load, hooks: hooks}
 }
 
 // Observe takes every event the Model emits. It is safe from any goroutine.
@@ -205,7 +206,7 @@ func (r *Lessons) State() map[string]any {
 }
 
 func (r *Lessons) start(id string, from int) error {
-	f, err := lessons.Load()
+	f, err := r.load()
 	if err != nil {
 		return err
 	}

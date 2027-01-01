@@ -1,0 +1,55 @@
+{
+  "id": "selection",
+  "title": "Select lines and blocks",
+  "about": "Select text by line or by column in copy mode",
+  "note": "It takes less than one minute.",
+  "order": 15,
+  "steps": [
+    {
+      "title": "Read the output",
+      "target": "title",
+      "wait": "copy",
+      "around": true,
+      "text": "Press {prefix_selection} or choose `Enter copy mode` in the command palette."
+    },
+    {
+      "title": "Select a line",
+      "target": "title",
+      "page": "copy",
+      "wait": "line",
+      "around": true,
+      "text": "Press {copy_mode_select_line} to select the whole line."
+    },
+    {
+      "title": "Extend the selection",
+      "target": "title",
+      "page": "copy",
+      "around": true,
+      "text": "Press {copy_mode_up} or {copy_mode_down} to add lines. Press {copy_mode_swap_ends} to move the other end."
+    },
+    {
+      "title": "Clear the selection",
+      "target": "title",
+      "page": "copy",
+      "wait": "clear",
+      "around": true,
+      "text": "Press {copy_mode_cancel} to clear the selection."
+    },
+    {
+      "title": "Select a block",
+      "target": "title",
+      "page": "copy",
+      "wait": "block",
+      "around": true,
+      "text": "Press {copy_mode_select_block} to select a rectangle."
+    },
+    {
+      "title": "Choose the columns",
+      "target": "title",
+      "page": "copy",
+      "around": true,
+      "text": "Move with {copy_mode_left} and {copy_mode_right}. Press {copy_mode_yank} to copy the block."
+    }
+  ],
+  "needs": "panes"
+}

@@ -1899,6 +1899,7 @@ func (m *OS) signalStop() {
 // TUIClient.Close is idempotent, so calling Cleanup more than once is safe.
 // State should be synced to the daemon before Cleanup, on the UI goroutine.
 func (m *OS) Cleanup() {
+	m.tour.practice.Close()
 	if m.IsDaemonSession && m.ExitReason == ExitNormal {
 		m.FireDetached()
 	}

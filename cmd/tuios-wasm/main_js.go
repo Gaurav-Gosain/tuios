@@ -162,7 +162,7 @@ func main() {
 	}
 	inputPipe := newInputPipe()
 	var model *learn.Model
-	tutor := learn.NewLessons(lessons.SurfaceWeb, learn.LessonHooks{
+	tutor := learn.NewLessons(lessons.SurfaceWeb, lessons.Load, learn.LessonHooks{
 		Emit:  func(e learn.Event) { bridge.emit(e.ToMap()) },
 		Send:  func(msg tea.Msg) { prog.Send(msg) },
 		Input: func(s string) { inputPipe.write([]byte(s)) },
@@ -244,6 +244,12 @@ func main() {
 		strs := make([]string, len(args))
 		for i, a := range args {
 			strs[i] = a.String()
+		}
+		if strs[0] == "tour" {
+			switch tutor.State()["phase"] {
+			case "booting", "running":
+				return nil
+			}
 		}
 		send(learn.CommandMsg{Name: strs[0], Args: strs[1:]})
 		return nil

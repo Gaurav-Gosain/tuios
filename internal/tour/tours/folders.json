@@ -1,0 +1,51 @@
+{
+  "id": "folders",
+  "title": "Compare folders",
+  "about": "Show hidden files and compare two folders",
+  "note": "It takes less than one minute.",
+  "order": 19,
+  "steps": [
+    {
+      "title": "Show hidden files",
+      "target": "files-side",
+      "page": "files",
+      "wait": "hidden",
+      "text": "Click `hidden` or press {files_hidden} to switch the display of names that start with a dot."
+    },
+    {
+      "title": "Restore the list",
+      "target": "files-side",
+      "page": "files",
+      "wait": "hidden",
+      "text": "Click `hidden` or press {files_hidden} again."
+    },
+    {
+      "title": "Choose two folders",
+      "target": "files-side",
+      "page": "files",
+      "wait": "two",
+      "text": "Press {files_two_sides} or click `two sides`. The second side starts in the same folder."
+    },
+    {
+      "title": "Change one folder",
+      "target": "files-side",
+      "page": "files",
+      "text": "Select a folder and press {files_open}. Press {files_parent} to go up."
+    },
+    {
+      "title": "Compare the lists",
+      "target": "files-side",
+      "page": "files",
+      "wait": "side",
+      "text": "Click the other side or press {files_other_side}."
+    },
+    {
+      "title": "Adjust the divider",
+      "target": "files-side",
+      "page": "files",
+      "text": "Drag the divider or press {files_widen} or {files_narrow} to move it.",
+      "if": "wide"
+    }
+  ],
+  "needs": "daemon"
+}

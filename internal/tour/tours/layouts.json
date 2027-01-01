@@ -1,0 +1,50 @@
+{
+  "id": "layouts",
+  "title": "Choose a layout",
+  "about": "Try master-stack, scrolling and split layouts",
+  "note": "It takes less than one minute.",
+  "order": 11,
+  "steps": [
+    {
+      "title": "Master and stack",
+      "target": "title",
+      "wait": "master-stack",
+      "around": true,
+      "text": "Press {command_palette}. Choose `Layout: master-stack`. One large pane sits on the left. The other panes stack on the right."
+    },
+    {
+      "title": "Change the master",
+      "target": "title",
+      "around": true,
+      "text": "Press {swap_with_master} on another pane to exchange it with the master pane."
+    },
+    {
+      "title": "Scroll across panes",
+      "target": "title",
+      "wait": "scrolling",
+      "around": true,
+      "text": "Press {command_palette}. Choose `Layout: scrolling`. Each new pane adds a column. The view follows the active column."
+    },
+    {
+      "title": "Size a column",
+      "target": "title",
+      "wait": "resize",
+      "around": true,
+      "text": "Press {resize_width_60} to request 60 percent of the width. You can also drag a divider."
+    },
+    {
+      "title": "Return to splits",
+      "target": "title",
+      "wait": "bsp",
+      "around": true,
+      "text": "Press {command_palette}. Choose `Layout: BSP tiling` to arrange panes in pairs of sections."
+    },
+    {
+      "title": "Balance the splits",
+      "target": "title",
+      "around": true,
+      "text": "Press {equalize_splits} to give each side of a split the same space."
+    }
+  ],
+  "needs": "panes"
+}

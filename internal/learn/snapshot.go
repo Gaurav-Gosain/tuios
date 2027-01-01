@@ -401,10 +401,10 @@ func diff(prev, now Snapshot) []Event {
 	var out []Event
 	add := func(typ, windowID string, data map[string]any) { appendEvent(&out, typ, windowID, data) }
 	if prev.Mode != now.Mode {
-		add(EventMode, "", map[string]any{"from": prev.Mode, "to": now.Mode})
+		add(EventMode, "", changeData(prev.Mode, now.Mode))
 	}
 	if prev.Prefix != now.Prefix {
-		add(EventPrefix, "", map[string]any{"from": prev.Prefix, "to": now.Prefix})
+		add(EventPrefix, "", changeData(prev.Prefix, now.Prefix))
 	}
 
 	for _, w := range now.Windows {
@@ -450,39 +450,39 @@ func diff(prev, now Snapshot) []Event {
 	}
 
 	if prev.Workspace != now.Workspace {
-		add(EventWorkspace, "", map[string]any{"from": prev.Workspace, "to": now.Workspace})
+		add(EventWorkspace, "", changeData(prev.Workspace, now.Workspace))
 	}
 	if prev.Tiling != now.Tiling {
-		add(EventTiling, "", map[string]any{"from": prev.Tiling, "to": now.Tiling})
+		add(EventTiling, "", changeData(prev.Tiling, now.Tiling))
 	}
 	if prev.Layout != now.Layout {
-		add(EventLayout, "", map[string]any{"from": prev.Layout, "to": now.Layout})
+		add(EventLayout, "", changeData(prev.Layout, now.Layout))
 	}
 	if prev.Theme != now.Theme {
-		add(EventTheme, "", map[string]any{"from": prev.Theme, "to": now.Theme})
+		add(EventTheme, "", changeData(prev.Theme, now.Theme))
 	}
 	if prev.Glyphs != now.Glyphs {
-		add(EventSetting, "", map[string]any{"name": SettingGlyphs, "from": prev.Glyphs, "to": now.Glyphs})
+		add(EventSetting, "", settingData(SettingGlyphs, prev.Glyphs, now.Glyphs))
 	}
 	if prev.Border != now.Border {
-		add(EventSetting, "", map[string]any{"name": SettingBorderStyle, "from": prev.Border, "to": now.Border})
+		add(EventSetting, "", settingData(SettingBorderStyle, prev.Border, now.Border))
 	}
 	if prev.ShowKeys != now.ShowKeys {
-		add(EventSetting, "", map[string]any{"name": SettingShowKeys, "from": strconv.FormatBool(prev.ShowKeys), "to": strconv.FormatBool(now.ShowKeys)})
+		add(EventSetting, "", settingData(SettingShowKeys, strconv.FormatBool(prev.ShowKeys), strconv.FormatBool(now.ShowKeys)))
 	}
 	for i, path := range lookPaths {
 		if prev.Looks[i] != now.Looks[i] {
-			add(EventSetting, "", map[string]any{"name": path, "from": prev.Looks[i], "to": now.Looks[i]})
+			add(EventSetting, "", settingData(path, prev.Looks[i], now.Looks[i]))
 		}
 	}
 	if prev.ThemeEdited != now.ThemeEdited {
 		add(EventThemeEdit, "", map[string]any{"changed": now.ThemeEdited})
 	}
 	if prev.Keys != now.Keys {
-		add(EventKeys, "", map[string]any{"from": prev.Keys.toMap(), "to": now.Keys.toMap()})
+		add(EventKeys, "", changeData(prev.Keys.toMap(), now.Keys.toMap()))
 	}
 	if prev.PiP != now.PiP {
-		add(EventPiP, now.PiP, map[string]any{"from": prev.PiP, "to": now.PiP})
+		add(EventPiP, now.PiP, changeData(prev.PiP, now.PiP))
 	}
 	if prev.Agents.Selected != now.Agents.Selected {
 		w, _ := now.window(now.Agents.Selected)
@@ -492,10 +492,10 @@ func diff(prev, now Snapshot) []Event {
 		})
 	}
 	if prev.Agents.Tab != now.Agents.Tab {
-		add(EventAgentsTab, "", map[string]any{"from": prev.Agents.Tab, "to": now.Agents.Tab})
+		add(EventAgentsTab, "", changeData(prev.Agents.Tab, now.Agents.Tab))
 	}
 	if prev.Files != now.Files {
-		add(EventFiles, "", map[string]any{"from": prev.Files.toMap(), "to": now.Files.toMap()})
+		add(EventFiles, "", changeData(prev.Files.toMap(), now.Files.toMap()))
 	}
 	if prev.Overlays[OverlayReview] && now.Overlays[OverlayReview] && prev.Review != now.Review {
 		data := now.Review.toMap()
@@ -555,4 +555,12 @@ func moves(rest, now Snapshot) []Event {
 //go:noinline
 func appendEvent(out *[]Event, typ, windowID string, data map[string]any) {
 	*out = append(*out, Event{Type: typ, WindowID: windowID, Data: data})
+}
+
+func changeData(from, to any) map[string]any {
+	return map[string]any{"from": from, "to": to}
+}
+
+func settingData(name, from, to string) map[string]any {
+	return map[string]any{"name": name, "from": from, "to": to}
 }

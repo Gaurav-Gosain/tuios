@@ -59,7 +59,7 @@ func TestPaletteSettingRowsStayOutOfTheWay(t *testing.T) {
 	for _, it := range got {
 		if it.Setting {
 			seen = true
-		} else if seen {
+		} else if seen && it.tour == 0 {
 			t.Fatalf("command %q ranks below a setting row", it.Name)
 		}
 	}

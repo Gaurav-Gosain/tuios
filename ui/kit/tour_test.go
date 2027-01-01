@@ -390,3 +390,31 @@ func TestTourPanel(t *testing.T) {
 		}
 	}
 }
+
+func TestTourCornerLeavesFocusVisible(t *testing.T) {
+	for _, size := range [][2]int{{80, 24}, {120, 34}} {
+		f := overlayFrame(token.TrueColor)
+		f.Motion = motion.Off
+		f.Buf.Resize(size[0], size[1])
+		for _, x := range []int{1, size[0] - 2} {
+			for _, y := range []int{1, size[1] - 2} {
+				tr := newTour()
+				tr.Go(1)
+				s := &tr.Steps[1]
+				s.Target = f.Rect()
+				s.Focus = cell.Rect{X: x, Y: y, W: 1, H: 1}
+				drawTour(f, tr, t0.Add(time.Second))
+				card := tr.Rect()
+				if (card.X < size[0]/2) == (x < size[0]/2) || (card.Y < size[1]/2) == (y < size[1]/2) {
+					t.Errorf("card %v, focus %v", card, s.Focus)
+				}
+				lit := tr.lit.to.Intersect(s.Target)
+				ex, ey := tr.edge(f)
+				obscured := lit.Intersect(cell.Rect{X: card.X - ex, Y: card.Y - ey, W: card.W + 2*ex, H: card.H + 2*ey})
+				if 5*(lit.W*lit.H-obscured.W*obscured.H) < 3*s.Target.W*s.Target.H {
+					t.Errorf("light %v card %v", lit, card)
+				}
+			}
+		}
+	}
+}

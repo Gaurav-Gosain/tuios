@@ -71,7 +71,7 @@ func Reset() error { return resetProgress(ProgressPath()) }
 
 // List writes the tracks the tutor offers.
 func List(w io.Writer) error {
-	f, err := lessons.Load()
+	f, err := lessons.LoadTerminal()
 	if err != nil {
 		return err
 	}
@@ -93,7 +93,7 @@ func Run(opts Options) error {
 	if !term.IsTerminal(os.Stdin.Fd()) || !term.IsTerminal(os.Stdout.Fd()) {
 		return errors.New("tuios tutor needs a terminal. Run it in a terminal window, not in a pipe")
 	}
-	file, err := lessons.Load()
+	file, err := lessons.LoadTerminal()
 	if err != nil {
 		return err
 	}
@@ -163,7 +163,7 @@ func Run(opts Options) error {
 	if store.loadErr != nil {
 		m.saveErr = "The tutor cannot save progress. Check " + progressPath + "."
 	}
-	m.lessons = learn.NewLessons(lessons.SurfaceTerminal, learn.LessonHooks{
+	m.lessons = learn.NewLessons(lessons.SurfaceTerminal, func() (*lessons.File, error) { return file, nil }, learn.LessonHooks{
 		Emit:  queue.push,
 		Send:  func(msg tea.Msg) { prog.Send(msg) },
 		Input: func(s string) { in.inject([]byte(s)) },

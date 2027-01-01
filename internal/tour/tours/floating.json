@@ -1,0 +1,54 @@
+{
+  "id": "floating",
+  "title": "Floating panes and scratch",
+  "about": "Float, resize, move, pin and tile a pane",
+  "note": "It takes less than one minute.",
+  "order": 12,
+  "steps": [
+    {
+      "title": "Float this pane",
+      "target": "title",
+      "wait": "float",
+      "around": true,
+      "text": "Press {window_prefix_float} or choose `Toggle floating` in the command palette."
+    },
+    {
+      "title": "Make room to move",
+      "target": "title",
+      "wait": "resize",
+      "around": true,
+      "text": "Drag a side of the pane inward or press {resize_master_shrink}."
+    },
+    {
+      "title": "Move the pane",
+      "target": "title",
+      "wait": "move",
+      "around": true,
+      "text": "Drag the title or press {nudge_window_right} to move the pane to the right."
+    },
+    {
+      "title": "Pin a view",
+      "target": "title",
+      "wait": "pin",
+      "around": true,
+      "text": "Press {command_palette}. Choose `Picture in picture`. Focus another pane to see the pinned pane in a corner.",
+      "if": "unpinned"
+    },
+    {
+      "title": "Tile this pane",
+      "target": "title",
+      "wait": "tile",
+      "around": true,
+      "text": "Focus the floating pane. Press {window_prefix_float} or choose `Toggle floating` to return it to the layout."
+    },
+    {
+      "title": "Open the scratch pane",
+      "target": "title",
+      "wait": "scratch",
+      "hold_ms": 1600,
+      "around": true,
+      "text": "Press {toggle_scratch} or choose `Scratch` in the command palette. The same command hides the pane. It keeps running for next time."
+    }
+  ],
+  "needs": "tile"
+}

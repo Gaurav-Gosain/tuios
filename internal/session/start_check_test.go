@@ -321,7 +321,7 @@ func TestAHostedPaneIsHeldToTheAgentThatOpenedIt(t *testing.T) {
 // nothing else in the daemon opens a pane with one.
 func TestAPaneOpensInOnePlace(t *testing.T) {
 	allowed := map[string][]string{
-		"AddDaemonWindowWith": {"startWindow", "AddDaemonWindow"},
+		"AddDaemonWindowWith": {"startWindow", "AddDaemonWindow", "openPracticePane"},
 		"AddDaemonWindow":     nil,
 		"registerHostedPane":  {"verbOpenPane"},
 	}

@@ -105,6 +105,9 @@ const list = document.getElementById('steps');
 // the lesson engine in tuios: the page draws the lesson.* events and sends
 // tuios.lesson commands. smoke-lessons.mjs drives it.
 const trackId = new URLSearchParams(location.search).get('track');
+const tourId = !trackId && new URLSearchParams(location.search).get('tour');
+let waitingForPanes = false;
+if (tourId) steps.length = 0;
 const card = { step: null, pressed: 0, level: 0, results: [] };
 function renderCard() {
   const s = card.step;
@@ -167,7 +170,15 @@ function onEvent(e) {
     onLessonEvent(e);
     return;
   }
-  if (trackId) return;
+  if (tourId && waitingForPanes && e.type === 'window.open') {
+    if (tourId === 'sidebar' && e.state.totalWindows === 1) {
+      tuios.command('newWindow');
+    } else {
+      waitingForPanes = false;
+      tuios.command('tour', tourId);
+    }
+  }
+  if (trackId || tourId) return;
   if (current < steps.length && steps[current].done(e)) {
     current++;
     renderSteps();
@@ -335,6 +346,11 @@ function softwareWebgl() {
           if (trackId) {
             const err = api.lesson('start', trackId);
             if (err) console.error(err);
+          } else if (tourId === 'start') {
+            api.command('tour', tourId);
+          } else if (tourId) {
+            waitingForPanes = true;
+            api.command('newWindow');
           }
         }));
       }

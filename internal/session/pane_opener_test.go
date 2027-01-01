@@ -97,7 +97,7 @@ func TestEveryNewPaneSaysWhoOpenedIt(t *testing.T) {
 // of who opened it.
 func TestEveryPaneStartsInOnePlace(t *testing.T) {
 	calls := regexp.MustCompile(`\.(AddDaemonWindow(With)?|CreatePTY)\(`)
-	allowed := []string{"pane_opener.go", "session_ops.go", "daemon_handlers.go"}
+	allowed := []string{"pane_opener.go", "session_ops.go", "daemon_handlers.go", "practice.go"}
 	files, err := filepath.Glob("*.go")
 	if err != nil {
 		t.Fatal(err)

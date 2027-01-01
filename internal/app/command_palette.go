@@ -458,7 +458,7 @@ func FilterCommandPalette(items []CommandPaletteItem, query string) []CommandPal
 	}
 	out := matchPaletteItems(commands, query)
 	if strings.TrimSpace(query) == "" || len(settings) == 0 {
-		return out
+		return toursLast(out, query)
 	}
 	var m fuzzy.Matcher
 	for _, h := range m.FilterIndex(query, len(settings), func(i int) string { return paletteSettingPrefix + settings[i].Name }) {
@@ -470,6 +470,14 @@ func FilterCommandPalette(items []CommandPaletteItem, query string) []CommandPal
 			}
 		}
 		out = append(out, item)
+	}
+	return toursLast(out, query)
+}
+
+func toursLast(out []CommandPaletteItem, query string) []CommandPaletteItem {
+	word, _, _ := strings.Cut(strings.ToLower(strings.TrimSpace(query)), " ")
+	if len(word) < 3 || !strings.Contains(strings.ToLower(tourPalettePrefix+tourPaletteWords+"advanced"), word) {
+		slices.SortStableFunc(out, func(a, b CommandPaletteItem) int { return min(a.tour, 1) - min(b.tour, 1) })
 	}
 	return out
 }

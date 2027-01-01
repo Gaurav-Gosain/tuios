@@ -9,8 +9,7 @@
   "steps": [
     {
       "title": "Your session",
-      "target": "sidebar",
-      "around": true,
+      "target": "rail-sessions",
       "text": "A session keeps your workspaces and panes. It goes on when you close the terminal."
     },
     {
@@ -24,7 +23,7 @@
       "title": "Go to a session",
       "target": "panel",
       "page": "sessions",
-      "wait": "chosen",
+      "wait": "picked",
       "text": "Choose a session and press `Enter`. Type a new name to make a new session."
     },
     {

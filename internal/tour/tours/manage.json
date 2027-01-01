@@ -1,0 +1,46 @@
+{
+  "id": "manage",
+  "title": "Manage sessions",
+  "about": "Create, rename, move, detach and restore",
+  "note": "It takes less than one minute.",
+  "order": 14,
+  "steps": [
+    {
+      "title": "Create a session",
+      "target": "",
+      "wait": "create",
+      "text": "The dot marks your session. Choose Create to add `draft` to the practice list. The command is `tuios new draft`."
+    },
+    {
+      "title": "Rename a session",
+      "target": "",
+      "wait": "rename",
+      "text": "Choose Rename to change `draft` to `review`. The command is `tuios rename-session draft review`."
+    },
+    {
+      "title": "Move one pane",
+      "target": "",
+      "wait": "move",
+      "text": "Choose Move to send the `build` pane from `work` to `review`. The program keeps running. Use `tuios move-window` with `-s work -w build` and `--to-session review`."
+    },
+    {
+      "title": "Detach from a session",
+      "target": "",
+      "wait": "detach",
+      "text": "You are in `review`. Choose Detach to leave the session. The pane keeps running. In your session, press {prefix_detach}."
+    },
+    {
+      "title": "Restore a session",
+      "target": "",
+      "wait": "restore",
+      "text": "Choose Restore to return to `review`. The dot comes back. The command is `tuios attach review`."
+    },
+    {
+      "title": "Close a session",
+      "target": "",
+      "wait": "close",
+      "text": "Choose Close to remove both practice sessions. In your session, save your work first. Then press {prefix_close_session}."
+    }
+  ],
+  "needs": "daemon"
+}

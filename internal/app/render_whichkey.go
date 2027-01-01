@@ -512,6 +512,9 @@ func (m *OS) renderWhichKey() (string, int, int) {
 	} else if m.GetRenderHeight() > 0 {
 		maxRows = 1
 	}
+	if m.TourOpen() && m.tour.steps[m.tour.at].Wait == "menu" {
+		maxRows = max(1, maxRows-6)
+	}
 	cols, more := m.whichKeyLayout(title, groups, maxRows)
 	room := m.ViewUsableHeight()
 

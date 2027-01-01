@@ -1,0 +1,42 @@
+{
+  "id": "appearance",
+  "title": "Settings and looks",
+  "about": "Explore settings, keys, themes and looks",
+  "note": "It takes less than one minute.",
+  "order": 17,
+  "steps": [
+    {
+      "title": "Browse settings",
+      "target": "",
+      "wait": "settings",
+      "hold_ms": 2000,
+      "text": "Press {open_settings} or choose `Settings` in the command palette."
+    },
+    {
+      "title": "Find a setting",
+      "target": "",
+      "wait": "settings",
+      "hold_ms": 1700,
+      "text": "Press {command_palette}. Type `Settings: ` and part of a setting name. Select a row to open it."
+    },
+    {
+      "title": "Inspect the keys",
+      "target": "",
+      "wait": "keys",
+      "hold_ms": 2100,
+      "text": "Press {prefix_keybinds} to open the list of keys."
+    },
+    {
+      "title": "Preview a theme",
+      "target": "",
+      "wait": "theme",
+      "hold_ms": 4200,
+      "text": "Press {command_palette}. Choose `Theme picker`. Type to filter the list. Move through the list to preview the colours."
+    },
+    {
+      "title": "Choose a look",
+      "target": "",
+      "text": "Press {command_palette}. Choose `Choose a look` to open a gallery in a new pane. A look includes borders and a dock."
+    }
+  ]
+}

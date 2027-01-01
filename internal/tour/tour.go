@@ -18,7 +18,7 @@ import (
 //go:embed tours.tar.bz2
 var archive []byte
 
-// Tour is one walk over the screen, at most six steps long.
+// Tour is one walk over the screen, at most seven steps long.
 type Tour struct {
 	ID    string `json:"id"`
 	Title string `json:"title"`
@@ -96,6 +96,9 @@ func parse(files map[string][]byte) []*Tour {
 func (t *Tour) before(o *Tour) bool {
 	return t.Order < o.Order || t.Order == o.Order && t.ID+t.Version < o.ID+o.Version
 }
+
+// Advanced reports whether this tour belongs in the second group.
+func (t *Tour) Advanced() bool { return t.Order >= 10 }
 
 // All is every tour of the list, in order. The caller must not change them.
 func All() []*Tour {

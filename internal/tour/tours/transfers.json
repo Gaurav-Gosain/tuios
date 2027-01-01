@@ -1,0 +1,43 @@
+{
+  "id": "transfers",
+  "title": "Track file copies",
+  "about": "Mark files, copy them and check progress",
+  "note": "It takes less than one minute.",
+  "order": 20,
+  "steps": [
+    {
+      "title": "Choose the destination",
+      "target": "files-side",
+      "page": "files",
+      "wait": "two",
+      "text": "Press {files_two_sides} or click `two sides`. Open the destination folder on the second side."
+    },
+    {
+      "title": "Return to the source",
+      "target": "files-side",
+      "page": "files",
+      "wait": "side",
+      "text": "Click the first side or press {files_other_side}."
+    },
+    {
+      "title": "Choose files",
+      "target": "files-side",
+      "page": "files",
+      "text": "Click `mark` or press {files_mark} for each file. Press {files_copy} to copy the marked files."
+    },
+    {
+      "title": "Check progress",
+      "target": "",
+      "wait": "copies",
+      "hold_ms": 1800,
+      "text": "Press {prefix_transfers} to see copies that continue after you close Files."
+    },
+    {
+      "title": "Resume a copy",
+      "target": "panel",
+      "page": "copies",
+      "text": "Press {transfers_pause} to pause or continue a copy. Press {transfers_retry} to retry a failed copy."
+    }
+  ],
+  "needs": "daemon"
+}

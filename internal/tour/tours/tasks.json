@@ -1,0 +1,36 @@
+{
+  "id": "tasks",
+  "title": "The task board",
+  "about": "Find tasks and change the board layout",
+  "note": "It takes less than one minute.",
+  "order": 21,
+  "steps": [
+    {
+      "title": "Open the agents page",
+      "target": "title",
+      "wait": "agents",
+      "around": true,
+      "text": "Press {prefix_inbox} to see the agents."
+    },
+    {
+      "title": "See the tasks",
+      "target": "agents-list",
+      "page": "agents",
+      "wait": "board",
+      "text": "Press {inbox_board} to open the task board."
+    },
+    {
+      "title": "Change the layout",
+      "target": "",
+      "page": "agents",
+      "text": "Press {inbox_board_layout} to switch between columns and a list."
+    },
+    {
+      "title": "Return to the agents",
+      "target": "",
+      "page": "agents",
+      "text": "Press {inbox_board} to see the agents again. Press {inbox_map} to see who started each agent."
+    }
+  ],
+  "needs": "agents"
+}

@@ -38,6 +38,7 @@ func (p *paneLifetime) lockForUpgrade() bool {
 // Manager manages all persistent sessions for a user.
 // It handles session creation, lookup, and lifecycle management.
 type Manager struct {
+	practice bool
 	mu       sync.RWMutex
 	sessions map[string]*Session
 	byID     map[string]*Session
@@ -444,6 +445,7 @@ func (m *Manager) CreateSession(name string, cfg *SessionConfig, width, height i
 	if cfg.grants == nil {
 		cfg.grants = m.grants
 	}
+	cfg.practice = m.practice
 	cfg.paneLife = &m.paneLife
 	if cfg.warm == nil {
 		cfg.warm = m.warm
@@ -550,10 +552,12 @@ func (m *Manager) renameSessionIf(old, newName, id string) (*Session, error) {
 	sess.persistMu.Lock()
 	defer sess.persistMu.Unlock()
 
-	if path, err := getResurrectionPath(newName); err != nil {
-		return nil, err
-	} else if _, err := os.Stat(path); err == nil && m.GetSession(newName) == nil {
-		return nil, errfmt.Errorf("a saved session is named '%s'. Restore it with 'tuios resurrect %s', or pick another name", newName, newName)
+	if !m.practice {
+		if path, err := getResurrectionPath(newName); err != nil {
+			return nil, err
+		} else if _, err := os.Stat(path); err == nil && m.GetSession(newName) == nil {
+			return nil, errfmt.Errorf("a saved session is named '%s'. Restore it with 'tuios resurrect %s', or pick another name", newName, newName)
+		}
 	}
 
 	m.mu.Lock()
@@ -599,13 +603,15 @@ func (m *Manager) renameSessionIf(old, newName, id string) (*Session, error) {
 		s.renameStartedBy(old, newName)
 	}
 
-	if st := sess.ResurrectionState(); st != nil {
-		if err := SaveSessionForResurrection(st); err != nil {
-			LogError("Resurrection save for renamed session %q failed: %v", newName, err)
+	if !m.practice {
+		if st := sess.ResurrectionState(); st != nil {
+			if err := SaveSessionForResurrection(st); err != nil {
+				LogError("Resurrection save for renamed session %q failed: %v", newName, err)
+			}
 		}
+		moveHistory(old, newName)
+		RemoveResurrectionState(old)
 	}
-	moveHistory(old, newName)
-	RemoveResurrectionState(old)
 	m.rights.bump()
 	return sess, nil
 }
@@ -655,7 +661,9 @@ func (m *Manager) deleteSessionIf(name, id string) error {
 
 	session.discardHistory.Store(true)
 	session.Stop()
-	RemoveResurrectionState(name)
+	if !m.practice {
+		RemoveResurrectionState(name)
+	}
 	return nil
 }
 

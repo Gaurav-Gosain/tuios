@@ -38,6 +38,7 @@ const (
 	tourIDBack
 	tourIDSkip
 	tourIDAction
+	tourIDTry
 	tourIDDot
 )
 
@@ -54,6 +55,8 @@ type TourStep struct {
 	// as the title of a pane, stays. Set it before each Draw, so the light
 	// follows a part that moves. An empty Target puts the card in the middle.
 	Target cell.Rect
+	// Focus marks where the person acts when the target fills the screen.
+	Focus cell.Rect
 	// Around puts the border around Target instead of on it, for a part with
 	// no border of its own, such as a button or a bar.
 	Around bool
@@ -70,6 +73,10 @@ type TourStep struct {
 	Hold time.Duration
 	// Action is the label of one more button, and ActionKey its key.
 	Action, ActionKey string
+	// Try is a mouse button for the action the step waits for.
+	Try string
+	// Required makes Action the only way to complete this step. Esc still exits.
+	Required bool
 }
 
 // Tour shows a person around the screen they look at. The screen stays and
@@ -193,11 +200,16 @@ func (t *Tour) Update(ev ui.Event) ui.Action {
 		switch {
 		case ev.Is("esc"):
 			return ui.Action{Kind: ui.Dismiss}
+		case s.Required:
+			if t.Waits() && ev.Is(s.ActionKey) {
+				return ui.Action{Kind: ui.Activate, Index: t.At, Text: s.Action}
+			}
+			return ui.Action{Kind: ui.Handled}
 		case ev.Is("enter", "right", "tab"):
 			return t.next()
 		case ev.Is("left", "shift+tab"):
 			return t.back()
-		case s.Action != "" && ev.Is(s.ActionKey):
+		case s.ActionKey != "" && s.Action != "" && ev.Is(s.ActionKey):
 			return ui.Action{Kind: ui.Activate, Index: t.At, Text: s.Action}
 		}
 		return rest
@@ -220,6 +232,8 @@ func (t *Tour) mouse(m ui.Mouse, s *TourStep, rest ui.Action) ui.Action {
 				return t.back()
 			case tourIDSkip:
 				return ui.Action{Kind: ui.Dismiss}
+			case tourIDTry:
+				return ui.Action{Kind: ui.Activate, Index: t.At, Text: s.Try}
 			case tourIDAction:
 				return ui.Action{Kind: ui.Activate, Index: t.At, Text: s.Action}
 			}
@@ -394,8 +408,36 @@ func (t *Tour) fit(f *ui.Frame, screen cell.Rect) cell.Rect {
 	if gap > 0 {
 		return t.edgeStrip(f, screen, ex, ey)
 	}
-	h = t.wrap(f, w-6) + 5
-	return cell.Rect{X: into(at.X+(at.W-w)/2, w, screen.X+ex, screen.W-2*ex), Y: max(at.Y+at.H-h-ey-2, screen.Y+ey), W: w, H: h}
+	t.strip = true
+	var best cell.Rect
+	var covered, size, distance int
+	focus := t.step().Focus.Intersect(at)
+	if focus.Empty() {
+		focus = cell.Rect{X: at.X, Y: at.Y, W: at.W, H: 1}
+	}
+	for w = max(tourMinW+2, ui.Width(t.step().Title)+16); w <= min(tourStripMax, screen.W-2*ex); w++ {
+		h = t.wrap(f, w-4) + 2
+		if h+2*ey > screen.H {
+			continue
+		}
+		for _, y := range [2]int{screen.Y + screen.H - h - ey, screen.Y + ey} {
+			for _, x := range [2]int{screen.X + screen.W - w - ex, screen.X + ex} {
+				r := cell.Rect{X: x - ex, Y: y - ey, W: w + 2*ex, H: h + 2*ey}
+				o := r.Intersect(at)
+				dx, dy := 2*(x-focus.X)+w-focus.W, 2*(y-focus.Y)+h-focus.H
+				overlap, area, away := max(0, o.W)*max(0, o.H), r.W*r.H, max(dx, -dx)+2*max(dy, -dy)
+				if best.Empty() || overlap < covered || overlap == covered && (area < size || area == size && away > distance) {
+					covered, size, distance = overlap, area, away
+					best = cell.Rect{X: x, Y: y, W: w, H: h}
+				}
+			}
+		}
+	}
+	if best.Empty() {
+		return t.edgeStrip(f, screen, ex, ey)
+	}
+	t.textW = best.W - 4
+	return best
 }
 
 func into(x, w, from, room int) int { return max(min(x, from+room-w), from) }
@@ -555,7 +597,7 @@ func (t *Tour) drawCard(f *ui.Frame, r cell.Rect, s *TourStep) {
 	}
 	x, right := r.X+pad, r.X+r.W-pad
 	sx := right + 2
-	if t.At < len(t.Steps)-1 {
+	if t.At < len(t.Steps)-1 || s.Required {
 		sx = t.skip(f, right, y)
 	}
 	f.TextCut(x, y, s.Title, f.Style(tourTitle, 0), sx-x-2)
@@ -598,17 +640,24 @@ func (t *Tour) footer(f *ui.Frame, x, right, y int, s *TourStep) {
 	if tourPlain(f) {
 		on, off, enter, left = '*', 'o', "", ""
 	}
+	spacing := 2
+	if s.Try != "" && (right-x < 39 || s.Action != "") {
+		spacing = 1
+	}
 	for i := range t.Steps {
 		c, st := off, tourOff
 		if i == t.At {
 			c, st = on, tourOn
 		}
-		at := cell.Rect{X: x + 2*i, Y: y, W: 1, H: 1}
+		at := cell.Rect{X: x + spacing*i, Y: y, W: 1, H: 1}
 		f.Set(at.X, y, c, f.Style(st, 0))
+		if s.Required {
+			continue
+		}
 		t.dots = append(t.dots, at)
 		f.Region(hit.Region{Rect: at, ID: t.ID.Sub(tourIDDot + i), Kind: hit.Button, Cursor: hit.CursorPointer, Index: tourIDDot + i})
 	}
-	floor := x + 2*len(t.Steps) + 1
+	floor := x + spacing*len(t.Steps) + 1
 	if !t.did.IsZero() {
 		f.TextR(right, y, "Done", f.Style(tourDid, 0))
 		mark := '✓'
@@ -635,6 +684,10 @@ func (t *Tour) footer(f *ui.Frame, x, right, y int, s *TourStep) {
 		t.hot(f, i, cell.Rect{X: right - w, Y: y, W: w, H: 1})
 		right -= w + 1
 	}
+	if s.Required {
+		put(tourIDAction, s.ActionKey, s.Action, Primary)
+		return
+	}
 	label, kind := "Next", Primary
 	if t.At == len(t.Steps)-1 {
 		label = "Done"
@@ -642,7 +695,13 @@ func (t *Tour) footer(f *ui.Frame, x, right, y int, s *TourStep) {
 	if s.Wait {
 		kind = Secondary
 	}
+	if s.Try != "" && s.Action != "" {
+		enter = ""
+	}
 	put(tourIDNext, enter, label, kind)
+	if s.Try != "" {
+		put(tourIDTry, "", s.Try, Secondary)
+	}
 	if s.Action != "" {
 		put(tourIDAction, s.ActionKey, s.Action, Secondary)
 	}

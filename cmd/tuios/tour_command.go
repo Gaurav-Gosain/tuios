@@ -71,7 +71,7 @@ func shownTours(result *session.CommandResultPayload) []*tour.Tour {
 	shown := strings.Fields(ids)
 	var out []*tour.Tour
 	for _, t := range tour.All() {
-		here := t.Needs != "agents"
+		here := len(shown) == 0 && t.Needs != "agents"
 		for _, id := range shown {
 			here = here || id == t.ID
 		}
@@ -83,7 +83,12 @@ func shownTours(result *session.CommandResultPayload) []*tour.Tour {
 }
 
 func listTours(w io.Writer, result *session.CommandResultPayload) {
+	advanced := false
 	for _, t := range shownTours(result) {
+		if t.Advanced() && !advanced {
+			_, _ = fmt.Fprintln(w, "\nAdvanced tours")
+			advanced = true
+		}
 		_, _ = fmt.Fprintf(w, "%-12s%s\n", t.ID, t.About)
 	}
 	_, _ = fmt.Fprintln(w, "\nStart one with tuios tour NAME.")

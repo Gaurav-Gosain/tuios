@@ -50,17 +50,13 @@ func TestToursAreShort(t *testing.T) {
 			t.Errorf("tour %q needs an id of its own, a title and one line about it", tr.ID)
 		}
 		seen[tr.ID] = true
-		most := 6
+		most := 7
 		if tr.Version != "" {
 			most = 5
 		}
-		always, either := 0, map[string]int{}
+		either := map[string]int{}
 		for _, s := range tr.Steps {
-			if s.If == "" {
-				always++
-			} else {
-				either[s.If]++
-			}
+			either[s.If]++
 			if s.Title == "" || s.Text == "" {
 				t.Errorf("%s: a step has no title or no text", tr.ID)
 			}
@@ -73,7 +69,7 @@ func TestToursAreShort(t *testing.T) {
 				}
 			}
 		}
-		n := always + max(either["panes"], either["no-panes"]) + max(either["tiled"], either["floating"]) + either["menu"]
+		n := len(tr.Steps) - min(either["panes"], either["no-panes"]) - min(either["tiled"], either["floating"])
 		if n > most {
 			t.Errorf("%s has %d steps, and %d is the most", tr.ID, n, most)
 		}
