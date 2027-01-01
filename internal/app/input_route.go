@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bytes"
 	"errors"
 	"slices"
 	"sync"
@@ -60,7 +61,9 @@ func (u *unsentInput) keep(ptyID string, data []byte, lost bool) (kept bool, err
 		u.Since = time.Now()
 	}
 	u.size += len(data)
-	if n := len(u.Pieces); n > 0 && u.Pieces[n-1].PTY == ptyID {
+	const pasteStart = "\x1b[200~"
+	if n := len(u.Pieces); n > 0 && u.Pieces[n-1].PTY == ptyID &&
+		!bytes.HasPrefix(data, []byte(pasteStart)) && !bytes.HasPrefix(u.Pieces[n-1].Data, []byte(pasteStart)) {
 		u.Pieces[n-1].Data = append(u.Pieces[n-1].Data, data...)
 	} else {
 		u.Pieces = append(u.Pieces, unsentPiece{PTY: ptyID, Data: slices.Clone(data)})

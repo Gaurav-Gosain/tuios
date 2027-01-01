@@ -239,3 +239,16 @@ func TestLinkOpeningInput(t *testing.T) {
 		t.Fatal("input order")
 	}
 }
+
+func TestReconnectKeepsPasteSeparateFromEnter(t *testing.T) {
+	var u unsentInput
+	u.hold(nil, false)
+	for _, frame := range []string{"\x1b[200~build\x1b[201~", "\r"} {
+		if kept, err := u.keep("pane", []byte(frame), false); !kept || err != nil {
+			t.Fatalf("Could not keep input: %v", err)
+		}
+	}
+	if len(u.Pieces) != 2 || string(u.Pieces[1].Data) != "\r" {
+		t.Fatalf("Expected two separate frames, got %q", u.Pieces)
+	}
+}
