@@ -52,6 +52,11 @@ type DaemonHandshake struct {
 	// Upgrade is the live upgrade that started this image, nil for a daemon
 	// that no live upgrade started.
 	Upgrade *DaemonUpgrade `json:"upgrade"`
+	// LinkAllow is what the daemon lets a connection of a host link do, and
+	// LinkTable the config table that says so. LinkAllow is nil on a connection
+	// that no host link carries, and from a daemon of before it was sent.
+	LinkAllow *[]string `json:"link_allow"`
+	LinkTable string    `json:"link_table"`
 }
 
 // DaemonUpgrade is what a daemon says about the live upgrade that started it.

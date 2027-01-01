@@ -40,18 +40,22 @@ func byLink(t dc.Transport) bool {
 }
 
 func toldRights(r *dc.Remote) (phone.Rights, bool) {
-	var out struct {
-		Allow *[]string `json:"link_allow"`
-		Table string    `json:"link_table"`
+	var out dc.DaemonHandshake
+	if err := r.Call("hello", map[string]any{"client": "tuios-mobile", "version": appVersion}, &out); err != nil {
+		return phone.Rights{}, false
 	}
-	if err := r.Call("hello", map[string]any{"client": "tuios-mobile", "version": appVersion}, &out); err != nil || out.Allow == nil {
+	return rightsIn(&out)
+}
+
+func rightsIn(d *dc.DaemonHandshake) (phone.Rights, bool) {
+	if d == nil || d.LinkAllow == nil {
 		return phone.Rights{}, false
 	}
 	may := map[string]bool{}
 	for _, name := range linkRights {
-		may[name] = slices.Contains(*out.Allow, name)
+		may[name] = slices.Contains(*d.LinkAllow, name)
 	}
-	return phone.Rights{May: may, Table: out.Table}, true
+	return phone.Rights{May: may, Table: d.LinkTable}, true
 }
 
 func probeRights(r *dc.Remote, old phone.Rights, names ...string) phone.Rights {
@@ -82,7 +86,7 @@ func (c *conn) firstRights(o *opened) (rest bool) {
 		return false
 	}
 	var told bool
-	if o.rights, told = toldRights(o.r); told {
+	if o.rights, told = rightsIn(o.r.Daemon()); told {
 		return false
 	}
 	o.rights = probeRights(o.r, phone.Rights{}, "write")

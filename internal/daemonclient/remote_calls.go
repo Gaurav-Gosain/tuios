@@ -94,7 +94,7 @@ func (r *Remote) give(vc *VerbClient, apart bool) string {
 		run = d.Instance
 	}
 	r.mu.Lock()
-	r.run = run
+	r.run, r.hello = run, vc.Daemon()
 	over := apart && len(r.free) >= keepFree
 	if apart && !over {
 		r.free = append(r.free, vc)

@@ -34,6 +34,7 @@ type Remote struct {
 	stale bool
 	free  []*VerbClient
 	run   string
+	hello *DaemonHandshake
 
 	conditionsRun string
 	conditions    bool
@@ -60,6 +61,14 @@ func (r *Remote) Instance() string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.run
+}
+
+// Daemon is what the daemon said about itself when the connection of the last
+// Call opened. It is nil before the first Call.
+func (r *Remote) Daemon() *DaemonHandshake {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.hello
 }
 
 const remoteDialTimeout = 20 * time.Second
