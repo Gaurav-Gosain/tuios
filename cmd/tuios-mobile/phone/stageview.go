@@ -720,15 +720,9 @@ func (p *stagePart) pane(id string, at func() arrange.Rect) {
 	}), s.Dynamic(func() s.Attr {
 		p.drag.Get()
 		if d := st.drag; d != nil && d.Live && d.Pane.ID == st.real(id) {
-			return s.ZIndex(2)
+			return s.Of(s.ZIndex(2), s.Shadow(s.BoxShadow{Y: 6, Blur: 18, Color: tone.Shadow}))
 		}
 		return s.ZIndex(0)
-	}), s.Opacity(func() float32 {
-		p.drag.Get()
-		if d := st.drag; d != nil && d.Live && d.Pane.ID == st.real(id) {
-			return 0.68
-		}
-		return 1
 	})).Children(func() {
 		ui.Show(func() bool { return !bare() }, func() {
 			ui.DynamicOn(func() string { a.on(); return st.real(id) }, func(real string) { p.title(real, at) })
@@ -900,7 +894,7 @@ func (p *stagePart) preview() {
 			ui.Animate(placeMove))
 	})
 	ui.Show(func() bool { return now.Get().name != "" }, func() {
-		column(s.Position(s.Absolute), s.ZIndex(3), s.Left(func() float32 { return max(0, now.Get().x-110) }), s.Top(func() float32 { return now.Get().y - 84 }), s.Width(220), s.Padding(10, 14), s.Gap(1), s.Radius(16), s.Background(tone.PrimBg)).IgnoreInput(true).Role(ui.RoleStatus).Children(func() {
+		column(s.Position(s.Absolute), s.ZIndex(3), s.Left(func() float32 { return max(0, min(now.Get().x-110, p.view.Get().box.W-220)) }), s.Top(func() float32 { return max(0, now.Get().y-84) }), s.Width(220), s.Padding(10, 14), s.Gap(1), s.Radius(16), s.Background(tone.PrimBg)).IgnoreInput(true).Role(ui.RoleStatus).Children(func() {
 			line(func() string { return now.Get().name }, font.Name, tone.PrimFg)
 			txt(func() string { return now.Get().words }, font.Small, tone.PrimFg).Style(s.MaxLines(2))
 		})

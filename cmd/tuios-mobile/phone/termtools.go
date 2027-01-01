@@ -258,17 +258,17 @@ func (v *paneView) selectionBar(layout *ui.Memo[selectionLayout], size toolSizes
 		bar := layout.Get().bar
 		return bar.X, bar.Y
 	})
-	part := func(label, icon string, fn func()) {
+	part := func(label, icon string, ink s.Color, fn func()) {
 		tap(label, fn).Style(s.Grow(1), s.Basis(0), s.MinWidth(touch), s.Direction(s.Horizontal), s.Gap(8), s.Radius(12), s.Align(s.Center), s.Justify(s.Center)).KeepFocus().Children(func() {
-			ui.Show(func() bool { return size.scale() < largeText && v.tools.Get().w >= 2*pasteWidth+8 }, func() { Icon(icon, 20, tone.Text2) })
-			line(label, font.Button, tone.Text)
+			ui.Show(func() bool { return size.scale() < largeText && v.tools.Get().w >= 2*pasteWidth+8 }, func() { Icon(icon, 20, ink) })
+			line(label, font.Button, ink)
 		})
 	}
 	row(place, bubbleStyle, s.Align(s.Stretch), s.Height(size.high), s.Overflow(s.Clip), s.Width(func() float32 { return layout.Get().bar.W })).Children(func() {
-		part("Copy", "copy", v.copy)
+		part("Copy", "copy", tone.Accent, v.copy)
 		ui.Show(func() bool { return !v.tools.Get().look }, func() {
 			ui.Box().Style(s.Width(1), s.MarginY(14), s.NoShrink(true), s.Background(tone.Line2))
-			part("Paste", "clipboard-paste", v.paste)
+			part("Paste", "clipboard-paste", tone.Text, v.paste)
 		})
 	})
 }
@@ -298,15 +298,15 @@ func (v *paneView) latest() {
 	tap("Go to the end", func() {
 		v.ps.follow(v.p.Term())
 		v.box.Repaint()
-	}).Style(s.Position(s.Absolute), s.Right(12), s.Bottom(12), bubbleStyle, s.Direction(s.Horizontal), s.Padding(0, 18, 0, 14), s.Gap(6), s.Align(s.Center)).KeepFocus().Children(func() {
-		Icon("arrow-down", 16, tone.Text2)
-		line("Latest", font.Header, tone.Text)
+	}).Style(s.Position(s.Absolute), s.Right(12), s.Bottom(12), bubbleStyle, s.Direction(s.Horizontal), s.Padding(0, 10, 0, 14), s.Gap(8), s.Align(s.Center), s.MaxWidth(s.Percent(95))).KeepFocus().Children(func() {
 		line(func() string {
 			if n := v.tools.Get().back; n > 1 {
 				return itoa(n) + " lines"
 			}
 			return ""
-		}, font.Small, tone.Text2)
+		}, font.Small, tone.Text2).Style(tabular, s.Shrink(1), s.MinWidth(0))
+		line("Latest", font.Header, tone.Text)
+		ui.Box().Style(s.Size(s.Px(28)), s.Radius(14), s.Align(s.Center), s.Justify(s.Center), s.Background(tone.Accent.Alpha(0.14))).Children(func() { Icon("arrow-down", 18, tone.Accent) })
 	})
 }
 
