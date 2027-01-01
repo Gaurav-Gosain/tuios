@@ -139,7 +139,8 @@ func TestTreeRoundTrip(t *testing.T) {
 	for src, dst := range overlay.Replace {
 		old, new := read(t, src), read(t, dst)
 		firstCopies[dst] = new
-		rev := undoError.ReplaceAll(new, []byte("errfmt.Errorf("))
+		rev := undoObjects(t, src, new)
+		rev = undoError.ReplaceAll(rev, []byte("errfmt.Errorf("))
 		rev = undoLit.ReplaceAll(rev, []byte("defer func() { _ = $1() }()"))
 		rev = undoCall.ReplaceAll(rev, []byte("defer func() { $1() }()"))
 		rev = undoDirect.ReplaceAll(rev, []byte("defer $1()"))
