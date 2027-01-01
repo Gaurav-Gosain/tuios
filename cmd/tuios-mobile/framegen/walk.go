@@ -90,11 +90,11 @@ func walkShots() []shot {
 			takesNone(f)
 			f.Tree["/home/me/Downloads/tuios"] = nil
 			f.Received = &files.Access{Files: true, Write: true, Roots: []string{"~/Downloads/tuios"}}
-		}, act: steps("Files", "web", "Open ~/Downloads/tuios")},
+		}, act: steps("Files", "web", "More for web", "Send files here", "Open ~/Downloads/tuios")},
 		{name: "walk-takes-refused", prep: more(), files: func(f *phonetest.Files) {
 			takesNone(f)
 			f.Refused = errors.New("devbox cannot make this folder. The disk is read only.")
-		}, act: steps("Files", "web", "Open ~/Downloads/tuios")},
+		}, act: steps("Files", "web", "More for web", "Send files here", "Open ~/Downloads/tuios")},
 		{name: "walk-send", prep: more(shells), act: steps("Files", "web", "README.md", "Send to an agent")},
 		{name: "walk-send-shared", prep: func(a *phone.App, b *phonetest.Backend) {
 			shells(b)

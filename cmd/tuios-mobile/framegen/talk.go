@@ -166,7 +166,7 @@ func talkShots() []shot {
 		{name: "talk-menu", prep: talkOf(2), act: loaded(click("Conversation menu"))},
 		{name: "talk-asks", prep: talkOf(0), act: loaded()},
 		{name: "talk-done", prep: talkOf(3), act: loaded()},
-		{name: "talk-done-open", prep: talkOf(3), act: loaded(top, startsWith("Worked"), startsWith("Changed "))},
+		{name: "talk-done-open", prep: talkOf(3), act: loaded(top, startsWith("Worked"), startsWith("Read 2 files"))},
 		{name: "talk-long", prep: talkOf(2, many), act: loaded(func(tt *ui.Tester) { tt.Scroll(ui.Point{X: 220, Y: 400}, 0, -900) })},
 		{name: "talk-none", prep: talkOf(4), act: loaded()},
 		{name: "talk-closed", prep: func(a *phone.App, b *phonetest.Backend) {

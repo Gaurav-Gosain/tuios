@@ -511,7 +511,10 @@ func shots() []shot {
 		}},
 		{name: "terminal", prep: tab(phone.TabTerminal)},
 		{name: "pane", prep: pane("web")},
-		{name: "pane-select", prep: pane("web"), act: hold(120, 302)},
+		{name: "pane-select", prep: pane("web"), act: func(tt *ui.Tester) {
+			term, _ := tt.AccessNamed("Terminal auth-refresh")
+			hold(term.Bounds.X+120, 302)(tt)
+		}},
 		{name: "pane-paste", prep: pane("web"), act: hold(300, 270)},
 		{name: "pane-lost", prep: pane("refresh the tokens before they expire and keep the scopes", lost)},
 		{name: "terminal-lost", prep: func(a *phone.App, b *phonetest.Backend) { lost(b); a.SetTab(phone.TabTerminal) }},

@@ -29,6 +29,11 @@ func reviewShots() []shot {
 		return func(tt *ui.Tester) {
 			for _, name := range append([]string{"Conversation menu"}, names...) {
 				settle(tt)
+				if strings.HasPrefix(name, "Jump to file.") {
+					if _, ok := tt.AccessNamed(name); !ok {
+						continue
+					}
+				}
 				click(name)(tt)
 			}
 			settle(tt)
@@ -37,7 +42,9 @@ func reviewShots() []shot {
 	line := func(tt *ui.Tester) {
 		for _, i := range tt.AccessAll() {
 			if strings.HasPrefix(i.Name, "Added line 40") {
-				tt.ClickAt(ui.Point{X: i.Bounds.X + i.Bounds.W/2, Y: i.Bounds.Y + 4})
+				click(i.Name)(tt)
+				settle(tt)
+				click("Write note")(tt)
 				break
 			}
 		}
