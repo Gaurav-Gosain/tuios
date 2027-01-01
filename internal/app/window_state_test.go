@@ -204,3 +204,32 @@ func TestReconnectRebasesMarksOutsideCopyMode(t *testing.T) {
 		}
 	}
 }
+
+func TestWindowStateKeepsQueueEdit(t *testing.T) {
+	before, _ := replyOS(t)
+	before.Windows[1].AgentState, before.Windows[1].AgentHarness = "working", "codex"
+	before.OpenInbox("")
+	before.addEcho("", "here", "w-2", "worker", "codex", "old", nil, 0)
+	e := before.Inbox.echoes.list[0]
+	e.id, e.state = "q1", echoQueued
+	before.changeEcho(e, "edit", "", "")
+	if !before.InboxReplyOpen() {
+		t.Fatal("The edit did not open")
+	}
+	before.Inbox.reply.editor.comp.ReplaceText("corrected")
+	after, calls := replyOS(t)
+	after.TakeWindowState(before.WindowState())
+	after.openTakenReply(after.taken.reply)
+	after.addEcho("", "here", "w-2", "worker", "codex", "old", nil, 0)
+	restored := after.Inbox.echoes.list[0]
+	restored.id, restored.n, restored.state = "q1", 2, echoQueued
+	cmd := after.InboxReplySend()
+	if cmd == nil {
+		t.Fatal("The edit did not submit")
+	}
+	cmd()
+	p, _ := calls.last("queue-prompt")
+	if p["replace_id"] != "q1" || p["original"] != "old" || p["text"] != "corrected" {
+		t.Fatalf("Expected an edit of q1, got %v", p)
+	}
+}

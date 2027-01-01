@@ -20,7 +20,7 @@ func (m *OS) InboxReplySendNow() tea.Cmd {
 	if ed == nil {
 		return nil
 	}
-	if ed.edit != 0 {
+	if ed.edit != "" {
 		ed.comp.SetInfo("Press Enter to save the change. Press Esc to cancel.")
 		return nil
 	}

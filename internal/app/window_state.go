@@ -51,16 +51,18 @@ type paneScroll struct {
 }
 
 type draftState struct {
-	Session    string          `json:"session"`
-	Window     string          `json:"window"`
-	Host       string          `json:"host,omitempty"`
-	Who        string          `json:"who,omitempty"`
-	Context    string          `json:"context,omitempty"`
-	CloseAfter bool            `json:"close_after,omitempty"`
-	Targets    [][3]string     `json:"targets,omitempty"`
-	Parts      []composer.Part `json:"parts"`
-	Cursor     int             `json:"cursor"`
-	Automated  bool            `json:"automated,omitempty"`
+	Edit         string          `json:"edit,omitempty"`
+	EditOriginal string          `json:"edit_original,omitempty"`
+	Session      string          `json:"session"`
+	Window       string          `json:"window"`
+	Host         string          `json:"host,omitempty"`
+	Who          string          `json:"who,omitempty"`
+	Context      string          `json:"context,omitempty"`
+	CloseAfter   bool            `json:"close_after,omitempty"`
+	Targets      [][3]string     `json:"targets,omitempty"`
+	Parts        []composer.Part `json:"parts"`
+	Cursor       int             `json:"cursor"`
+	Automated    bool            `json:"automated,omitempty"`
 }
 
 type agentsState struct {
@@ -144,6 +146,7 @@ func (m *OS) WindowState() json.RawMessage {
 	}
 	if ed := r.editor; ed != nil && m.ShowInbox {
 		d := draftOf(ed.comp)
+		d.Edit, d.EditOriginal = ed.edit, ed.editOriginal
 		d.Session, d.Window, d.Host, d.Who, d.Context, d.CloseAfter = ed.session, ed.window, ed.host, ed.who, ed.context, ed.closeAfter
 		for _, t := range ed.targets {
 			d.Targets = append(d.Targets, [3]string{t.session, t.window, t.who})
@@ -315,6 +318,7 @@ func (m *OS) openTakenReply(d *draftState) {
 	}
 	ed := m.Inbox.reply.editor
 	d.load(ed.comp)
+	ed.edit, ed.editOriginal = d.Edit, d.EditOriginal
 	ed.who = d.Who
 }
 

@@ -158,8 +158,8 @@ func TestQueueEditChanged(t *testing.T) {
 		t.Fatal("reply did not open")
 	}
 	ed := m.Inbox.reply.editor
-	ed.edit, ed.editOriginal = 1, "old"
-	m.Inbox.echoes.list = []*replyEcho{{id: "same", n: 1, state: echoQueued, text: "new"}}
+	ed.edit, ed.editOriginal = "same", "old"
+	m.Inbox.echoes.list = []*replyEcho{{id: "same", n: 1, session: "here", window: "w-2", state: echoQueued, text: "new"}}
 	if m.saveEchoEdit(ed, "replacement") != nil || !m.InboxReplyOpen() {
 		t.Fatal("overwrote another edit")
 	}

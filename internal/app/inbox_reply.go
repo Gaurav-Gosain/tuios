@@ -92,7 +92,7 @@ func (m *OS) composerRows(def int) int {
 func inboxDraftKey(sessionID, windowID string) string { return sessionID + "/" + windowID }
 
 type inboxReplyEditor struct {
-	edit         uint64
+	edit         string
 	editOriginal string
 	session      string
 	window       string
@@ -405,7 +405,7 @@ func (m *OS) InboxReplyCancel() {
 	if ed == nil {
 		return
 	}
-	if ed.edit == 0 && !ed.comp.Empty() && !ed.comp.Automated() {
+	if ed.edit == "" && !ed.comp.Empty() && !ed.comp.Automated() {
 		ed.comp.SetNotice("")
 		if len(ed.targets) > 0 {
 			m.Inbox.reply.bulkDraft = ed.comp
@@ -445,7 +445,7 @@ func (m *OS) InboxReplySend() tea.Cmd {
 	}
 	parts = trimReplyParts(parts)
 	text := composer.JoinParts(parts)
-	if ed.edit != 0 {
+	if ed.edit != "" {
 		return m.saveEchoEdit(ed, text)
 	}
 	shown := text

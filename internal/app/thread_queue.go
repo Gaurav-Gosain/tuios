@@ -118,7 +118,7 @@ func (m *OS) changeEcho(e *replyEcho, what, nonce, text string) tea.Cmd {
 		}
 		m.InboxAgentsReply()
 		if ed := m.Inbox.reply.editor; ed != nil {
-			ed.edit, ed.editOriginal = e.n, e.text
+			ed.edit, ed.editOriginal = e.id, e.text
 			ed.comp.ReplaceText(e.text)
 		}
 		return nil
@@ -165,7 +165,7 @@ func (m *OS) saveEchoEdit(ed *inboxReplyEditor, text string) tea.Cmd {
 		return nil
 	}
 	for _, e := range m.Inbox.echoes.list {
-		if e.n == ed.edit && e.actionable() && e.text == ed.editOriginal {
+		if e.id == ed.edit && e.host == ed.host && e.session == ed.session && e.window == ed.window && e.actionable() && e.text == ed.editOriginal {
 			cmd := m.changeEcho(e, "save", nonce, text)
 			if cmd != nil {
 				m.InboxReplyCancel()
@@ -190,7 +190,7 @@ func (m *OS) applyEchoAction(msg echoActionMsg) {
 			if msg.action == "save" {
 				if !m.InboxReplyOpen() && m.cockpitThread() != nil && m.cockpitThread().key == e.key {
 					m.changeEcho(e, "edit", "", "")
-					if ed := m.Inbox.reply.editor; ed != nil && ed.edit == e.n {
+					if ed := m.Inbox.reply.editor; ed != nil && ed.edit == e.id {
 						ed.comp.ReplaceText(msg.text)
 						ed.comp.SetNotice(words)
 					}

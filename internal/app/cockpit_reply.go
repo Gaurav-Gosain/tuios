@@ -30,7 +30,7 @@ func (m *OS) drawReplyArea(c *ckCanvas, l ckLook, e sidebarAgentEntry, name stri
 		{t: "ctrl+v", fg: key, attrs: ckBold}, {t: " image   ", fg: label},
 		{t: "ctrl+j", fg: key, attrs: ckBold}, {t: " new line", fg: label}}
 	verb := "Send"
-	if ed := st.reply.editor; ed != nil && ed.edit != 0 {
+	if ed := st.reply.editor; ed != nil && ed.edit != "" {
 		verb = "Save"
 		hints = []ckSeg{{t: "esc", fg: key, attrs: ckBold}, {t: " cancel", fg: label}}
 	} else if replyEnterQueues(e.State) {
@@ -111,7 +111,7 @@ func (m *OS) drawReplyArea(c *ckCanvas, l ckLook, e sidebarAgentEntry, name stri
 	}
 	c.text(tx, y, right-24, ckSeg{t: "Reply to ", fg: label}, ckSeg{t: ed.who, fg: pal.Fg, attrs: ckBold})
 	ctx := ed.context
-	if ed.edit != 0 {
+	if ed.edit != "" {
 		ctx = "Edit queued message"
 	} else if strings.HasPrefix(ctx, "working") {
 		ctx = "typed when it rests" + sepWord() + ctx
