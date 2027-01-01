@@ -90,32 +90,35 @@ func (c *Command) Applies(f Facts) bool {
 	return true
 }
 
-// All returns the commands both clients have, in palette order. The caller
-// must not change it.
-func All() []Command { return shared }
-
 // Desktop returns the commands only guios has, in palette order. The caller
 // must not change it.
 func Desktop() []Command { return desktop }
 
-var index = sync.OnceValue(func() map[string]*Command {
-	out := make(map[string]*Command, 2*(len(shared)+len(desktop)))
-	for _, table := range [][]Command{shared, desktop} {
+var (
+	indexOnce sync.Once
+	byID      map[string]*Command
+)
+
+func index() {
+	byID = make(map[string]*Command, 2*(len(All())+len(desktop)))
+	for _, table := range [][]Command{All(), desktop} {
 		for i := range table {
 			c := &table[i]
 			for _, id := range []string{c.ID, c.Action, c.Menu} {
-				if id != "" && out[id] == nil {
-					out[id] = c
+				if id != "" && byID[id] == nil {
+					byID[id] = c
 				}
 			}
 		}
 	}
-	return out
-})
+}
 
 // Lookup returns the command with an id, an action or a guios menu id, and
 // nil for none.
-func Lookup(id string) *Command { return index()[id] }
+func Lookup(id string) *Command {
+	indexOnce.Do(index)
+	return byID[id]
+}
 
 // Name returns the name of the command with an id, and "" for none.
 func Name(id string) string {
@@ -183,18 +186,19 @@ func Holds(query, name, also string) bool {
 // Order returns the positions of n rows with the rows of a group together, the
 // groups in the order they first come.
 func Order(n int, group func(i int) string) []int {
-	groups := map[string][]int{}
-	var names []string
-	for i := range n {
-		g := group(i)
-		if groups[g] == nil {
-			names = append(names, g)
-		}
-		groups[g] = append(groups[g], i)
-	}
 	out := make([]int, 0, n)
-	for _, g := range names {
-		out = append(out, groups[g]...)
+	taken := make([]bool, n)
+	for i := range n {
+		if taken[i] {
+			continue
+		}
+		g := group(i)
+		for j := i; j < n; j++ {
+			if !taken[j] && group(j) == g {
+				taken[j] = true
+				out = append(out, j)
+			}
+		}
 	}
 	return out
 }
