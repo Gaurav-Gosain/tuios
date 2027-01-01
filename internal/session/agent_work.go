@@ -249,11 +249,11 @@ func (d *Daemon) transcriptWork(s *Session, w WindowState, owner harnessProc, tu
 	if !ok || !isCurrent(&w, c) || !d.frontWrote(s, &w)(c) {
 		return 0, nil
 	}
-	page, err := transcriptview.Read(c.path, transcriptview.Options{Format: c.format, Limit: 1})
+	page, err := transcriptview.Read(c.path, transcriptview.Options{Format: c.format, Limit: openCallTail})
 	if err != nil || len(page.Entries) == 0 {
 		return 0, nil
 	}
-	last := page.Entries[len(page.Entries)-1]
+	last := openCall(page.Entries)
 	now := d.evidenceNow()
 	age := now.Sub(time.UnixMilli(last.At))
 	at := quietTick(now.Add(-age))
@@ -261,9 +261,12 @@ func (d *Daemon) transcriptWork(s *Session, w WindowState, owner harnessProc, tu
 		return 0, nil
 	}
 	if lastTool != nil && last.Kind == transcriptview.KindToolCall && last.Status == transcriptview.StatusRunning {
-		if at <= cutoff && slices.Contains(shellTools, last.Tool) {
+		if at <= cutoff && (last.Tool == "Poll" || slices.Contains(shellTools, last.Tool)) {
 			if !owner.timed {
 				owner = s.transcriptReporter(w.ID)
+			}
+			if last.Tool == "Poll" && owner.timed && !owner.exited() {
+				return quietTick(now), nil
 			}
 			if owner.timed && !owner.exited() && runningCommand(s.GetPTY(w.PTYID), owner, last.Target) {
 				return quietTick(now), &commandWork{target: last.Target, start: at, seq: lastTool.Seq, owner: owner}
@@ -275,6 +278,20 @@ func (d *Daemon) transcriptWork(s *Session, w WindowState, owner harnessProc, tu
 		return at, nil
 	}
 	return 0, nil
+}
+
+const openCallTail = 16
+
+func openCall(entries []transcriptview.Entry) transcriptview.Entry {
+	for _, e := range slices.Backward(entries) {
+		if e.Kind == transcriptview.KindToolCall && e.Status == transcriptview.StatusRunning {
+			return e
+		}
+		if e.Kind != transcriptview.KindToolCall && e.Kind != transcriptview.KindToolResult {
+			break
+		}
+	}
+	return entries[len(entries)-1]
 }
 
 func runningCommand(pty *PTY, owner harnessProc, command string) bool {

@@ -226,6 +226,53 @@ func waitForOpenTranscript(t *testing.T, s *Session, id, path string) {
 	eventually(t, "the agent opens the transcript", 5*time.Second, func() bool { return hasConversationOpen(pid, path) })
 }
 
+func TestStallReadsAWaitFromTheTranscript(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("The test reads open files from procfs.")
+	}
+	d, sp := startTestDaemonWith(t, &DaemonConfig{AgentDetectInterval: -1, AgentStallTimeout: -1})
+	s := makeSessionWithWindow(t, d, "work")
+	id := s.GetState().Windows[0].ID
+	path := writeTranscript(t, t.TempDir(), convA+".jsonl", "")
+	agentInPane(t, d, s, id, "claude", "exec 3<'"+path+"'\nsleep 600\n")
+	waitForOpenTranscript(t, s, id, path)
+	pid := s.transcriptReporter(id).pid
+	began := time.Now().Add(-30 * time.Second)
+	stamp := func(at time.Time) string { return at.UTC().Format("2006-01-02T15:04:05.000Z") }
+	call := `{"type":"assistant","uuid":"a1","sessionId":"` + convA + `","timestamp":"` + stamp(began) + `","message":{"role":"assistant","content":[{"type":"tool_use","id":"p1","name":"Poll","input":{}}]}}` + "\n"
+	done := `{"type":"user","uuid":"u1","parentUuid":"a1","sessionId":"` + convA + `","timestamp":"` + stamp(began.Add(time.Second)) + `","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"p1","content":"ok"}]}}` + "\n"
+	pair := `{"type":"assistant","uuid":"a1","sessionId":"` + convA + `","timestamp":"` + stamp(began) + `","message":{"id":"m1","role":"assistant","content":[{"type":"tool_use","id":"r1","name":"REPL","input":{"code":"1"}}]}}` + "\n" +
+		`{"type":"assistant","uuid":"a2","parentUuid":"a1","sessionId":"` + convA + `","timestamp":"` + stamp(began) + `","message":{"id":"m1","role":"assistant","content":[{"type":"tool_use","id":"p1","name":"Poll","input":{}}]}}` + "\n" +
+		`{"type":"user","uuid":"u1","parentUuid":"a1","sessionId":"` + convA + `","timestamp":"` + stamp(began.Add(time.Second)) + `","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"r1","content":"ok"}]}}` + "\n"
+	for _, tc := range []struct {
+		body string
+		want AgentState
+	}{{call, AgentStateWorking}, {call + done, AgentStateUnknown}, {pair, AgentStateWorking}} {
+		if _, _, err := s.ApplyAgentReport(id, AgentReport{State: AgentStateWorking, Harness: "claude-code", SessionID: convA, HarnessPID: pid, HarnessIsCaller: true}); err != nil {
+			t.Fatal(err)
+		}
+		backdateAgentClaim(t, s, id, time.Minute)
+		if tc.body == pair {
+			for _, r := range []AgentActivityReport{{Event: ActivityTool, Tool: "REPL"}, {Event: ActivityTool, Tool: "Poll"}, {Event: ActivityToolDone, Tool: "REPL"}} {
+				d.recordAgentActivity(s, id, &r, AgentStateWorking)
+			}
+			backdateAgentClaim(t, s, id, time.Minute)
+		}
+		if err := os.WriteFile(path, []byte(tc.body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.JoinAgentTranscriptAs(id, "claude-code", "claude-code-jsonl", path, true); err != nil {
+			t.Fatal(err)
+		}
+		s.applyStallHeuristic(time.Now(), time.Second, func(string) int64 { return 0 }, func(pid string) bool {
+			return d.scanQuietPane(s, pid, quietTick(time.Now().Add(-time.Second)))
+		})
+		if row := detectionRow(t, sp, "list-agents", "work", id); row["state"] != tc.want.Name() {
+			t.Errorf("got %s, want %s", row["state"], tc.want.Name())
+		}
+	}
+}
+
 func TestStallChecksFreshCodexProgress(t *testing.T) {
 	if runtime.GOOS != "linux" {
 		t.Skip("The test reads open files from procfs.")
