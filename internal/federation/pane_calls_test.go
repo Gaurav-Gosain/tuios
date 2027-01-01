@@ -201,3 +201,13 @@ func TestPaneCallsLeaveAHungLine(t *testing.T) {
 	release()
 	wg.Wait()
 }
+
+func TestCanceledPaneCallStaysLocal(t *testing.T) {
+	p := &paneCalls{lines: make(chan []byte, 1), done: make(chan struct{})}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	_, err := p.call(ctx, "resize-pane", map[string]any{"pane": "p1"})
+	if !errors.Is(err, context.Canceled) || len(p.lines) != 0 || len(p.waiting) != 0 {
+		t.Fatalf("Canceled resize left %d requests and %d waiters, error %v", len(p.lines), len(p.waiting), err)
+	}
+}

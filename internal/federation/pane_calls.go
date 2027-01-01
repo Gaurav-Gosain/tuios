@@ -153,6 +153,10 @@ func (p *paneCalls) call(ctx context.Context, verb string, params any) (json.Raw
 		p.mu.Unlock()
 		return nil, errCallNotSent
 	}
+	if err := ctx.Err(); err != nil {
+		p.mu.Unlock()
+		return nil, err
+	}
 	select {
 	case p.lines <- append(line, '\n'):
 		p.waiting = append(p.waiting, c)
