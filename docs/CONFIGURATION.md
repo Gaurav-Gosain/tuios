@@ -5873,13 +5873,17 @@ With `bridge = true`, the daemon keeps each Rex block that shows a tuios pane in
 
 With `list = true`, the default, the daemon lists the sessions and blocks of the Rex servers for `tuios rex ls`. It lists this machine's Rex server, the hosts in that server's host list, and the servers in `servers`. See [Rex sessions in tuios](REX.md#rex-sessions-in-tuios).
 
-These options are in the [option reference](config-options.md): [`rex.bridge`](config-options.md#rex.bridge), [`rex.server`](config-options.md#rex.server), [`rex.list`](config-options.md#rex.list), [`rex.servers`](config-options.md#rex.servers).
+With `new_pane = "local"`, every new pane starts a shell of that Rex server instead of the pane's own shell, as `tuios new-window --rex local` does. Any target `--rex` takes works: `local`, a tailnet host, `host:port` or `unix:///path`. A pane that names its own program keeps it, and so do a popup, a scratch terminal, a rail pane and a pane on another machine. Empty, the default, starts the pane's shell. See [Start every pane on Rex](REX.md#start-every-pane-on-rex).
+
+These options are in the [option reference](config-options.md): [`rex.bridge`](config-options.md#rex.bridge), [`rex.server`](config-options.md#rex.server), [`rex.list`](config-options.md#rex.list), [`rex.new_pane`](config-options.md#rex.new_pane), [`rex.servers`](config-options.md#rex.servers).
 
 ```toml
 [rex]
 bridge = true
 # Empty or "local" is the Rex server of this machine.
 server = ""
+# Start every new pane as a shell of this Rex server; empty starts its own shell.
+new_pane = ""
 # More Rex servers to list, such as a tailnet host.
 servers = ["box:7297"]
 ```

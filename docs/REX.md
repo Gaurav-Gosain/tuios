@@ -1128,6 +1128,24 @@ over `https://` yet.
 The shell opens in the Rex session named `tuios`, in the folder of the new
 pane, at the size of the pane.
 
+### Start every pane on Rex
+
+Set `new_pane` under `[rex]` and every new pane starts a shell of that Rex
+server, as if `new-window --rex` had been given, without typing it:
+
+```toml
+[rex]
+new_pane = "local"
+```
+
+The value is any target `--rex` takes: `local`, a host name, `host[:port]`,
+`http://host:port` or `unix:///path`. A pane that names its own program keeps
+it, and so do a popup, a scratch terminal, a rail pane and a pane on another
+machine. A pane opened in a new session and a split both count. Empty, the
+default, starts the pane's shell. The daemon reads the setting when it starts
+and when the config file changes. See the `[rex]` table in
+[Configuration](CONFIGURATION.md#the-rex-table).
+
 ### Detach and open again
 
 Run the `rex_detach` action ("Rex: detach the pane and keep its shell

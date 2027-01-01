@@ -77,6 +77,7 @@ func (d *Daemon) applyUserConfig(cfg *config.UserConfig, byPerson bool) {
 	d.SetKeepAwake(cfg.Daemon.KeepAwake)
 	d.SetRexTheme(cfg.Appearance.Theme)
 	d.SetRexBridge(cfg.Rex.Bridge, cfg.Rex.Server)
+	d.manager.SetRexNewPane(cfg.Rex.NewPane)
 	d.SetRexDirectory(cfg.Rex.ListOn(), cfg.Rex.Servers)
 	d.SetPaneLogDefaults(cfg.Daemon.PaneLogDir, cfg.Daemon.PaneLogMaxMB, cfg.Daemon.PaneLogKeep)
 	d.forgetHostForwards()
