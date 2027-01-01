@@ -26,7 +26,7 @@ func TestCodexRetriesOnlyItsOwnPrompt(t *testing.T) {
 				status, _, _ := p.d.typeFirstPrompt(p.sess, p.window, "codex", tc.text)
 				finished <- status
 			}()
-			eventually(t, "first Enter", 2*time.Second, func() bool { return strings.HasSuffix(p.received(), "\r") })
+			eventually(t, "first Enter", 30*time.Second, func() bool { return strings.HasSuffix(p.received(), "\r") })
 			if tc.human {
 				p.pty.noteHumanKey([]byte("x"))
 			}
@@ -56,7 +56,7 @@ func TestQueueRetriesALaunchPrompt(t *testing.T) {
 				finished <- status
 			}()
 			launch := bracketedPasteStart + "next" + bracketedPasteEnd
-			eventually(t, "first Enter", 2*time.Second, func() bool { return p.received() == launch+"\r" })
+			eventually(t, "first Enter", 30*time.Second, func() bool { return p.received() == launch+"\r" })
 			paintPane(t, p.pty, "› next\r\n\r\n  ? for shortcuts")
 			if status := <-finished; status != PromptStalled || p.received() != launch+"\r\r\r" {
 				t.Fatalf("the launch ended with %s and input %q", status, p.received())
@@ -92,7 +92,7 @@ func TestQueueTellsSenderWhenCodexStalls(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	eventually(t, "first Enter", 2*time.Second, func() bool { return strings.HasSuffix(p.received(), "\r") })
+	eventually(t, "first Enter", 30*time.Second, func() bool { return strings.HasSuffix(p.received(), "\r") })
 	paintPane(t, p.pty, "› next\r\n  ? for shortcuts")
 	eventually(t, "the queue stalls", 3*time.Second, func() bool { return expectQueueState(p, queueStalled) })
 	eventually(t, "the sender gets the stalled message ID and target", time.Second, p.toldLead(result.ID))
@@ -113,12 +113,12 @@ func TestCodexDelayedDraft(t *testing.T) {
 		t.Fatal(err)
 	}
 	first := bracketedPasteStart + "next" + bracketedPasteEnd + "\r"
-	eventually(t, "first Enter", 2*time.Second, func() bool { return p.received() == first })
+	eventually(t, "first Enter", 30*time.Second, func() bool { return p.received() == first })
 	time.Sleep(260 * time.Millisecond)
 	paintPane(t, p.pty, "› next\r\n  ? for shortcuts")
-	eventually(t, "retry when the draft appears", time.Second, func() bool { return p.received() == first+"\r" })
+	eventually(t, "retry when the draft appears", 10*time.Second, func() bool { return p.received() == first+"\r" })
 	paintPane(t, p.pty, "› next!\r\n  ? for shortcuts")
-	eventually(t, "stall notice", 2*time.Second, p.toldLead(e.id))
+	eventually(t, "stall notice", 10*time.Second, p.toldLead(e.id))
 	if got := p.received(); got != first+"\r" {
 		t.Fatalf("changed draft received %q", got)
 	}

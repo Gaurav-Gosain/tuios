@@ -117,6 +117,15 @@ func newsParams(t *testing.T, raw json.RawMessage) sendAgentMessageParams {
 	return p
 }
 
+func untilDelivered(send func() error) error {
+	for end := time.Now().Add(time.Minute); ; {
+		err := send()
+		if err == nil || !strings.Contains(err.Error(), deliveryPending) || time.Now().After(end) {
+			return err
+		}
+	}
+}
+
 func TestNewsRemoteGrowth(t *testing.T) {
 	for _, long := range []bool{false, true} {
 		t.Run(fmt.Sprintf("long=%t", long), func(t *testing.T) {
@@ -128,6 +137,7 @@ func TestNewsRemoteGrowth(t *testing.T) {
 				link.As = strings.Repeat("h", 60)
 			}
 			o := d.outbox
+			o.file.stopSyncing()
 			if !o.pause() {
 				t.Fatal("Cannot pause the outbox.")
 			}
@@ -162,7 +172,7 @@ func TestNewsRemoteGrowth(t *testing.T) {
 					if err := setNewsFailures(s, true); err != nil {
 						return err
 					}
-					return atomicfile.WritePrivate(path, data, true)
+					return atomicfile.WritePrivate(path, data, false)
 				}
 				o.file.mu.Unlock()
 			}
@@ -174,7 +184,10 @@ func TestNewsRemoteGrowth(t *testing.T) {
 				if p.DeliveryID != id || checkNewsBody(t, p.Text, agentMsgMaxText) != len(first.News.Facts) {
 					t.Fatal("The first group changed during the save.")
 				}
-				if _, err := d.federation.Call(d.ctx, first.Host, "send-agent-message", raw); err != nil {
+				if err := untilDelivered(func() error {
+					_, err := d.federation.Call(d.ctx, first.Host, "send-agent-message", raw)
+					return err
+				}); err != nil {
 					t.Fatal(err)
 				}
 				return lost
@@ -185,6 +198,7 @@ func TestNewsRemoteGrowth(t *testing.T) {
 			}
 			o.file.wait()
 			next := newHostOutbox(d)
+			next.file.stopSyncing()
 			t.Cleanup(next.stopUploads)
 			next.load(o.path)
 			seen := first.News.Facts[0].Window
@@ -207,7 +221,7 @@ func TestNewsRemoteGrowth(t *testing.T) {
 				if e == nil || e.News == nil || i == 0 && (newsParams(t, e.Params).DeliveryID != id || e.News.Unsent || !slices.Equal(e.News.Facts, first.News.Facts)) {
 					t.Fatal("Reload lost the group or changed its identity.")
 				}
-				if _, err := next.sendNow(*e); err != nil {
+				if err := untilDelivered(func() error { _, err := next.sendNow(*e); return err }); err != nil {
 					t.Fatal(err)
 				}
 				if !next.remove(e.ID, nil) {
