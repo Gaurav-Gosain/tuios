@@ -128,7 +128,11 @@ func (a *App) connectUnder() {
 	column(s.Width(s.Fill), s.MaxWidth(600), s.AlignSelf(s.Center), s.PaddingTop(a.stepTop(0))).Children(func() {
 		column(s.Gap(4), s.PaddingTop(8), s.PaddingBottom(16)).Children(func() {
 			txt("Connect a machine", font.Header, tone.Text).Role(ui.RoleHeading)
-			txt("Your "+a.sessionWord()+"s and terminals are on it.", font.Body, tone.Text2)
+			words := "Your projects and terminals are on it."
+			if a.terminalsOnly() {
+				words = "Connect to open a terminal or browse files."
+			}
+			txt(words, font.Body, tone.Text2)
 		})
 		a.connectSteps(never)
 	})
@@ -138,7 +142,7 @@ func (a *App) scanStep() {
 	txt(func() string {
 		a.on()
 		if a.camera() == CameraNone {
-			return "Copy the link under the code, and paste it here."
+			return "Copy the link below the code. Tap Paste the link."
 		}
 		return "Scan the code with this device."
 	}, font.Body, tone.Text)
@@ -160,8 +164,9 @@ func (a *App) simpleSteps() bool {
 
 func (a *App) connectSteps(edge func() bool) {
 	command := func() {
-		ui.Box().Style(s.Radius(12), s.Background(tone.Well), s.Padding(12, 16)).Children(func() {
-			mono("tuios pair", font.Command, tone.Text).Selectable()
+		row(s.Gap(10), s.Radius(12), s.Background(tone.Well), s.Padding(12, 16)).Children(func() {
+			ui.Show(func() bool { return !a.simpleSteps() }, func() { Icon("terminal", 18, tone.Accent) })
+			mono("tuios pair", font.Command, tone.Text).Selectable().Style(s.MinWidth(0), s.Shrink(1), s.FontWeight(600))
 		})
 	}
 	card(func() {

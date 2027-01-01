@@ -225,7 +225,7 @@ func (a *App) pairScan(first bool) {
 
 func pairSteps(cam CameraState) {
 	column(s.Gap(12)).Children(func() {
-		txt("Run this in a terminal on the machine.", font.Line, tone.Text2)
+		txt("Run this command on the machine.", font.Line, tone.Text2)
 		row(s.Gap(12), s.MinHeight(60), s.Padding(12, 16), s.Radius(16), s.Background(tone.Raised)).Children(func() {
 			Icon("terminal", 22, tone.Accent)
 			mono("tuios pair", font.Line, tone.Text).Selectable().Style(s.FontWeight(600), s.Grow(1), s.Basis(0), s.MinWidth(0))
@@ -235,7 +235,7 @@ func pairSteps(cam CameraState) {
 			return
 		}
 		if cam == CameraOff || cam == CameraNone {
-			words = "Copy the link that it shows, and paste it here."
+			words = "Copy the link below the code. Tap Paste."
 		}
 		txt(words, font.Name, tone.Text).Style(s.PaddingTop(4))
 	})
@@ -360,7 +360,7 @@ func (a *App) otherConnections() {
 			item{Icon: "wifi", Name: a.tailscaleName, Line: a.tailscaleLine, First: true, Tap: open}.show()
 			first = false
 		}
-		item{Icon: "keyboard", Name: fixed("Type an address"), Line: fixed("For a machine with SSH"), First: first, Tap: a.goTo(routeAdd, "Type an address")}.show()
+		item{Icon: "keyboard", Name: fixed("Type an address"), Line: fixed("Connect with SSH or tuios://"), First: first, Tap: a.goTo(routeAdd, "Type an address")}.show()
 	})
 }
 

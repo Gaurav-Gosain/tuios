@@ -111,7 +111,7 @@ func (a *App) chooseMode() {
 			ui.Show(compact, func() {
 				txt("Welcome to tuios", font.Header, tone.Text).Role(ui.RoleHeading)
 			}, func() {
-				a.lead(fixed("Welcome to tuios"), fixed("Choose how to work on your machine."))
+				a.lead(fixed("Welcome to tuios"), fixed("Choose what to show on this device."))
 			})
 			choice := func(name, words, icon string, only bool) {
 				tap(name, func() {
@@ -120,7 +120,7 @@ func (a *App) chooseMode() {
 					if len(a.snap.Machines) == 0 {
 						a.start(TabHome, Route{Kind: routePair, N: firstPair, Title: "Connect a machine"})
 					}
-				}).Description(words).Style(cardStyle, s.Direction(s.Horizontal), s.Align(s.Center), s.Padding(18, 16), s.Gap(14)).Children(func() {
+				}).Description(words).Style(cardStyle, s.Direction(s.Horizontal), s.Align(s.Center), s.Padding(18, 16), s.Gap(14), s.MinHeight(96)).Children(func() {
 					ui.Show(func() bool { return !fewLetters(a.width()-2*margin, a.scale()) }, func() {
 						ui.Box().Style(s.Size(s.Px(46)), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center), s.Radius(14), s.Background(tone.Accent.Alpha(0.12))).Children(func() { Icon(icon, 22, tone.Accent) })
 					})
@@ -136,9 +136,9 @@ func (a *App) chooseMode() {
 					Icon("chevron-right", 18, tone.Text3)
 				})
 			}
-			choice("Terminals and agents", "Run commands and answer questions from agents.", "message-square", false)
 			choice("Only terminals", "Run commands and browse files.", "terminal", true)
-			txt("You can change this later in Settings.", font.Line, tone.Text2).Style(s.PaddingTop(8))
+			choice("Terminals and agents", "Use terminals and answer agents.", "message-square", false)
+			txt("You can change this in Settings.", font.Line, tone.Text2).Style(s.PaddingTop(8), s.TextAlign(s.Center))
 		})
 	})
 }

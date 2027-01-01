@@ -186,7 +186,7 @@ func TestHomeBeforeTheFirstMachine(t *testing.T) {
 			r.hides("Open an agent to read")
 			r.hides("No questions")
 			r.tap("Paste the link")
-			r.sees("Copy the link that it shows")
+			r.sees("Copy the link below the code")
 			r.back()
 			r.tap("Type an address")
 			r.sees("Your user name on the machine.")
@@ -269,7 +269,7 @@ func TestARefusedDeviceCanPairAgain(t *testing.T) {
 	r.machine("laptop")
 	r.hides("does not answer")
 	r.tap("Pair again")
-	r.sees("Copy the link that it shows")
+	r.sees("Copy the link below the code")
 }
 
 // TestOneLostMachineSaysWhy: with one machine, its reason is on Home itself.

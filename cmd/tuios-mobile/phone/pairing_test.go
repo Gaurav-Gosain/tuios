@@ -283,7 +283,7 @@ func TestAWrongLinkLeavesTheBoxInSight(t *testing.T) {
 
 func TestPastedLinkPairsAtOnce(t *testing.T) {
 	r := pairRig(t, aPhone, phone.Hooks{}, &pairing{state: dc.TransportUp})
-	r.sees("Copy the link that it shows, and paste it here.")
+	r.sees("Copy the link below the code. Tap Paste.")
 	r.SetClipboard(" tuios://pair?x\n")
 	r.tap("Paste")
 	r.waits("studio is connected.")
