@@ -1,4 +1,4 @@
-// Command deferoverlay lets release builds share deferred method wrappers.
+// Command deferoverlay shares deferred method wrappers and formatting code in release builds.
 // It keeps the original source paths and line numbers for stack traces.
 package main
 
@@ -43,6 +43,9 @@ func generate(root, out string) (string, error) {
 			return err
 		}
 		dst, err := rewrite(path, src)
+		if err == nil {
+			dst, err = rewriteCalls(path, dst)
+		}
 		if err != nil || bytes.Equal(dst, src) {
 			return err
 		}

@@ -134,11 +134,13 @@ func TestTreeRoundTrip(t *testing.T) {
 	undoLit := regexp.MustCompile(`lit_` + varPat + ` := ` + methPat + `; defer lit_` + varPat + `\(\)`)
 	undoCall := regexp.MustCompile(`call_` + varPat + ` := ` + methPat + `; defer call_` + varPat + `\(\)`)
 	undoDirect := regexp.MustCompile(varPat + ` := ` + methPat + `; defer ` + varPat + `\(\)`)
+	undoError := regexp.MustCompile(`errfmt\.Errorf[1-4]\(`)
 	firstCopies := make(map[string][]byte)
 	for src, dst := range overlay.Replace {
 		old, new := read(t, src), read(t, dst)
 		firstCopies[dst] = new
-		rev := undoLit.ReplaceAll(new, []byte("defer func() { _ = $1() }()"))
+		rev := undoError.ReplaceAll(new, []byte("errfmt.Errorf("))
+		rev = undoLit.ReplaceAll(rev, []byte("defer func() { _ = $1() }()"))
 		rev = undoCall.ReplaceAll(rev, []byte("defer func() { $1() }()"))
 		rev = undoDirect.ReplaceAll(rev, []byte("defer $1()"))
 		if bytes.Equal(old, new) || !bytes.Equal(old, rev) {
