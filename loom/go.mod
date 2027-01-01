@@ -14,7 +14,7 @@ require (
 	tuios.dev/sketch v0.4.1-0.20261231181713-968b1a0172f9
 	tuios.dev/tml v0.1.2-0.20261231053052-a73cb7edb7db
 	tuios.dev/ui v0.0.0-20270101002944-e4ea6c443e1a
-	tuios.dev/ui/chart v0.0.0-20270101002739-09bdd4e53bfa
+	tuios.dev/ui/chart v0.0.0-20270101024711-7cec0671ffa2
 )
 
 require (
