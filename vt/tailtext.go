@@ -38,6 +38,7 @@ func (e *Emulator) TailText(n int) []string {
 	if m > len(endsStack) {
 		ends = make([]int, 0, m)
 	}
+	g := e.scr.buf
 	buf := make([]byte, 0, m*w)
 	last := w
 	for y := h - 1; y >= 0 && len(ends) < n; y-- {
@@ -47,11 +48,7 @@ func (e *Emulator) TailText(n int) []string {
 			copy(nb, buf)
 			buf = nb
 		}
-		for x := range w {
-			if c := e.CellAt(x, y); c != nil {
-				buf = append(buf, CellText(c.Content)...)
-			}
-		}
+		buf = g.appendRowTailText(buf, y)
 		last = max(last, len(buf)-start)
 		i := len(buf)
 		for i > start && (buf[i-1] == ' ' || buf[i-1] == '\t') {

@@ -1,11 +1,11 @@
 package vt
 
 import (
+	"bytes"
 	"encoding/binary"
 	"image/color"
 	"io"
 	"slices"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -684,6 +684,61 @@ func (e *Emulator) lineSoftWrapped(absLine int) bool {
 	}
 }
 
+func sliceFromRuneCol(b []byte, col int) []byte {
+	if !utf8.Valid(b) {
+		b = []byte(string(bytes.Runes(b)))
+	}
+	if col <= 0 {
+		return b
+	}
+	i := 0
+	for col > 0 && i < len(b) {
+		if b[i] < utf8.RuneSelf {
+			i++
+		} else {
+			_, sz := utf8.DecodeRune(b[i:])
+			i += sz
+		}
+		col--
+	}
+	if col > 0 {
+		return nil
+	}
+	return b[i:]
+}
+
+func appendScrollbackCommandLine(dst []byte, sb *Scrollback, idx int, wrapped bool) []byte {
+	if sb == nil {
+		return dst
+	}
+	sb.eachText(idx, idx+1, func(_, w int, cells []TextCell) bool {
+		pad := 0
+		if wrapped {
+			pad = w - len(cells)
+		}
+		end := len(cells)
+		for pad == 0 && end > 0 {
+			c := cells[end-1].Content
+			if len(c) != 0 && (wrapped || string(c) != " ") {
+				break
+			}
+			end--
+		}
+		for _, tc := range cells[:end] {
+			if len(tc.Content) == 0 {
+				dst = append(dst, ' ')
+			} else {
+				dst = append(dst, tc.Content...)
+			}
+		}
+		for range pad {
+			dst = append(dst, ' ')
+		}
+		return false
+	})
+	return dst
+}
+
 func extractCommandTextFrom(e markerGridReader, bLine, bCol, cLine int) string {
 	if cLine-bLine > maxCommandLines || cLine < bLine {
 		return ""
@@ -691,8 +746,20 @@ func extractCommandTextFrom(e markerGridReader, bLine, bCol, cLine int) string {
 	sbLen := e.ScrollbackLen()
 	width := e.Width()
 	height := e.Height()
+	emu, fast := e.(*Emulator)
 
-	readLine := func(absLine int) string {
+	appendLine := func(dst []byte, absLine int) []byte {
+		wrapped := e.lineSoftWrapped(absLine)
+		if fast {
+			if absLine < sbLen {
+				return appendScrollbackCommandLine(dst, emu.scrs[0].scrollback, absLine, wrapped)
+			}
+			screenY := absLine - sbLen
+			if screenY < 0 || screenY >= height {
+				return dst
+			}
+			return emu.scr.buf.appendCommandLine(dst, screenY, wrapped)
+		}
 		var cells []string
 		if absLine < sbLen {
 			for _, cell := range e.ScrollbackLine(absLine) {
@@ -701,7 +768,7 @@ func extractCommandTextFrom(e markerGridReader, bLine, bCol, cLine int) string {
 		} else {
 			screenY := absLine - sbLen
 			if screenY < 0 || screenY >= height {
-				return ""
+				return dst
 			}
 			for x := range width {
 				content := ""
@@ -711,63 +778,60 @@ func extractCommandTextFrom(e markerGridReader, bLine, bCol, cLine int) string {
 				cells = append(cells, content)
 			}
 		}
-		wrapped := e.lineSoftWrapped(absLine)
-		var sb strings.Builder
 		end := len(cells)
 		for end > 0 && (cells[end-1] == "" || (!wrapped && cells[end-1] == " ")) {
 			end--
 		}
 		for _, c := range cells[:end] {
 			if c == "" {
-				sb.WriteByte(' ')
+				dst = append(dst, ' ')
 			} else {
-				sb.WriteString(c)
+				dst = append(dst, c...)
 			}
 		}
-		return sb.String()
+		return dst
 	}
 
 	if bLine == cLine || cLine == bLine+1 {
-		full := readLine(bLine)
-		runes := []rune(full)
-		if bCol >= len(runes) {
-			return ""
-		}
-		return capBytes(strings.TrimSpace(string(runes[bCol:])))
+		var stack [256]byte
+		line := sliceFromRuneCol(appendLine(stack[:0], bLine), bCol)
+		return commandText(bytes.TrimSpace(line))
 	}
 
-	var out, cur strings.Builder
+	var out, cur []byte
+	var lineStack [256]byte
 	parts := 0
-	if runes := []rune(readLine(bLine)); bCol < len(runes) {
-		cur.WriteString(strings.TrimLeft(string(runes[bCol:]), " "))
+	if s := sliceFromRuneCol(appendLine(lineStack[:0], bLine), bCol); len(s) > 0 {
+		cur = append(cur, bytes.TrimLeft(s, " ")...)
 	}
 	endPart := func() {
 		if parts > 0 {
-			out.WriteByte('\n')
+			out = append(out, '\n')
 		}
 		parts++
-		out.WriteString(strings.TrimRight(cur.String(), " "))
-		cur.Reset()
+		cur = bytes.TrimRight(cur, " ")
+		out = append(out, cur...)
+		cur = cur[:0]
 	}
-	for line := bLine + 1; line < cLine && out.Len()+cur.Len() <= maxCommandBytes; line++ {
+	for line := bLine + 1; line < cLine && len(out)+len(cur) <= maxCommandBytes; line++ {
 		if !e.lineSoftWrapped(line - 1) {
 			endPart()
 		}
-		cur.WriteString(readLine(line))
+		cur = appendLine(cur, line)
 	}
 	endPart()
-	return capBytes(out.String())
+	return commandText(out)
 }
 
-func capBytes(s string) string {
-	if len(s) <= maxCommandBytes {
-		return s
+func commandText(out []byte) string {
+	if len(out) > maxCommandBytes {
+		n := maxCommandBytes
+		for n > 0 && !utf8.RuneStart(out[n]) {
+			n--
+		}
+		out = out[:n]
 	}
-	n := maxCommandBytes
-	for n > 0 && !utf8.RuneStart(s[n]) {
-		n--
-	}
-	return strings.Clone(s[:n])
+	return string(out)
 }
 
 // ScrollbackLine returns a line from the scrollback buffer at the given index.

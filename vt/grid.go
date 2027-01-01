@@ -349,6 +349,99 @@ func (g *grid) CellAt(x, y int) *uv.Cell {
 	return &g.rowCells(y)[x]
 }
 
+func (g *grid) appendRowTailText(dst []byte, y int) []byte {
+	if y < 0 || y >= len(g.rows) {
+		return dst
+	}
+	r := &g.rows[y]
+	if !r.live {
+		return dst
+	}
+	end := min(g.ext[y], g.width)
+	for _, c := range r.cells[:end] {
+		if c.flags == 0 {
+			rv := c.r ^ runeBias
+			if rv < utf8.RuneSelf {
+				dst = append(dst, byte(rv))
+			} else {
+				dst = utf8.AppendRune(dst, rune(rv))
+			}
+		} else if c.flags&cellGrapheme != 0 {
+			dst = append(dst, CellText(g.tab.clusters[c.r])...)
+		}
+	}
+	return dst
+}
+
+func (g *grid) appendCommandLine(dst []byte, y int, wrapped bool) []byte {
+	if y < 0 || y >= len(g.rows) {
+		return dst
+	}
+	r := &g.rows[y]
+	if !r.live {
+		if !wrapped {
+			return dst
+		}
+		for range g.width {
+			dst = append(dst, ' ')
+		}
+		return dst
+	}
+	cells := r.cells[:g.width]
+	end := len(cells)
+	if !wrapped {
+		end = min(g.ext[y], len(cells))
+		for end > 0 {
+			c := cells[end-1]
+			if c.flags&cellNoText != 0 || (c.flags == 0 && c.r == 0) {
+				end--
+				continue
+			}
+			if c.flags&cellGrapheme != 0 {
+				s := g.tab.clusters[c.r]
+				if s == "" || s == " " {
+					end--
+					continue
+				}
+			}
+			break
+		}
+	} else {
+		for end > 0 {
+			c := cells[end-1]
+			if c.flags&cellNoText != 0 {
+				end--
+				continue
+			}
+			if c.flags&cellGrapheme != 0 && g.tab.clusters[c.r] == "" {
+				end--
+				continue
+			}
+			break
+		}
+	}
+	for _, c := range cells[:end] {
+		if c.flags == 0 {
+			rv := c.r ^ runeBias
+			if rv < utf8.RuneSelf {
+				dst = append(dst, byte(rv))
+			} else {
+				dst = utf8.AppendRune(dst, rune(rv))
+			}
+		} else if c.flags&cellNoText != 0 {
+			dst = append(dst, ' ')
+		} else {
+			s := g.tab.clusters[c.r]
+			if s == "" {
+				dst = append(dst, ' ')
+			} else {
+				dst = append(dst, s...)
+			}
+		}
+	}
+	return dst
+}
+
 func (g *grid) cellInto(x, y int, dst *uv.Cell) bool {
 	if y < 0 || y >= len(g.rows) || x < 0 || x >= g.width {
 		return false

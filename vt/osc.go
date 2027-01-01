@@ -343,12 +343,12 @@ func clipboardSelection(field []byte) string {
 }
 
 func (e *Emulator) handleHyperlink(cmd int, data []byte) {
-	parts := bytes.SplitN(data, []byte{';'}, 3)
-	if len(parts) != 3 || cmd != 8 {
+	_, rest, ok := bytes.Cut(data, []byte(";"))
+	params, uri, found := bytes.Cut(rest, []byte(";"))
+	if cmd != 8 || !ok || !found {
 		return
 	}
-
-	e.scr.cur.Link = CellLink(string(parts[2]), string(parts[1]))
+	e.scr.cur.Link = CellLink(string(uri), string(params))
 	e.scr.invalidatePen()
 }
 
