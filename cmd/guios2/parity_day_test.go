@@ -156,10 +156,7 @@ func TestParityRemote(t *testing.T) {
 		pipe = next
 		return true
 	})
-	dest := filepath.Join(p.home, "Downloads", "tuios")
-	if err := os.MkdirAll(dest, 0700); err != nil {
-		t.Fatal(err)
-	}
+	dest := filepath.Join(p.home, "Downloads")
 	p.write("forecast.txt", "Juniper reports 42 active jobs.\n")
 	p.session("Atlas", 1)
 	far := dialVC(t, p.far)
