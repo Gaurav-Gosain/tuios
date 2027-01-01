@@ -213,13 +213,19 @@ func (s *Session) remotePaneUp(windowID string, p *remotePane) {
 	}
 }
 
-// WakeWaitingPanes tells each restored window that waits for host to try now.
+// WakeWaitingPanes tells each restored window that waits for host to try now,
+// and each pane on host that lost its link to attach again now.
 // The daemon calls it when the link to host comes up.
 func (s *Session) WakeWaitingPanes(host string) {
 	s.ptysMu.RLock()
 	defer s.ptysMu.RUnlock()
 	for _, pty := range s.ptys {
-		if rp, ok := pty.pty.(*remotePane); ok && rp.host == host && rp.waiting() {
+		rp, ok := pty.pty.(*remotePane)
+		if !ok || rp.host != host {
+			continue
+		}
+		rp.noteLinkUp()
+		if rp.waiting() {
 			rp.wakeWait()
 		}
 	}

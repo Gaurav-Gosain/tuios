@@ -61,6 +61,7 @@ type remotePane struct {
 	kitty          *kittyLinkNear
 	kittyToken     string
 	wait           *remoteWait
+	linkBack       chan struct{}
 
 	out            []paneOut
 	outBytes       int
@@ -551,6 +552,7 @@ const (
 func (p *remotePane) reconnect(cause error) error {
 	deadline := time.Now().Add(p.grace)
 	wait := remotePaneRetryMin
+	back := p.watchLink()
 	for attempt := 0; time.Now().Before(deadline); attempt++ {
 		if p.isClosed() {
 			return io.ErrClosedPipe
@@ -606,12 +608,33 @@ func (p *remotePane) reconnect(cause error) error {
 		select {
 		case <-p.done:
 			return io.ErrClosedPipe
+		case <-back:
+			wait = remotePaneRetryMin
+			continue
 		case <-time.After(wait):
 		}
 		wait = min(wait*2, remotePaneRetryMax)
 	}
 	p.end(remoteEndedGrace)
 	return errPaneGone
+}
+
+func (p *remotePane) watchLink() <-chan struct{} {
+	back := make(chan struct{}, 1)
+	p.mu.Lock()
+	p.linkBack = back
+	p.mu.Unlock()
+	return back
+}
+
+func (p *remotePane) noteLinkUp() {
+	p.mu.Lock()
+	back := p.linkBack
+	p.mu.Unlock()
+	select {
+	case back <- struct{}{}:
+	default:
+	}
 }
 
 func (p *remotePane) end(why string) {
