@@ -33,3 +33,25 @@ func TestTable(t *testing.T) {
 		}
 	}
 }
+
+// A row that its other words find before its name still shows which letters of
+// the name match. Negative control: with Positions kept only from the first
+// hit of a row, the long name has none.
+func TestRankMarksTheNameOfARowItsOtherWordsFind(t *testing.T) {
+	names := []string{"Split right, and run the focused pane's ssh", "Rotate"}
+	also := []string{"split", "split"}
+	hits := Rank("split", Rows{
+		Len:   len(names),
+		Name:  func(i int) string { return names[i] },
+		Also:  func(i int) string { return also[i] },
+		Group: func(int) string { return "" },
+	})
+	if len(hits) != 2 {
+		t.Fatalf("got %d rows, want 2", len(hits))
+	}
+	for _, h := range hits {
+		if want := 5 * (1 - h.Index); len(h.Positions) != want {
+			t.Errorf("%q has %d marked letters, want %d", names[h.Index], len(h.Positions), want)
+		}
+	}
+}

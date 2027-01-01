@@ -159,7 +159,7 @@ type Rows struct {
 }
 
 // Hit is a row that a query found. Positions are the matched bytes of the
-// name, nil when the row matched by its other words or its group.
+// name, nil when only the other words or the group of the row match.
 type Hit struct {
 	Index     int
 	Positions []int
@@ -176,22 +176,20 @@ func Rank(query string, rows Rows) []Hit {
 		}
 		return rows.Also(i - n)
 	})
-	named := make([]bool, n)
+	at := make([]int, n)
 	out := make([]Hit, 0, n)
 	for _, h := range found {
 		i := h.Index % n
-		if named[i] {
-			continue
+		if at[i] == 0 {
+			out = append(out, Hit{Index: i})
+			at[i] = len(out)
 		}
-		named[i] = true
-		hit := Hit{Index: i}
 		if h.Index < n {
-			hit.Positions = h.Positions
+			out[at[i]-1].Positions = h.Positions
 		}
-		out = append(out, hit)
 	}
 	for i := range n {
-		if g := rows.Group(i); !named[i] && g != "" && fuzzy.Match(query, g) {
+		if g := rows.Group(i); at[i] == 0 && g != "" && fuzzy.Match(query, g) {
 			out = append(out, Hit{Index: i})
 		}
 	}
