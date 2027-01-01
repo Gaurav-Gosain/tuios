@@ -435,6 +435,37 @@ func decodeHistory(r io.Reader) (*savedHistory, error) {
 	return &h, nil
 }
 
+func loadHistoryFile(path string) *savedHistory {
+	f, err := os.Open(path) // #nosec G304 -- a name listed from our own directory
+	if err != nil {
+		return nil
+	}
+	h, err := decodeHistory(f)
+	_ = f.Close()
+	var histVer errHistoryVersion
+	if errors.As(err, &histVer) {
+		logPrintf("Skipping saved history %s: %v", path, err)
+		return nil
+	}
+	if err != nil {
+		logPrintf("Discarding saved history %s: %v", path, err)
+		_ = os.Remove(path)
+		return nil
+	}
+	return h
+}
+
+func loadWindowHistory(sessionName, windowID string) *savedHistory {
+	if !validHistoryWindowID(windowID) {
+		return nil
+	}
+	path, err := historyPath(sessionName, windowID)
+	if err != nil {
+		return nil
+	}
+	return loadHistoryFile(path)
+}
+
 func loadHistory(sessionName string) map[string]*savedHistory {
 	dir, err := historyDir(sessionName)
 	if err != nil {
@@ -450,24 +481,9 @@ func loadHistory(sessionName string) map[string]*savedHistory {
 		if !ok || e.IsDir() || !validHistoryWindowID(id) {
 			continue
 		}
-		path := filepath.Join(dir, e.Name())
-		f, err := os.Open(path) // #nosec G304 -- a name listed from our own directory
-		if err != nil {
-			continue
+		if h := loadHistoryFile(filepath.Join(dir, e.Name())); h != nil {
+			out[id] = h
 		}
-		h, err := decodeHistory(f)
-		_ = f.Close()
-		var histVer errHistoryVersion
-		if errors.As(err, &histVer) {
-			logPrintf("Skipping saved history %s: %v", path, err)
-			continue
-		}
-		if err != nil {
-			logPrintf("Discarding saved history %s: %v", path, err)
-			_ = os.Remove(path)
-			continue
-		}
-		out[id] = h
 	}
 	return out
 }

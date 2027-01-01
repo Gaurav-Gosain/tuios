@@ -2,6 +2,7 @@ package snapshot
 
 import (
 	"bytes"
+	"encoding/binary"
 	"slices"
 
 	uv "github.com/charmbracelet/ultraviolet"
@@ -162,8 +163,11 @@ func (r *History) State(lines int) *State {
 // the restored screen through the emulator's own reflow rather than being
 // cut. The pure emulator keeps the older history at its saved width.
 func ApplyHistory(t vt.Terminal, st *State) error {
-	if err := st.Unpack(); err != nil {
-		return err
+	if st == nil {
+		return nil
+	}
+	if st.Packed() {
+		return applyPackedHistory(t, st)
 	}
 	rows := st.Scrollback
 	wraps := wrapFlags(st.ScrollbackWraps, len(st.Scrollback))
@@ -209,6 +213,101 @@ func ApplyHistory(t vt.Terminal, st *State) error {
 	out.ScreenWraps = wrapBits(wraps[split:])
 	out.ScrollbackPads = wrapBits(pads[:split])
 	out.ScreenPads = wrapBits(pads[split:])
+	return Apply(t, out)
+}
+
+func applyPackedHistory(t vt.Terminal, st *State) error {
+	if err := checkPackedBytes(st.PackedMain, len(st.Styles)); err != nil {
+		return err
+	}
+	zeroStyle := make([]bool, len(st.Styles))
+	for i := range st.Styles {
+		zeroStyle[i] = st.Styles[i] == (StyleState{})
+	}
+	scrSpans, err := scanPackedRows(st.PackedScreen, zeroStyle)
+	if err != nil {
+		return err
+	}
+	sbSpans, err := scanPackedRows(st.PackedScrollback, zeroStyle)
+	if err != nil {
+		return err
+	}
+	nScroll, nScreen := len(sbSpans), len(scrSpans)
+	used := -1
+	for y, sp := range scrSpans {
+		if sp.extent > 0 {
+			used = y
+		}
+	}
+	if st.CursorY >= 0 && st.CursorY < nScreen && st.CursorY > used {
+		used = st.CursorY
+	}
+	usedRows := used + 1
+	total := nScroll + usedRows
+	wraps := make([]bool, 0, total)
+	wraps = append(wraps, wrapFlags(st.ScrollbackWraps, nScroll)...)
+	wraps = append(wraps, wrapFlags(st.ScreenWraps, nScreen)[:usedRows]...)
+	pads := make([]bool, 0, total)
+	pads = append(pads, wrapFlags(st.ScrollbackPads, nScroll)...)
+	pads = append(pads, wrapFlags(st.ScreenPads, nScreen)[:usedRows]...)
+	if len(wraps) > 0 {
+		wraps[len(wraps)-1] = false
+	}
+
+	keep := min(total, max(st.Height-2, 0))
+	split := total - keep
+	for i := total - 1; i >= split; i-- {
+		var ext int32
+		if i < nScroll {
+			ext = sbSpans[i].extent
+		} else {
+			ext = scrSpans[i-nScroll].extent
+		}
+		if int(ext) > st.Width {
+			split = i + 1
+			break
+		}
+	}
+	keep = total - split
+
+	packSlice := func(from, to int) []byte {
+		n := to - from
+		if n <= 0 {
+			return nil
+		}
+		var sbPart, scrPart []byte
+		if from < nScroll {
+			sbEnd := min(to, nScroll)
+			sbPart = st.PackedScrollback[sbSpans[from].start:sbSpans[sbEnd-1].end]
+		}
+		if to > nScroll {
+			scrStart := max(from-nScroll, 0)
+			scrEnd := to - nScroll
+			scrPart = st.PackedScreen[scrSpans[scrStart].start:scrSpans[scrEnd-1].end]
+		}
+		buf := make([]byte, 0, binary.MaxVarintLen64+len(sbPart)+len(scrPart))
+		buf = binary.AppendUvarint(buf, uint64(n))
+		buf = append(buf, sbPart...)
+		buf = append(buf, scrPart...)
+		return buf
+	}
+
+	out := &State{
+		Width:              st.Width,
+		Height:             st.Height,
+		CursorX:            0,
+		CursorY:            keep,
+		ScrollbackLen:      split,
+		Styles:             st.Styles,
+		PackedScrollback:   packSlice(0, split),
+		PackedScreen:       packSlice(split, total),
+		ScrollbackBase:     st.ScrollbackBase,
+		ScrollbackNumbered: st.ScrollbackNumbered,
+		ScrollbackWraps:    wrapBits(wraps[:split]),
+		ScreenWraps:        wrapBits(wraps[split:]),
+		ScrollbackPads:     wrapBits(pads[:split]),
+		ScreenPads:         wrapBits(pads[split:]),
+	}
 	return Apply(t, out)
 }
 

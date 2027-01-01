@@ -2,6 +2,9 @@ package session
 
 import (
 	"maps"
+	"runtime"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
@@ -36,6 +39,75 @@ func clearLiveAgent(w *WindowState) {
 	w.ProgramStatus = nil
 }
 
+type restoreWindowJob struct {
+	sess           *Session
+	sessionName    string
+	window         WindowState
+	ptyWidth       int
+	ptyHeight      int
+	bear           func(ptyID, dir string) error
+	onExit         func(ptyID string)
+	loadHist       bool
+	pty            *PTY
+	historySavedAt time.Time
+	err            error
+}
+
+type preparedSessionRestore struct {
+	state    *SessionState
+	sess     *Session
+	restored SessionState
+	saved    map[string]*WindowState
+	jobs     []*restoreWindowJob
+}
+
+func runRestoreWindowJobs(jobs []*restoreWindowJob) {
+	if len(jobs) == 0 {
+		return
+	}
+	runOne := func(j *restoreWindowJob) {
+		w := &j.window
+		switch {
+		case w.Host != "":
+			j.pty, j.err = j.sess.restoreRemotePTY(w.ID, w.Host, j.ptyWidth, j.ptyHeight, w.Cwd, w.Workspace, j.onExit)
+		case w.Kind != "" && w.Kind != "terminal":
+			j.pty, j.err = j.sess.restorePlaceholderPTY(w.ID, j.ptyWidth, j.ptyHeight, w.Cwd, w.Kind, w.URI, w.Workspace, j.bear, j.onExit)
+		default:
+			var hist *savedHistory
+			if j.loadHist {
+				hist = loadWindowHistory(j.sessionName, w.ID)
+				if hist != nil {
+					j.historySavedAt = hist.SavedAt
+				}
+			}
+			j.pty, j.err = j.sess.restorePTY(w.ID, j.ptyWidth, j.ptyHeight, w.Cwd, j.bear, hist, w.Workspace, j.onExit)
+		}
+	}
+	workers := min(len(jobs), min(max(runtime.GOMAXPROCS(0), 2), 8))
+	if workers <= 1 {
+		for _, j := range jobs {
+			runOne(j)
+		}
+		return
+	}
+	var next atomic.Int64
+	var wg sync.WaitGroup
+	wg.Add(workers)
+	for range workers {
+		go func() {
+			defer wg.Done()
+			for {
+				idx := int(next.Add(1) - 1)
+				if idx >= len(jobs) {
+					return
+				}
+				runOne(jobs[idx])
+			}
+		}()
+	}
+	wg.Wait()
+}
+
 func (d *Daemon) restoreAllSessions() {
 	clearProgramResumeFiles()
 	names, err := ListResurrectableSessions()
@@ -44,6 +116,8 @@ func (d *Daemon) restoreAllSessions() {
 		return
 	}
 
+	prepared := make([]*preparedSessionRestore, 0, len(names))
+	var allJobs []*restoreWindowJob
 	for _, name := range names {
 		if d.manager.GetSession(name) != nil {
 			continue
@@ -59,13 +133,24 @@ func (d *Daemon) restoreAllSessions() {
 			RemoveResurrectionState(name)
 			continue
 		}
-		_, offers, err := d.restoreSessionOffers(state)
+		prep, existing, err := d.prepareSessionRestore(state)
 		if err != nil {
 			LogError("Failed to restore session %q: %v", name, err)
 			continue
 		}
+		if existing != nil {
+			continue
+		}
+		prepared = append(prepared, prep)
+		allJobs = append(allJobs, prep.jobs...)
+	}
+
+	runRestoreWindowJobs(allJobs)
+
+	for _, prep := range prepared {
+		_, offers := d.finishSessionRestore(prep)
 		d.pendingResumes = append(d.pendingResumes, offers...)
-		logPrintf("Restored session %q (%d windows)", name, len(state.Windows))
+		logPrintf("Restored session %q (%d windows)", prep.state.Name, len(prep.state.Windows))
 	}
 }
 
@@ -80,12 +165,25 @@ func (d *Daemon) restoreSession(state *SessionState) (*Session, error) {
 }
 
 func (d *Daemon) restoreSessionOffers(state *SessionState) (*Session, []resumeOffer, error) {
+	prep, existing, err := d.prepareSessionRestore(state)
+	if err != nil {
+		return nil, nil, err
+	}
+	if existing != nil {
+		return existing, nil, nil
+	}
+	runRestoreWindowJobs(prep.jobs)
+	sess, offers := d.finishSessionRestore(prep)
+	return sess, offers, nil
+}
+
+func (d *Daemon) prepareSessionRestore(state *SessionState) (*preparedSessionRestore, *Session, error) {
 	if state == nil || state.Name == "" {
 		return nil, nil, errfmt.Errorf("cannot restore session from empty state")
 	}
 
 	if existing := d.manager.GetSession(state.Name); existing != nil {
-		return existing, nil, nil
+		return nil, existing, nil
 	}
 	if wt := state.Worktree; wt != nil && (wt.JudgeSession != "" || wt.JudgeWindow != "") {
 		w := *wt
@@ -145,13 +243,9 @@ func (d *Daemon) restoreSessionOffers(state *SessionState) (*Session, []resumeOf
 	restored.applyLegacyWorkspaceOrder()
 	sess.publishTabKeys(maps.Clone(restored.WorkspaceTabKeys))
 
-	var history map[string]*savedHistory
-	if d.manager.HistoryPolicy().Enabled {
-		history = loadHistory(state.Name)
-	}
-
-	kept := restored.Windows[:0]
+	histEnabled := d.manager.HistoryPolicy().Enabled
 	saved := make(map[string]*WindowState, len(restored.Windows))
+	jobs := make([]*restoreWindowJob, 0, len(restored.Windows))
 	for i := range restored.Windows {
 		w := &restored.Windows[i]
 
@@ -188,26 +282,45 @@ func (d *Daemon) restoreSessionOffers(state *SessionState) (*Session, []resumeOf
 		clearLiveAgent(w)
 
 		sess.noteStartDir(w.ID, w.StartDir)
-		var pty *PTY
-		var err error
-		switch {
-		case w.Host != "":
-			pty, err = sess.restoreRemotePTY(w.ID, w.Host, ptyWidth, ptyHeight, w.Cwd, w.Workspace, onExit)
-		case w.Kind != "" && w.Kind != "terminal":
-			pty, err = sess.restorePlaceholderPTY(w.ID, ptyWidth, ptyHeight, w.Cwd, w.Kind, w.URI, w.Workspace, d.bearAgain(sess, *w), onExit)
-		default:
-			pty, err = sess.restorePTY(w.ID, ptyWidth, ptyHeight, w.Cwd, d.bearAgain(sess, *w), history[w.ID], w.Workspace, onExit)
+		var bear func(ptyID, dir string) error
+		if w.Host == "" {
+			bear = d.bearAgain(sess, *w)
 		}
-		if err != nil {
-			LogError("Dropping restored window %s, its shell could not be respawned: %v", shortID(w.ID), err)
+		jobs = append(jobs, &restoreWindowJob{
+			sess:        sess,
+			sessionName: state.Name,
+			window:      *w,
+			ptyWidth:    ptyWidth,
+			ptyHeight:   ptyHeight,
+			bear:        bear,
+			onExit:      onExit,
+			loadHist:    histEnabled,
+		})
+	}
+	return &preparedSessionRestore{
+		state:    state,
+		sess:     sess,
+		restored: restored,
+		saved:    saved,
+		jobs:     jobs,
+	}, nil, nil
+}
+
+func (d *Daemon) finishSessionRestore(prep *preparedSessionRestore) (*Session, []resumeOffer) {
+	state, sess, restored, saved := prep.state, prep.sess, prep.restored, prep.saved
+	kept := restored.Windows[:0]
+	for _, j := range prep.jobs {
+		w := j.window
+		if j.err != nil {
+			LogError("Dropping restored window %s, its shell could not be respawned: %v", shortID(w.ID), j.err)
 			continue
 		}
-		w.PTYID = pty.ID
-		if h := history[w.ID]; h != nil {
-			sess.history.setMark(w.ID, historyMark{ptyID: pty.ID, seq: -1, savedAt: h.SavedAt})
+		w.PTYID = j.pty.ID
+		if !j.historySavedAt.IsZero() {
+			sess.history.setMark(w.ID, historyMark{ptyID: j.pty.ID, seq: -1, savedAt: j.historySavedAt})
 		}
-		w.ShellPID = pty.ShellPID()
-		kept = append(kept, *w)
+		w.ShellPID = j.pty.ShellPID()
+		kept = append(kept, w)
 	}
 	restored.Windows = kept
 
@@ -387,7 +500,7 @@ func (d *Daemon) restoreSessionOffers(state *SessionState) (*Session, []resumeOf
 		})
 	}
 	d.settleRestored(sess, state.Windows, kept)
-	return sess, offers, nil
+	return sess, offers
 }
 
 func restoredWorktree(saved *WorktreeInfo) *WorktreeInfo {

@@ -207,6 +207,107 @@ func checkPackedBytes(blob []byte, nStyles int) error {
 	return nil
 }
 
+type packedRowSpan struct {
+	start, end uint32
+	extent     int32
+}
+
+func scanPackedRows(blob []byte, zeroStyle []bool) ([]packedRowSpan, error) {
+	if blob == nil {
+		return nil, nil
+	}
+	r := byteReader{b: blob}
+	nrows, err := r.uvarint()
+	if err != nil {
+		return nil, err
+	}
+	if nrows > uint64(len(blob)) {
+		return nil, fmt.Errorf("packed snapshot: %d rows in %d bytes", nrows, len(blob))
+	}
+	spans := make([]packedRowSpan, int(nrows))
+	nStyles := uint64(len(zeroStyle))
+	for rowIdx := range spans {
+		rowStart := r.pos
+		width, err := r.uvarint()
+		if err != nil {
+			return nil, err
+		}
+		kept, err := r.uvarint()
+		if err != nil {
+			return nil, err
+		}
+		if kept > width {
+			return nil, fmt.Errorf("packed snapshot: row keeps %d cells of %d", kept, width)
+		}
+		if width > 1<<16 {
+			return nil, fmt.Errorf("packed snapshot: row of %d cells", width)
+		}
+		extent := 0
+		for i := uint64(0); i < kept; {
+			idx, err := r.uvarint()
+			if err != nil {
+				return nil, err
+			}
+			if idx >= nStyles {
+				return nil, fmt.Errorf("packed snapshot: style %d of %d", idx, len(zeroStyle))
+			}
+			run, err := r.uvarint()
+			if err != nil {
+				return nil, err
+			}
+			if run == 0 || i+run > kept {
+				return nil, fmt.Errorf("packed snapshot: run of %d at cell %d of %d", run, i, kept)
+			}
+			isZero := zeroStyle[idx]
+			rem := int(run)
+			for rem > 0 {
+				if r.pos+2 <= len(blob) && blob[r.pos] == 5 {
+					ch := blob[r.pos+1]
+					r.pos += 2
+					if !isZero || (ch != ' ' && ch >= 0x20 && ch != 0x7f) {
+						extent = int(i) + 1
+					}
+					i++
+					rem--
+					continue
+				}
+				hdr, err := r.uvarint()
+				if err != nil {
+					return nil, err
+				}
+				n := int(hdr >> 2)
+				cw := int(hdr & 3)
+				if cw == 3 {
+					w, err := r.uvarint()
+					if err != nil {
+						return nil, err
+					}
+					cw = int(w)
+				}
+				content, err := r.take(n)
+				if err != nil {
+					return nil, err
+				}
+				if holdsControlBytes(content) {
+					if !isZero {
+						extent = int(i) + 1
+					}
+				} else if !isZero || (len(content) > 0 && !(len(content) == 1 && content[0] == ' ')) {
+					extent = int(i) + max(cw, 1)
+				}
+				i++
+				rem--
+			}
+		}
+		spans[rowIdx] = packedRowSpan{
+			start:  uint32(rowStart),
+			end:    uint32(r.pos),
+			extent: int32(extent),
+		}
+	}
+	return spans, nil
+}
+
 type rowPacker struct {
 	index  map[StyleState]uint32
 	styles []StyleState
