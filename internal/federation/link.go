@@ -183,6 +183,7 @@ type link struct {
 	settledOnce sync.Once
 
 	wake                  chan struct{}
+	wanted                chan struct{}
 	probe                 chan struct{}
 	lastProbe             time.Time
 	viewProbe, retryProbe bool
@@ -204,6 +205,7 @@ func newLink(h Host, opts Options) *link {
 		reason:  "The link is starting.",
 		settled: make(chan struct{}),
 		wake:    make(chan struct{}, 1),
+		wanted:  make(chan struct{}, 1),
 		probe:   make(chan struct{}, 1),
 		ask:     make(chan chan struct{}, 1),
 	}
@@ -397,7 +399,8 @@ func (l *link) supervise(ctx context.Context) {
 
 func (l *link) waitToDial(ctx context.Context, wait time.Duration) bool {
 	clock := newSleepWatch()
-	deadline := time.Now().Add(wait)
+	start := time.Now()
+	deadline := start.Add(wait)
 	t := time.NewTimer(min(wait, l.opts.Heartbeat))
 	defer t.Stop()
 	for {
@@ -406,6 +409,10 @@ func (l *link) waitToDial(ctx context.Context, wait time.Duration) bool {
 			return false
 		case <-l.wake:
 			return true
+		case <-l.wanted:
+			if soon := start.Add(eagerRetry); soon.Before(deadline) && l.eager() {
+				deadline = soon
+			}
 		case <-t.C:
 		}
 		if clock.slept() {
@@ -492,6 +499,7 @@ func (l *link) want() {
 	l.mu.Lock()
 	l.wantedUntil = l.opts.now().Add(wantedFor)
 	l.mu.Unlock()
+	poke(l.wanted)
 }
 
 func (l *link) attempt(ctx context.Context) bool {

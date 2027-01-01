@@ -53,6 +53,7 @@ func (d *Daemon) verbOpenHostConnection(cs *connState, params json.RawMessage) (
 	}
 	conn, err := d.federation.OpenConnectionAs(ctx, p.Host, open)
 	if err != nil {
+		d.federation.Want(p.Host)
 		return nil, hostConnectionError(p.Host, err)
 	}
 

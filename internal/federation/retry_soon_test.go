@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -115,6 +116,40 @@ func TestALinkSomethingWaitsForDialsOften(t *testing.T) {
 			if got := l.eager(); got != c.want {
 				t.Fatalf("eager is %v, want %v", got, c.want)
 			}
+		})
+	}
+}
+
+// TestAWantedLinkEndsALongWaitEarly: a request that comes while the link waits
+// out a long backoff brings the next dial forward, to eagerRetry after the last
+// one. Nothing brings it closer than that.
+func TestAWantedLinkEndsALongWaitEarly(t *testing.T) {
+	for _, c := range []struct {
+		name     string
+		up       bool
+		wantedAt time.Duration
+		dialAt   time.Duration
+	}{
+		{"soon after a dial", true, 2 * time.Second, eagerRetry},
+		{"late in the wait", true, 40 * time.Second, 40 * time.Second},
+		{"a host that never answered", false, 2 * time.Second, time.Minute},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				l := newLink(Host{Name: "far"}, Options{}.withDefaults())
+				l.status = StatusUnreachable
+				if c.up {
+					l.lastOK = time.Now()
+				}
+				start := time.Now()
+				time.AfterFunc(c.wantedAt, l.want)
+				if !l.waitToDial(t.Context(), time.Minute) {
+					t.Fatal("the wait was cancelled")
+				}
+				if got := time.Since(start); got != c.dialAt {
+					t.Fatalf("the next dial comes after %v, want %v", got, c.dialAt)
+				}
+			})
 		})
 	}
 }
