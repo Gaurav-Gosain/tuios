@@ -1,15 +1,55 @@
 package federation
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 )
+
+func TestPaneReaderStopsWhenFailureWins(t *testing.T) {
+	p := &paneCalls{lines: make(chan []byte, 1), done: make(chan struct{})}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	left := make(chan error, 1)
+	go func() {
+		_, err := p.call(ctx, "read-dir", nil)
+		left <- err
+	}()
+	<-p.lines
+	cancel()
+	if err := <-left; !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+	answer := p.waiting[0].answer
+	r, w := io.Pipe()
+	defer r.Close()
+	defer w.Close()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		p.read(bufio.NewReader(r))
+	}()
+	if _, err := io.WriteString(w, `{"id":1,"result":"`+strings.Repeat("a", 3<<20)+"\"}\n"); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(time.Millisecond)
+	p.fail()
+	w.Close()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		<-answer
+		t.Fatal("The reader blocked on a second answer after the caller left")
+	}
+}
 
 type paneHost struct {
 	m      *Manager

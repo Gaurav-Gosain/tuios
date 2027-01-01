@@ -101,9 +101,11 @@ func (p *paneCalls) read(br *bufio.Reader) {
 			return
 		}
 		p.mu.Lock()
-		if len(p.waiting) > 0 {
-			p.waiting = p.waiting[1:]
+		if len(p.waiting) == 0 {
+			p.mu.Unlock()
+			return
 		}
+		p.waiting = p.waiting[1:]
 		p.mu.Unlock()
 		c.answer <- paneAnswer{raw, err}
 	}
