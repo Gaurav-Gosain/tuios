@@ -7364,6 +7364,10 @@
       {
         "name": "hosts",
         "description": "Also deliver the agent-state, session-created and session-closed events this daemon relays from its linked hosts, each carrying host, and let session and window match events of other machines. Without it an event about another machine reaches only a subscriber that names no session or window, and only an attention or host-changed event."
+      },
+      {
+        "name": "steady_titles",
+        "description": "Leave out a window-retitled event when the title did not change, or when only the frame of a spinner in it did. Claude Code and Codex draw a spinner in the title while they work, about once a second or faster."
       }
     ],
     "returns": [

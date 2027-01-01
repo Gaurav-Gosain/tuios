@@ -189,6 +189,7 @@ Result:
   "link_policy": true,
   "pane_grants": true,
   "expect": true,
+  "steady_titles": true,
   "load": {"cores": 8, "load1": 0.84, "mem_pct": 41.5, "agents_working": 3},
   "os": "linux",
   "handoff": 3
@@ -209,6 +210,9 @@ connection it opens from a pane. It is absent from an older daemon.
 `expect` says the verbs that act on a pane take `expect` (see
 [What the caller saw](#what-the-caller-saw)). It is absent from an older
 daemon, which refuses the parameter with `invalid_params`.
+
+`steady_titles` says `subscribe` takes `steady_titles`. It is absent from an
+older daemon, which refuses the parameter with `invalid_params`.
 
 `link_allow` lists the kinds of call that the link policy allows, such as
 `["list", "mail"]`, and `link_table` names the config table that sets the list,
@@ -9776,6 +9780,9 @@ Params:
   Without it, an event about another machine reaches only a subscriber that
   names no session, window or pane, and only an `attention` or `host-changed`
   event. See [Following linked hosts](#following-linked-hosts).
+- `steady_titles` (optional): leave out a `window-retitled` event when the title
+  did not change, or when only the frame of a spinner in it did. Send it only
+  when `hello` has `steady_titles`. An older daemon refuses it.
 
 Request:
 

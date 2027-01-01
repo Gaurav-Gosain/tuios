@@ -41,7 +41,7 @@ explain-agent-screen:session=S,window=P,harness=I,lines=I
 command-history:session=S,window=P,limit=I,query=I
 get-note:session=S,window=P
 read-agent-messages:session=S,to=P,unread=I,notices=I,peek=I,thread=I,limit=I,archive=I
-subscribe:session=S,window=P,types=I,queue=I,after_seq=I,boot_id=I,hosts=X
+subscribe:session=S,window=P,types=I,queue=I,after_seq=I,boot_id=I,hosts=X,steady_titles=I
 stream-pane:session=S,session_id=D,window=P,from_seq=I,boot_id=I,lease_cols=I,lease_rows=I,fit=I,yield=I,repaint_on_resize=I,row_ids=I,images=I,cell_width=I,cell_height=I,viewer=I
 report-viewer:session=S,window=P,viewer=I
 wait-for:condition=I,session=S,window=P,any_session=X,pattern=I,source=I,new=I,idle=I,until=I,thread=I,command_seq=I,command_id=I,timeout=I,select=X,under=X,every=I,name=X,pid=X,path=X,conditions=X,after=X

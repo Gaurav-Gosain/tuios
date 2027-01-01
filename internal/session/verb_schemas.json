@@ -1271,7 +1271,7 @@
   },
   {
     "n": "subscribe",
-    "p": "session;window;types:[]string@events;queue:int=256;after_seq:int;boot_id;hosts:bool=false",
+    "p": "session;window;types:[]string@events;queue:int=256;after_seq:int;boot_id;hosts:bool=false;steady_titles:bool=false",
     "r": "seq:int;boot_id;replayed:int",
     "s": "*"
   },

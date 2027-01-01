@@ -655,6 +655,7 @@ func (k *stateKeeper) watch() {
 		return
 	}
 	go k.emitter()
+	var titles daemonclient.Titles
 	for {
 		line, err := vc.ReadEventLine(0)
 		if err != nil {
@@ -691,6 +692,14 @@ func (k *stateKeeper) watch() {
 				k.c.emit(proto.Message{Event: "daemon", Daemon: &proto.DaemonEvent{Type: ev.Type, Session: ev.Session, Key: ev.Key, Value: ev.Value}})
 			}
 			continue
+		}
+		switch ev.Type {
+		case "window-retitled":
+			if !titles.Moved(ev.Window, ev.Title) {
+				continue
+			}
+		case "window-closed":
+			titles.Forget(ev.Window)
 		}
 		debugf("event %s: %s", k.c.host, ev.Type)
 		if ev.Type == "window-closed" || ev.Type == "agent-state" {
@@ -919,7 +928,7 @@ var unknownEventType = regexp.MustCompile(`unknown event type ([a-z0-9-]+)`)
 
 func subscribeKnown(vc *session.VerbClient, types []string) error {
 	for range len(types) + 1 {
-		_, err := vc.Call("subscribe", map[string]any{"types": types})
+		_, err := vc.Call("subscribe", daemonclient.SubscribeParams(vc.Daemon(), types))
 		if err == nil {
 			return nil
 		}

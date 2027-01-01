@@ -63,6 +63,7 @@ func (d *Daemon) verbSubscribe(cs *connState, params json.RawMessage) (any, *ver
 		AfterSeq *uint64  `json:"after_seq"`
 		BootID   string   `json:"boot_id"`
 		Hosts    bool     `json:"hosts"`
+		Steady   bool     `json:"steady_titles"`
 	}
 	if verr := decodeParams(params, &p); verr != nil {
 		return nil, verr
@@ -78,7 +79,7 @@ func (d *Daemon) verbSubscribe(cs *connState, params json.RawMessage) (any, *ver
 	}
 	cs.mu.Unlock()
 
-	filter := eventFilter{session: p.Session, window: p.Window, hosts: p.Hosts}
+	filter := eventFilter{session: p.Session, window: p.Window, hosts: p.Hosts, steady: p.Steady}
 	if p.Session != "" {
 		if live := d.manager.GetSession(p.Session); live != nil {
 			filter.sess = live

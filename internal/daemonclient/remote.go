@@ -478,7 +478,7 @@ func (r *Remote) watchOnce(ctx context.Context, types []string, fn func(Event)) 
 
 func subscribe(vc *VerbClient, types []string) error {
 	for {
-		_, err := vc.Call("subscribe", map[string]any{"types": types})
+		_, err := vc.Call("subscribe", SubscribeParams(vc.Daemon(), types))
 		ve, ok := errors.AsType[*VerbCallError](err)
 		if !ok || ve.Code != "invalid_params" || ve.Hint == nil || len(ve.Hint.Accepted) == 0 {
 			return err

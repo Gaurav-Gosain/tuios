@@ -946,6 +946,7 @@ func (d *Daemon) verbHello(cs *connState, params json.RawMessage) (any, *verbErr
 		"link_policy":    true,
 		"pane_grants":    true,
 		"expect":         true,
+		"steady_titles":  true,
 		"os":             runtime.GOOS,
 		"handoff":        HandoffVersion,
 	}

@@ -41,6 +41,9 @@ type DaemonHandshake struct {
 	// Expect says the verbs that act on a pane take expect, the state of the
 	// pane that the caller saw. An older daemon refuses the parameter.
 	Expect bool `json:"expect"`
+	// SteadyTitles says subscribe takes steady_titles. An older daemon refuses
+	// the parameter.
+	SteadyTitles bool `json:"steady_titles"`
 	// OS is the daemon's GOOS. Empty for a daemon from before it was sent.
 	OS string `json:"os"`
 	// Instance names this run of the daemon. It is another after a restart

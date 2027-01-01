@@ -135,8 +135,9 @@ type streamEvent struct {
 	Hold       *HoldRow            `json:"hold,omitempty"`
 	PluginUI   *PluginUIEvent      `json:"plugin_ui,omitempty"`
 
-	relayed bool
-	encoded []byte
+	relayed   bool
+	sameTitle bool
+	encoded   []byte
 }
 
 // SessionEvent is the source-side event a Session emits through its event sink.
@@ -187,6 +188,7 @@ type SessionEvent struct {
 	taskRow                        *TaskRow
 	taskReason                     string
 	conversation                   *Conversation
+	sameTitle                      bool
 }
 
 const eventCompletionSeen = "completion-seen"
@@ -211,9 +213,13 @@ type eventFilter struct {
 	types   map[string]bool
 	hosts   bool
 	surface string
+	steady  bool
 }
 
 func (f eventFilter) match(ev *streamEvent) bool {
+	if f.steady && ev.sameTitle {
+		return false
+	}
 	if ev.Host != "" && !f.hosts {
 		if ev.relayed || f.session != "" || f.window != "" || f.ptyID != "" {
 			return false

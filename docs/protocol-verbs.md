@@ -6945,6 +6945,7 @@ The connection stays open after the reply.
 | `after_seq` | int |  |  | Resume: replay the retained events with a seq above this one before streaming live. Pass the seq of the last event received. 0 replays everything the daemon still holds. Output events are not retained. |
 | `boot_id` | string |  |  | The boot_id the after_seq came with. If the daemon has restarted since, the stream starts with a gap marker with reason boot_changed instead of a replay. Needs after_seq. |
 | `hosts` | bool |  | `false` | Also deliver the agent-state, session-created and session-closed events this daemon relays from its linked hosts, each carrying host, and let session and window match events of other machines. Without it an event about another machine reaches only a subscriber that names no session or window, and only an attention or host-changed event. |
+| `steady_titles` | bool |  | `false` | Leave out a window-retitled event when the title did not change, or when only the frame of a spinner in it did. Claude Code and Codex draw a spinner in the title while they work, about once a second or faster. |
 
 | Result field | Type | Description |
 |---|---|---|

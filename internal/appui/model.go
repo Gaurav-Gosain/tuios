@@ -112,6 +112,7 @@ type Model struct {
 
 	mu        sync.Mutex
 	st        State
+	titles    dc.Titles
 	readMask  refreshMask
 	attReads  int
 	attDuring []attentionEvent
@@ -516,6 +517,7 @@ func (m *Model) applyMask(ev dc.Event) refreshMask {
 	switch ev.Type {
 	case dc.WatchUp:
 		m.mu.Lock()
+		m.titles.Reset()
 		m.st.Opened = marks.Add(1)
 		m.readMask = 0
 		m.mu.Unlock()
@@ -551,14 +553,32 @@ func (m *Model) applyMask(ev dc.Event) refreshMask {
 		return refreshHosts
 	case dc.EventSessionLabelled:
 		return refreshSessions
+	case dc.EventWindowRetitled:
+		if !m.retitled(ev) {
+			return 0
+		}
+		return refreshAgents | refreshSessions
+	case dc.EventWindowClosed:
+		m.retitled(ev)
+		return refreshAgents | refreshSessions
 	case dc.EventAgentState, dc.EventSessionCreated, dc.EventSessionClosed,
-		dc.EventWindowCreated, dc.EventWindowClosed, dc.EventWindowRetitled:
+		dc.EventWindowCreated:
 		return refreshAgents | refreshSessions
 	}
 	if slices.Contains(WatchTypes, ev.Type) {
 		return refreshAll
 	}
 	return 0
+}
+
+func (m *Model) retitled(ev dc.Event) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if ev.Type == dc.EventWindowClosed {
+		m.titles.Forget(ev.Window)
+		return true
+	}
+	return m.titles.Moved(ev.Window, ev.Title)
 }
 
 func (m *Model) setUp(up bool) {

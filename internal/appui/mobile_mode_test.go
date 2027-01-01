@@ -37,7 +37,7 @@ func TestMobileTerminalRequests(t *testing.T) {
 				stub.emit(fmt.Sprintf(`{"seq":%d,"type":"agent-state","session":"s0","window":"w1","state":"working"}`, 2*i+1))
 				synctest.Wait()
 				if i%3 == 0 {
-					stub.emit(fmt.Sprintf(`{"seq":%d,"type":"window-retitled","session":"s0","window":"w1","title":"log"}`, 2*i+2))
+					stub.emit(fmt.Sprintf(`{"seq":%d,"type":"window-retitled","session":"s0","window":"w1","title":"log %d"}`, 2*i+2, i))
 					synctest.Wait()
 				}
 				if i == 6 {

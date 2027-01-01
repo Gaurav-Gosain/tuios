@@ -5267,8 +5267,9 @@ func (s *Session) setUpPaneTerminal(pty *PTY, terminal vt.Terminal) vt.Callbacks
 	callbacks := vt.Callbacks{
 		Bell: func() { pty.emit(SessionEvent{Type: EventBell}) },
 		Title: func(title string) {
-			pty.title.Store(&title)
-			pty.emit(SessionEvent{Type: EventWindowRetitled, Title: title})
+			last := pty.title.Swap(&title)
+			same := last != nil && daemonclient.SteadyTitle(*last) == daemonclient.SteadyTitle(title)
+			pty.emit(SessionEvent{Type: EventWindowRetitled, Title: title, sameTitle: same})
 		},
 		ExplicitIconName: func(name string) {
 			if pty.setIconName(ClampDisplayText(name)) {

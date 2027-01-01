@@ -284,6 +284,7 @@ func (m *MobileModel) Apply(ev dc.Event) Lists {
 	switch ev.Type {
 	case dc.WatchUp:
 		m.mu.Lock()
+		m.titles.Reset()
 		m.st.Opened = marks.Add(1)
 		m.mu.Unlock()
 		m.setUp(true)
@@ -325,6 +326,7 @@ func (m *MobileModel) Apply(ev dc.Event) Lists {
 		m.stepped(ev)
 		return 0
 	case dc.EventWindowClosed:
+		m.retitled(ev)
 		m.mu.Lock()
 		if i := m.agentLocked(ev); i >= 0 {
 			m.st.Agents = slices.Delete(slices.Clone(m.st.Agents), i, i+1)
@@ -340,7 +342,13 @@ func (m *MobileModel) Apply(ev dc.Event) Lists {
 		m.mu.Unlock()
 		m.panesMoved(ev.Session)
 		return 0
-	case dc.EventWindowCreated, dc.EventWindowRetitled, dc.EventWindowMoved:
+	case dc.EventWindowRetitled:
+		if !m.retitled(ev) {
+			return 0
+		}
+		m.panesMoved(ev.Session)
+		return ListAgents
+	case dc.EventWindowCreated, dc.EventWindowMoved:
 		m.panesMoved(ev.Session)
 		return ListAgents
 	case dc.EventWindowMinimized, dc.EventWindowRestored, dc.EventLayoutChanged, dc.EventWorkspaceRenamed:

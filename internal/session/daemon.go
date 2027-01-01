@@ -1286,6 +1286,7 @@ func (d *Daemon) handleSessionEvent(s *Session, sessionID string, ev SessionEven
 		ExitCode:   ev.ExitCode,
 		DurationMS: ev.DurationMS,
 		CommandSeq: ev.CommandSeq,
+		sameTitle:  ev.sameTitle,
 	})
 }
 
