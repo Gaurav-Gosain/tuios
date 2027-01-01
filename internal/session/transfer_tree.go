@@ -616,6 +616,9 @@ func (d *Daemon) verbOpenTreeStream(cs *connState, params json.RawMessage) (any,
 		if p.PartID == "" {
 			return nil, invalidParam("part_id", "a tree write needs the copy's part id")
 		}
+		if _, pinned := d.transfers.folders.Load(folderKey(cs, p.PartID)); !pinned {
+			root = realPath(root)
+		}
 		fsys, verr := d.copyWriteFS(access{cs: cs}, nil, filepath.Join(root, "tuios-tree"))
 		if verr != nil {
 			return nil, verr

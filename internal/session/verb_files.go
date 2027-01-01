@@ -336,6 +336,7 @@ func (d *Daemon) preparePart(acc access, rd *realDirs, path, id, confirmed strin
 			f.Close()
 			return fileFS{}, fileError("open", path, err)
 		}
+		f.copyPath = true
 	}
 	return f, nil
 }

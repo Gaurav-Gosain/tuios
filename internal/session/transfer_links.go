@@ -173,9 +173,9 @@ func (d *Daemon) copyWriteFS(a access, rd *realDirs, paths ...string) (fileFS, *
 	if f.held == nil {
 		f.held = &heldDir{}
 	}
-	f.copyPath = true
+	f.copyPath = rd != nil
 	for _, p := range paths {
-		if !pathUnder(p, f.dir) {
+		if !pathUnder(f.confine(p), f.dir) {
 			f.Close()
 			return fileFS{}, fileError("copy", p, pathroot.ErrLink)
 		}

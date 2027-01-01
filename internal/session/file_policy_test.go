@@ -1,6 +1,9 @@
 package session
 
 import (
+	"bufio"
+	"io"
+	"net"
 	"os"
 	"path/filepath"
 	"testing"
@@ -142,6 +145,32 @@ func TestFilePolicyLinkedHome(t *testing.T) {
 	}
 	if err := copyOneFile(d, cs, filepath.Join(alias, ".config", "example"), "file"); err == nil {
 		t.Fatal("hidden folder")
+	}
+	root := filepath.Join(alias, "dev")
+	if _, verr := d.verbFileMkdir(cs, mustJSON(map[string]any{"path": filepath.Join(root, "made")})); verr != nil {
+		t.Fatal(verr)
+	}
+	if fi, err := os.Stat(filepath.Join(home, "dev", "made")); err != nil || !fi.IsDir() {
+		t.Fatalf("the folder is not there: %v", err)
+	}
+	if _, verr := d.verbOpenTreeStream(cs, mustJSON(map[string]any{"root": root, "mode": "write", "part_id": "cd"})); verr != nil {
+		t.Fatal(verr)
+	}
+	near, far := net.Pipe()
+	cs.conn = near
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		cs.takeover(bufio.NewReader(near))
+	}()
+	go func() {
+		_ = writeTreeLine(far, treeHeader{Rel: "sub", Kind: "dir"})
+		_ = writeTreeLine(far, treeHeader{End: true})
+	}()
+	answer, _ := io.ReadAll(far)
+	<-done
+	if fi, err := os.Stat(filepath.Join(home, "dev", "sub")); err != nil || !fi.IsDir() {
+		t.Fatalf("the tree did not arrive: %v, answer %q", err, answer)
 	}
 }
 
