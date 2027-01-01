@@ -67,7 +67,7 @@ func (r *inputRig) wants(t *testing.T, pane int, want string) {
 	}
 }
 
-func numbered(from, to int) string {
+func numberedLines(from, to int) string {
 	var b strings.Builder
 	for i := from; i < to; i++ {
 		fmt.Fprintf(&b, "%06d ", i)
@@ -93,10 +93,10 @@ func TestAPaneThatDoesNotReadHoldsNoOtherPane(t *testing.T) {
 		defer release()
 		want := ""
 		for i := range 300 {
-			r.send(t, 0, numbered(i, i+1))
-			want += numbered(i, i+1)
+			r.send(t, 0, numberedLines(i, i+1))
+			want += numberedLines(i, i+1)
 		}
-		paste := numbered(300, 300+2*largeFrame/7)
+		paste := numberedLines(300, 300+2*largeFrame/7)
 		r.send(t, 0, paste)
 		r.send(t, 0, "after")
 		want += paste + "after"
@@ -122,8 +122,8 @@ func TestAPaneThatDoesNotReadHoldsNoOtherPane(t *testing.T) {
 		r := newInputRig(t)
 		release := r.hold(0)
 		defer release()
-		r.send(t, 0, numbered(0, 1))
-		r.send(t, 0, numbered(1, 50))
+		r.send(t, 0, numberedLines(0, 1))
+		r.send(t, 0, numberedLines(1, 50))
 		r.send(t, 1, "key")
 		r.wants(t, 1, "key")
 		_ = r.c.Close()
@@ -142,7 +142,7 @@ func TestAPaneThatDoesNotReadHoldsNoOtherPane(t *testing.T) {
 		}
 		_ = other.Close()
 		release()
-		r.wants(t, 0, numbered(0, 50))
+		r.wants(t, 0, numberedLines(0, 50))
 		waitUntil(t, func() bool { return r.d.openConns.Load() == 0 }, "the place of the connection is free")
 	})
 	t.Run("another session", func(t *testing.T) {
@@ -150,13 +150,13 @@ func TestAPaneThatDoesNotReadHoldsNoOtherPane(t *testing.T) {
 		makeSessionWithWindow(t, r.d, "other")
 		release := r.hold(0)
 		defer release()
-		r.send(t, 0, numbered(0, 1))
-		r.send(t, 0, numbered(1, 50))
+		r.send(t, 0, numberedLines(0, 1))
+		r.send(t, 0, numberedLines(1, 50))
 		if _, err := r.c.SwitchSession("other", 80, 24); err != nil {
 			t.Fatal(err)
 		}
 		release()
-		r.wants(t, 0, numbered(0, 50))
+		r.wants(t, 0, numberedLines(0, 50))
 	})
 	t.Run("a prompt", func(t *testing.T) {
 		r := newInputRig(t)
@@ -236,7 +236,8 @@ func TestInputThatWaitsWhenAClientEnds(t *testing.T) {
 // reported its focus.
 func TestAFocusReportHoldsNothing(t *testing.T) {
 	r := newInputRig(t)
-	held := slices.Index(r.pty[:], r.sess.focusedPTY())
+	focused, _ := r.sess.focusedPTY()
+	held := slices.Index(r.pty[:], focused)
 	stuck := r.pty[held]
 	stuck.terminalMu.Lock()
 	_, _ = stuck.terminal.Write([]byte("\x1b[?1004h"))
@@ -256,7 +257,9 @@ func TestAFocusReportHoldsNothing(t *testing.T) {
 	r.wants(t, 1-held, "key")
 	done := make(chan struct{})
 	go func() {
-		r.d.setViewerFocus(r.sess, "viewer", stuck.windowID)
+		r.d.hostFocusMu.Lock()
+		r.d.setViewerFocusLocked(r.sess, "viewer", stuck.windowID)
+		r.d.hostFocusMu.Unlock()
 		close(done)
 	}()
 	select {
@@ -296,7 +299,7 @@ func TestInputForAStuckPaneHasALimit(t *testing.T) {
 		}
 	}()
 	for i := range 40 {
-		part := numbered(i*5000, (i+1)*5000)
+		part := numberedLines(i*5000, (i+1)*5000)
 		msg := &Message{Type: MsgInput, ReqID: uint64(i + 1), Payload: append([]byte(r.pty[0].ID), part...)}
 		if err := r.d.takeInput(cs, msg); err != nil {
 			t.Fatal(err)
@@ -310,7 +313,7 @@ func TestInputForAStuckPaneHasALimit(t *testing.T) {
 	if taken := 40 - len(refused); len(got) != taken*35000 {
 		t.Errorf("the pane got %d bytes for %d inputs", len(got), taken)
 	}
-	if !bytes.Equal([]byte(got), []byte(numbered(0, len(got)/7))) {
+	if !bytes.Equal([]byte(got), []byte(numberedLines(0, len(got)/7))) {
 		t.Error("the input has a hole or another order")
 	}
 	if len(cs.inputLines) != 0 {
