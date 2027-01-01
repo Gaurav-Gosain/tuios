@@ -256,45 +256,7 @@ type pingAnswer struct {
 
 func (p *pinger) ping(ctx context.Context, m linkStreams, timeout time.Duration) pingAnswer {
 	done := make(chan pingAnswer, 1)
-	go func() {
-		if !p.mu.TryLock() {
-			done <- pingAnswer{}
-			return
-		}
-		defer p.mu.Unlock()
-		if p.c == nil {
-			s, err := m.openStream(0, StreamOpen{})
-			if err != nil {
-				done <- pingAnswer{}
-				return
-			}
-			p.c = newCaller(s)
-		}
-		callCtx, cancel := context.WithTimeout(ctx, timeout)
-		defer cancel()
-		at := time.Now()
-		raw, err := p.c.call(callCtx, "hello", nil, nil)
-		var remote *RemoteError
-		if err == nil || errors.As(err, &remote) {
-			a := pingAnswer{ok: true, rtt: time.Since(at)}
-			var shake struct {
-				Load    *Load    `json:"load"`
-				Version string   `json:"daemon_version"`
-				Held    MailHeld `json:"mail_waiting"`
-				Groups  []string `json:"groups_missing"`
-			}
-			if err == nil && jsonx.Unmarshal(raw, &shake) == nil {
-				a.load, a.version = shake.Load, shake.Version
-				a.held = shake.Held.bounded()
-				a.groups = shake.Groups
-			}
-			done <- a
-			return
-		}
-		_ = p.c.rw.Close()
-		p.c = nil
-		done <- pingAnswer{}
-	}()
+	go func() { done <- p.ask(ctx, m, timeout) }()
 	t := time.NewTimer(timeout + time.Second)
 	defer t.Stop()
 	select {
@@ -303,6 +265,43 @@ func (p *pinger) ping(ctx context.Context, m linkStreams, timeout time.Duration)
 	case <-t.C:
 		return pingAnswer{}
 	}
+}
+
+func (p *pinger) ask(ctx context.Context, m linkStreams, timeout time.Duration) pingAnswer {
+	if !p.mu.TryLock() {
+		return pingAnswer{}
+	}
+	defer p.mu.Unlock()
+	if p.c == nil {
+		s, err := m.openStream(0, StreamOpen{})
+		if err != nil {
+			return pingAnswer{}
+		}
+		p.c = newCaller(s)
+	}
+	callCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	at := time.Now()
+	raw, err := p.c.call(callCtx, "hello", nil, nil)
+	var remote *RemoteError
+	if err != nil && !errors.As(err, &remote) {
+		_ = p.c.rw.Close()
+		p.c = nil
+		return pingAnswer{}
+	}
+	a := pingAnswer{ok: true, rtt: time.Since(at)}
+	var shake struct {
+		Load    *Load    `json:"load"`
+		Version string   `json:"daemon_version"`
+		Held    MailHeld `json:"mail_waiting"`
+		Groups  []string `json:"groups_missing"`
+	}
+	if err == nil && jsonx.Unmarshal(raw, &shake) == nil {
+		a.load, a.version = shake.Load, shake.Version
+		a.held = shake.Held.bounded()
+		a.groups = shake.Groups
+	}
+	return a
 }
 
 func (p *pinger) close() {
