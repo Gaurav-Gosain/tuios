@@ -42,6 +42,31 @@ func (g *reapGate) open() {
 	g.mu.Unlock()
 }
 
+type paneExitWork struct {
+	run, start func(func()) bool
+}
+
+// SetPaneExitWork installs what runs the work for a pane that exits. run does
+// it at once and start does it in the background. Both return false when the
+// daemon stopped, and then the exit changes nothing: the state is saved.
+func (s *Session) SetPaneExitWork(run, start func(func()) bool) {
+	s.exitWork.Store(&paneExitWork{run: run, start: start})
+}
+
+func (s *Session) notePaneExit(ev SessionEvent) {
+	end := func() { s.endAgentOnExit(ev.Window, ev.PTYID) }
+	w := s.exitWork.Load()
+	if w == nil {
+		s.emit(ev)
+		go end()
+		return
+	}
+	w.run(func() {
+		s.emit(ev)
+		w.start(end)
+	})
+}
+
 func (p *PTY) monitorExit() {
 	if p.proc == nil {
 		return

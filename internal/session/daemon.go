@@ -1020,9 +1020,10 @@ func (d *Daemon) onSessionCreated(s *Session) {
 	s.SetTaskOutcomeSink(func(board string, finished bool) {
 		if d.dispatch.noteOutcome(board, finished) {
 			LogBasic("Task dispatch stopped on board %s: %s", board, dispatchStopFailures)
-			go d.publishDispatch("stopped", dispatchStopFailures)
+			d.goTracked(func() { d.publishDispatch("stopped", dispatchStopFailures) })
 		}
 	})
+	s.SetPaneExitWork(d.runTracked, d.goTracked)
 	s.SetPaneMarkSink(func(ptyID, windowID string, mark uint32) {
 		d.goTracked(func() { d.sendPaneMark(sessionID, ptyID, windowID, mark) })
 	})
@@ -1610,6 +1611,19 @@ func (d *Daemon) goTracked(f func()) bool {
 		defer flushOnPanic()
 		f()
 	})
+	return true
+}
+
+func (d *Daemon) runTracked(f func()) bool {
+	d.wgMu.Lock()
+	if d.wgClosed {
+		d.wgMu.Unlock()
+		return false
+	}
+	d.wg.Add(1)
+	d.wgMu.Unlock()
+	defer d.wg.Done()
+	f()
 	return true
 }
 

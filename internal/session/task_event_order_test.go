@@ -441,3 +441,44 @@ func TestPullOffersCardAfterFailedVerification(t *testing.T) {
 			tk.Attempts == 1 && tk.Verify != nil && tk.Verify.State == VerifyFailed
 	})
 }
+
+// TestAStoppedDaemonIgnoresThePanesItCloses: the daemon saves its state and
+// then closes the panes. The exit of such a pane can come after Stop returned.
+// It must not take the card from its agent or count a failed run, because that
+// changes what the daemon saved.
+func TestAStoppedDaemonIgnoresThePanesItCloses(t *testing.T) {
+	d, _ := startTestDaemon(t)
+	sess, worker, _ := twoWindowSession(t, d, "work")
+	if _, _, err := sess.ApplyAgentReport(worker, AgentReport{State: AgentStateWorking}); err != nil {
+		t.Fatal(err)
+	}
+	if err := sess.mutateState(func(st *SessionState) error {
+		st.Tasks = []TaskState{{ID: "t1", Title: "Check", Stage: TaskStageDoing, Holder: worker, Dispatched: true}}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	board := dispatchBoardKey(sess.Name(), "")
+	d.dispatch.mu.Lock()
+	d.dispatch.f = dispatchFile{Boards: map[string]*dispatchBoard{board: {Mode: DispatchPull}}}
+	d.dispatch.mu.Unlock()
+	win, ok := findWindowState(sess.GetState(), worker)
+	if !ok {
+		t.Fatal("the worker has no window")
+	}
+	pty := sess.GetPTY(win.PTYID)
+	d.Stop()
+
+	var late atomic.Int32
+	sess.SetEventSink(func(SessionEvent) { late.Add(1) })
+	pty.emit(SessionEvent{Type: EventWindowExit})
+	if n := late.Load(); n != 0 {
+		t.Errorf("the stopped daemon handled %d events of a pane that it closed", n)
+	}
+	d.dispatch.mu.Lock()
+	failures := d.dispatch.f.Boards[board].Failures
+	d.dispatch.mu.Unlock()
+	if tk, _ := sess.taskByID("t1"); tk.Holder != worker || failures != 0 {
+		t.Errorf("after the stop the card is held by %q with %d failed runs, want %q and none", tk.Holder, failures, worker)
+	}
+}

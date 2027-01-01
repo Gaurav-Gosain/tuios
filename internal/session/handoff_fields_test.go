@@ -47,7 +47,7 @@ var handoffFields = []struct {
 			cwdCacheMu stopResurrection stateMu afterUnlock exitedAloneMu recountMu wakes stateWake stateWakeMu
 			eventSink eventSinkMu paneMarkSink stateSink stateSinkMu pushMu sizeMu activeMu config harnessNamedMu
 			agentHoldTimer agentHoldMu idle jobEndMu jobEnds agentMetaPrune subagentPrune subagentFlush graphicsMu fed
-			onRemotePane hostShown taskAuto taskOutcome`,
+			onRemotePane hostShown taskAuto taskOutcome exitWork`,
 		"belongs to a client, which attaches again": `exclusiveSeq optionsWaiting reportsHeld reportHeld tuiClients viewers pushSeen refusedOrigin
 			focusMovedVersion clientFocusMoved askedFocusMoved tabListed treeOps zoomOpAt stackOpAt focusIntent
 			focusNeutral focusAskedBy movingWindow reserve layoutGen sizePolicy sizedBy kittyGraphics sixelGraphics

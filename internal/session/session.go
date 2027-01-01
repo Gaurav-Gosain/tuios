@@ -1555,6 +1555,7 @@ type Session struct {
 	eventSink    func(SessionEvent)
 	eventSinkMu  sync.RWMutex
 	paneMarkSink atomic.Pointer[paneMarkFunc]
+	exitWork     atomic.Pointer[paneExitWork]
 
 	stateSink   func(*SessionState)
 	stateSinkMu sync.RWMutex
@@ -2552,9 +2553,10 @@ func (s *Session) installPTY(ctx context.Context, cancel context.CancelFunc, id 
 		ev.Window = sp.windowID
 		ev.PTYID = id
 		owner := pty.owner()
-		owner.emit(ev)
 		if ev.Type == EventWindowExit {
-			go owner.endAgentOnExit(sp.windowID, id)
+			owner.notePaneExit(ev)
+		} else {
+			owner.emit(ev)
 		}
 		if bit := paneMarkBit(ev.Type); bit != 0 && pty.raisePaneMark(bit) {
 			owner.notePaneMark(id, sp.windowID, bit)
