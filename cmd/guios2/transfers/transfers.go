@@ -148,7 +148,7 @@ func (m *Model) CopyTo(from, src, to string) {
 	go func() {
 		if to == "" {
 			if home, err := os.UserHomeDir(); err == nil && home != "" {
-				_ = os.MkdirAll(filepath.Join(home, "Downloads", "tuios"), 0o755)
+				_ = os.MkdirAll(filepath.Join(home, "Downloads", "tuios"), 0o750)
 			}
 		}
 		_, err := cl.StartTransfer(client.Endpoint{Host: from, Path: src}, client.Endpoint{Host: to})

@@ -379,7 +379,7 @@ func (a *app) renderToolSheet(which string) {
 					link := "/usr/local/bin/tuios"
 					if runtime.GOOS != "darwin" {
 						link = filepath.Join(proto.Home(), ".local", "bin", "tuios")
-						if mkErr := os.MkdirAll(filepath.Dir(link), 0o755); mkErr != nil {
+						if mkErr := os.MkdirAll(filepath.Dir(link), 0o750); mkErr != nil {
 							a.notify("Install failed: " + mkErr.Error())
 							return
 						}

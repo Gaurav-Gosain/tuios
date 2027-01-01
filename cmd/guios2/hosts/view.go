@@ -284,17 +284,6 @@ func dotColor(r client.HostReport, busy string) s.Color {
 	return theme.Text4()
 }
 
-func loadColor(r client.HostReport) s.Color {
-	frac := min(r.Load1/float64(r.Cores), 1)
-	switch {
-	case frac >= 0.9:
-		return theme.Err()
-	case frac >= 0.7:
-		return theme.Text2()
-	}
-	return theme.Text4()
-}
-
 func statusWord(r client.HostReport, busy string) string {
 	switch busy {
 	case "start":

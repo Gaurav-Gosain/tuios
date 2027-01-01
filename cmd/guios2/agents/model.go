@@ -49,13 +49,6 @@ type listItem struct {
 	row    *Row
 }
 
-func (li listItem) key() string {
-	if li.row == nil {
-		return "g:" + strconv.Itoa(int(li.group))
-	}
-	return li.row.Key
-}
-
 type machineConn struct {
 	host   string
 	name   string
@@ -718,9 +711,13 @@ func OptionLabel(opt string) string {
 	return opt
 }
 
+type spokenError string
+
+func (e spokenError) Error() string { return string(e) }
+
 // ErrQuestionChanged is returned when the question or approval on the daemon
 // changed between what the person saw and when they clicked to answer.
-var ErrQuestionChanged = errors.New("This question changed. Look at it again.")
+var ErrQuestionChanged error = spokenError("This question changed. Look at it again.")
 
 // QuestionID returns a stable identifier for the pending approval, ask, or
 // prompt currently shown on r, or empty when none is pending.
@@ -1164,7 +1161,7 @@ func (c *Controller) SendReply(done func(error)) {
 	mc := c.machines[row.Host]
 	c.mu.Unlock()
 	if mc == nil {
-		err := errors.New("The machine is offline. Reconnect before you send the reply.")
+		err := spokenError("The machine is offline. Reconnect before you send the reply.")
 		c.replyResult(row, draft, atts, err)
 		if done != nil {
 			done(err)

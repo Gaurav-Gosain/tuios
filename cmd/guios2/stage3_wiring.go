@@ -443,7 +443,7 @@ func (a *app) sendPreviewComment(host, sess, message string) error {
 	}
 	row, ok := a.ag.FindAgentForSession(host, sess)
 	if !ok {
-		return errors.New("No agent is running in this session. Your comment was kept.")
+		return errText("No agent is running in this session. Your comment was kept.")
 	}
 	return a.ag.SendMessageTo(row.Key, message)
 }

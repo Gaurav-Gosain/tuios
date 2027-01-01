@@ -35,8 +35,6 @@ var (
 	rename     = s.Of(s.Grow(1), s.MinWidth(0), s.FontSize(13.5), s.FontWeight(s.Medium), s.Height(26), s.Padding(0, 6), s.Radius(6))
 	paneRow    = s.Of(s.Direction(s.Horizontal), s.Height(PaneRow), s.Padding(0, 10, 0, 10), s.Gap(8), s.Align(s.Center), s.Radius(8), s.Cursor(s.CursorPointer))
 	paneIcon   = s.Of(s.Width(16), s.Height(16), s.NoShrink(true))
-	tileFace   = s.Of(s.Width(16), s.Height(16), s.Radius(4), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true))
-	tileIcon   = s.Of(s.Width(10), s.Height(10))
 	paneName   = s.Of(s.FontSize(13.5), s.FontWeight(s.Medium), s.SingleLine(true), s.Shrink(1), s.MinWidth(0), s.Ellipsis("…"))
 	detail     = s.Of(s.FontSize(12.5), s.SingleLine(true), s.Shrink(2), s.MinWidth(0), s.MaxWidth(110), s.Ellipsis("…"))
 	stateText  = s.Of(s.FontSize(12.5), s.SingleLine(true), s.NoShrink(true))

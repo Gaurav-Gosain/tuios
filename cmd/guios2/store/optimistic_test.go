@@ -175,7 +175,7 @@ func TestDisconnectWithChanges(t *testing.T) {
 	}
 }
 
-type refuseClose struct{ recorder }
+type refuseClose struct{}
 
 func (c *refuseClose) Go(_ string, _ any, done func(error)) {
 	if done != nil {

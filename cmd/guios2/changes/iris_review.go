@@ -338,14 +338,12 @@ func (rs *ReviewScreen) LoadTarget(req LoadRequest) {
 // CycleContext increases the visible context lines around each change (3 -> 10
 // -> 20 -> 3) and reloads the active diff when a target is loaded.
 func (rs *ReviewScreen) CycleContext() {
-	next := 10
+	next := DefaultContextLines
 	switch rs.ContextLines.Peek() {
 	case 3:
 		next = 10
 	case 10:
 		next = 20
-	default:
-		next = DefaultContextLines
 	}
 	rs.ContextLines.Set(next)
 	if rs.Dir.Peek() != "" || rs.Session.Peek() != "" {

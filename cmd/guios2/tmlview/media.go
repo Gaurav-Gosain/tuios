@@ -27,7 +27,6 @@ type media struct {
 	bm   *ui.Bitmap
 	w, h float32
 	err  string
-	dark bool
 }
 
 func (v *View) media(kind, src string) *media {

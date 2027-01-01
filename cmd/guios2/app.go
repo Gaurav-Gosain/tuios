@@ -118,7 +118,7 @@ type app struct {
 	keepAwakeSupport func() bool
 	keepAwakeMode    string
 	keepAwakeLoaded  bool
-	quick            quickTerm
+	quick            quickTerm //nolint:unused // Only macOS uses it (quick_darwin.go).
 	scratchAway      *ui.Signal[bool]
 	dirtyTick        *ui.Signal[int]
 	dirtyByRoot      map[string]dirtyEntry
@@ -1535,7 +1535,7 @@ func (a *app) sendReviewNotes(agentTarget, msg string, _ []review.Note) error {
 		}
 	}
 	if key == "" {
-		return errors.New("No agent is running in this session. Your notes were kept.")
+		return errText("No agent is running in this session. Your notes were kept.")
 	}
 	return a.ag.SendMessageTo(key, msg)
 }

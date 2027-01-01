@@ -4,10 +4,8 @@
 package compare
 
 import (
-	"cmp"
 	"encoding/json"
 	"errors"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -618,40 +616,6 @@ func (v *View) verdict() {
 	})
 }
 
-func (v *View) columns(width ui.Reader[ui.Size]) {
-	n := func() int {
-		if r := v.res.Get(); r != nil {
-			return len(r.Rows)
-		}
-		return 0
-	}
-	colW := func() float32 {
-		k := max(n(), 1)
-		w := (width.Get().Width - 40 - float32(k-1)*12 - 4) / float32(k)
-		return max(w, minColumn)
-	}
-	sc := ui.ScrollView().Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill), s.Overflow(s.ScrollX))
-	sc.Children(func() {
-		ui.Row().Style(s.Gap(12), s.Padding(2), s.Height(s.Fill)).Children(func() {
-			ui.For(func() []attempt {
-				if r := v.res.Get(); r != nil {
-					return r.Rows
-				}
-				return nil
-			}, func(a attempt) string { return a.Session }, func(a attempt) {
-				v.card(a, func() int { return v.index(a.Session) }, colW)
-			})
-		})
-	})
-}
-
-func (v *View) index(sess string) int {
-	if r := v.res.Get(); r != nil {
-		return max(slices.IndexFunc(r.Rows, func(a attempt) bool { return a.Session == sess }), 0)
-	}
-	return 0
-}
-
 func stateOf(r attempt) (string, func() s.Color) {
 	switch {
 	case r.Gone:
@@ -677,93 +641,6 @@ func chip(text string, col func() s.Color) {
 
 func plus(n int) string  { return "+" + strconv.Itoa(n) }
 func minus(n int) string { return "−" + strconv.Itoa(n) }
-
-func (v *View) card(r attempt, i func() int, w func() float32) {
-	on := func() bool { return v.focus.Get() == i() }
-	picked := func() bool {
-		res := v.res.Get()
-		return res != nil && res.Verdict != nil && res.Verdict.Pick == r.Session
-	}
-	col := ui.Column().Style(s.Width(w), s.NoShrink(true), s.Height(s.Fill), s.Gap(8), s.Padding(12), s.Radius(10), s.Background(theme.Fill),
-		s.Cursor(s.CursorPointer), s.BorderWidth(func() float32 {
-			if on() {
-				return 2
-			}
-			return 1
-		}), s.BorderColor(func() s.Color {
-			if on() {
-				return theme.Accent()
-			}
-			return theme.Line()
-		}))
-	col.Label(func() string { return "Attempt " + letter(i()) + ", " + r.Branch }).KeepFocus().OnClick(func() {
-		if v.focus.Peek() != i() {
-			v.armed.Set("")
-		}
-		v.focus.Set(i())
-	}).OnPointer(func(e ui.PointerEvent) {
-		if e.Kind == ui.PointerPress && e.Clicks == 2 {
-			v.goTo()
-		}
-	}).Children(func() {
-		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
-			ui.Box().Style(s.Width(20), s.Height(20), s.Radius(5), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center),
-				s.Background(func() s.Color { return theme.Accent().Alpha(0.18) })).Children(func() {
-				ui.Text(func() string { return letter(i()) }).Style(s.FontSize(12), s.FontWeight(s.Semibold), s.TextColor(theme.Accent))
-			})
-			ui.Text(r.Branch).Style(s.FontSize(13), s.FontWeight(s.Semibold), s.TextColor(theme.Text), s.SingleLine(true), s.MinWidth(0))
-			ui.Box().Style(s.Grow(1))
-			ui.Show(picked, func() { chip("Judge's pick", theme.Accent) })
-		})
-		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
-			ui.Text(cmp.Or(r.Agent, r.Harness)).Style(s.FontSize(12), s.TextColor(theme.Text3), s.SingleLine(true), s.MinWidth(0))
-			ui.Box().Style(s.Grow(1))
-			word, c := stateOf(r)
-			chip(word, c)
-		})
-		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
-			if r.Files != nil {
-				files := strconv.Itoa(*r.Files) + " files"
-				if *r.Files == 1 {
-					files = "1 file"
-				}
-				ui.Text(files).Style(s.FontSize(12), s.TextColor(theme.Text3), s.SingleLine(true))
-			}
-			if r.Added != nil {
-				ui.Text(plus(*r.Added)).Style(s.FontSize(12), s.TextColor(theme.Ok), s.SingleLine(true))
-			}
-			if r.Removed != nil {
-				ui.Text(minus(*r.Removed)).Style(s.FontSize(12), s.TextColor(theme.Err), s.SingleLine(true))
-			}
-			ui.Box().Style(s.Grow(1))
-			if vf := r.Verify; vf != nil && vf.State != "" {
-				c := theme.Text3
-				switch vf.State {
-				case "pass", "passed":
-					c = theme.Ok
-				case "fail", "failed":
-					c = theme.Err
-				}
-				ui.Text("Verify: "+vf.State).Style(s.FontSize(12), s.FontWeight(s.Medium), s.TextColor(c), s.SingleLine(true)).Tooltip(vf.Command)
-			}
-		})
-		if r.Note != "" {
-			ui.Text(flat(r.Note)).Style(s.FontSize(12), s.TextColor(theme.Text3), s.MaxLines(3))
-		}
-		ui.Box().Style(s.Height(1), s.Width(s.Fill), s.NoShrink(true), s.Background(theme.Line))
-		if len(r.FileList) == 0 {
-			ui.Text("No changes yet.").Style(s.FontSize(12), s.TextColor(theme.Text4))
-			return
-		}
-		ui.List(r.FileList, func(f worktree.FileStat) string { return f.Path }, func(f worktree.FileStat, _ ui.ListRow) {
-			ui.Row().Style(s.Height(22), s.Gap(8), s.Align(s.Center), s.Width(s.Fill)).Children(func() {
-				ui.Text(f.Path).Style(s.FontSize(12), s.TextColor(theme.Text), s.SingleLine(true), s.Grow(1), s.MinWidth(0)).Tooltip(f.Path)
-				ui.Text(plus(f.Added)).Style(s.FontSize(12), s.TextColor(theme.Ok), s.SingleLine(true), s.NoShrink(true))
-				ui.Text(minus(f.Removed)).Style(s.FontSize(12), s.TextColor(theme.Err), s.SingleLine(true), s.NoShrink(true))
-			})
-		}).RowHeight(22).Label("Changed files").Style(s.Grow(1), s.MinHeight(0), s.Width(s.Fill))
-	})
-}
 
 func (v *View) warn() (string, func() s.Color) {
 	r, ok := v.focused()
