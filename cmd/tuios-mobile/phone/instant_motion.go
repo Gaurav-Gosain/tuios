@@ -43,8 +43,9 @@ func (p *stagePart) glide(id string, at func() arrange.Rect) func() arrange.Rect
 		r := at()
 		p.drag.Get()
 		if d := st.drag; d != nil && d.Live && d.Pane.ID == st.real(id) {
-			r.X += st.finger.X - st.grab.X
-			r.Y += st.finger.Y - st.grab.Y
+			box := p.view.Get().box
+			r.X = max(box.X, min(r.X+st.finger.X-st.grab.X, box.X+box.W-r.W))
+			r.Y = max(box.Y, min(r.Y+st.finger.Y-st.grab.Y, box.Y+box.H-r.H))
 		}
 		return r
 	}, func(to, _ arrange.Rect) {

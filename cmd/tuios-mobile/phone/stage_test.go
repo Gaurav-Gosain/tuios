@@ -448,6 +448,10 @@ func TestPaneMovesByItsTitle(t *testing.T) {
 	low := ui.Point{X: to.X + to.W/2, Y: to.Y + to.H - 20}
 	r.pull(handleOf(r, "auth-refresh"), low)
 	r.sees("Below shell")
+	drag, ok := r.AccessNamed("Terminal auth-refresh")
+	if b := drag.UnclippedBounds; !ok || b.Y+b.H > to.Y+to.H+1 {
+		t.Errorf("the dragged pane extends below the stage: %v beside %v", b, to)
+	}
 	r.FingerUp(low)
 	if p := move.next(r); p["window"] != "w1" || p["beside"] != "w2" || p["side"] != "down" {
 		t.Errorf("the app asked for %v", p)
