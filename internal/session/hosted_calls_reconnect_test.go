@@ -43,3 +43,36 @@ func TestHostedReportStopsWaitingOnClose(t *testing.T) {
 		}
 	})
 }
+
+// TestAReportChannelOpensWhenTheLinkIsUp: the channel that carries the reports
+// of a pane on another machine opens again when the link comes up, and not at
+// the next look.
+func TestAReportChannelOpensWhenTheLinkIsUp(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		fed := &downFederation{}
+		p := &remotePane{id: "12345678", host: "build", callsToken: "x", done: make(chan struct{}), fed: fed}
+		s := &Session{ptys: map[string]*PTY{"p": {pty: p}}}
+		d := &Daemon{ctx: t.Context()}
+		ended := make(chan struct{})
+		go func() {
+			defer close(ended)
+			d.serveHostedCalls(s, "w", p)
+		}()
+		synctest.Wait()
+		if got := fed.tries.Load(); got != 1 {
+			t.Fatalf("%d tries at the start, want 1", got)
+		}
+		s.WakeWaitingPanes("other")
+		synctest.Wait()
+		if got := fed.tries.Load(); got != 1 {
+			t.Fatalf("the link of another host made %d tries", got)
+		}
+		s.WakeWaitingPanes("build")
+		synctest.Wait()
+		if got := fed.tries.Load(); got != 2 {
+			t.Fatalf("%d tries when the link came up, want 2", got)
+		}
+		close(p.done)
+		<-ended
+	})
+}

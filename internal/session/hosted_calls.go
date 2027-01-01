@@ -367,6 +367,7 @@ func (d *Daemon) serveHostedCalls(s *Session, windowID string, p *remotePane) {
 			return
 		}
 	}
+	back := p.watchLink(&p.callsBack)
 	for {
 		if p.isClosed() || d.ctx.Err() != nil {
 			return
@@ -379,6 +380,7 @@ func (d *Daemon) serveHostedCalls(s *Session, windowID string, p *remotePane) {
 			return
 		case <-p.done:
 			return
+		case <-back:
 		case <-time.After(hostedCallsRetry):
 		}
 	}

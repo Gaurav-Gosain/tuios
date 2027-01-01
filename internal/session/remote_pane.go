@@ -62,6 +62,7 @@ type remotePane struct {
 	kittyToken     string
 	wait           *remoteWait
 	linkBack       chan struct{}
+	callsBack      chan struct{}
 
 	out            []paneOut
 	outBytes       int
@@ -555,7 +556,7 @@ type linkWanter interface{ Want(host string) }
 func (p *remotePane) reconnect(cause error) error {
 	deadline := time.Now().Add(p.grace)
 	wait := remotePaneRetryMin
-	back := p.watchLink()
+	back := p.watchLink(&p.linkBack)
 	lost := time.Now()
 	wanter, _ := p.fed.(linkWanter)
 	for attempt := 0; time.Now().Before(deadline); attempt++ {
@@ -627,21 +628,23 @@ func (p *remotePane) reconnect(cause error) error {
 	return errPaneGone
 }
 
-func (p *remotePane) watchLink() <-chan struct{} {
+func (p *remotePane) watchLink(slot *chan struct{}) <-chan struct{} {
 	back := make(chan struct{}, 1)
 	p.mu.Lock()
-	p.linkBack = back
+	*slot = back
 	p.mu.Unlock()
 	return back
 }
 
 func (p *remotePane) noteLinkUp() {
 	p.mu.Lock()
-	back := p.linkBack
+	waiting := [...]chan struct{}{p.linkBack, p.callsBack}
 	p.mu.Unlock()
-	select {
-	case back <- struct{}{}:
-	default:
+	for _, back := range waiting {
+		select {
+		case back <- struct{}{}:
+		default:
+		}
 	}
 }
 
