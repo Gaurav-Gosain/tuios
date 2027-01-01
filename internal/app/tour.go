@@ -766,7 +766,7 @@ func (m *OS) TourInput(msg tea.Msg) (tea.Cmd, bool) {
 				return nil, false
 			}
 		}
-		if (waits || desk) && (m.tourTyping() || desk && m.AnyModalKeyOwner()) {
+		if m.tourTyping() || desk && m.AnyModalKeyOwner() {
 			t.typed = t.typed && msg.String() != "enter"
 			return nil, false
 		}
@@ -781,7 +781,7 @@ func (m *OS) TourInput(msg tea.Msg) (tea.Cmd, bool) {
 		}
 		return cmd, taken
 	case tea.PasteMsg:
-		return nil, !waits
+		return nil, !waits && !m.tourTyping()
 	case tea.MouseMotionMsg:
 		f := t.frame
 		if f == nil {

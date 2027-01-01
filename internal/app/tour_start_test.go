@@ -185,3 +185,20 @@ func TestTourKeepsOffTheMenu(t *testing.T) {
 		t.Errorf("the card is at %+v, want a strip along the edge", c)
 	}
 }
+
+func TestTourLeavesAgentReplyInputAlone(t *testing.T) {
+	m, _ := replyOS(t)
+	m.Width, m.Height = 120, 34
+	m.SidebarAgentsSeen = true
+	m.StartTour("agents")
+	m.tourTo(t, "Answer it")
+	if !m.openInboxReply("here", "w-2", "worker", "", false) || !m.tourShows() {
+		t.Fatal("Expected the reply editor and tour")
+	}
+	if _, taken := m.TourInput(tea.PasteMsg{Content: "build"}); taken {
+		t.Error("The tour took the reply paste")
+	}
+	if tourPress(m, tea.KeyPressMsg{Code: tea.KeyEnter}) {
+		t.Error("The tour took Enter from the reply editor")
+	}
+}
