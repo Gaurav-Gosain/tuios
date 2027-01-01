@@ -5,8 +5,9 @@ import (
 	"math"
 	"time"
 
-	"github.com/Gaurav-Gosain/tuios/internal/cellconv"
+	"github.com/charmbracelet/x/ansi"
 	kcell "tuios.dev/cell"
+	"tuios.dev/swatch"
 
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
@@ -26,7 +27,7 @@ type themeTransition struct {
 	lastText string
 	old      *frameCanvas
 	oldGen   uint32
-	mix      map[uint64]color.Color
+	mix      map[uint64]kcell.Color
 	styles   map[uint64]uint16
 	stylesOf uint32
 }
@@ -219,6 +220,9 @@ func (m *OS) themeBlendCell(tab *kcell.Table, n, o *kcell.Cell, l uint8) {
 }
 
 func (m *OS) themeBlendStyle(tab *kcell.Table, os, ns uint16, l uint8) uint16 {
+	if os == ns {
+		return os
+	}
 	t := &m.themeFx
 	if t.styles == nil || t.stylesOf != tab.Gen() || len(t.styles) >= themeMixMax*4 {
 		t.styles, t.stylesOf = make(map[uint64]uint16, 256), tab.Gen()
@@ -229,32 +233,51 @@ func (m *OS) themeBlendStyle(tab *kcell.Table, os, ns uint16, l uint8) uint16 {
 	}
 	o, n := tab.StyleOf(os), tab.StyleOf(ns)
 	ink := uint8(min(max(int(l)*5-themeMixLevels*2, 0), themeMixLevels))
-	fg := m.themeMix(cellconv.ToColor(o.Fg), cellconv.ToColor(n.Fg), ink)
-	bg := m.themeMix(cellconv.ToColor(o.Bg), cellconv.ToColor(n.Bg), l)
+	fg := m.themeMixCell(o.Fg, n.Fg, ink)
+	bg := m.themeMixCell(o.Bg, n.Bg, l)
 	base := n
 	if l < themeMixLevels/2 {
 		base = o
 	}
-	base.Fg, base.Bg = cellconv.Color(fg), cellconv.Color(bg)
+	base.Fg, base.Bg = fg, bg
 	id := tab.Style(base)
 	t.styles[k] = id
 	return id
 }
 
-func (m *OS) themeMix(a, b color.Color, level uint8) color.Color {
+func packCellColor8(c kcell.Color) uint32 {
+	v := uint32(c)
+	switch v >> 24 {
+	case 3:
+		return v & 0xffffff
+	case 1:
+		r, g, b, _ := ansi.BasicColor(v & 15).RGBA()
+		return (r>>8)<<16 | (g>>8)<<8 | (b >> 8)
+	case 2:
+		r, g, b, _ := ansi.IndexedColor(v & 0xff).RGBA()
+		return (r>>8)<<16 | (g>>8)<<8 | (b >> 8)
+	default:
+		return 0
+	}
+}
+
+func (m *OS) themeMixCell(a, b kcell.Color, level uint8) kcell.Color {
 	if level == 0 {
 		return a
 	}
 	if level >= themeMixLevels {
 		return b
 	}
-	if isNilColor(a) || isNilColor(b) {
+	if a == kcell.Default || b == kcell.Default {
 		if level < themeMixLevels/2 {
 			return a
 		}
 		return b
 	}
-	pa, pb := packColor8(a), packColor8(b)
+	if a == b {
+		return b
+	}
+	pa, pb := packCellColor8(a), packCellColor8(b)
 	if pa == pb {
 		return b
 	}
@@ -263,14 +286,17 @@ func (m *OS) themeMix(a, b color.Color, level uint8) color.Color {
 	c, ok := t.mix[k]
 	if !ok {
 		if t.mix == nil {
-			t.mix = make(map[uint64]color.Color, 256)
+			t.mix = make(map[uint64]kcell.Color, 256)
 		} else if len(t.mix) >= themeMixMax {
 			clear(t.mix)
 		}
-		c = chromekit.MixColors(a, b, float64(level)/themeMixLevels)
+		ca := color.RGBA{R: uint8(pa >> 16), G: uint8(pa >> 8), B: uint8(pa), A: 0xff}
+		cb := color.RGBA{R: uint8(pb >> 16), G: uint8(pb >> 8), B: uint8(pb), A: 0xff}
+		mixed := swatch.Mix(ca, cb, float64(level)/themeMixLevels)
+		c = kcell.RGB(mixed.R, mixed.G, mixed.B)
 		t.mix[k] = c
 	}
-	if pc := packColor8(c); pc == pb {
+	if pc := uint32(c) & 0xffffff; pc == pb {
 		return b
 	} else if pc == pa {
 		return a

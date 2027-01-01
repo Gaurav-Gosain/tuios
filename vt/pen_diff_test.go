@@ -71,3 +71,30 @@ func TestPaletteSGRChangesAllocateNothing(t *testing.T) {
 		t.Errorf("a palette colour change allocates %.1f times, want 0", got)
 	}
 }
+
+func TestAppendPenDiffComplexChangesAllocateNothing(t *testing.T) {
+	from := uv.Style{
+		Fg:             ansi.RGBColor{R: 20, G: 40, B: 60},
+		Bg:             ansi.IndexedColor(236),
+		UnderlineColor: ansi.BasicColor(3),
+		Attrs:          uv.AttrBold | uv.AttrItalic | uv.AttrBlink,
+		Underline:      ansi.UnderlineSingle,
+	}
+	to := uv.Style{
+		Fg:             ansi.IndexedColor(150),
+		Bg:             ansi.RGBColor{R: 10, G: 20, B: 30},
+		UnderlineColor: ansi.RGBColor{R: 255, G: 128, B: 0},
+		Attrs:          uv.AttrFaint | uv.AttrReverse | uv.AttrStrikethrough,
+		Underline:      ansi.UnderlineCurly,
+	}
+	buf := make([]byte, 0, 128)
+	if got, want := string(appendPenDiff(buf[:0], &from, &to)), to.Diff(&from); got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+	if got := testing.AllocsPerRun(100, func() {
+		buf = appendPenDiff(buf[:0], &from, &to)
+		buf = appendPenDiff(buf[:0], &to, &from)
+	}); got > 0 {
+		t.Errorf("appendPenDiff allocates %.1f times, want 0", got)
+	}
+}

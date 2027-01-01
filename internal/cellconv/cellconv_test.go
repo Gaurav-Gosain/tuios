@@ -83,25 +83,49 @@ func TestStyleDiffMatchesUltraviolet(t *testing.T) {
 	}
 }
 
-// TestRendererMemoIsExact: a transition seen twice gives the same bytes as
-// one seen once, and a full memo starts over instead of growing.
-func TestRendererMemoIsExact(t *testing.T) {
+// TestAppendStyleDiffAllocatesNothing verifies that AppendStyleDiff writes
+// directly into dst without allocating across colors and attributes.
+func TestAppendStyleDiffAllocatesNothing(t *testing.T) {
+	a := cell.Style{
+		Fg:        cell.RGB(20, 40, 60),
+		Bg:        cell.Index(236),
+		Ul:        cell.ANSI(3),
+		Attrs:     cell.Bold | cell.Italic | cell.Blink,
+		Underline: cell.SingleUnderline,
+	}
+	b := cell.Style{
+		Fg:        cell.Index(150),
+		Bg:        cell.RGB(10, 20, 30),
+		Ul:        cell.RGB(255, 128, 0),
+		Attrs:     cell.Faint | cell.Reverse | cell.Strikethrough,
+		Underline: cell.CurlyUnderline,
+	}
+	buf := make([]byte, 0, 128)
+	if got := testing.AllocsPerRun(100, func() {
+		buf = AppendStyleDiff(buf[:0], &a, &b)
+		buf = AppendStyleDiff(buf[:0], &b, &a)
+	}); got > 0 {
+		t.Fatalf("AppendStyleDiff allocates %.1f times, want 0", got)
+	}
+}
+
+func BenchmarkRendererAppendLine(b *testing.B) {
 	var r Renderer
-	a := cell.Style{Fg: Color(ansi.Red)}
-	b := cell.Style{Fg: Color(ansi.Blue), Attrs: cell.Bold}
-	first := r.diff(&a, &b)
-	if first != StyleDiff(&a, &b) {
-		t.Fatalf("diff %q, want %q", first, StyleDiff(&a, &b))
+	tab := cell.NewTable()
+	row := make([]cell.Cell, 200)
+	for i := range row {
+		st := tab.Style(cell.Style{
+			Fg:    cell.RGB(uint8((i*7)%256), uint8((i*13)%256), uint8((i*29)%256)),
+			Bg:    cell.RGB(uint8((i*3)%256), uint8((i*5)%256), uint8((i*11)%256)),
+			Attrs: cell.Attr(i & 3),
+		})
+		row[i] = cell.Cell{Width: 1, Rune: uint32('a' + i%26), Style: st}
 	}
-	if again := r.diff(&a, &b); again != first {
-		t.Fatalf("memoised diff %q, want %q", again, first)
-	}
-	for i := range maxDiffMemo + 10 {
-		s := cell.Style{Fg: Color(ansi.IndexedColor(i % 256)), Attrs: cell.Attr(i / 256)}
-		r.diff(&a, &s)
-	}
-	if len(r.diffs) > maxDiffMemo {
-		t.Fatalf("memo grew to %d entries", len(r.diffs))
+	out := make([]byte, 0, 8192)
+	b.ReportAllocs()
+	b.ResetTimer()
+	for b.Loop() {
+		out = r.AppendLine(out[:0], tab, row)
 	}
 }
 

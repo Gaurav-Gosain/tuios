@@ -77,27 +77,10 @@ func Profile(s cell.Style, p colorprofile.Profile) cell.Style {
 
 // Renderer writes rows of cells as text with SGR and OSC 8, the way
 // Ultraviolet's Line.Render did: blanks in the default style reset the pen
-// and come out as spaces, and every row ends with the pen reset. It keeps the
-// SGR of each pair of styles it has written.
+// and come out as spaces, and every row ends with the pen reset.
 type Renderer struct {
 	// Link writes the OSC 8 that opens a hyperlink. nil writes ansi's.
-	Link  func(uri, params string) string
-	diffs map[[2]cell.Style]string
-}
-
-const maxDiffMemo = 4096
-
-func (r *Renderer) diff(from, to *cell.Style) string {
-	key := [2]cell.Style{*from, *to}
-	if s, ok := r.diffs[key]; ok {
-		return s
-	}
-	if r.diffs == nil || len(r.diffs) >= maxDiffMemo {
-		r.diffs = make(map[[2]cell.Style]string, 64)
-	}
-	s := StyleDiff(from, to)
-	r.diffs[key] = s
-	return s
+	Link func(uri, params string) string
 }
 
 // AppendLine appends row, whose ids are in tab, to out.
@@ -136,7 +119,7 @@ func (r *Renderer) AppendLine(out []byte, tab *cell.Table, row []cell.Cell) []by
 				pen = cell.Style{}
 			}
 			if st != pen {
-				out = append(out, r.diff(&pen, &st)...)
+				out = AppendStyleDiff(out, &pen, &st)
 				pen = st
 			}
 			if cl != link && link != 0 {
@@ -177,6 +160,154 @@ func (r *Renderer) AppendLine(out []byte, tab *cell.Table, row []cell.Cell) []by
 
 var resetHyperlink = ansi.ResetHyperlink()
 
+func appendU8Dec(dst []byte, v uint8) []byte {
+	if v >= 100 {
+		return append(dst, '0'+v/100, '0'+(v/10)%10, '0'+v%10)
+	}
+	if v >= 10 {
+		return append(dst, '0'+v/10, '0'+v%10)
+	}
+	return append(dst, '0'+v)
+}
+
+func appendCellColorParam(dst []byte, c cell.Color, def, base, bright, ext uint8) []byte {
+	v := uint32(c)
+	switch v >> 24 {
+	case 0:
+		return appendU8Dec(dst, def)
+	case 1:
+		idx := uint8(v & 15)
+		if base > 0 {
+			if idx < 8 {
+				return appendU8Dec(dst, base+idx)
+			}
+			return appendU8Dec(dst, bright+idx-8)
+		}
+		dst = appendU8Dec(dst, ext)
+		dst = append(dst, ';', '5', ';')
+		return appendU8Dec(dst, idx)
+	case 2:
+		dst = appendU8Dec(dst, ext)
+		dst = append(dst, ';', '5', ';')
+		return appendU8Dec(dst, uint8(v))
+	case 3:
+		dst = appendU8Dec(dst, ext)
+		dst = append(dst, ';', '2', ';')
+		dst = appendU8Dec(dst, uint8(v>>16))
+		dst = append(dst, ';')
+		dst = appendU8Dec(dst, uint8(v>>8))
+		dst = append(dst, ';')
+		return appendU8Dec(dst, uint8(v))
+	default:
+		return appendU8Dec(dst, def)
+	}
+}
+
+// AppendStyleDiff appends the SGR that turns from into to, written as
+// Ultraviolet's StyleDiff wrote it, directly to dst without allocating.
+func AppendStyleDiff(dst []byte, from, to *cell.Style) []byte {
+	if *from == *to {
+		return dst
+	}
+	if *to == (cell.Style{}) {
+		return append(dst, ansi.ResetStyle...)
+	}
+	mark := len(dst)
+	dst = append(dst, "\x1b["...)
+	if from.Fg != to.Fg {
+		dst = appendCellColorParam(dst, to.Fg, 39, 30, 90, 38)
+		dst = append(dst, ';')
+	}
+	if from.Bg != to.Bg {
+		dst = appendCellColorParam(dst, to.Bg, 49, 40, 100, 48)
+		dst = append(dst, ';')
+	}
+	if from.Ul != to.Ul {
+		dst = appendCellColorParam(dst, to.Ul, 59, 0, 0, 58)
+		dst = append(dst, ';')
+	}
+	if from.Attrs != to.Attrs || from.Underline != to.Underline {
+		fromAttrs, toAttrs := from.Attrs, to.Attrs
+		fromBold, toBold := fromAttrs&cell.Bold != 0, toAttrs&cell.Bold != 0
+		fromFaint, toFaint := fromAttrs&cell.Faint != 0, toAttrs&cell.Faint != 0
+		fromItalic, toItalic := fromAttrs&cell.Italic != 0, toAttrs&cell.Italic != 0
+		toUnderline := to.Underline != cell.NoUnderline
+		fromBlink, toBlink := fromAttrs&cell.Blink != 0, toAttrs&cell.Blink != 0
+		fromRapid, toRapid := fromAttrs&cell.RapidBlink != 0, toAttrs&cell.RapidBlink != 0
+		fromReverse, toReverse := fromAttrs&cell.Reverse != 0, toAttrs&cell.Reverse != 0
+		fromConceal, toConceal := fromAttrs&cell.Conceal != 0, toAttrs&cell.Conceal != 0
+		fromStrike, toStrike := fromAttrs&cell.Strikethrough != 0, toAttrs&cell.Strikethrough != 0
+
+		boldChanged := fromBold != toBold
+		faintChanged := fromFaint != toFaint
+		if (boldChanged || faintChanged) && (fromBold && !toBold || fromFaint && !toFaint) {
+			dst = append(dst, '2', '2', ';')
+			boldChanged, faintChanged = true, true
+		}
+		italicChanged := fromItalic != toItalic
+		if italicChanged && !toItalic {
+			dst = append(dst, '2', '3', ';')
+		}
+		underlineChanged := from.Underline != to.Underline
+		if underlineChanged && !toUnderline {
+			dst = append(dst, '2', '4', ';')
+		}
+		blinkChanged := fromBlink != toBlink
+		rapidChanged := fromRapid != toRapid
+		if (blinkChanged || rapidChanged) && (fromBlink && !toBlink || fromRapid && !toRapid) {
+			dst = append(dst, '2', '5', ';')
+			blinkChanged, rapidChanged = true, true
+		}
+		reverseChanged := fromReverse != toReverse
+		if reverseChanged && !toReverse {
+			dst = append(dst, '2', '7', ';')
+		}
+		concealChanged := fromConceal != toConceal
+		if concealChanged && !toConceal {
+			dst = append(dst, '2', '8', ';')
+		}
+		strikeChanged := fromStrike != toStrike
+		if strikeChanged && !toStrike {
+			dst = append(dst, '2', '9', ';')
+		}
+		if boldChanged && toBold {
+			dst = append(dst, '1', ';')
+		}
+		if faintChanged && toFaint {
+			dst = append(dst, '2', ';')
+		}
+		if italicChanged && toItalic {
+			dst = append(dst, '3', ';')
+		}
+		if underlineChanged && toUnderline && to.Underline == cell.SingleUnderline {
+			dst = append(dst, '4', ';')
+		}
+		if blinkChanged && toBlink {
+			dst = append(dst, '5', ';')
+		}
+		if rapidChanged && toRapid {
+			dst = append(dst, '6', ';')
+		}
+		if reverseChanged && toReverse {
+			dst = append(dst, '7', ';')
+		}
+		if concealChanged && toConceal {
+			dst = append(dst, '8', ';')
+		}
+		if strikeChanged && toStrike {
+			dst = append(dst, '9', ';')
+		}
+		if underlineChanged && toUnderline && to.Underline > cell.SingleUnderline && to.Underline <= cell.DashedUnderline {
+			dst = append(dst, '4', ':', byte('0'+to.Underline), ';')
+		}
+	}
+	if len(dst) == mark+2 {
+		return append(dst, 'm')
+	}
+	dst[len(dst)-1] = 'm'
+	return dst
+}
+
 // StyleDiff is the SGR that turns from into to, written as Ultraviolet's
 // StyleDiff wrote it, so text rendered from cells keeps its bytes.
 func StyleDiff(from, to *cell.Style) string {
@@ -186,88 +317,6 @@ func StyleDiff(from, to *cell.Style) string {
 	if *to == (cell.Style{}) {
 		return ansi.ResetStyle
 	}
-	var b ansi.Style
-	if from.Fg != to.Fg {
-		b = b.ForegroundColor(ToColor(to.Fg))
-	}
-	if from.Bg != to.Bg {
-		b = b.BackgroundColor(ToColor(to.Bg))
-	}
-	if from.Ul != to.Ul {
-		b = b.UnderlineColor(ToColor(to.Ul))
-	}
-	has := func(s *cell.Style, a cell.Attr) bool { return s.Attrs&a != 0 }
-	fromBold, toBold := has(from, cell.Bold), has(to, cell.Bold)
-	fromFaint, toFaint := has(from, cell.Faint), has(to, cell.Faint)
-	fromItalic, toItalic := has(from, cell.Italic), has(to, cell.Italic)
-	fromUnderline, toUnderline := from.Underline != cell.NoUnderline, to.Underline != cell.NoUnderline
-	fromBlink, toBlink := has(from, cell.Blink), has(to, cell.Blink)
-	fromRapid, toRapid := has(from, cell.RapidBlink), has(to, cell.RapidBlink)
-	fromReverse, toReverse := has(from, cell.Reverse), has(to, cell.Reverse)
-	fromConceal, toConceal := has(from, cell.Conceal), has(to, cell.Conceal)
-	fromStrike, toStrike := has(from, cell.Strikethrough), has(to, cell.Strikethrough)
-
-	boldChanged := fromBold != toBold
-	faintChanged := fromFaint != toFaint
-	if (boldChanged || faintChanged) && (fromBold && !toBold || fromFaint && !toFaint) {
-		b = b.Normal()
-		boldChanged, faintChanged = true, true
-	}
-	italicChanged := fromItalic != toItalic
-	if italicChanged && !toItalic {
-		b = b.Italic(false)
-	}
-	underlineChanged := fromUnderline != toUnderline || from.Underline != to.Underline
-	if underlineChanged && !toUnderline {
-		b = b.Underline(false)
-	}
-	blinkChanged := fromBlink != toBlink
-	rapidChanged := fromRapid != toRapid
-	if (blinkChanged || rapidChanged) && (fromBlink && !toBlink || fromRapid && !toRapid) {
-		b = b.Blink(false)
-		blinkChanged, rapidChanged = true, true
-	}
-	reverseChanged := fromReverse != toReverse
-	if reverseChanged && !toReverse {
-		b = b.Reverse(false)
-	}
-	concealChanged := fromConceal != toConceal
-	if concealChanged && !toConceal {
-		b = b.Conceal(false)
-	}
-	strikeChanged := fromStrike != toStrike
-	if strikeChanged && !toStrike {
-		b = b.Strikethrough(false)
-	}
-	if boldChanged && toBold {
-		b = b.Bold()
-	}
-	if faintChanged && toFaint {
-		b = b.Faint()
-	}
-	if italicChanged && toItalic {
-		b = b.Italic(true)
-	}
-	if underlineChanged && toUnderline && to.Underline == cell.SingleUnderline {
-		b = b.Underline(true)
-	}
-	if blinkChanged && toBlink {
-		b = b.Blink(true)
-	}
-	if rapidChanged && toRapid {
-		b = b.RapidBlink(true)
-	}
-	if reverseChanged && toReverse {
-		b = b.Reverse(true)
-	}
-	if concealChanged && toConceal {
-		b = b.Conceal(true)
-	}
-	if strikeChanged && toStrike {
-		b = b.Strikethrough(true)
-	}
-	if underlineChanged && toUnderline && to.Underline != cell.SingleUnderline {
-		b = b.UnderlineStyle(ansi.Underline(to.Underline))
-	}
-	return b.String()
+	var buf [64]byte
+	return string(AppendStyleDiff(buf[:0], from, to))
 }

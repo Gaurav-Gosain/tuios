@@ -309,6 +309,9 @@ func appendSGRColorParam(dst []byte, c color.Color, base, bright, ext int) ([]by
 		if v < 16 && bright >= 0 {
 			return appendU8Dec(dst, uint8(bright+int(v)-8)), true
 		}
+		if base >= 0 {
+			return dst, false
+		}
 		dst = appendU8Dec(dst, uint8(ext))
 		dst = append(dst, ';', '5', ';')
 		return appendU8Dec(dst, uint8(v)), true
@@ -375,8 +378,11 @@ func appendFromZeroStyle(dst []byte, to *uv.Style) ([]byte, bool) {
 			dst = append(dst, a.code, ';')
 		}
 	}
-	if to.Underline > ansi.UnderlineSingle {
+	if to.Underline > ansi.UnderlineSingle && to.Underline <= ansi.UnderlineDashed {
 		dst = append(dst, '4', ':', byte('0'+to.Underline), ';')
+	}
+	if len(dst) == mark+2 {
+		return append(dst, 'm'), true
 	}
 	dst[len(dst)-1] = 'm'
 	return dst, true
@@ -387,12 +393,16 @@ func appendPenDiff(dst []byte, from, to *uv.Style) []byte {
 		if out, ok := appendFromZeroStyle(dst, to); ok {
 			return out
 		}
-	} else if to.IsZero() {
+		return append(dst, to.Diff(from)...)
+	}
+	if to.IsZero() {
 		return append(dst, ansi.ResetStyle...)
 	}
-	if from.Attrs == to.Attrs && from.Underline == to.Underline &&
-		penColorEqual(from.UnderlineColor, to.UnderlineColor) {
-		fgSame, bgSame := penColorEqual(from.Fg, to.Fg), penColorEqual(from.Bg, to.Bg)
+	attrsSame := from.Attrs == to.Attrs && from.Underline == to.Underline
+	ulSame := penColorEqual(from.UnderlineColor, to.UnderlineColor)
+	fgSame := penColorEqual(from.Fg, to.Fg)
+	bgSame := penColorEqual(from.Bg, to.Bg)
+	if attrsSame && ulSame {
 		switch {
 		case fgSame && bgSame:
 			return dst
@@ -418,7 +428,121 @@ func appendPenDiff(dst []byte, from, to *uv.Style) []byte {
 			}
 		}
 	}
-	return append(dst, to.Diff(from)...)
+	mark := len(dst)
+	dst = append(dst, "\x1b["...)
+	if !fgSame {
+		if to.Fg == nil {
+			dst = append(dst, '3', '9', ';')
+		} else {
+			var ok bool
+			if dst, ok = appendSGRColorParam(dst, to.Fg, 30, 90, 38); !ok {
+				return append(dst[:mark], to.Diff(from)...)
+			}
+			dst = append(dst, ';')
+		}
+	}
+	if !bgSame {
+		if to.Bg == nil {
+			dst = append(dst, '4', '9', ';')
+		} else {
+			var ok bool
+			if dst, ok = appendSGRColorParam(dst, to.Bg, 40, 100, 48); !ok {
+				return append(dst[:mark], to.Diff(from)...)
+			}
+			dst = append(dst, ';')
+		}
+	}
+	if !ulSame {
+		if to.UnderlineColor == nil {
+			dst = append(dst, '5', '9', ';')
+		} else {
+			var ok bool
+			if dst, ok = appendSGRColorParam(dst, to.UnderlineColor, -1, -1, 58); !ok {
+				return append(dst[:mark], to.Diff(from)...)
+			}
+			dst = append(dst, ';')
+		}
+	}
+	if !attrsSame {
+		fromAttrs, toAttrs := from.Attrs, to.Attrs
+		fromBold, toBold := fromAttrs&uv.AttrBold != 0, toAttrs&uv.AttrBold != 0
+		fromFaint, toFaint := fromAttrs&uv.AttrFaint != 0, toAttrs&uv.AttrFaint != 0
+		fromItalic, toItalic := fromAttrs&uv.AttrItalic != 0, toAttrs&uv.AttrItalic != 0
+		toUnderline := to.Underline != ansi.UnderlineNone
+		fromBlink, toBlink := fromAttrs&uv.AttrBlink != 0, toAttrs&uv.AttrBlink != 0
+		fromRapid, toRapid := fromAttrs&uv.AttrRapidBlink != 0, toAttrs&uv.AttrRapidBlink != 0
+		fromReverse, toReverse := fromAttrs&uv.AttrReverse != 0, toAttrs&uv.AttrReverse != 0
+		fromConceal, toConceal := fromAttrs&uv.AttrConceal != 0, toAttrs&uv.AttrConceal != 0
+		fromStrike, toStrike := fromAttrs&uv.AttrStrikethrough != 0, toAttrs&uv.AttrStrikethrough != 0
+
+		boldChanged := fromBold != toBold
+		faintChanged := fromFaint != toFaint
+		if (boldChanged || faintChanged) && (fromBold && !toBold || fromFaint && !toFaint) {
+			dst = append(dst, '2', '2', ';')
+			boldChanged, faintChanged = true, true
+		}
+		italicChanged := fromItalic != toItalic
+		if italicChanged && !toItalic {
+			dst = append(dst, '2', '3', ';')
+		}
+		underlineChanged := from.Underline != to.Underline
+		if underlineChanged && !toUnderline {
+			dst = append(dst, '2', '4', ';')
+		}
+		blinkChanged := fromBlink != toBlink
+		rapidChanged := fromRapid != toRapid
+		if (blinkChanged || rapidChanged) && (fromBlink && !toBlink || fromRapid && !toRapid) {
+			dst = append(dst, '2', '5', ';')
+			blinkChanged, rapidChanged = true, true
+		}
+		reverseChanged := fromReverse != toReverse
+		if reverseChanged && !toReverse {
+			dst = append(dst, '2', '7', ';')
+		}
+		concealChanged := fromConceal != toConceal
+		if concealChanged && !toConceal {
+			dst = append(dst, '2', '8', ';')
+		}
+		strikeChanged := fromStrike != toStrike
+		if strikeChanged && !toStrike {
+			dst = append(dst, '2', '9', ';')
+		}
+		if boldChanged && toBold {
+			dst = append(dst, '1', ';')
+		}
+		if faintChanged && toFaint {
+			dst = append(dst, '2', ';')
+		}
+		if italicChanged && toItalic {
+			dst = append(dst, '3', ';')
+		}
+		if underlineChanged && toUnderline && to.Underline == ansi.UnderlineSingle {
+			dst = append(dst, '4', ';')
+		}
+		if blinkChanged && toBlink {
+			dst = append(dst, '5', ';')
+		}
+		if rapidChanged && toRapid {
+			dst = append(dst, '6', ';')
+		}
+		if reverseChanged && toReverse {
+			dst = append(dst, '7', ';')
+		}
+		if concealChanged && toConceal {
+			dst = append(dst, '8', ';')
+		}
+		if strikeChanged && toStrike {
+			dst = append(dst, '9', ';')
+		}
+		if underlineChanged && toUnderline && to.Underline > ansi.UnderlineSingle && to.Underline <= ansi.UnderlineDashed {
+			dst = append(dst, '4', ':', byte('0'+to.Underline), ';')
+		}
+	}
+	if len(dst) == mark+2 {
+		return append(dst, 'm')
+	}
+	dst[len(dst)-1] = 'm'
+	return dst
 }
 
 func penDiff(from, to *uv.Style) string {

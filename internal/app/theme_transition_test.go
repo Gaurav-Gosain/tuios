@@ -1,9 +1,14 @@
 package app
 
 import (
+	"image/color"
 	"testing"
 	"time"
 
+	kcell "tuios.dev/cell"
+
+	"github.com/Gaurav-Gosain/tuios/internal/cellconv"
+	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
 )
@@ -126,5 +131,70 @@ func TestASoftThemeCircleFinishesEveryStep(t *testing.T) {
 	case <-done:
 	case <-time.After(10 * time.Second):
 		t.Fatal("a soft theme circle did not finish its frame")
+	}
+}
+
+func TestThemeBlendStyleMatchesReference(t *testing.T) {
+	refMix := func(a, b color.Color, level uint8) color.Color {
+		if level == 0 {
+			return a
+		}
+		if level >= themeMixLevels {
+			return b
+		}
+		if isNilColor(a) || isNilColor(b) {
+			if level < themeMixLevels/2 {
+				return a
+			}
+			return b
+		}
+		pa, pb := packColor8(a), packColor8(b)
+		if pa == pb {
+			return b
+		}
+		c := chromekit.MixColors(a, b, float64(level)/themeMixLevels)
+		if pc := packColor8(c); pc == pb {
+			return b
+		} else if pc == pa {
+			return a
+		}
+		return c
+	}
+
+	colors := []kcell.Color{
+		kcell.Default,
+		kcell.ANSI(1),
+		kcell.ANSI(12),
+		kcell.Index(196),
+		kcell.Index(236),
+		kcell.RGB(30, 30, 46),
+		kcell.RGB(205, 214, 244),
+		kcell.RGB(128, 0, 0),
+	}
+	tab := kcell.NewTable()
+	var ids []uint16
+	for _, fg := range colors {
+		for _, bg := range colors {
+			ids = append(ids, tab.Style(kcell.Style{Fg: fg, Bg: bg}))
+		}
+	}
+	m := &OS{}
+	for _, os := range ids[:16] {
+		for _, ns := range ids[:16] {
+			o, n := tab.StyleOf(os), tab.StyleOf(ns)
+			for _, l := range []uint8{0, 1, 7, 15, 16, 24, 31, themeMixLevels} {
+				got := tab.StyleOf(m.themeBlendStyle(tab, os, ns, l))
+				ink := uint8(min(max(int(l)*5-themeMixLevels*2, 0), themeMixLevels))
+				want := n
+				if l < themeMixLevels/2 {
+					want = o
+				}
+				want.Fg = cellconv.Color(refMix(cellconv.ToColor(o.Fg), cellconv.ToColor(n.Fg), ink))
+				want.Bg = cellconv.Color(refMix(cellconv.ToColor(o.Bg), cellconv.ToColor(n.Bg), l))
+				if got != want {
+					t.Fatalf("os=%+v ns=%+v l=%d: got %+v, want %+v", o, n, l, got, want)
+				}
+			}
+		}
 	}
 }
