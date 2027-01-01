@@ -325,7 +325,8 @@ func TestATransferStoppedWhileQueuedStaysStopped(t *testing.T) {
 // part file goes, pointing at a file that must not change, on this machine
 // and on build. A part is named by its copy's id, so the link goes in while
 // the copy waits for a running slot behind three slow copies, once its id is
-// known. Parts are in the private transfer folder. A link at that place makes
+// known. It has a speed limit, because a small copy without one does not wait
+// for the large ones. Parts are in the private transfer folder. A link at that place makes
 // the copy fail. One of those links is relative and names a file inside the
 // private folder, which an os.Root at that folder would follow. A link beside
 // the destination, where parts were before, is not used: the copy ends done
@@ -419,7 +420,7 @@ func TestACopyDoesNotWriteThroughALinkAtItsPart(t *testing.T) {
 		if err := os.MkdirAll(tc.dir, 0o777); err != nil {
 			t.Fatal(err)
 		}
-		c.must("transfer-start", map[string]any{"src": tc.src, "dst": tc.dst}, &tc.row)
+		c.must("transfer-start", map[string]any{"src": tc.src, "dst": tc.dst, "rate_limit": 64 << 20}, &tc.row)
 		if r := transferNow(t, base, tc.row.ID); r.State != "queued" {
 			t.Fatalf("%s: the copy is %s, want queued behind three", tc.name, r.State)
 		}

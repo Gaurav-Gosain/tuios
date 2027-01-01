@@ -8219,3 +8219,35 @@ first dial of every other machine ended. It now waits for its own machine only.
 | The same, all | 26 s | 3.2 s |
 | `ls --all-hosts` after an upgrade, first line | 10 s | 115 ms |
 | The same, all | 10 s | 3.0 s |
+
+## 2026-12 many small copies run together
+
+Only three copies ran at a time. `tuios cp` of files that are named one by one
+makes a copy of each, and a copy to another machine waits for about ten round
+trips. Each copy also saved its journal entry for each state, with two disk
+flushes each time, one copy after the other.
+
+A copy of one file of up to 8 MiB without `--bwlimit` now has its own queue, 32
+at a time. It writes to the other machine over at most 7 streams, and over fewer
+while large copies run, because a machine takes 8 from one peer. It saves only
+the entry that it starts with. A daemon that starts again copies the file from
+there. Folders, large files and copies with a speed limit run as before.
+
+| 100 files of 4 KiB named one by one, 50 ms round trip | Before | After |
+|---|---|---|
+| To another machine | 11.7 to 11.9 s | 1.9 to 2.0 s |
+| The same again, unchanged | 5.6 s | 1.1 to 1.2 s |
+| From another machine | 5.0 to 5.5 s | 1.4 to 1.7 s |
+| On one machine | 3.6 to 4.1 s | 1.3 to 1.5 s |
+
+`TestSmallCopiesToAMachineRunTogether` counts the streams, and
+`TestASmallCopyIsInTheJournalUntilItEnds` finishes a copy from its first entry.
+
+## 2026-12 tell-agent does not wait for a record that cannot come
+
+`tell-agent` waits up to 10 seconds for its text in the conversation of the
+agent. When tuios had no conversation to read, each call took all of that. It
+now ends at once for an agent that `read-agent` does not support, and after one
+second when the hooks of the agent reported no conversation: 10.3 to 10.9 s
+became 1.3 to 1.4 s. The message and the exit code are the same.
+`TestAWaitEndsWhenNoConversationCanShowThePrompt` covers it.

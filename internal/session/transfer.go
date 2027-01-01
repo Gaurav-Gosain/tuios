@@ -135,6 +135,8 @@ type transferJob struct {
 	emitted          string
 	lastProgress     time.Time
 	saved            time.Time
+	saveMu           sync.Mutex
+	small            bool
 	cancel           context.CancelFunc
 	stop             transferStop
 	wake             chan struct{}
@@ -244,21 +246,24 @@ type ConflictItem struct {
 }
 
 type transferManager struct {
-	d         *Daemon
-	keep      time.Duration
-	parts     *partDirs
-	sums      partSums
-	mu        sync.Mutex
-	jobs      map[string]*transferJob
-	order     []string
-	running   chan struct{}
-	journalMu sync.Mutex
-	dir       string
-	changed   func(TransferRow)
+	d       *Daemon
+	keep    time.Duration
+	parts   *partDirs
+	sums    partSums
+	mu      sync.Mutex
+	jobs    map[string]*transferJob
+	order   []string
+	running chan struct{}
+	small   chan struct{}
+	writes  writeGate
+	dir     string
+	changed func(TransferRow)
 }
 
 func newTransferManager(d *Daemon, keep time.Duration) *transferManager {
-	return &transferManager{d: d, keep: keep, parts: newPartDirs(), jobs: map[string]*transferJob{}, running: make(chan struct{}, transferMaxRunning)}
+	return &transferManager{d: d, keep: keep, parts: newPartDirs(), jobs: map[string]*transferJob{},
+		running: make(chan struct{}, transferMaxRunning), small: make(chan struct{}, transferMaxSmall),
+	}
 }
 
 func newTransferID() string {
@@ -440,10 +445,11 @@ func (m *transferManager) run(j *transferJob) {
 		}
 
 		select {
-		case m.running <- struct{}{}:
+		case m.small <- struct{}{}:
 		case <-ctx.Done():
 			return
 		}
+		slot := func() { <-m.small }
 		actx, cancel := context.WithCancel(ctx)
 		held := false
 		j.set(func(j *transferJob) {
@@ -455,21 +461,16 @@ func (m *transferManager) run(j *transferJob) {
 			if j.started.IsZero() {
 				j.started = time.Now()
 			}
-			if j.state != transferVerifying {
-				j.to(transferRunning)
-			}
-			j.errText, j.errCode = "", ""
 			j.limiter = rateLimiter{rate: j.opts.RateLimit}
 		})
 		if held {
 			cancel()
-			<-m.running
+			slot()
 			continue
 		}
-		m.note(j, false)
-		err := m.attempt(actx, j)
+		err := m.attempt(actx, j, &slot)
 		cancel()
-		<-m.running
+		slot()
 
 		j.mu.Lock()
 		stop := j.stop
@@ -593,7 +594,7 @@ func classify(err error) error {
 	return &transferError{code: ErrVerbHostUnreachable, msg: err.Error(), retry: true}
 }
 
-func (m *transferManager) attempt(ctx context.Context, j *transferJob) error {
+func (m *transferManager) attempt(ctx context.Context, j *transferJob, slot *func()) error {
 	if err := m.linkAllowed(j); err != nil {
 		return err
 	}
@@ -606,6 +607,9 @@ func (m *transferManager) attempt(ctx context.Context, j *transferJob) error {
 	}
 	if !info.exists {
 		return permanent(ErrVerbNoFile, j.src.String()+" does not exist")
+	}
+	if err := m.takeTurn(ctx, j, info, slot); err != nil {
+		return err
 	}
 	target, err := m.resolveTarget(ctx, j, dst, info)
 	if err != nil {
@@ -1439,6 +1443,12 @@ func (m *transferManager) copyFile(ctx context.Context, j *transferJob, src, dst
 				zOut = in.compressed
 			}
 		}
+		written, err := m.writeTurn(ctx, j, dst)
+		if err != nil {
+			_ = in.Close()
+			return "", false, "", err
+		}
+		defer written()
 		w, finish, err := dst.openWrite(ctx, fc.to, j.id, offset, size-offset, zOut)
 		if err != nil {
 			_ = in.Close()
@@ -1464,7 +1474,7 @@ func (m *transferManager) copyFile(ctx context.Context, j *transferJob, src, dst
 			defer putFlateWriter(f)
 		}
 		pw := &progressWriter{w: out, j: j, m: m, ctx: ctx}
-		n, cerr := io.CopyBuffer(pw, body, make([]byte, 256<<10))
+		n, cerr := io.CopyBuffer(pw, body, make([]byte, min(256<<10, size-offset+1)))
 		if cerr == nil && fw != nil {
 			cerr = fw.Close()
 		}
@@ -1484,7 +1494,9 @@ func (m *transferManager) copyFile(ctx context.Context, j *transferJob, src, dst
 			}
 			return "", false, "", cerr
 		}
-		if err := finish(); err != nil {
+		err = finish()
+		written()
+		if err != nil {
 			return "", false, "", err
 		}
 		if offset == 0 {

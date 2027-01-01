@@ -25,7 +25,7 @@ func homeCopyDaemon(t *testing.T, root string) (*Daemon, *connState, string) {
 		}
 	}
 	d := &Daemon{manager: NewManager(), ctx: t.Context()}
-	d.transfers = &transferManager{d: d, jobs: map[string]*transferJob{}, running: make(chan struct{}, 1)}
+	d.transfers = newTransferManager(d, 0)
 	d.SetLinkPolicies(map[string]config.HostConfig{"v": {Allow: []string{config.LinkAllowFiles}, FilesRoots: []string{root}, FilesMinFree: "1KiB"}})
 	return d, &connState{viaLink: true, linkPeer: "v", linkPeerSet: true}, home
 }

@@ -115,6 +115,8 @@ func (m *transferManager) save(j *transferJob) {
 }
 
 func (m *transferManager) saveSync(j *transferJob, sync bool) {
+	j.saveMu.Lock()
+	defer j.saveMu.Unlock()
 	j.mu.Lock()
 	rec := j.recordLocked(m.socket())
 	j.saved = time.Now()
@@ -130,9 +132,7 @@ func (m *transferManager) saveSync(j *transferJob, sync bool) {
 	if err != nil {
 		return
 	}
-	m.journalMu.Lock()
 	err = atomicfile.WritePrivate(path, data, sync)
-	m.journalMu.Unlock()
 	if err != nil {
 		LogError("Transfer %s: the journal entry could not be saved, so a restart loses this copy: %v", rec.ID, err)
 	}
@@ -163,8 +163,11 @@ func (m *transferManager) note(j *transferJob, created bool) {
 		return
 	}
 	j.emitted = state
+	small := j.small
 	j.mu.Unlock()
-	m.save(j)
+	if !small || !isMoving(state) {
+		m.save(j)
+	}
 	action := "state"
 	switch {
 	case created:
