@@ -56,10 +56,10 @@ replace tuios.dev/harness v0.0.0-20270101162639-299a5985f5e8 => ./harness
 
 replace tuios.dev/vt v0.3.4-0.20270101162306-59c292e98450 => ./vt
 
-replace tuios.dev/ui/cli v0.0.0-20270101175804-1cbeda76e81e => ./ui/cli
-
 replace tuios.dev/ui v0.0.0-20270101175804-1cbeda76e81e => ./ui
 
 replace tuios.dev/ui/chart v0.0.0-20270101232428-a83a147d9107 => ./ui/chart
 
 replace tuios.dev/loom v0.2.3-0.20270101232456-ebe31485c99a => ./loom
+
+replace tuios.dev/ui/cli v0.0.0-20270101232543-9d16cc52ea9c => ./ui/cli
