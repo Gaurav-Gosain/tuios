@@ -1,10 +1,12 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
 
+	"github.com/Gaurav-Gosain/mygo/v2/plugins/terminal"
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/prefs"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
@@ -17,7 +19,12 @@ import (
 // reach, so that no run downloads it again.
 func TestMain(m *testing.M) {
 	kept, _ := os.UserCacheDir()
-	os.Exit(testutil.RunIsolated(m, func(dir string) { linkNatives(dir, filepath.Join(kept, "mygo", "natives")) }))
+	os.Exit(testutil.RunIsolated(m, func(dir string) {
+		linkNatives(dir, filepath.Join(kept, "mygo", "natives"))
+		if err := terminal.Load(); err != nil {
+			fmt.Fprintf(os.Stderr, "the terminal library did not load: %v\n", err)
+		}
+	}))
 }
 
 func linkNatives(dir, natives string) {

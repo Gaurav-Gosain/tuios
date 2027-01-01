@@ -295,6 +295,18 @@ func captureStrip(t *testing.T, tt *ui.Tester, steps []time.Duration) []*image.R
 	return out
 }
 
+func changedArea(a, b *image.RGBA) image.Rectangle {
+	var area image.Rectangle
+	for y := a.Rect.Min.Y; y < a.Rect.Max.Y; y++ {
+		for x := a.Rect.Min.X; x < a.Rect.Max.X; x++ {
+			if a.RGBAAt(x, y) != b.RGBAAt(x, y) {
+				area = area.Union(image.Rect(x, y, x+1, y+1))
+			}
+		}
+	}
+	return area
+}
+
 func TestMotionTransitionsAndReduceMotion(t *testing.T) {
 	outDir := os.Getenv("GUIOS2_STAGE1_OUT")
 
@@ -344,7 +356,7 @@ func TestMotionTransitionsAndReduceMotion(t *testing.T) {
 		f0 := cloneRGBA(red.tt.Image())
 		red.tt.Advance(220 * time.Millisecond)
 		if !rgbaEqual(f0, red.tt.Image()) {
-			t.Fatal("workspace switch changed after 0 ms under ReduceMotion")
+			t.Fatalf("workspace switch changed after 0 ms under ReduceMotion, in %v", changedArea(f0, red.tt.Image()))
 		}
 	})
 
