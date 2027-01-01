@@ -38,6 +38,9 @@ func paletteRowLine(t *testing.T, term *tuitest.Terminal, query string) string {
 	if err := term.SendKeys(query); err != nil {
 		t.Fatalf("type the query: %v", err)
 	}
+	if err := term.WaitForText("New worktree", uiTimeout); err != nil {
+		t.Fatalf("no palette row shows the worktree action: %v\n%s", err, term.Snapshot())
+	}
 	if err := term.WaitStable(uiTimeout); err != nil {
 		t.Fatalf("the palette never settled: %v", err)
 	}
