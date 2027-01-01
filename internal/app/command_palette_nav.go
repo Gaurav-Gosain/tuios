@@ -11,14 +11,36 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/sortx"
 )
 
+func paletteWantsSettings(q string) bool {
+	if strings.TrimSpace(q) == "" {
+		return false
+	}
+	if _, cmd := commandLineQuery(q); cmd {
+		return false
+	}
+	if _, only := helpQuery(q); only {
+		return false
+	}
+	if _, filtered, _ := splitPaletteQuery(q); filtered {
+		return false
+	}
+	return true
+}
+
 func (m *OS) allPaletteItems() []CommandPaletteItem {
 	if m.PaletteItems == nil {
 		m.rebuildPaletteItems()
 	}
-	if m.ShowCommandPalette && m.PaletteKeybindItems == nil && m.KeybindRegistry != nil && !m.fileSearch && m.prompt.req == nil {
-		if keys, _ := splitPaletteKeybinds(m.paletteList.Query.String()); keys {
-			m.PaletteKeybindItems = getKeybindPaletteItems(m)
-			m.PaletteItems = append(m.PaletteItems, m.PaletteKeybindItems...)
+	if m.ShowCommandPalette && !m.fileSearch && m.prompt.req == nil {
+		q := m.paletteList.Query.String()
+		if keys, _ := splitPaletteKeybinds(q); keys {
+			if m.PaletteKeybindItems == nil && m.KeybindRegistry != nil {
+				m.PaletteKeybindItems = getKeybindPaletteItems(m)
+				m.PaletteItems = append(m.PaletteItems, m.PaletteKeybindItems...)
+			}
+		} else if m.PaletteSettingItems == nil && paletteWantsSettings(q) {
+			m.PaletteSettingItems = getSettingPaletteItems(m)
+			m.PaletteItems = append(m.PaletteItems, m.PaletteSettingItems...)
 		}
 	}
 	return m.PaletteItems
@@ -115,7 +137,7 @@ func (m *OS) OpenCommandPalette() tea.Cmd {
 	}
 	m.PaletteSessionItems = getSessionPaletteItems(m)
 	m.PaletteKeybindItems = nil
-	m.PaletteSettingItems = getSettingPaletteItems(m)
+	m.PaletteSettingItems = nil
 	m.rebuildPaletteItems()
 	return nil
 }
