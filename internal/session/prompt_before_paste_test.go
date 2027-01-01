@@ -169,9 +169,10 @@ func checkOmpEcho(t *testing.T, layout, suffix string) {
 			if tc.submit {
 				want, code = want+"\r", ErrVerbPromptStalled
 			}
-			if err := <-finished; err == nil || err.Code != code || p.received() != want {
-				t.Fatalf("want %q and %s, got %q and %v", want, code, p.received(), err)
+			if err := <-finished; err == nil || err.Code != code {
+				t.Fatalf("want %s, got %v", code, err)
 			}
+			eventually(t, "the program reads the whole input", 2*time.Second, func() bool { return p.received() == want })
 		})
 	}
 }

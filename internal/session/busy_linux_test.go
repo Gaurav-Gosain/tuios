@@ -130,6 +130,15 @@ func TestDaemonWaitRetriesUnknown(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = c.Close()
+	go func() {
+		for {
+			c, err := l.Accept()
+			if err != nil {
+				return
+			}
+			_ = c.Close()
+		}
+	}()
 	timer := time.AfterFunc(70*time.Millisecond, func() { _ = os.Chmod(path, 0600) })
 	defer timer.Stop()
 	if running, err := WaitForDaemon(time.Second); !running || err != nil {

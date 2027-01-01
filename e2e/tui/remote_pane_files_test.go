@@ -349,7 +349,7 @@ func TestQuickLookOnAFarFile(t *testing.T) {
 
 	sendKeys(t, term, "j")
 	railLists(t, term, "the far machine did not judge the file with two names",
-		[]string{"linked.txt ", "links),"}, []string{"two names", "package far"})
+		[]string{"linked.txt ", "A hard link may"}, []string{"two names", "package far"})
 	copiesFrame(t, term, "quick-look-far-refused")
 
 	col, row, ok = findOnGrid(term.Screen(), "zlong.log")

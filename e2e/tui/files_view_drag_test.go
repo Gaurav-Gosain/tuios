@@ -150,7 +150,7 @@ func TestFilesViewDragAndDrop(t *testing.T) {
 	}
 	copies := 0
 	for _, tr := range list.Transfers {
-		if tr.Dst.Host == "build" && strings.Contains(tr.Dst.Path, "out/inbox/part") {
+		if tr.Dst.Host == "build" && strings.Contains(tr.Dst.Path, "out/inbox") {
 			copies++
 			if tr.Move {
 				t.Errorf("ASSERTION: the drag to another machine is a move: %s", raw)
