@@ -787,3 +787,46 @@ func TestKeyboardStaysOpenForControlKeys(t *testing.T) {
 		})
 	}
 }
+
+func TestShellSplitKeys(t *testing.T) {
+	for _, side := range []string{"right", "down"} {
+		var split asked
+		r := openSet(t, aPhone, phone.Hooks{}, onlyTerminals(), plainPanes, func(b *phonetest.Backend) {
+			split = ask(b, "split-window", map[string]any{"window_id": "w3", "name": "third"}, func() {
+				b.Panes = append(b.Panes, dc.WindowRow{ID: "w3", DisplayName: "third"})
+			})
+		})
+		r.a.SetTab(phone.TabTerminal)
+		r.until("key bar", func() bool { return r.onScreen("Terminal build") })
+		r.settle()
+		name := "Split pane " + side
+		before := r.box(name)
+		r.tap("Next key page")
+		r.tap("Previous key page")
+		if now := r.box(name); now != before || now.W < 44 || now.H < 44 {
+			t.Fatalf("%s moved or shrank: %v to %v", name, before, now)
+		}
+		r.tap(name)
+		if got := split.next(r); got["window"] != "w1" || got["side"] != side {
+			t.Fatal(got)
+		}
+		r.until("new pane", func() bool { return r.onScreen("Terminal third") })
+		r.noAgents()
+	}
+}
+
+func TestSwitchKeepsTheKeyBarInPlace(t *testing.T) {
+	r := openPane(t, aPhone, "w1")
+	var boxes []ui.Rect
+	names := []string{"Esc", "Ctrl", "Right", "Actions", "Keyboard"}
+	for _, name := range names {
+		boxes = append(boxes, r.box(name))
+	}
+	r.tap("shell")
+	r.until("shell", func() bool { return r.onScreen("Terminal shell") })
+	for i, name := range names {
+		if now := r.box(name); now != boxes[i] {
+			t.Errorf("%s moved from %v to %v", name, boxes[i], now)
+		}
+	}
+}

@@ -29,7 +29,7 @@ const (
 	keySide     = 3
 	stopApart   = 8
 	keySmall    = 10.5
-	keyCorner   = 8
+	keyCorner   = 10
 	keyGrows    = 1.25
 	pageDot     = 4
 	dotRoom     = 8
@@ -180,7 +180,7 @@ func (a *App) keyBar(at *ui.Memo[barAt]) {
 		}), s.PaddingTop(panelPad), s.PaddingBottom(func() float32 { return panelPad + b.dotRoom() }))
 		b.box = ui.NewMemo(func() trayBox { return b.plan(a.term.bar.tray.Get()) })
 		b.grow = ui.AnimateTo(func() float32 { return b.box.Get().h }, overSpring).Get
-		panel.Style(s.Position(s.Absolute), s.Left(panelEdge-panelPad), s.Right(panelEdge-panelPad), s.Bottom(panelUnder), s.Top(func() float32 { return panelTop - b.grow() }), s.Radius(panelCorner), s.Background(tone.Raised))
+		panel.Style(s.Position(s.Absolute), s.Left(panelEdge-panelPad), s.Right(panelEdge-panelPad), s.Bottom(panelUnder), s.Top(func() float32 { return panelTop - b.grow() }), s.Radius(panelCorner), s.Background(s.LightDark(tone.Ground, tone.Raised)))
 		b.shows = ui.NewSignal(ui.Untrack(b.box.Get))
 		ui.Watch(b.box.Get, func(n, _ trayBox) {
 			if n.kind != kindShut {
@@ -242,23 +242,20 @@ func (b *barView) steers() bool {
 }
 
 type keyPages struct {
-	paired, mode, working, arrows bool
-	per, count                    int
-	entries                       string
+	paired, mode, working, arrows, split bool
+	per, count                           int
+	entries                              string
 }
 
 func (n keyPages) fixed() int {
 	if n.paired {
-		if n.mode {
+		if n.mode || n.split {
 			return 2
 		}
 		return 1
 	}
-	if n.working {
-		return 4
-	}
 	if n.mode {
-		return 3
+		return 4
 	}
 	return 2
 }
@@ -312,6 +309,7 @@ func (b *barView) paged() keyPages {
 	slots := int(w/touch) - n.fixed()
 	if slots < keysInRow+1 && !singleLineInput() && !(b.a.keyboardUp() && b.health().late > 0) {
 		n.paired = true
+		n.split = !n.mode && w >= 6*touch+stopApart
 		cols := int((w-stopApart)/touch) - n.fixed()
 		if cols >= 2 {
 			n.per = min(keysInRow, 2*cols-1, len(keys))
@@ -384,11 +382,16 @@ func (b *barView) parts() {
 					row(s.Height(touch)).Children(drawMode)
 				})
 			} else {
-				if n.working {
-					b.stopKey().Style(s.Grow(0), s.Basis(s.Auto), s.MinWidth(b.keyWidth), s.NoShrink(true))
-				}
+				column(s.Width(b.keyWidth), s.NoShrink(true)).Children(func() {
+					if n.working {
+						b.stopKey()
+					}
+				})
 				column(s.Width(b.keyWidth), s.NoShrink(true)).Children(drawMode)
 			}
+		}
+		if n.split {
+			column(s.Width(b.keyWidth), s.NoShrink(true)).Children(b.splitKeys)
 		}
 		if n.paired {
 			column(s.Width(b.keyWidth), s.NoShrink(true)).Children(func() { b.actionsKey(); b.keyboardKey() })
@@ -397,6 +400,23 @@ func (b *barView) parts() {
 			b.keyboardKey()
 		}
 	})
+}
+
+func (b *barView) splitKeys() {
+	a := b.a
+	right, down, _, _, _, _ := a.paneActions()
+	key := func(name string, action barAction) {
+		b.tool(name, never, func() {
+			r := b.route()
+			a.shutTray()
+			action.run(r)
+		}, func() { Icon(action.icon, 20, tone.Accent) }).Disabled(func() bool {
+			a.on()
+			return !a.mayOpen(b.at.Get().Machine)
+		}).PressKey(func() string { return b.at.Get().key() })
+	}
+	key("Split pane right", right)
+	key("Split pane down", down)
 }
 
 func (n keyPages) group(keys []termview.BarKey, i int) []termview.BarKey {
@@ -445,6 +465,8 @@ func (b *barView) pairs(keys []termview.BarKey, page int, n keyPages, size func(
 						b.key(keys[k], size)
 					case n.grid() && k == n.per:
 						b.pageKey(page, n.count)
+					case n.arrows && page > 0 && j == 1 && i == cols-1 && n.count > 2:
+						b.tool("Previous key page", never, func() { b.page.Set(page - 1) }, func() { b.sign("chevron-left", never) })
 					default:
 						ui.Box().Style(s.Grow(1), s.Basis(0))
 					}
@@ -459,7 +481,7 @@ func (b *barView) pageKey(page, count int) {
 	if count == 2 && page == 1 {
 		name = "Previous key page"
 	}
-	b.face(name, never, func() { b.page.Set((page + 1) % count) }, func() {
+	b.tool(name, never, func() { b.page.Set((page + 1) % count) }, func() {
 		if count > 3 {
 			txt(itoa(page+1)+" / "+itoa(count), font.Small, tone.Text).Style(s.FontSize(12), tabular, s.NoWrap(true))
 			return
@@ -561,15 +583,15 @@ func (b *barView) tool(label string, on func() bool, fn, body func()) ui.Element
 }
 
 func (b *barView) look(key ui.Element, tool bool, on func() bool, body func()) ui.Element {
-	return key.KeepFocus().Style(s.Position(s.Relative), s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Center), s.Gap(4), s.Grow(1), s.Basis(0), s.MinWidth(touch), s.PaddingX(keySide), s.MinHeight(touch), s.Radius(keyCorner)).Children(func() {
-		ui.Box().PassThrough(true).Style(s.Position(s.Absolute), s.Left(keyInset), s.Right(keyInset), s.Top(keyInset), s.Bottom(keyInset), s.Radius(keyCorner), ui.Animate(colorMove), s.Background(func() s.Color {
+	return key.KeepFocus().Style(s.Position(s.Relative), s.Direction(s.Horizontal), s.Align(s.Center), s.Justify(s.Center), s.Gap(4), s.Grow(1), s.Basis(0), s.MinWidth(touch), s.PaddingX(keySide), s.MinHeight(touch), s.Radius(keyCorner+keyInset), s.Pressed(s.Background(tone.Accent.Alpha(0.55)))).Children(func() {
+		ui.Box().PassThrough(true).Style(s.Position(s.Absolute), s.Left(keyInset), s.Right(keyInset), s.Top(keyInset), s.Bottom(keyInset), s.Radius(keyCorner), s.Shadow(s.BoxShadow{Y: -1, Color: s.RGBA(0, 0, 0, 0.16), Inset: true}, s.BoxShadow{Y: 1, Color: tone.Edge, Inset: true}), ui.Animate(colorMove), s.Background(func() s.Color {
 			if on() {
 				return tone.PrimBg
 			}
 			if tool {
-				return s.Transparent
+				return tone.Accent.Alpha(0.07)
 			}
-			return tone.Fill
+			return s.LightDark(tone.White, tone.White.Alpha(0.09))
 		}))
 		body()
 	})
@@ -748,7 +770,7 @@ func (b *barView) wordSide() float32 {
 }
 
 func (b *barView) keyboardKey() {
-	b.tool("Keyboard", never, func() {
+	b.tool("Keyboard", b.a.keyboardUp, func() {
 		if v := b.a.viewIn(b.route()); v != nil {
 			v.p.Used()
 			if v.keys.Focused() && v.up() {
@@ -757,7 +779,7 @@ func (b *barView) keyboardKey() {
 			}
 			v.write()
 		}
-	}, func() { b.sign("keyboard", never) }).Style(s.Grow(0), s.Basis(s.Auto), s.NoShrink(true), s.MinWidth(b.keyWidth))
+	}, func() { b.sign("keyboard", b.a.keyboardUp) }).Style(s.Grow(0), s.Basis(s.Auto), s.NoShrink(true), s.MinWidth(b.keyWidth))
 }
 
 func (a *App) viewIn(r Route) *paneView {
