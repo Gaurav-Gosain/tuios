@@ -1843,6 +1843,7 @@ The sha256 of a file on this machine, of a range of it, or of the part a copy to
 | `length` | int |  |  | How many bytes. Omit for the rest of the file. |
 | `part` | bool |  |  | Hash the part file of a copy to this path. |
 | `part_id` | string |  |  | The copy's part id, up to 32 hex digits: the part is .NAME.tuios-part-ID, so two copies to one path write two parts. Omit for .NAME.tuios-part. |
+| `copy_root` | string |  |  | For a copy, open the file under this folder without following links. |
 
 | Result field | Type | Description |
 |---|---|---|
@@ -2067,6 +2068,7 @@ Describe one path on this machine. With part, describe the part file a copy to t
 | `relation_to` | string |  |  | Another path on this machine. The reply says how path stands to it, with links followed. |
 | `names` | []string |  |  | Names in the folder path, at most 256. The reply has infos for them in place of exists, size and info. |
 | `hold` | string |  |  | The id of a hold of the caller, or an empty string. The reply then says who holds the path. |
+| `pin` | string |  |  | The copy ID. Hold the destination folder open until the caller closes this connection. |
 
 | Result field | Type | Description |
 |---|---|---|
@@ -2079,6 +2081,9 @@ Describe one path on this machine. With part, describe the part file a copy to t
 | `hold` | object | With hold: number and label of the hold on the path. When the caller cannot change the path, code and message say why. |
 | `protected` | string | A person must confirm this destination before writing a file. |
 | `receive` | bool | true for a receive folder that does not exist yet. A copy into it makes it. |
+| `links` | bool | This daemon supports symbolic links in copies. |
+| `link` | string | The target bytes of a symbolic link in base64. |
+| `resolved` | string | The resolved path when a symbolic link changes the path. |
 
 ```json
 {"id":1,"verb":"file-stat","params":{"path":"~/notes.md"}}
@@ -2126,7 +2131,7 @@ Put a file the trash took back where it was. The trash must have taken it from t
 
 ### `file-walk`
 
-List every file and folder under a folder on this machine, for a folder copy. At most 20000 entries in one reply; with stream, up to 1000000 entries, one JSON line each after the reply, and a last line {end, bytes, skipped, skipped_count, denied} or {end, code, error}. Links are not followed: a link, a named pipe, a socket and a device are not copied, and skipped names them. Over a link, an entry in the read deny list is left out and not named, and denied counts it.
+List every file and folder under a folder on this machine, for a folder copy. At most 20000 entries in one reply; with stream, up to 1000000 entries, one JSON line each after the reply, and a last line {end, bytes, skipped, skipped_count, denied} or {end, code, error}. The walk never follows symbolic links. It skips links unless you set links. It always skips pipes, sockets and devices. Over a link, an entry in the read deny list is left out and not named, and denied counts it.
 
 The connection stays open after the reply when `stream` is `true`.
 
@@ -2134,6 +2139,7 @@ The connection stays open after the reply when `stream` is `true`.
 |---|---|---|---|---|
 | `path` | string | yes |  | The folder. An absolute path, or one that starts with ~. |
 | `stream` | bool |  |  | Send the entries after the reply, one JSON line each, for a folder of more than 20000 entries. |
+| `links` | bool |  |  | Include symbolic links. The link field contains the target bytes in base64. |
 
 | Result field | Type | Description |
 |---|---|---|
@@ -3663,6 +3669,7 @@ The connection stays open after the reply.
 | `compress` | any |  |  | read: "auto" lets this machine compress the bytes with flate when a sample of the file compresses well, and the reply says compressed. write: true when the caller sends the bytes as one flate stream. |
 | `hold` | string |  |  | write: as in file-commit. |
 | `confirmed` | string |  |  | The protected destination that the person approved for this file. The receiver checks the path and the caller. |
+| `copy_root` | string |  |  | For a copy, open the source under this folder without following links. |
 
 | Result field | Type | Description |
 |---|---|---|
