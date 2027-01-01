@@ -49,7 +49,7 @@ func (m *OS) tapSnapshot(ptyID string, state *session.TerminalState) {
 }
 
 func (m *OS) snapshotHave(w *terminal.Window) int {
-	if m.streamTap != nil {
+	if m.streamTap != nil || w.HistoryEndSync() == 0 {
 		return 0
 	}
 	return w.ScrollbackLenSync()

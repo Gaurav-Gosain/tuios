@@ -1234,18 +1234,26 @@ func (m *OS) RestoreTerminalStates() error {
 	}
 	drawsImages := m.drawsImages()
 	client := m.DaemonClient
-	scrollback := m.SnapshotScrollback
 	direct := !drawsImages && m.streamTap == nil
+	pageHistory := direct && m.SnapshotScrollback == 0 && client.HasFeature(session.FeatureRemoteHistory)
 	var wg sync.WaitGroup
 	for i := range items {
 		it := &items[i]
 		have := m.snapshotHave(it.w)
+		scrollback := m.SnapshotScrollback
+		limited := pageHistory && have == 0 && !m.paneNeedsStream(it.w) && !isRailPane(it.w)
+		if limited {
+			scrollback = -1
+		}
 		wg.Go(func() {
 			if drawsImages {
 				it.state, it.graphics, it.sixels, it.err = client.GetTerminalStateWithGraphics(it.w.PTYID, scrollback, have)
 				return
 			}
 			it.state, it.err = client.GetTerminalState(it.w.PTYID, scrollback, have)
+			if limited && it.err == nil && it.state != nil && !it.state.ScrollbackNumbered && it.state.ScrollbackLen > 0 {
+				it.state, it.err = client.GetTerminalState(it.w.PTYID, 0, 0)
+			}
 			if direct && it.err == nil && it.state != nil {
 				it.w.ResizeEmulatorToSnapshot(it.state.Width, it.state.Height)
 				applyPaneState(it.w, it.state)

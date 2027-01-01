@@ -45,7 +45,7 @@ func (m *OS) startPanePrime(window *terminal.Window) {
 }
 
 func (m *OS) fetchPanePrime(window *terminal.Window, resized bool, fallback *session.TerminalState) {
-	client, ch := m.DaemonClient, m.panePrimes.ch
+	client, ch, stop := m.DaemonClient, m.panePrimes.ch, m.stopSignal()
 	ptyID, windowID := window.PTYID, window.ID
 	scrollback, have, end := m.SnapshotScrollback, m.snapshotHave(window), m.snapshotHaveEnd(window)
 	go func() {
@@ -53,13 +53,20 @@ func (m *OS) fetchPanePrime(window *terminal.Window, resized bool, fallback *ses
 			holdPanePrimeForTest()
 		}
 		st, err := client.GetTerminalStateSince(ptyID, scrollback, have, end)
-		ch <- panePrimedMsg{client: client, windowID: windowID, ptyID: ptyID, state: st, err: err, resized: resized, fallback: fallback}
+		select {
+		case ch <- panePrimedMsg{client: client, windowID: windowID, ptyID: ptyID, state: st, err: err, resized: resized, fallback: fallback}:
+		case <-stop:
+		}
 	}()
 }
 
 func (m *OS) handlePanePrimed(msg panePrimedMsg) tea.Cmd {
 	m.applyPanePrime(msg)
 	return listenPanePrimesUntil(m.stopSignal(), m.panePrimes.ch)
+}
+
+func (m *OS) paneNeedsStream(w *terminal.Window) bool {
+	return w.Workspace == m.CurrentWorkspace || m.pipKeepsStream(w) || m.cockpitKeepsStream(w) || m.railPaneKeepsStream(w)
 }
 
 func (m *OS) applyPanePrime(msg panePrimedMsg) {
@@ -71,6 +78,9 @@ func (m *OS) applyPanePrime(msg panePrimedMsg) {
 	}
 	w := m.windowByID(msg.windowID)
 	if w == nil || w.PTYID != msg.ptyID || w.Terminal == nil || m.SubscribedPTYs[msg.ptyID] {
+		return
+	}
+	if !m.paneNeedsStream(w) {
 		return
 	}
 	st := msg.state

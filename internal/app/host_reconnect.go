@@ -231,8 +231,13 @@ func (m *OS) resumeOnHost(client *session.TUIClient, state *session.SessionState
 		m.SubscribedPTYs = make(map[string]bool)
 		m.paneRequests = nil
 		for _, w := range m.Windows {
-			if w.DaemonMode && w.PTYID != "" && was[w.PTYID] {
+			if !w.DaemonMode || w.PTYID == "" {
+				continue
+			}
+			if was[w.PTYID] {
 				m.primePaneFromDaemon(w)
+			} else {
+				m.setPaneHistory(w)
 			}
 		}
 	} else {
