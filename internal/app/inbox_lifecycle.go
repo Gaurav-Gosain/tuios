@@ -539,7 +539,7 @@ func (m *OS) JumpToNewestFinished() (tea.Cmd, bool) {
 	if len(done) == 0 {
 		msg := "No finished turns you have not seen"
 		if !st.Live {
-			msg = "The agents view is not connected to the daemon"
+			msg = st.offlineText()
 		}
 		m.ShowNotification(msg, "info", m.Settings.NotificationDuration)
 		return nil, true
@@ -680,4 +680,11 @@ func (m *OS) InboxKeepDraft() (tea.Cmd, bool) {
 		_, err := call("keep-draft", map[string]any{"id": r.item.ID, "human_nonce": nonce}, 5*time.Second)
 		return InboxMarkedMsg{Action: "keep-draft", Err: err}
 	}, true
+}
+
+func (st *InboxState) offlineText() string {
+	if st.down {
+		return "The agents view is not connected to the daemon"
+	}
+	return "The agents view is still connecting. Try again."
 }

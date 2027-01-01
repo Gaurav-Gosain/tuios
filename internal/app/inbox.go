@@ -2215,7 +2215,7 @@ func (m *OS) JumpToNextAttention() tea.Cmd {
 			msg = "Nothing waits for you here. Look in the agents view under Answer on " + where + "."
 		}
 		if !st.Live {
-			msg = "The agents view is not connected to the daemon"
+			msg = st.offlineText()
 		}
 		m.ShowNotification(msg, "info", m.Settings.NotificationDuration)
 		return nil

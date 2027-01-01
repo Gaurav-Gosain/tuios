@@ -132,9 +132,10 @@ func TestPendingPrefixKeysReachThePane(t *testing.T) {
 	}, uiTimeout); err != nil {
 		t.Fatalf("ctrl+b v did not say there is nothing to review: %v\n%s", err, term.Snapshot())
 	}
-	if err := term.SendKeys(tuitest.Ctrl('b'), "O"); err != nil {
-		t.Fatalf("press ctrl+b O: %v", err)
-	}
+	waitUntil(t, "the agents view to connect", uiTimeout, func() (bool, string) {
+		sendKeys(t, term, tuitest.Ctrl('b'), "O")
+		return term.WaitForText("No finished turns you have not seen", 500*time.Millisecond) == nil, term.Snapshot()
+	})
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
 		return strings.Contains(s.Text(), "No finished turns you have not seen")
 	}, uiTimeout); err != nil {
