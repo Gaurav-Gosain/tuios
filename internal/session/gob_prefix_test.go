@@ -216,6 +216,11 @@ func TestGobPrefixTableIsBounded(t *testing.T) {
 	for i := range 2 * gobPrefixMaxTypes {
 		typ := reflect.PointerTo(reflect.StructOf([]reflect.StructField{{Name: fmt.Sprintf("B%d", i), Type: reflect.TypeFor[int]()}}))
 		gobPrefixFor(typ)
+		t.Cleanup(func() {
+			if _, kept := gobPrefixes.LoadAndDelete(typ); kept {
+				gobPrefixKinds.Add(-1)
+			}
+		})
 	}
 	if got := gobPrefixKinds.Load(); got > gobPrefixMaxTypes {
 		t.Fatalf("%d kept types after asking for %d, want at most %d", got, 2*gobPrefixMaxTypes, gobPrefixMaxTypes)

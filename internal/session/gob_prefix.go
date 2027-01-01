@@ -138,7 +138,9 @@ func (gp *gobPrefix) encode(v any) ([]byte, error) {
 	defer gp.mu.Unlock()
 	gp.encBuf.Reset()
 	if err := gp.enc.Encode(v); err != nil {
-		gobPrefixes.Delete(reflect.TypeOf(v))
+		if _, kept := gobPrefixes.LoadAndDelete(reflect.TypeOf(v)); kept {
+			gobPrefixKinds.Add(-1)
+		}
 		return nil, err
 	}
 	out := make([]byte, 0, len(gp.defs)+gp.encBuf.Len())
