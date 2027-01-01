@@ -370,7 +370,10 @@ func (m *MobileModel) Apply(ev dc.Event) Lists {
 		m.changed()
 		return 0
 	case dc.EventHostChanged:
-		return AllLists
+		if !m.State().Fresh() {
+			return AllLists
+		}
+		return ListHosts
 	case dc.EventAttention:
 		if ev.Attention == nil {
 			return ListItems
