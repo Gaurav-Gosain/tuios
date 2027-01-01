@@ -114,3 +114,11 @@ func BenchmarkNewOutput(b *testing.B) {
 		}
 	}
 }
+
+func TestNewOutputAcrossTitleChange(t *testing.T) {
+	out := newNewOutput(regexp.MustCompile("exit"))
+	a := "ex\x1b]0;" + strings.Repeat("a", 100) + "\a"
+	if out.match([]byte(a)) || !out.match([]byte("it")) {
+		t.Fatalf("The wait missed %q across a title change", newOutputText([]byte(a+"it")))
+	}
+}

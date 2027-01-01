@@ -108,7 +108,7 @@ func newOutputText(raw []byte) string {
 }
 
 func outsideSequence(raw []byte) bool {
-	return strings.HasSuffix(ansi.Strip(string(raw)+"x"), "x")
+	return len(ansi.Strip(string(raw)+"x")) > len(ansi.Strip(string(raw)))
 }
 
 func longestMatch(re *syntax.Regexp) (int, bool) {
