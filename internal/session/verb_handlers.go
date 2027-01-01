@@ -258,7 +258,7 @@ func (d *Daemon) verbGetWindow(cs *connState, params json.RawMessage) (any, *ver
 	if err != nil {
 		return nil, mapResolveErr(err, sess)
 	}
-	if tui := d.findTUIClient(sess.ID); tui != nil {
+	if tui := d.answeringClient(sess.ID); tui != nil {
 		res, err := d.routeToTUISync(tui, uuid.New().String(), &RemoteCommandPayload{
 			CommandType: "tape_command",
 			TapeCommand: "GetWindow",
@@ -432,7 +432,7 @@ func (d *Daemon) openWindow(cs *connState, p *newWindowParams, split *splitAsk) 
 		displayName = p.Name
 	}
 
-	if win.Unplaced && d.findTUIClient(sess.ID) != nil {
+	if win.Unplaced && d.hasTUIClient(sess) {
 		win.Unplaced = !d.awaitPlacement(sess, win.ID, win.PTYID, newWindowPlaceWait)
 	}
 
@@ -498,12 +498,16 @@ func (d *Daemon) awaitPlacement(sess *Session, windowID, ptyID string, limit tim
 			cols, rows = pty.Size()
 		}
 	}
+	tui, heard := d.hearing(sess.ID)
 	gone := false
 	placed := sess.WaitState(limit, func(st *SessionState) bool {
 		w, ok := findWindowState(st, windowID)
 		gone = !ok
 		return gone || !w.Unplaced
 	})
+	if !placed {
+		tui.noteNoAnswer(heard)
+	}
 	if !placed || gone {
 		return false
 	}
@@ -880,7 +884,7 @@ func (d *Daemon) verbSendKeys(cs *connState, params json.RawMessage) (any, *verb
 		return nil, verr
 	}
 
-	tui := d.findTUIClient(sess.ID)
+	tui := d.answeringClient(sess.ID)
 	if p.Window != "" && hasPrefixKey(parsed) && tui != nil && !paneTypesRaw(cs) {
 		return nil, verbErrParamCmd(ErrVerbInvalidParams, fmt.Sprintf("PREFIX goes to the window manager, which acts on the focused window, not on window %q", p.Window), "window", "tuios focus-window "+p.Window, "Leave out the window to send window-manager keys, after focus-window if they should act on a particular window. Keys for a program in a window take no PREFIX.")
 	}

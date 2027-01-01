@@ -395,6 +395,9 @@ type connState struct {
 	inputsDone chan struct{}
 	pingPane   string
 
+	heard    atomic.Uint64
+	silentAt atomic.Uint64
+
 	mu               sync.Mutex
 	sessionID        string
 	sessionName      string
@@ -2121,6 +2124,7 @@ func (d *Daemon) serveConnection(cs *connState, br *bufio.Reader) {
 			return
 		}
 
+		cs.heard.Add(1)
 		d.serveOrHold(cs, msg, release)
 		if cs.refused {
 			return

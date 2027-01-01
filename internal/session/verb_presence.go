@@ -54,7 +54,7 @@ func (d *Daemon) hasPopupViewer(sess *Session) bool {
 }
 
 func (d *Daemon) clientDrawsPopups(sess *Session) bool {
-	if d.hasTUIClient(sess) {
+	if d.findTUIClient(sess.ID) != nil {
 		return true
 	}
 	d.clientsMu.RLock()

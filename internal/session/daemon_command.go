@@ -133,7 +133,7 @@ func (d *Daemon) handleExecuteCommand(cs *connState, msg *Message) error {
 		return d.sendCommandResult(cs, payload.RequestID, false, "run-command is refused for this pane: "+why)
 	}
 
-	tuiClient := d.findTUIClient(session.ID)
+	tuiClient := d.answeringClient(session.ID)
 	if tuiClient == nil && payload.CommandType == "Inspect" {
 		return d.sendCommandResult(cs, payload.RequestID, false,
 			"no client is attached to session "+session.Name()+". The chrome tree comes from an attached client. Attach to the session, or give a pane with -w")
@@ -298,6 +298,10 @@ func (d *Daemon) handleCommandResult(cs *connState, msg *Message) error {
 
 func (d *Daemon) routeToTUISync(tui *connState, requestID string, cmd *RemoteCommandPayload, timeout time.Duration) (*CommandResultPayload, error) {
 	cmd.RequestID = requestID
+	heard := tui.heard.Load()
+	if tui.silent() {
+		timeout = silentAnswerWait
+	}
 
 	ch := make(chan *CommandResultPayload, 1)
 
@@ -322,6 +326,7 @@ func (d *Daemon) routeToTUISync(tui *connState, requestID string, cmd *RemoteCom
 		return res, nil
 	case <-time.After(timeout):
 		clearPending()
+		tui.noteNoAnswer(heard)
 		return nil, errfmt.Errorf("timed out waiting for the attached client")
 	case <-d.ctx.Done():
 		clearPending()
@@ -344,6 +349,10 @@ func (d *Daemon) findTargetSession(cs *connState, sessionName string) *Session {
 }
 
 func (d *Daemon) findTUIClient(sessionID string) *connState {
+	return d.pickTUIClient(sessionID, false)
+}
+
+func (d *Daemon) pickTUIClient(sessionID string, answers bool) *connState {
 	d.clientsMu.RLock()
 	defer d.clientsMu.RUnlock()
 
@@ -355,7 +364,7 @@ func (d *Daemon) findTUIClient(sessionID string) *connState {
 	var person, viewer pick
 	for _, cs := range d.clients {
 		cs.mu.Lock()
-		match := cs.sessionID == sessionID && cs.isTUIClient && cs.attached && !cs.passive && !cs.away
+		match := cs.sessionID == sessionID && cs.isTUIClient && cs.attached && !cs.passive && !cs.away && !(answers && cs.silent())
 		input, seq, viewOnly := cs.lastActivity, cs.attachSeq, cs.viewOnly
 		cs.mu.Unlock()
 		if !match {

@@ -90,7 +90,7 @@ func (d *Daemon) verbFocusWindow(cs *connState, params json.RawMessage) (any, *v
 
 func (d *Daemon) revealFocus(sess *Session) {
 	st := sess.GetState()
-	if st == nil || st.FocusedWindowID == "" || d.findTUIClient(sess.ID) == nil {
+	if st == nil || st.FocusedWindowID == "" || !d.hasTUIClient(sess) {
 		return
 	}
 	_ = d.routeTape(sess, "tape_command", "FocusWindow", []string{st.FocusedWindowID})
@@ -565,7 +565,8 @@ func (d *Daemon) splitDone(sess *Session, out map[string]any, placed *SplitPlace
 	out["direction"] = splitAxis(ask.side)
 	out["side"] = ask.side
 	if !placed.Place {
-		sess.waitChange(routedVerbTimeout, func() bool {
+		tui, heard := d.hearing(sess.ID)
+		shown := sess.waitChange(routedVerbTimeout, func() bool {
 			if !d.hasTUIClient(sess) {
 				return true
 			}
@@ -573,6 +574,9 @@ func (d *Daemon) splitDone(sess *Session, out map[string]any, placed *SplitPlace
 			defer sess.stateMu.RUnlock()
 			return splitShown(sess.state, placed.Target, created)
 		})
+		if !shown {
+			tui.noteNoAnswer(heard)
+		}
 	}
 }
 
@@ -635,8 +639,8 @@ func errFloating(param string) *verbError {
 var errLayoutUnchanged = errors.New("layout unchanged")
 
 func (d *Daemon) settleRects(sess *Session, moved func(st *SessionState) bool) {
-	if d.hasTUIClient(sess) {
-		sess.WaitState(2*time.Second, moved)
+	if tui, heard := d.hearing(sess.ID); tui != nil && !sess.WaitState(2*time.Second, moved) {
+		tui.noteNoAnswer(heard)
 	}
 }
 
@@ -954,7 +958,7 @@ func (d *Daemon) routeData(sess *Session, command string, args []string) (map[st
 	return res.Data, nil
 }
 
-func (d *Daemon) hasTUIClient(sess *Session) bool { return d.findTUIClient(sess.ID) != nil }
+func (d *Daemon) hasTUIClient(sess *Session) bool { return d.answeringClient(sess.ID) != nil }
 
 func splitSettled(st *SessionState, from, created string) bool {
 	var a, b *WindowState

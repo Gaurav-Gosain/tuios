@@ -725,7 +725,7 @@ func (d *Daemon) herdrPluginPaneOpen(cs *connState, params json.RawMessage) (any
 	d.plugins.mu.Lock()
 	d.plugins.panes[win.ID] = pluginPane{pluginID: e.ID, entrypoint: pane.ID, root: e.Plugin.PluginRoot}
 	d.plugins.mu.Unlock()
-	if win.Unplaced && d.findTUIClient(sess.ID) != nil {
+	if win.Unplaced && d.hasTUIClient(sess) {
 		d.awaitPlacement(sess, win.ID, win.PTYID, newWindowPlaceWait)
 	}
 	paneID := herdrPaneID(sess.ID, win.ID)

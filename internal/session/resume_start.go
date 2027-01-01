@@ -243,7 +243,7 @@ func (d *Daemon) resumeInNewPane(sess *Session, plan *resumePlan) (resumePlan, e
 	opts := NewWindowOptions{
 		Title: old.Title, Name: old.CustomName, Cwd: firstNonEmpty(old.Cwd, sess.windowStartDir(old.ID)),
 		Workspace: old.Workspace, id: fresh.ID, agentStart: old.AgentStart.idle(false),
-		Split: &SplitPlacement{Target: old.ID, Side: side, Place: d.findTUIClient(sess.ID) == nil},
+		Split: &SplitPlacement{Target: old.ID, Side: side, Place: !d.hasTUIClient(sess)},
 	}
 	undo := func() {}
 	if plan.program != nil {

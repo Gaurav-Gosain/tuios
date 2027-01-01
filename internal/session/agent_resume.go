@@ -811,7 +811,7 @@ func (d *Daemon) resumeConversation(cs *connState, sess *Session, harnessID, id 
 		}
 		return nil
 	})
-	if win.Unplaced && d.findTUIClient(sess.ID) != nil {
+	if win.Unplaced && d.hasTUIClient(sess) {
 		d.awaitPlacement(sess, win.ID, win.PTYID, newWindowPlaceWait)
 	}
 	plan.window = &win
