@@ -72,7 +72,7 @@ func TestAPageGetsTheSitesThatThePersonAllows(t *testing.T) {
 		return new(net.Dialer).DialContext(ctx, "tcp", cdn.Listener.Addr().String())
 	}
 	open := func() string {
-		return browse(t, r.g.Open("/"), done, append(held(r.g), "--ignore-certificate-errors")...)
+		return r.browse(t, r.g.Open("/"), done, append(held(r.g), "--ignore-certificate-errors")...)
 	}
 	if got := open(); got != "" || dialled.Load() != 0 {
 		t.Errorf("before Allow the page got %q over %d connections", got, dialled.Load())

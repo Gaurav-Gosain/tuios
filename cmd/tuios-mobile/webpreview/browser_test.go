@@ -10,12 +10,18 @@ import (
 	"os/exec"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 )
 
-func browse(t *testing.T, address string, done <-chan string, flags ...string) string {
+const (
+	browserStartLimit = 3 * time.Minute
+	pageLimit         = time.Minute
+)
+
+func (r *rig) browse(t *testing.T, address string, done <-chan string, flags ...string) string {
 	t.Helper()
 	bin := ""
 	for _, name := range []string{"chromium", "chromium-browser", "google-chrome"} {
@@ -30,18 +36,30 @@ func browse(t *testing.T, address string, done <-chan string, flags ...string) s
 	cmd := exec.Command(bin, append(append([]string{"--headless=new", "--disable-gpu", "--no-first-run", "--remote-debugging-port=0", "--window-size=393,660", "--user-data-dir=" + t.TempDir()}, flags...), address)...)
 	var out strings.Builder
 	cmd.Stderr = &out
+	select {
+	case <-r.asked:
+	default:
+	}
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
-	defer func() {
+	stop := sync.OnceFunc(func() {
 		_ = cmd.Process.Kill()
 		_ = cmd.Wait()
-	}()
+	})
+	defer stop()
+	select {
+	case <-r.asked:
+	case <-time.After(browserStartLimit):
+		stop()
+		t.Fatalf("Chromium did not ask for the page in %s:\n%s", browserStartLimit, out.String())
+	}
 	select {
 	case got := <-done:
 		return got
-	case <-time.After(60 * time.Second):
-		t.Fatalf("the page never finished:\n%s", out.String())
+	case <-time.After(pageLimit):
+		stop()
+		t.Fatalf("the page did not finish in %s:\n%s", pageLimit, out.String())
 	}
 	return ""
 }
@@ -99,7 +117,7 @@ func TestAHostilePageReachesNothingElse(t *testing.T) {
 			http.NotFound(w, req)
 		}
 	})
-	got := browse(t, r.g.Open("/"), done)
+	got := r.browse(t, r.g.Open("/"), done)
 	var said map[string]string
 	if err := json.Unmarshal([]byte(got), &said); err != nil {
 		t.Fatal(err)
@@ -110,7 +128,7 @@ func TestAHostilePageReachesNothingElse(t *testing.T) {
 	if strings.Contains(said["cookie"], cookieName) || said["sw"] == "registered" || said["ws"] != "blocked" || said["127.0.0.1"] != "blocked" {
 		t.Errorf("the page says %s", got)
 	}
-	_ = browse(t, "http://127.0.0.1:"+strconv.Itoa(r.port)+"/", done)
+	_ = r.browse(t, "http://127.0.0.1:"+strconv.Itoa(r.port)+"/", done)
 	if hits.Load() < 5 {
 		t.Errorf("the page without the preview reached the other port only %d times, so the tries prove nothing", hits.Load())
 	}
@@ -152,7 +170,7 @@ func TestPickFindsTheElement(t *testing.T) {
 		w.Header().Set("Content-Type", "text/html")
 		_, _ = fmt.Fprintf(w, pickPage, strings.Join(picks, ","))
 	})
-	raw := browse(t, r.g.Open("/shop?x=1"), done)
+	raw := r.browse(t, r.g.Open("/shop?x=1"), done)
 	var got []struct {
 		Role, Words, Selector, Path string
 		Width, Height               int

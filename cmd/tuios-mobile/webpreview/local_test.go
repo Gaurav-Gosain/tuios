@@ -158,12 +158,12 @@ func TestAPageGetsNoLocalNetwork(t *testing.T) {
 			http.NotFound(w, req)
 		}
 	})
-	_ = browse(t, r.g.Open("/"), done, held(r.g)...)
+	_ = r.browse(t, r.g.Open("/"), done, held(r.g)...)
 	time.Sleep(200 * time.Millisecond)
 	if got := p.taken(); len(got) != 0 {
 		t.Errorf("the page made connections by %q", got)
 	}
-	_ = browse(t, "http://127.0.0.1:"+strconv.Itoa(r.port)+"/", done)
+	_ = r.browse(t, "http://127.0.0.1:"+strconv.Itoa(r.port)+"/", done)
 	got := p.taken()
 	t.Logf("without the preview: %q", got)
 	if len(got) < 20 {

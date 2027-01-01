@@ -91,11 +91,11 @@ func TestAPageSendsNoWebRTC(t *testing.T) {
 		clear(p.hits)
 		return n
 	}
-	made := browse(t, r.g.Open("/"), done, append(held(r.g), "--disable-popup-blocking")...)
+	made := r.browse(t, r.g.Open("/"), done, append(held(r.g), "--disable-popup-blocking")...)
 	if n := packets(); n != 0 {
 		t.Errorf("%d packets left the page, which made %q", n, made)
 	}
-	made = browse(t, "http://127.0.0.1:"+strconv.Itoa(r.port)+"/", done, "--disable-popup-blocking")
+	made = r.browse(t, "http://127.0.0.1:"+strconv.Itoa(r.port)+"/", done, "--disable-popup-blocking")
 	n := packets()
 	t.Logf("without the preview: %d packets, made by %q", n, made)
 	if n < 10 || !strings.HasPrefix(made, "page define-frame define-open iterator-frame apply-open named-frame index-frame") || strings.Count(made, "/") < 5 {

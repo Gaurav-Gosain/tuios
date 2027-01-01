@@ -25,6 +25,7 @@ type rig struct {
 	got     atomic.Int32
 	last    atomic.Pointer[http.Request]
 	dialled atomic.Int32
+	asked   chan struct{}
 }
 
 func key(s string) []byte {
@@ -34,9 +35,13 @@ func key(s string) []byte {
 
 func start(t *testing.T, h http.HandlerFunc) *rig {
 	t.Helper()
-	r := &rig{}
+	r := &rig{asked: make(chan struct{}, 1)}
 	r.dev = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		r.got.Add(1)
+		select {
+		case r.asked <- struct{}{}:
+		default:
+		}
 		r.last.Store(req.Clone(context.Background()))
 		h(w, req)
 	}))
