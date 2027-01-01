@@ -98,7 +98,7 @@ func (m *OS) filesArmDrag(s *filesSide, x, y, at int) {
 	}
 	i := s.rows[at]
 	pressed := s.Entries[i].Name
-	d := filesDrag{pressed: true, px: x, py: y, from: s.id, host: m.filesHostOf(s), dir: filesSideDir(s), local: m.filesLocal(s), dirs: map[string]bool{}}
+	d := filesDrag{gen: m.explorer.drag.gen + 1, pressed: true, px: x, py: y, from: s.id, host: m.filesHostOf(s), dir: filesSideDir(s), local: m.filesLocal(s), dirs: map[string]bool{}}
 	add := func(i int) {
 		en := s.Entries[i]
 		d.names = append(d.names, en.Name)
@@ -390,7 +390,7 @@ func (m *OS) FilesDragRelease(x, y int, alt bool) tea.Cmd {
 	e := &m.explorer
 	e.gen++
 	m.ResetPointerShape()
-	defer func() { e.drag = filesDrag{} }()
+	defer func() { e.drag = filesDrag{gen: e.drag.gen + 1} }()
 	if !e.drag.dragging {
 		return nil
 	}
@@ -423,7 +423,7 @@ func (m *OS) FilesDragRelease(x, y int, alt bool) tea.Cmd {
 
 // CancelFilesDrag is esc while rows are held. Nothing is dropped.
 func (m *OS) CancelFilesDrag() {
-	m.explorer.drag = filesDrag{}
+	m.explorer.drag = filesDrag{gen: m.explorer.drag.gen + 1}
 	m.explorer.gen++
 	m.ResetPointerShape()
 }
