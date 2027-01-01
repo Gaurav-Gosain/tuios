@@ -860,13 +860,8 @@ func (w *Window) SendInput(input []byte) error {
 		return errfmt.Errorf("no PTY available")
 	}
 
-	n, err := pty.Write(input)
-	if err != nil {
-		return errfmt.Errorf("failed to write to PTY: %w", err)
-	}
-
-	if n != len(input) {
-		return errfmt.Errorf("partial write to PTY: wrote %d of %d bytes", n, len(input))
+	if err := w.input.send(pty, input); err != nil {
+		return err
 	}
 
 	w.Dirty = true

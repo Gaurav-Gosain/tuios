@@ -203,6 +203,7 @@ type Window struct {
 	UpdateCounter          int // Counter for throttling background updates
 	cancelFunc             context.CancelFunc
 	ioMu                   sync.RWMutex
+	input                  inputLine
 	Minimized              bool      // True when window is minimized to dock
 	MinimizedAt            int64     // When the daemon saw it minimized (Unix ns), for the dock's order; 0 outside a daemon session
 	MinimizeHighlightUntil time.Time // Highlight dock tab until this time
