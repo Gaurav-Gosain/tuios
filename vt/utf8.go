@@ -575,8 +575,9 @@ func (e *Emulator) extendOpenGrapheme() {
 		cell.Content = " "
 	} else if placeholder {
 		var left *uv.Cell
-		if e.openGrapheme.x > 0 {
-			left = e.scr.CellAt(e.openGrapheme.x-1, e.openGrapheme.y)
+		var leftCell uv.Cell
+		if e.openGrapheme.x > 0 && e.scr.buf.cellInto(e.openGrapheme.x-1, e.openGrapheme.y, &leftCell) {
+			left = &leftCell
 		}
 		rewriteKittyPlaceholder(&cell, left, e.kittyImageIDTranslator, &e.kittyPlaceholderMemo, e.openGrapheme.x, e.openGrapheme.y)
 	}
@@ -606,17 +607,18 @@ func (e *Emulator) attachZeroWidth(content string) printOutcome {
 	if tx < 0 {
 		return printDeferred
 	}
-	c := e.scr.CellAt(tx, y)
-	if (c == nil || c.Content == "") && tx > 0 {
-		if lead := e.scr.CellAt(tx-1, y); lead != nil && lead.Width == 2 {
-			tx, c = tx-1, lead
+	var cell uv.Cell
+	has := e.scr.buf.cellInto(tx, y, &cell)
+	if (!has || cell.Content == "") && tx > 0 {
+		var lead uv.Cell
+		if e.scr.buf.cellInto(tx-1, y, &lead) && lead.Width == 2 {
+			tx, cell, has = tx-1, lead, true
 		}
 	}
-	if c == nil || c.Content == "" {
+	if !has || cell.Content == "" {
 		return printDeferred
 	}
 
-	cell := *c
 	changed := false
 	for _, r := range content {
 		rs := string(r)
@@ -755,9 +757,10 @@ func (e *Emulator) handleGraphemeWithin(content string, width, left, right int) 
 		cell.Content, cell.Width = " ", 1
 	} else if placeholder {
 		var left *uv.Cell
+		var leftCell uv.Cell
 		px, py := e.scr.CursorPosition()
-		if px > 0 {
-			left = e.scr.CellAt(px-1, py)
+		if px > 0 && e.scr.buf.cellInto(px-1, py, &leftCell) {
+			left = &leftCell
 		}
 		rewriteKittyPlaceholder(&cell, left, e.kittyImageIDTranslator, &e.kittyPlaceholderMemo, px, py)
 	}

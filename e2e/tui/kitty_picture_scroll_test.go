@@ -140,14 +140,16 @@ func startPictureRig(t *testing.T, daemon bool) *pictureRig {
 	return &pictureRig{t: t, term: term, host: host, dir: t.TempDir(), cols: cols, rows: rows}
 }
 
-func (r *pictureRig) show(name string, data []byte, done string) []hostPlaceholder {
+func (r *pictureRig) show(name string, data []byte, done string) ([]hostPlaceholder, int) {
 	t := r.t
 	t.Helper()
 	path := filepath.Join(r.dir, name)
 	if err := os.WriteFile(path, data, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	r.host.mark(done)
+	r.host.mu.Lock()
+	start := r.host.buf.Len()
+	r.host.mu.Unlock()
 	typeLine(t, r.term, "cat "+path+"; read _")
 	if err := r.term.WaitForText(done, shellTimeout); err != nil {
 		t.Fatalf("%s never showed: %v\n%s", name, err, r.term.Snapshot())
@@ -158,9 +160,9 @@ func (r *pictureRig) show(name string, data []byte, done string) []hostPlacehold
 		cells = hostPlaceholders(r.host.after(t, r.term), r.cols, r.rows)
 		return before == len(cells) && strings.Contains(r.term.Screen().Text(), done), fmt.Sprintf("%d placeholder cells", len(cells))
 	})
-	fmt.Fprintf(&r.report, "after %s: %d placeholder cells on the host\n%s\n", name, len(cells), graphicsReport(sinceMark(r.host.bytes(), done)))
+	fmt.Fprintf(&r.report, "after %s: %d placeholder cells on the host\n%s\n", name, len(cells), graphicsReport(r.host.bytes()[start:]))
 	typeLine(t, r.term, "")
-	return cells
+	return cells, start
 }
 
 func eachMode(t *testing.T, fn func(t *testing.T, name string, daemon bool)) {
@@ -179,15 +181,15 @@ func TestKittyPictureCutWhenScrolledHalfOut(t *testing.T) {
 	eachMode(t, func(t *testing.T, name string, daemon bool) {
 		pic := solidPNG(t, scrollPicCols*cellW, scrollPicRows*cellH)
 		r := startPictureRig(t, daemon)
-		r.show("full.bin", scrollPicFixture(pic, 0, "FULL-DONE"), "FULL-DONE")
+		_, start := r.show("full.bin", scrollPicFixture(pic, 0, "FULL-DONE"), "FULL-DONE")
 		ox, oy, ok := screenMark(r.term.Screen().Text(), "TLMARK")
 		if !ok {
 			t.Fatalf("the pane's top-left mark is not on the screen:\n%s", r.term.Snapshot())
 		}
-		half := r.show("half.bin", scrollPicFixture(pic, scrollBy, "HALF-DONE"), "HALF-DONE")
+		half, _ := r.show("half.bin", scrollPicFixture(pic, scrollBy, "HALF-DONE"), "HALF-DONE")
 		saveText(t, "picture-scroll-"+name, r.report.String())
 
-		if whole := wholePlacements(sinceMark(r.host.bytes(), "FULL-DONE")); len(whole) > 0 {
+		if whole := wholePlacements(r.host.bytes()[start:]); len(whole) > 0 {
 			t.Errorf("ASSERTION: the host got %d whole placements, drawn uncut over the view's header: %q\n%s", len(whole), whole, r.report.String())
 		}
 		wantRows := scrollPicRows - scrollBy + 1
@@ -211,8 +213,8 @@ func TestKittyPictureGoneAfterPageSwitch(t *testing.T) {
 	eachMode(t, func(t *testing.T, name string, daemon bool) {
 		pic := solidPNG(t, scrollPicCols*cellW, scrollPicRows*cellH)
 		r := startPictureRig(t, daemon)
-		full := r.show("full.bin", scrollPicFixture(pic, 0, "FULL-DONE"), "FULL-DONE")
-		gone := r.show("gone.bin", pageSwitchFixture("GONE-DONE"), "GONE-DONE")
+		full, _ := r.show("full.bin", scrollPicFixture(pic, 0, "FULL-DONE"), "FULL-DONE")
+		gone, start := r.show("gone.bin", pageSwitchFixture("GONE-DONE"), "GONE-DONE")
 		saveText(t, "picture-page-switch-"+name, r.report.String())
 
 		if len(full) != scrollPicRows*scrollPicCols {
@@ -221,7 +223,7 @@ func TestKittyPictureGoneAfterPageSwitch(t *testing.T) {
 		if len(gone) > 0 {
 			t.Errorf("ASSERTION: after the page switch the host still shows %d placeholder cells of the picture\n%s", len(gone), r.report.String())
 		}
-		if !bytes.Contains(sinceMark(r.host.bytes(), "GONE-DONE"), []byte("a=d")) {
+		if !bytes.Contains(r.host.bytes()[start:], []byte("a=d")) {
 			t.Errorf("ASSERTION: the page switch did not delete the picture on the host\n%s", r.report.String())
 		}
 	})

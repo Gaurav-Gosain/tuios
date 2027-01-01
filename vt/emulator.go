@@ -1058,7 +1058,7 @@ func (e *Emulator) RestoreCursorPendingWrap(pending bool) {
 	}
 	pos := e.scr.Cursor().Position
 	x := pos.X
-	if c := e.scr.CellAt(x, pos.Y); x > 0 && c != nil && c.Width == 0 {
+	if c, ok := e.scr.buf.at(x, pos.Y); x > 0 && ok && c.width() == 0 {
 		x--
 	}
 	e.parkedX, e.parkedY = x, pos.Y
@@ -1443,8 +1443,8 @@ func (e *Emulator) reopenClusterAtCursor(open OpenCluster) {
 	if e.atPhantom {
 		x++
 	}
-	c := e.scr.CellAt(x, y)
-	if x < 0 || c == nil || c.Content != open.Text || c.Width != open.Width {
+	var c uv.Cell
+	if x < 0 || !e.scr.buf.cellInto(x, y, &c) || c.Content != open.Text || c.Width != open.Width {
 		return
 	}
 	open.X, open.Y = x, y
@@ -2114,10 +2114,10 @@ func (e *Emulator) PlaceImageMarkers(rows, cols int, id uint32, move bool) {
 // drawn as glyphs.
 func (e *Emulator) EraseImageMarkers(match func(id uint32) bool) {
 	height, width := e.scr.Height(), e.scr.Width()
+	var old uv.Cell
 	for y := range height {
 		for x := range width {
-			old := e.scr.CellAt(x, y)
-			if old == nil {
+			if c, ok := e.scr.buf.at(x, y); !ok || c.flags&cellGrapheme == 0 || !e.scr.buf.cellInto(x, y, &old) {
 				continue
 			}
 			id, _, _, ok := ParseSixelMarker(old.Content)
@@ -2158,7 +2158,8 @@ func (e *Emulator) placeImage(rows, cols int, id uint32, move bool) {
 				break
 			}
 			cell := uv.Cell{Content: SixelMarker(id, r, c), Width: 1}
-			if old := e.scr.CellAt(x, y); old != nil {
+			var old uv.Cell
+			if e.scr.buf.cellInto(x, y, &old) {
 				cell.Style.Bg = old.Style.Bg
 			}
 			e.scr.SetCell(x, y, &cell)

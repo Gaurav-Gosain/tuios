@@ -103,7 +103,8 @@ func (e *Emulator) layOutKittyImage(rows, cols int, mark bool) {
 					break
 				}
 				cell := uv.Cell{Content: SixelMarker(0, r, c), Width: 1}
-				if old := e.scr.CellAt(x, y); old != nil {
+				var old uv.Cell
+				if e.scr.buf.cellInto(x, y, &old) {
 					cell.Style.Bg = old.Style.Bg
 				}
 				e.scr.SetCell(x, y, &cell)

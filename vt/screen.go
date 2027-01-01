@@ -205,7 +205,7 @@ func (s *screen) blankWideRunesCutByTheEdge() {
 		return
 	}
 	for y := range s.buf.Height() {
-		if c := s.buf.CellAt(x, y); c != nil && c.Width > 1 {
+		if c, ok := s.buf.at(x, y); ok && c.width() > 1 {
 			s.buf.SetCell(x, y, nil)
 		}
 	}
@@ -510,18 +510,15 @@ func (s *screen) blankWideRunesCutByMargins() {
 			continue
 		}
 		for y := s.scroll.Min.Y; y < s.scroll.Max.Y; y++ {
-			if lead := s.buf.CellAt(x-1, y); lead != nil && lead.Width > 1 {
-				var keep *uv.Cell
-				if c := s.buf.CellAt(x, y); c != nil && (c.Width != 0 || c.Content != "") {
-					saved := *c
-					keep = &saved
-				}
+			if lead, ok := s.buf.at(x-1, y); ok && lead.width() > 1 {
+				var saved uv.Cell
+				keep := s.buf.cellInto(x, y, &saved) && (saved.Width != 0 || saved.Content != "")
 				s.buf.SetCell(x-1, y, nil)
-				if keep != nil {
-					s.buf.SetCell(x, y, keep)
+				if keep {
+					s.buf.SetCell(x, y, &saved)
 				}
 			}
-			if cont := s.buf.CellAt(x, y); cont != nil && cont.Width == 0 && cont.Content == "" {
+			if cont, ok := s.buf.at(x, y); ok && cont.spacer() {
 				s.buf.SetCell(x, y, nil)
 			}
 		}
