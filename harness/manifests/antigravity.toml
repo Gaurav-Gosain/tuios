@@ -101,8 +101,8 @@ state    = "needs_input"
 priority = 296
 kind     = "question"
 message  = "Antigravity asks for a CLI rating."
-region   = "bottom_non_empty_lines(3)"
-regex    = ['(?i)(?:^|\n)[ \t]*how[\x27’]s the CLI experience[?:]\s+1\s+2\s+3\s+0\s+skip[ \t]*(?:\n[ \t]*[^\s>─][^\n]*)?\s*\z']
+region   = "bottom_non_empty_lines(4)"
+regex    = ['(?i)(?:^|\n)[ \t]*how[\x27’]s the CLI experience(?:[?:]\s+1\s+2\s+3\s+0\s+skip| so far\?[^\n]*(?:\n[ \t]*[^\s>─\[][^\n]*)?\n[ \t]*\[1\]\s+good\s+\[2\]\s+fine\s+\[3\]\s+bad\s+\[0\]\s+skip)[ \t]*(?:\n[ \t]*[^\s>─][^\n]*)?\s*\z']
 
 [screen.rule.answers]
 skip = { keys = ["0"] }

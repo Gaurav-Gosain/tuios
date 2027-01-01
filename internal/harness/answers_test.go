@@ -431,17 +431,19 @@ func TestAntigravityRating(t *testing.T) {
 		{"1. Earlier output", "How’s the CLI experience?", "1 2 3 0 Skip"},
 		{"How's the CLI experience: 1 2 3 0 Skip", "Context 12%"},
 		{"How’s the CLI experience?", "1 2 3 0 Skip", "Context 12%"},
+		{"How's the CLI experience so far? Help us", " [1] Good  [2] Fine  [3] Bad  [0] Skip", "? for shortcuts"},
+		{"Patches 12 and 13.", " How's the CLI experience so far? Help us", " improve it.", " [1] Good  [2] Fine  [3] Bad  [0] Skip", "? for shortcuts"},
 	} {
 		p := screenPrompt(t, reg, "antigravity", lines)
 		if !p.Whole || p.Kind != "question" || !strings.Contains(p.Message, "rating") || len(p.Options) != 0 ||
 			strings.Join(p.Actions(), " ") != "skip" || sent(t, p, ActionSkip, "") != `"0"` {
 			t.Fatalf("rating prompt: %+v", p)
 		}
-		if strings.Contains(strings.Join(p.Lines, "\n"), "Context") {
+		if got := strings.Join(p.Lines, "\n"); strings.Contains(got, "Context") || strings.Contains(got, "shortcuts") {
 			t.Errorf("The question holds the status line: %q", p.Lines)
 		}
 	}
-	for _, rows := range [][]string{{"How's the CLI experience: 1 2 3 0 Skip", "> my draft"}, {"How's the CLI experience: 1 2 3 0 Allow"}} {
+	for _, rows := range [][]string{{"How's the CLI experience: 1 2 3 0 Skip", "> my draft"}, {"How's the CLI experience: 1 2 3 0 Allow"}, {"How's the CLI experience so far?", "[1] Good  [2] Fine  [3] Bad  [0] Skip", "> my draft"}} {
 		if p, ok := reg.PanePrompt("antigravity", rows); ok && p.Answerable() {
 			t.Errorf("unexpected answer for %q", rows)
 		}

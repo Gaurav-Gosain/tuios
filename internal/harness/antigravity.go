@@ -12,7 +12,7 @@ import (
 func (p *Prompt) readAntigravityMenu(lines []string, first int) {
 	a := p.answers
 	if p.Kind == PromptKindQuestion && a.Skip != nil && *a == (harness.Answers{Skip: a.Skip}) && slices.Equal(a.Skip.Keys, []string{"0"}) {
-		for i := len(lines) - 1; i >= max(0, len(lines)-3); i-- {
+		for i := len(lines) - 1; i >= max(0, len(lines)-4); i-- {
 			if strings.Contains(strings.ToLower(lines[i]), "the cli experience") {
 				end := i + 1
 				for end < len(lines) && !strings.Contains(strings.ToLower(lines[end-1]), "skip") {
