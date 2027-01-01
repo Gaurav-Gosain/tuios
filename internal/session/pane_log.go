@@ -468,9 +468,7 @@ func (d *Daemon) stopPipes(reason string) {
 		pp.end(reason)
 	}
 	for _, pp := range all {
-		select {
-		case <-pp.done:
-		case <-time.After(5 * time.Second):
+		if !doneIn(pp.done, 5*time.Second) {
 			LogBasic("The pipe of pane %s did not close in time", shortWindowID(pp.window))
 		}
 	}

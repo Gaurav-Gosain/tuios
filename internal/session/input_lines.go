@@ -10,6 +10,26 @@ const (
 	inputWaitMax   = 1 << 20
 )
 
+func stepAside(f func()) (done bool) {
+	over := make(chan struct{})
+	go func() {
+		defer close(over)
+		f()
+	}()
+	return doneIn(over, inputStepAside)
+}
+
+func doneIn(done <-chan struct{}, limit time.Duration) bool {
+	late := time.NewTimer(limit)
+	defer late.Stop()
+	select {
+	case <-done:
+		return true
+	case <-late.C:
+		return false
+	}
+}
+
 type inputLine struct {
 	waiting []func()
 	bytes   int
@@ -47,12 +67,7 @@ func (d *Daemon) takeInput(cs *connState, msg *Message) error {
 
 	first := make(chan struct{})
 	go cs.runInputLine(ptyID, line, write, first)
-	aside := time.NewTimer(inputStepAside)
-	defer aside.Stop()
-	select {
-	case <-first:
-	case <-aside.C:
-	}
+	doneIn(first, inputStepAside)
 	return nil
 }
 

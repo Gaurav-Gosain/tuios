@@ -61,11 +61,7 @@ func (d *Daemon) setViewerFocusLocked(s *Session, holder, window string) {
 		if err != nil || !pty.FocusReportingOn() {
 			continue
 		}
-		report := focusOutReport
-		if now {
-			report = focusInReport
-		}
-		_, _ = pty.Write([]byte(report))
+		pty.reportFocus(now)
 	}
 }
 

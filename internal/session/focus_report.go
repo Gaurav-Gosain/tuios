@@ -43,7 +43,7 @@ func (p *PTY) noteFocusReporting(on bool) {
 	}
 	go func() {
 		if p.hasFocus() {
-			_, _ = p.Write([]byte(focusInReport))
+			p.reportFocus(true)
 		}
 	}()
 }

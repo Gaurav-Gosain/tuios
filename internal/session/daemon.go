@@ -1781,10 +1781,9 @@ func (d *Daemon) shutdown() error {
 			close(done)
 		}()
 
-		select {
-		case <-done:
+		if doneIn(done, 5*time.Second) {
 			log.Println("All goroutines exited cleanly")
-		case <-time.After(5 * time.Second):
+		} else {
 			log.Println("Warning: goroutine shutdown timed out after 5s, forcing shutdown")
 		}
 		sessions := d.manager.AllSessions()

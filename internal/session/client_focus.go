@@ -65,11 +65,15 @@ func (d *Daemon) reportHostFocus(sessionID string, focused bool) {
 	if pty == nil || sess.viewerFocusOn(window) || !pty.FocusReportingOn() {
 		return
 	}
+	pty.reportFocus(focused)
+}
+
+func (p *PTY) reportFocus(focused bool) {
 	report := focusOutReport
 	if focused {
 		report = focusInReport
 	}
-	_, _ = pty.Write([]byte(report))
+	stepAside(func() { _, _ = p.Write([]byte(report)) })
 }
 
 func (d *Daemon) sessionHostFocus(sessionID string) string {

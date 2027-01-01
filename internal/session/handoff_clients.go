@@ -76,10 +76,7 @@ func (d *Daemon) closeClientsForHandoff(version, binary string) {
 		wg.Go(func() {
 			if tui {
 				if d.sendMessage(cs, MsgDaemonUpgrading, &DaemonUpgradingPayload{Version: version, Binary: binary}) == nil && cs.served != nil {
-					select {
-					case <-cs.served:
-					case <-time.After(handoffNoticeWait):
-					}
+					doneIn(cs.served, handoffNoticeWait)
 				}
 			}
 			if id, verb, ok := cs.verbCall.take(); ok {
@@ -93,10 +90,7 @@ func (d *Daemon) closeClientsForHandoff(version, binary string) {
 		wg.Wait()
 		close(done)
 	}()
-	select {
-	case <-done:
-	case <-time.After(handoffNoticeWait):
-	}
+	doneIn(done, handoffNoticeWait)
 	for _, cs := range clients {
 		cs.closeDone()
 		_ = cs.conn.Close()

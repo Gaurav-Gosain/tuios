@@ -322,9 +322,7 @@ func (d *Daemon) stopRecordings(reason string) {
 		r.end(reason)
 	}
 	for _, r := range all {
-		select {
-		case <-r.done:
-		case <-time.After(5 * time.Second):
+		if !doneIn(r.done, 5*time.Second) {
 			LogBasic("Recording %s did not close in time", r.path)
 		}
 	}

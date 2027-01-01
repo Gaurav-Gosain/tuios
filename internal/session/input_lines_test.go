@@ -6,6 +6,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -227,6 +228,48 @@ func TestInputThatWaitsWhenAClientEnds(t *testing.T) {
 				t.Errorf("the input that waited went in: %v, want %v", ran, tc.want)
 			}
 		})
+	}
+}
+
+// TestAFocusReportHoldsNothing: a switch to another app reports the focus to a
+// pane that does not read. It once held the client, and then each client that
+// reported its focus.
+func TestAFocusReportHoldsNothing(t *testing.T) {
+	r := newInputRig(t)
+	held := slices.Index(r.pty[:], r.sess.focusedPTY())
+	stuck := r.pty[held]
+	stuck.terminalMu.Lock()
+	_, _ = stuck.terminal.Write([]byte("\x1b[?1004h"))
+	stuck.terminalMu.Unlock()
+	if !stuck.FocusReportingOn() {
+		t.Fatal("the pane does not ask for focus reports")
+	}
+	release := r.hold(held)
+	defer release()
+	began := time.Now()
+	for _, focused := range []bool{false, true, false} {
+		if err := r.c.ReportHostFocus(focused); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r.send(t, 1-held, "key")
+	r.wants(t, 1-held, "key")
+	done := make(chan struct{})
+	go func() {
+		r.d.setViewerFocus(r.sess, "viewer", stuck.windowID)
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("a viewer waits for the pane")
+	}
+	t.Logf("the other pane had its key after %v", time.Since(began))
+	release()
+	want := focusOutReport + focusInReport + focusOutReport + focusInReport
+	waitUntil(t, func() bool { return len(r.got(held)) >= len(want) }, "the pane has its reports")
+	if got := r.got(held); got != want {
+		t.Errorf("the pane got %q, want %q", got, want)
 	}
 }
 

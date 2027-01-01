@@ -397,12 +397,7 @@ func (l *messageLog) waitLocked(deadline time.Time) bool {
 	}
 	moved := l.moved
 	l.mu.Unlock()
-	late := time.NewTimer(left)
-	select {
-	case <-moved:
-	case <-late.C:
-	}
-	late.Stop()
+	doneIn(moved, left)
 	l.mu.Lock()
 	return true
 }

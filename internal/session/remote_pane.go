@@ -514,16 +514,11 @@ func (p *remotePane) Close() error {
 	if stream == nil {
 		return nil
 	}
-	told := make(chan error, 1)
-	go func() { told <- stream.Close() }()
-	aside := time.NewTimer(inputStepAside)
-	defer aside.Stop()
-	select {
-	case err := <-told:
-		return err
-	case <-aside.C:
+	var err error
+	if !stepAside(func() { err = stream.Close() }) {
 		return nil
 	}
+	return err
 }
 
 const remotePaneCloseRetryMax = 15 * time.Second
