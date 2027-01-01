@@ -30,7 +30,7 @@ func (m *OS) hostRoutesCmd() tea.Cmd {
 	if !shown {
 		return nil
 	}
-	return refreshFederationCmd(true)
+	return m.refreshFederationCmd(true)
 }
 
 func (m *OS) hostRouteText(name string) string {

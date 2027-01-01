@@ -115,7 +115,7 @@ func (m *OS) applyInboxAgentsTick(msg inboxAgentsTickMsg) tea.Cmd {
 	m.tickStats.AgentsTicks++
 	a.tickStop = nil
 	if m.ShowInbox && m.ckManyMachines() {
-		return batchCmds(m.InboxAgentsTick(), refreshFederationCmd(false))
+		return batchCmds(m.InboxAgentsTick(), m.refreshFederationCmd(false))
 	}
 	return m.InboxAgentsTick()
 }

@@ -233,7 +233,7 @@ func (m *OS) InboxThreadFetch() tea.Cmd {
 			ts.probe = false
 		} else if ts.probe && ts.cacheGen != ts.openGen && m.DaemonClient != nil && m.inboxNonce() != "" {
 			ts.cacheGen = ts.openGen
-			return federationSnapshotCmd(false, ts.openGen)
+			return federationSnapshotCmd(false, ts.openGen, 0)
 		}
 		return nil
 	}

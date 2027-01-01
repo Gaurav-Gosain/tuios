@@ -3045,6 +3045,7 @@ List the machines named in the [hosts] config table, with the state of each link
 | Param | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `route` | bool |  |  | Ask Tailscale how it reaches the hosts that are up, before the answer. The daemon asks at most once in 30 seconds and waits at most 1.5 seconds. Without it, a row has the last answer if it is not older than two minutes. |
+| `wait_ms` | int |  |  | Milliseconds to wait for the hosts, for all of them together. The default and the maximum is 15000. 0 reads only what is known now. A host that has not answered in that time has the status connecting. |
 
 | Result field | Type | Description |
 |---|---|---|

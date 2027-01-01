@@ -1336,7 +1336,8 @@ an existing caller:
   seconds), beside the `error` it always had. Both gain `events`. With
   `wait_ms`, the verbs reply after that time at the latest, and a host that has
   not answered yet has `no_answer: true`. The daemon keeps waiting for that
-  host, so a short wait does not end its connection.
+  host, so a short wait does not end its connection. `list-hosts` takes
+  `wait_ms` too, and a host with no answer yet has the status `connecting`.
 - `list-agents` takes the new param `all_sessions`, and every row gains
   `session`.
 - The `MsgHostsChanged` push to attached clients gains `Changed`, the hosts

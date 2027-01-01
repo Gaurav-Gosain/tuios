@@ -360,7 +360,9 @@ func (d *Daemon) hostTaskRows(p listTasksParams) (rows []TaskRow, down []map[str
 	}
 	ctx, cancel := context.WithTimeout(d.ctx, federationVerbBudget)
 	defer cancel()
-	reports := d.federation.Reports(ctx)
+	settled, stop := context.WithTimeout(ctx, hostAskBudget)
+	reports := d.federation.Reports(settled)
+	stop()
 	got := make([][]TaskRow, len(reports))
 	errs := make([]string, len(reports))
 	var wg sync.WaitGroup

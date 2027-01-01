@@ -542,7 +542,7 @@
   },
   {
     "n": "list-hosts",
-    "p": "route:bool",
+    "p": "route:bool;wait_ms:int",
     "r": "hosts:[]string;total:int;events_push:bool;config_problems:[]string"
   },
   {

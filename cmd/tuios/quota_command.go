@@ -23,9 +23,9 @@ func newQuotaCommand() *cobra.Command {
 			if !federation.IsHostName(host) {
 				return errfmt.Errorf("invalid host name. Use a name from tuios hosts")
 			}
-			hosts := []string{host}
+			hosts, late := []string{host}, map[string]bool{}
 			if all {
-				raw, err := localVerb("list-hosts", map[string]any{}, 0, asJSON)
+				raw, err := askHostLinks(nil, hostLinksLimit, asJSON)
 				if err != nil {
 					return err
 				}
@@ -38,12 +38,16 @@ func newQuotaCommand() *cobra.Command {
 				for _, h := range list.Hosts {
 					if h.Host != federation.LocalHostName && federation.IsHostName(h.Host) {
 						hosts = append(hosts, h.Host)
+						late[h.Host] = h.connecting()
 					}
 				}
 			}
 			var requests []quota.Request
 			for _, name := range hosts {
 				requests = append(requests, quota.Request{Host: name, Read: func() (json.RawMessage, error) {
+					if late[name] {
+						return nil, errNoAnswerYet
+					}
 					t, err := dialSessionTarget(name + ":")
 					if err != nil {
 						return nil, err

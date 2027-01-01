@@ -1,6 +1,8 @@
 package app
 
 import (
+	"slices"
+
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/Gaurav-Gosain/tuios/internal/federation"
@@ -112,12 +114,11 @@ func (m *OS) fillWaitingHostPicker() {
 	if !m.ShowHostPicker || m.HostPickerPurpose != HostPickerNewWindow || !hostPickerWaiting(m.HostPickerItems) {
 		return
 	}
-	m.HostPickerItems = m.buildHostPickerItems()
-	m.hostList.Refiltered(FirstPickableHostRow(m.hostPickerRows()))
+	m.refillHostPicker()
 }
 
 func (m *OS) fillWaitingSessionPicker() {
-	if !m.ShowHostPicker || m.HostPickerPurpose != HostPickerNewSession || !hostPickerWaiting(m.HostPickerItems) {
+	if !m.ShowHostPicker || m.HostPickerPurpose != HostPickerNewSession || !hostPickerWaiting(m.HostPickerItems) || !m.machinesKnown() {
 		return
 	}
 	if !m.newSessionShouldPickHost() {
@@ -125,8 +126,21 @@ func (m *OS) fillWaitingSessionPicker() {
 		m.SidebarNewSession()
 		return
 	}
+	m.refillHostPicker()
+}
+
+func (m *OS) refillHostPicker() {
+	on := ""
+	if rows, at := m.hostPickerRows(), m.hostList.Cursor; at >= 0 && at < len(rows) {
+		on = rows[at].Label
+	}
 	m.HostPickerItems = m.buildHostPickerItems()
-	m.hostList.Refiltered(FirstPickableHostRow(m.hostPickerRows()))
+	rows := m.hostPickerRows()
+	at := slices.IndexFunc(rows, func(it HostPickerItem) bool { return it.Label == on })
+	if at < 0 {
+		at = FirstPickableHostRow(rows)
+	}
+	m.hostList.Refiltered(at)
 }
 
 func (m *OS) attachedView() (attachedHostView, bool) {

@@ -609,7 +609,7 @@ func completeHostNames(_ *cobra.Command, _ []string, _ string) ([]string, cobra.
 	}
 	defer func() { _ = client.Close() }()
 
-	raw, err := client.Call("list-hosts", map[string]any{})
+	raw, err := callHosts(client, "list-hosts", nil, hostsKnownLimit)
 	if err != nil {
 		return nil, cobra.ShellCompDirectiveNoFileComp
 	}

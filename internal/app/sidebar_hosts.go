@@ -1,6 +1,7 @@
 package app
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -8,6 +9,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
+	"github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 	"github.com/Gaurav-Gosain/tuios/internal/federation"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
@@ -18,6 +20,10 @@ const (
 	hostRefreshActive = 5 * time.Second
 	hostRefreshIdle   = 30 * time.Second
 	hostRefreshPushed = time.Minute
+
+	hostsFirstWait  = 300 * time.Millisecond
+	hostsWait       = 2 * time.Second
+	hostsReplySlack = 15 * time.Second
 )
 
 // FederationSnapshot is what the daemon last said about the configured hosts,
@@ -63,6 +69,8 @@ type FederationHost struct {
 	// Route is how Tailscale carries packets to the machine, nil when
 	// Tailscale does not say.
 	Route *federation.Route
+
+	late bool
 }
 
 // FederationSession is one session on another machine, as that machine
@@ -171,8 +179,25 @@ func (m *OS) federationRefreshPlan() (after time.Duration, refresh bool) {
 	return hostRefreshIdle, true
 }
 
-func refreshFederationCmd(routes bool) tea.Cmd {
-	return federationSnapshotCmd(routes, 0)
+func (m *OS) refreshFederationCmd(routes bool) tea.Cmd {
+	return federationSnapshotCmd(routes, 0, m.federationWait())
+}
+
+func (m *OS) federationWait() time.Duration {
+	if len(m.FederationHosts) == 0 || m.hostsConnecting() {
+		return hostsFirstWait
+	}
+	return hostsWait
+}
+
+func (m *OS) hostsConnecting() bool {
+	return slices.ContainsFunc(m.FederationHosts, func(h FederationHost) bool {
+		return h.Status == string(federation.StatusConnecting)
+	})
+}
+
+func (m *OS) machinesKnown() bool {
+	return m.federationLoaded() && (m.reachableMachines() > 1 || !m.hostsConnecting())
 }
 
 type cachedThreadHostsMsg struct {
@@ -180,13 +205,13 @@ type cachedThreadHostsMsg struct {
 	hosts   []FederationHost
 }
 
-func federationSnapshotCmd(routes bool, openGen uint64) tea.Cmd {
+func federationSnapshotCmd(routes bool, openGen uint64, wait time.Duration) tea.Cmd {
 	return func() tea.Msg {
 		var failed tea.Msg = FederationHostsMsg{}
-		var params map[string]any
+		params := map[string]any{}
 		if openGen != 0 {
 			failed = nil
-			params = map[string]any{"cached": true}
+			params["cached"] = true
 		}
 		client, err := session.DialVerbClient()
 		if err != nil {
@@ -194,7 +219,7 @@ func federationSnapshotCmd(routes bool, openGen uint64) tea.Cmd {
 		}
 		defer func() { _ = client.Close() }()
 
-		raw, err := client.Call("list-host-sessions", params)
+		raw, err := daemonclient.CallWithin(client, "list-host-sessions", params, wait, hostsReplySlack)
 		if err != nil {
 			return failed
 		}
@@ -205,6 +230,7 @@ func federationSnapshotCmd(routes bool, openGen uint64) tea.Cmd {
 				Reason   string `json:"reason"`
 				Error    string `json:"error"`
 				Stale    bool   `json:"stale"`
+				NoAnswer bool   `json:"no_answer"`
 				Sessions []struct {
 					Name         string            `json:"name"`
 					DisplayName  string            `json:"display_name"`
@@ -235,7 +261,7 @@ func federationSnapshotCmd(routes bool, openGen uint64) tea.Cmd {
 		var pushes bool
 		var local federation.Load
 		if openGen == 0 {
-			reports, pushes, local = hostStatusReports(client, routes)
+			reports, pushes, local = hostStatusReports(client, routes, wait)
 		}
 		msg.Local = local
 		loads := map[string]federation.HostReport{}
@@ -258,6 +284,7 @@ func federationSnapshotCmd(routes bool, openGen uint64) tea.Cmd {
 			if r, ok := loads[h.Host]; ok && r.Status != federation.Status(h.Status) {
 				fh.Status, fh.Reason = string(r.Status), r.Reason
 			}
+			fh.late = h.NoAnswer
 			fh.Listed = fh.Status == h.Status && h.Status == string(federation.StatusUp) && h.Error == "" && !h.Stale
 			if r := loads[h.Host]; r.Cores > 0 {
 				fh.Cores, fh.Load1, fh.RTTMillis, fh.LoadOK = r.Cores, r.Load1, r.RTTMillis, r.LoadKnown()
@@ -291,12 +318,12 @@ func federationSnapshotCmd(routes bool, openGen uint64) tea.Cmd {
 	}
 }
 
-func hostStatusReports(client *session.VerbClient, routes bool) ([]federation.HostReport, bool, federation.Load) {
-	var params map[string]any
+func hostStatusReports(client *session.VerbClient, routes bool, wait time.Duration) ([]federation.HostReport, bool, federation.Load) {
+	params := map[string]any{}
 	if routes {
-		params = map[string]any{"route": true}
+		params["route"] = true
 	}
-	raw, err := client.Call("list-hosts", params)
+	raw, err := daemonclient.CallWithin(client, "list-hosts", params, wait, hostsReplySlack)
 	if err != nil {
 		return nil, false, federation.Load{}
 	}
@@ -318,6 +345,7 @@ func hostStatusReports(client *session.VerbClient, routes bool) ([]federation.Ho
 func (m *OS) applyFederationSnapshot(msg FederationHostsMsg) {
 	m.federationPolling = msg.Configured > 0
 	m.federationPushed = msg.Pushed
+	m.keepLateHosts(msg.Snapshot.Hosts)
 	m.FederationHosts = msg.Snapshot.Hosts
 	m.LocalLoad = msg.Local
 	m.keepSwitchFrameHosts()
@@ -326,6 +354,20 @@ func (m *OS) applyFederationSnapshot(msg FederationHostsMsg) {
 		m.fillWaitingHostPicker()
 	}
 	m.fillWaitingSessionPicker()
+}
+
+func (m *OS) keepLateHosts(hosts []FederationHost) {
+	for i := range hosts {
+		h := &hosts[i]
+		if !h.late || len(h.Sessions) > 0 {
+			continue
+		}
+		for _, old := range m.FederationHosts {
+			if old.Name == h.Name {
+				h.Sessions = old.Sessions
+			}
+		}
+	}
 }
 
 func (m *OS) attachedMachine() string {

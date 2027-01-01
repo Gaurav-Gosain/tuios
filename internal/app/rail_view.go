@@ -89,7 +89,7 @@ func (h railNoHost) OpenURL(string) error                            { return h.
 
 func (v *railView) Init() tea.Cmd {
 	v.m.federationPolling = true
-	return batchCmds(v.list(), refreshFederationCmd(false))
+	return batchCmds(v.list(), v.m.refreshFederationCmd(false))
 }
 
 func (v *railView) list() tea.Cmd {

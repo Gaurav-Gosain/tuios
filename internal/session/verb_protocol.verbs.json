@@ -2399,6 +2399,10 @@
       {
         "name": "route",
         "description": "Ask Tailscale how it reaches the hosts that are up, before the answer. The daemon asks at most once in 30 seconds and waits at most 1.5 seconds. Without it, a row has the last answer if it is not older than two minutes."
+      },
+      {
+        "name": "wait_ms",
+        "description": "Milliseconds to wait for the hosts, for all of them together. The default and the maximum is 15000. 0 reads only what is known now. A host that has not answered in that time has the status connecting."
       }
     ],
     "returns": [

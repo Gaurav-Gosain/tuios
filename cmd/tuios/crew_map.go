@@ -32,7 +32,7 @@ func newCrewMapCommand() *cobra.Command {
 			if !hosts {
 				return showCrew(cmd.OutOrStdout(), target, sess, all, watch, jsonOutput)
 			}
-			raw, err := localVerb("list-hosts", nil, listCallTimeout, jsonOutput)
+			raw, err := askHostLinks(nil, hostLinksLimit, jsonOutput)
 			if err != nil {
 				return err
 			}
@@ -49,16 +49,19 @@ func newCrewMapCommand() *cobra.Command {
 			var received bool
 			for i, h := range targets {
 				wg.Go(func() {
-					err := readCrew(h.Host, "", true, watch, func(view session.CrewMap) error {
-						mu.Lock()
-						defer mu.Unlock()
-						received = true
-						if !watch {
-							snapshots[i] = view
-							return nil
-						}
-						return printCrew(cmd.OutOrStdout(), view, jsonOutput)
-					})
+					err := errNoAnswerYet
+					if watch || !h.connecting() {
+						err = readCrew(h.Host, "", true, watch, func(view session.CrewMap) error {
+							mu.Lock()
+							defer mu.Unlock()
+							received = true
+							if !watch {
+								snapshots[i] = view
+								return nil
+							}
+							return printCrew(cmd.OutOrStdout(), view, jsonOutput)
+						})
+					}
 					if err != nil {
 						mu.Lock()
 						fmt.Fprintln(cmd.ErrOrStderr(), plainLine(h.Host+" "+err.Error()))

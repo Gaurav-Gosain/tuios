@@ -155,3 +155,52 @@ func TestAShortWaitDoesNotCutTheLink(t *testing.T) {
 		t.Errorf("the hub dialed build %d more times", got-dials)
 	}
 }
+
+// TestTheHostListDoesNotWaitForASilentHost covers list-hosts just after a
+// start: with wait_ms it says which host is up, and that the other one is
+// still connecting.
+func TestTheHostListDoesNotWaitForASilentHost(t *testing.T) {
+	hub, _, _ := startHubWithSilentHost(t)
+	waitForBuild(t, hub)
+	c := hubVerb(t)
+	start := time.Now()
+	res := result(t, c.call(t, `{"id":1,"verb":"list-hosts","params":{"wait_ms":300}}`))
+	if took := time.Since(start); took > silentHostLimit*testDeadlineScale {
+		t.Errorf("a list with a limit of 0.3 s took %s", took)
+	}
+	if got := listedHost(t, res, "gone")["status"]; got != string(federation.StatusConnecting) {
+		t.Errorf("the silent host has the status %v", got)
+	}
+	if got := listedHost(t, res, "build")["status"]; got != string(federation.StatusUp) {
+		t.Errorf("the host that answered has the status %v", got)
+	}
+}
+
+// TestCardsOfAllHostsDoNotWaitForASilentHost covers the board: a host whose
+// link was never up is named in hosts_down, and the cards of the others come
+// back without waiting for its dial to give up.
+func TestCardsOfAllHostsDoNotWaitForASilentHost(t *testing.T) {
+	hub, far, _ := startHubWithSilentHost(t)
+	waitForBuild(t, hub)
+	sess := far.daemon.manager.AllSessions()[0]
+	if err := sess.mutateState(func(st *SessionState) error {
+		st.Tasks = append(st.Tasks, TaskState{ID: "t1", Title: "far card", Stage: TaskStageTodo, Project: "example.test/repo"})
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	c := hubVerb(t)
+	start := time.Now()
+	res := result(t, c.call(t, `{"id":1,"verb":"list-tasks","params":{"all_sessions":true,"hosts":true}}`))
+	if took := time.Since(start); took > (hostAskBudget+silentHostLimit)*testDeadlineScale {
+		t.Errorf("the cards took %s", took)
+	}
+	rows, _ := res["tasks"].([]any)
+	if len(rows) != 1 || rows[0].(map[string]any)["host"] != "build" {
+		t.Errorf("the card of build is not in the list: %v", rows)
+	}
+	down, _ := res["hosts_down"].([]any)
+	if len(down) != 1 || down[0].(map[string]any)["host"] != "gone" {
+		t.Errorf("the silent host is not named: %v", down)
+	}
+}

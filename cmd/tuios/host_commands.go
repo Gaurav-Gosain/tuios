@@ -58,7 +58,7 @@ type hostReport struct {
 }
 
 func runListHosts(jsonOutput bool) error {
-	raw, err := localVerb("list-hosts", map[string]any{"route": true}, 0, jsonOutput)
+	raw, err := askHostLinks(map[string]any{"route": true}, hostLinksLimit, jsonOutput)
 	if err != nil {
 		return err
 	}

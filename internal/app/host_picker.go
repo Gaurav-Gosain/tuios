@@ -82,6 +82,8 @@ func (m *OS) buildHostPickerItems() []HostPickerItem {
 			Label:  h.Name,
 			Detail: detail,
 			Up:     up,
+
+			Pending: h.Status == string(federation.StatusConnecting),
 		})
 	}
 	return items
@@ -179,7 +181,7 @@ func (m *OS) OpenNewSessionPicker() {
 		m.ShowNotification("Sessions need the daemon", "info", m.Settings.NotificationDuration)
 		return
 	}
-	if m.federationLoaded() && !m.newSessionShouldPickHost() {
+	if m.machinesKnown() && !m.newSessionShouldPickHost() {
 		m.SidebarNewSession()
 		return
 	}

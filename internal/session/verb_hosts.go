@@ -275,7 +275,8 @@ func filterHostAgents(entries []hostAgentsEntry, sel *Selector) {
 
 func (d *Daemon) verbListHosts(cs *connState, params json.RawMessage) (any, *verbError) {
 	var p struct {
-		Route bool `json:"route"`
+		Route  bool `json:"route"`
+		WaitMS *int `json:"wait_ms"`
 	}
 	if verr := decodeParams(params, &p); verr != nil {
 		return nil, verr
@@ -292,14 +293,14 @@ func (d *Daemon) verbListHosts(cs *connState, params json.RawMessage) (any, *ver
 		return out, nil
 	}
 
-	ctx, cancel := context.WithTimeout(d.ctx, federationVerbBudget)
+	ctx, cancel := d.hostAnswersBy(p.WaitMS)
 	defer cancel()
 	askCtx, cancelAsk := context.WithTimeout(ctx, hostAskBudget)
 	d.federation.AskWaiting(askCtx)
 	cancelAsk()
 	reports := d.federation.Reports(ctx)
 	if p.Route && !far {
-		routeCtx, cancelRoute := context.WithTimeout(ctx, routeAskBudget)
+		routeCtx, cancelRoute := context.WithTimeout(d.ctx, routeAskBudget)
 		d.federation.AskRoutes(routeCtx)
 		cancelRoute()
 	}

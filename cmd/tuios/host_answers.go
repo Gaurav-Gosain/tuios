@@ -3,12 +3,14 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"maps"
 	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
+	"github.com/Gaurav-Gosain/tuios/internal/federation"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/plural"
-	"github.com/Gaurav-Gosain/tuios/internal/session"
 	"github.com/spf13/cobra"
 )
 
@@ -16,10 +18,19 @@ const (
 	noAnswerStatus  = 4
 	noAnswerYet     = "no answer yet"
 	hostsWaitLimit  = 3 * time.Second
+	hostLinksLimit  = 2 * time.Second
 	hostsKnownLimit = 100 * time.Millisecond
 	hostsReplySlack = 2 * time.Second
-	oldDaemonLimit  = 30 * time.Second
 )
+
+var errNoAnswerYet = errors.New(noAnswerYet)
+
+func (h hostReport) connecting() bool { return h.Status == string(federation.StatusConnecting) }
+
+func askHostLinks(params map[string]any, wait time.Duration, jsonOutput bool) (json.RawMessage, error) {
+	raw, _, err := askHostsOnce("list-hosts", params, wait, jsonOutput)
+	return raw, err
+}
 
 type hostAnswer struct {
 	Host      string `json:"host"`
@@ -65,14 +76,6 @@ func hostAnswerOf(row json.RawMessage) hostAnswer {
 	return a
 }
 
-func withWait(params map[string]any, wait time.Duration) map[string]any {
-	out := map[string]any{"wait_ms": max(wait, 0).Milliseconds()}
-	for k, v := range params {
-		out[k] = v
-	}
-	return out
-}
-
 func askHostsOnce(verb string, params map[string]any, wait time.Duration, jsonOutput bool) (json.RawMessage, int, error) {
 	if wait <= 0 {
 		raw, err := localVerb(verb, params, 0, jsonOutput)
@@ -90,16 +93,8 @@ func askHostsOnce(verb string, params map[string]any, wait time.Duration, jsonOu
 	return raw, lateHosts(raw), nil
 }
 
-type hostCaller interface {
-	CallWithTimeout(verb string, params any, timeout time.Duration) (json.RawMessage, error)
-}
-
-func callHosts(c hostCaller, verb string, params map[string]any, wait time.Duration) (json.RawMessage, error) {
-	raw, err := c.CallWithTimeout(verb, withWait(params, wait), max(wait, 0)+listCallTimeout)
-	if call, ok := errors.AsType[*session.VerbCallError](err); ok && call.Code == session.ErrVerbInvalidParams && call.Hint != nil && call.Hint.Param == "wait_ms" {
-		return c.CallWithTimeout(verb, params, oldDaemonLimit)
-	}
-	return raw, err
+func callHosts(c daemonclient.Caller, verb string, params map[string]any, wait time.Duration) (json.RawMessage, error) {
+	return daemonclient.CallWithin(c, verb, params, wait, listCallTimeout)
 }
 
 func askEveryHost(verb string, params map[string]any, wait time.Duration, show func(json.RawMessage) error) (late int, err error) {
@@ -151,9 +146,9 @@ func askHostAgain(verb string, params map[string]any, host string, known json.Ra
 	}
 	defer func() { _ = client.Close() }()
 	left := time.Until(by)
-	ask := withWait(params, left)
-	ask["host"] = host
-	raw, err := client.CallWithTimeout(verb, ask, max(left, 0)+hostsReplySlack)
+	ask := map[string]any{"host": host}
+	maps.Copy(ask, params)
+	raw, err := daemonclient.CallWithin(client, verb, ask, left, hostsReplySlack)
 	if err != nil {
 		return known
 	}
