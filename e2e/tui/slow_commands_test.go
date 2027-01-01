@@ -113,10 +113,12 @@ func TestSlowCommandTellsTheUserWhenItEnds(t *testing.T) {
 		t.Fatalf("ASSERTION: the window menu has no Slow commands row: %v\n%s", err, term.Snapshot())
 	}
 	sendKeys(t, term, "C")
-	first := waitPortsLine(t, term, "the panel lists the failed command first", "sh -c 'sleep 2; exit 3'", "exit 3")
-	second := waitPortsLine(t, term, "the panel lists sleep 2", "sleep 2 ", " ok ")
-	text := term.Screen().Text()
-	if strings.Index(text, first) > strings.Index(text, second) {
+	waitPortsLine(t, term, "the panel lists the failed command", "sh -c 'sleep 2; exit 3'", "exit 3")
+	waitPortsLine(t, term, "the panel lists sleep 2", "sleep 2 ", " ok ")
+	screen := term.Screen()
+	text := screen.Text()
+	failed, slept := portsLine(screen, "sh -c 'sleep 2; exit 3'", "exit 3"), portsLine(screen, "sleep 2 ", " ok ")
+	if failed == "" || slept == "" || strings.Index(text, failed) > strings.Index(text, slept) {
 		t.Errorf("ASSERTION: the panel does not list the newest command first:\n%s", text)
 	}
 	var rows []string
