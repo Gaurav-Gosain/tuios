@@ -13,7 +13,7 @@ require (
 	tuios.dev/tml v0.1.2-0.20261231053052-a73cb7edb7db
 	tuios.dev/ui v0.0.0-20270101095522-35f3470a3235
 	tuios.dev/ui/chart v0.0.0-20270101100121-dcfa7d0150e7
-	tuios.dev/ui/tea v0.0.0-20270101063233-b493b605d000
+	tuios.dev/ui/tea v0.0.0-20270101100121-dcfa7d0150e7
 )
 
 require (
