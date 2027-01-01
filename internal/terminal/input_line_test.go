@@ -103,3 +103,46 @@ func TestInputForAStuckWindowHasALimit(t *testing.T) {
 		}
 	})
 }
+
+// TestTwoSendersToOnePaneBothComeBack pins that two callers of one pane each
+// get the result of their own write. They once shared it, and the caller whose
+// result was taken waited without end.
+func TestTwoSendersToOnePaneBothComeBack(t *testing.T) {
+	const rounds, each = 4, 4000
+	for round := range rounds {
+		pty := &stuckPty{open: make(chan struct{})}
+		close(pty.open)
+		var l inputLine
+		var wg sync.WaitGroup
+		for s := range 2 {
+			wg.Go(func() {
+				spin := 0
+				for i := range each {
+					for range (i*7 + s*13) % 97 * 20 {
+						spin++
+					}
+					if err := l.send(pty, []byte{byte('a' + s)}); err != nil {
+						t.Error(err)
+					}
+				}
+			})
+		}
+		done := make(chan struct{})
+		go func() { wg.Wait(); close(done) }()
+		select {
+		case <-done:
+		case <-time.After(30 * time.Second):
+			t.Fatalf("round %d: a sender does not come back", round)
+		}
+		l.sending.Lock()
+		for writing := true; writing; {
+			l.mu.Lock()
+			writing = l.writing
+			l.mu.Unlock()
+		}
+		l.sending.Unlock()
+		if a, b := bytes.Count(pty.got, []byte("a")), bytes.Count(pty.got, []byte("b")); a != each || b != each {
+			t.Fatalf("round %d: the pane got %d and %d bytes, want %d of each", round, a, b, each)
+		}
+	}
+}

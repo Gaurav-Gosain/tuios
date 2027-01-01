@@ -15,6 +15,7 @@ const (
 )
 
 type inputLine struct {
+	sending sync.Mutex
 	mu      sync.Mutex
 	writing bool
 	pty     xpty.Pty
@@ -26,6 +27,8 @@ type inputLine struct {
 }
 
 func (l *inputLine) send(pty xpty.Pty, input []byte) error {
+	l.sending.Lock()
+	defer l.sending.Unlock()
 	l.mu.Lock()
 	if l.writing {
 		defer l.mu.Unlock()
