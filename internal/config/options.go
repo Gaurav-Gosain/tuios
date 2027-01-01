@@ -371,14 +371,6 @@ func LookupOption(path string) (Option, bool) {
 	return optionSpecsList[i], true
 }
 
-func lookupOptionPtr(path string) (*Option, bool) {
-	i, ok := optionIndex()[path]
-	if !ok {
-		return nil, false
-	}
-	return &optionSpecsList[i], true
-}
-
 // OptionFlags returns the options that have a CLI flag, sorted by flag name.
 // It reads the registry without filling the derived defaults (see
 // optionIndex), because every run of tuios registers the flags, and most runs

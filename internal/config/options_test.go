@@ -18,8 +18,10 @@ func TestOptionSpecsDecodedLazily(t *testing.T) {
 	for _, path := range fastIntPaths {
 		_ = IntValue(nil, path)
 	}
+	cfg := DefaultConfig()
+	_ = Resolve(cfg, Overrides{})
 	if optionSpecsDecoded.Load() {
-		t.Fatal("OptionFlags, EnvSets, or startup IntValue decoded options_specs.json.gz")
+		t.Fatal("OptionFlags, EnvSets, startup IntValue, or Resolve decoded options_specs.json.bz2")
 	}
 }
 

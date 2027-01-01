@@ -2836,11 +2836,19 @@ func (f FPSLimit) Valid() bool {
 	return ok
 }
 
+// NotificationDurationMax is the upper bound in seconds for a notification
+// toast lifetime.
+const NotificationDurationMax = 3600
+
 func notificationDurationMax(key string) int {
+	switch key {
+	case "duration", "warning_duration", "error_duration":
+		return NotificationDurationMax
+	}
 	if opt, ok := LookupOption("notifications." + key); ok && opt.Max > 0 {
 		return opt.Max
 	}
-	return 3600
+	return NotificationDurationMax
 }
 
 // ApplyNotificationConfig applies the [notifications] section to the package
