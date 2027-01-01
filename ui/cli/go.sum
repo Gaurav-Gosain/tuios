@@ -44,8 +44,8 @@ tuios.dev/cellstr v0.0.0-20261231140216-eef684835573 h1:s3Ntd2ofYbSdK0n/Ap1zE4zd
 tuios.dev/cellstr v0.0.0-20261231140216-eef684835573/go.mod h1:t3iUejJOjwhmZck+ytoCJ6mo64nzSirLeVKd/+QBvc8=
 tuios.dev/glint v0.0.0-20261231140216-a300dcce1e41 h1:WJxqVpXM9fM7zcGFTcS0+U7IMowqQhsZFf2gLf7gIBs=
 tuios.dev/glint v0.0.0-20261231140216-a300dcce1e41/go.mod h1:fpHLKxEQDo8YjcmFJEuAgyRu2EnrkPZYtE76IAjXBsk=
-tuios.dev/loom v0.2.3-0.20270101175716-2c081b2a836f h1:Q3c7AP1NzMSH1x0fl9z8mawVTaEC9s7sfrjsnAbCv7M=
-tuios.dev/loom v0.2.3-0.20270101175716-2c081b2a836f/go.mod h1:aHyJLS5fsK2ShHcVIVzirlEc/txzk9RzduzpVIJth9c=
+tuios.dev/loom v0.2.3-0.20270101232456-ebe31485c99a h1:U/0xv824XuvtgsrCJeFGd1QB40i3oMA2w4JI75AqhLM=
+tuios.dev/loom v0.2.3-0.20270101232456-ebe31485c99a/go.mod h1:Yx4AKvC9eQpHHjDQ52dUu2XUy1l/CvIJjI12JeYVLhU=
 tuios.dev/plot v0.2.3-0.20261231181537-5634d5b05726 h1:OxY8KiUSh9ut8nrLlQNSuvT6LY0D74hUje7QrZa3qF0=
 tuios.dev/plot v0.2.3-0.20261231181537-5634d5b05726/go.mod h1:U1I9v+CjMhkeq4GmheHzOAgYJXr7vNetEY2GgKZqrRM=
 tuios.dev/shot v0.2.2-0.20261231151855-2404a8fc3ab0 h1:A/0e3Aylr794sMXwRizlLedxmkTKdfqjq+aC46OL9l4=
