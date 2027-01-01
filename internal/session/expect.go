@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"sync/atomic"
+	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 )
@@ -152,13 +154,46 @@ func (d *Daemon) expectNow(sess *Session, window string, x *paneExpect) (target 
 
 func (d *Daemon) writeExpecting(sess *Session, pty *PTY, x *paneExpect, data []byte) (int, error) {
 	if x == nil {
-		d.noteTyped(pty, data)
-		return pty.Write(data)
+		return pty.writeSoon(data, func() *verbError {
+			d.noteTyped(pty, data)
+			return nil
+		}, nil)
 	}
-	pty.deliveryHold.wait()
-	return pty.writeNow(data, func() *verbError {
+	return pty.writeSoon(data, func() *verbError {
 		return d.expectRefusal(sess, pty.windowID, x)
 	}, func() { d.noteTyped(pty, data) })
+}
+
+func (p *PTY) writeSoon(data []byte, check func() *verbError, after func()) (int, error) {
+	var n int
+	var err error
+	p.deliveryHold.wait()
+	const starts, refused = 1, 2
+	var turn atomic.Int32
+	over, asked := make(chan struct{}), time.Now()
+	go func() {
+		defer close(over)
+		n, err = p.writeNow(data, func() *verbError {
+			if !turn.CompareAndSwap(0, starts) {
+				return paneBusyError(errPaneInputBusy)
+			}
+			return check()
+		}, after)
+	}()
+	for {
+		since := max(asked.UnixNano(), p.largeSince.Load())
+		wait := time.Until(time.Unix(0, since).Add(paneWriteWait))
+		if wait > 0 && !doneIn(over, wait) {
+			continue
+		}
+		if wait <= 0 {
+			if turn.CompareAndSwap(0, refused) {
+				return 0, errPaneInputBusy
+			}
+			<-over
+		}
+		return n, err
+	}
 }
 
 func (d *Daemon) expectSubmit(sess *Session, window string, x *paneExpect) *verbError {

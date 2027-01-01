@@ -2,6 +2,7 @@ package session
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"net"
 	"os"
@@ -273,6 +274,46 @@ func TestAFocusReportHoldsNothing(t *testing.T) {
 	waitUntil(t, func() bool { return len(r.got(held)) >= len(want) }, "the pane has its reports")
 	if got := r.got(held); got != want {
 		t.Errorf("the pane got %q, want %q", got, want)
+	}
+}
+
+// TestTextForAPaneThatDoesNotReadIsRefused: text that a caller sends to a pane
+// that takes no input is refused after paneWriteWait, and is not typed later.
+// The caller once gave up first, and the text went in when the program read.
+func TestTextForAPaneThatDoesNotReadIsRefused(t *testing.T) {
+	old := paneWriteWait
+	paneWriteWait = 300 * time.Millisecond
+	defer func() { paneWriteWait = old }()
+	r := newInputRig(t)
+	for _, x := range []*paneExpect{nil, {}} {
+		release := r.hold(0)
+		n, err := r.d.writeExpecting(r.sess, r.pty[0], x, []byte("late"))
+		if n != 0 || !errors.Is(err, errPaneInputBusy) {
+			t.Errorf("the text went in: %d bytes, %v", n, err)
+		}
+		r.pty[0].largeSince.Store(time.Now().Add(time.Minute).UnixNano())
+		taken := make(chan error, 1)
+		go func() {
+			_, err := r.d.writeExpecting(r.sess, r.pty[0], x, []byte("slow"))
+			taken <- err
+		}()
+		select {
+		case err := <-taken:
+			t.Errorf("the text did not wait for a pane that reads slowly: %v", err)
+		case <-time.After(3 * paneWriteWait):
+		}
+		r.pty[0].largeSince.Store(0)
+		release()
+		if err := <-taken; err != nil && !errors.Is(err, errPaneInputBusy) {
+			t.Error(err)
+		}
+	}
+	if _, err := r.d.writeExpecting(r.sess, r.pty[0], nil, []byte("end")); err != nil {
+		t.Fatal(err)
+	}
+	waitUntil(t, func() bool { return strings.HasSuffix(r.got(0), "end") }, "the pane has the last text")
+	if got := r.got(0); got != "slowslowend" {
+		t.Errorf("the pane got %q", got)
 	}
 }
 
