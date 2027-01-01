@@ -199,6 +199,45 @@ func TestOpenPathHere(t *testing.T) {
 	}
 }
 
+// TestPaletteKeepsTheKeys moves the focus to another pane while the palette is
+// open. The palette keeps the keys, and the pane takes them when it closes.
+func TestPaletteKeepsTheKeys(t *testing.T) {
+	r, id := commandSetup(t, nil, "echo ready; exec cat")
+	other := newDaemonWindow(t, r.vc, "Demo", "Other", r.home, "echo ready; exec cat", 1)
+	text := func(id string) string {
+		if x := r.panes.Pane(id).Terminal(); x != nil {
+			return x.Text()
+		}
+		return ""
+	}
+	r.wait("the other window", func() bool { return r.st.Pane(other) != nil && strings.Contains(text(other), "ready") })
+	r.focus(id)
+	r.tt.Advance(100 * time.Millisecond)
+	r.ch.palette.Show()
+	r.tt.Frame()
+	title := actions.TitleOf("toggle_time_marks")
+	r.tt.Type(title[:4])
+	if _, err := r.vc.Call("focus-window", map[string]any{"session": "Demo", "window": other}); err != nil {
+		t.Fatal(err)
+	}
+	r.wait("the new focus", func() bool { return r.st.Active().Focus.Peek() == other })
+	r.tt.Advance(200 * time.Millisecond)
+	r.tt.Type(title[4:])
+	if q := r.ch.palette.Query.Peek(); q != title {
+		t.Fatalf("the palette has %q", q)
+	}
+	r.tt.Key(0, ui.KeyEnter)
+	if r.ch.palette.Open.Peek() || !r.panes.TimeMarks() {
+		t.Fatal("Enter does not run the command")
+	}
+	r.tt.Advance(300 * time.Millisecond)
+	r.tt.Type("hello")
+	r.wait("the keys in the new pane", func() bool { return strings.Contains(text(other), "hello") })
+	if strings.Contains(text(id), "hello") || strings.Contains(text(other), title[4:]) {
+		t.Fatalf("the keys went to the wrong place: %q and %q", text(id), text(other))
+	}
+}
+
 // TestTimeMarks shows when a command ran, at its row, also after a scroll, and
 // hides the times again.
 func TestTimeMarks(t *testing.T) {

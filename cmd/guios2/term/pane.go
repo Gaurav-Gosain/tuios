@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/Gaurav-Gosain/mygo/v2/plugins/terminal"
 	s "github.com/Gaurav-Gosain/mygo/v2/style"
@@ -83,6 +84,7 @@ type Pane struct {
 	once        sync.Once
 	link        link
 	closed      bool
+	focusing    bool
 
 	times       times
 	timesQueued atomic.Bool
@@ -165,11 +167,39 @@ var fill = s.Of(s.Width(s.Fill), s.Height(s.Fill))
 // where the stream is. The terminal takes the focus as it shows.
 func (p *Pane) View() ui.Element { return p.show(func() bool { return true }) }
 
-// Focus gives the pane's terminal the keyboard focus.
+// Focus gives the pane's terminal the keyboard focus. While a dialog, a menu
+// or the palette has the focus, the pane takes it after that closes.
 func (p *Pane) Focus() {
-	if p.view != (ui.Element{}) {
-		p.view.Focus()
+	if p.view == (ui.Element{}) {
+		return
 	}
+	over := p.ctx != nil && p.ctx.FocusInOverlay()
+	if p.group != nil {
+		p.group.due = nil
+		if over {
+			p.group.due = p
+		}
+	}
+	if over {
+		p.focusAfter()
+		return
+	}
+	p.view.Focus()
+}
+
+const focusRetry = 30 * time.Millisecond
+
+func (p *Pane) focusAfter() {
+	if p.focusing {
+		return
+	}
+	p.focusing = true
+	p.ctx.After(focusRetry, func() {
+		p.focusing = false
+		if !p.closed && (p.group == nil || p.group.due == p) {
+			p.Focus()
+		}
+	})
 }
 
 func (p *Pane) show(focus func() bool) ui.Element {
@@ -213,7 +243,7 @@ func (p *Pane) body(c *ui.Context, focus func() bool) {
 			}
 		}
 		if focus() {
-			p.view.Focus()
+			p.Focus()
 		}
 	})
 }

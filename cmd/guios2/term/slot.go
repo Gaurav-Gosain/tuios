@@ -26,6 +26,7 @@ type Panes struct {
 	moved   *ui.Signal[int]
 	watched atomic.Pointer[string]
 	moving  atomic.Bool
+	due     *Pane
 
 	timesOn *ui.Signal[bool]
 	timed   atomic.Bool

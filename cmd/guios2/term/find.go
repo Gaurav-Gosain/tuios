@@ -50,6 +50,9 @@ var (
 // Find opens the find bar on the pane, or selects its text when it is
 // open.
 func (p *Pane) Find() {
+	if p.group != nil {
+		p.group.due = nil
+	}
 	p.finding.Set(true)
 	p.findAgain.Set(p.findAgain.Peek() + 1)
 }
