@@ -2,7 +2,6 @@ package appui
 
 import (
 	"context"
-	"errors"
 	"maps"
 	"slices"
 	"sync"
@@ -146,14 +145,6 @@ func (m *Model) State() State {
 func (m *Model) Refresh() error {
 	_, _, err := m.refresh(refreshAll)
 	return err
-}
-
-func isTransportErr(err error) bool {
-	if err == nil {
-		return false
-	}
-	var verr *dc.VerbCallError
-	return !errors.As(err, &verr)
 }
 
 func isPermanentVerbErr(err error) bool {
