@@ -203,7 +203,7 @@ tuios.dev/ui v0.0.0-20270101052700-28c9be3ebb71 h1:hd3fJlRwwTZ2xLUVyf3p6wNqOeier
 tuios.dev/ui v0.0.0-20270101052700-28c9be3ebb71/go.mod h1:ikzkzoVQOnEfVsVkHaa+mJtAxIzhd/eSlL+llQ1nGDU=
 tuios.dev/ui/chart v0.0.0-20270101063233-b493b605d000 h1:1aEgksTsWQgbOF0fUy1etwpcJ/anp3MR2YEpBJ33MYY=
 tuios.dev/ui/chart v0.0.0-20270101063233-b493b605d000/go.mod h1:VItIIuS3Xbk6OdCLrG0jTjlIe2Bdelw654WwcVTXZlw=
-tuios.dev/ui/cli v0.0.0-20270101052700-28c9be3ebb71 h1:1sd2XKS+NptYEd7V6WxE87heW4QBvcHBZ4GFFraKzgs=
-tuios.dev/ui/cli v0.0.0-20270101052700-28c9be3ebb71/go.mod h1:J6IlGTZIL6hlo1mzeD1KlxCYFJnLiNKV+mL3KCVGgrc=
+tuios.dev/ui/cli v0.0.0-20270101063400-987ebe3d72ba h1:XMwswh7WnND2zrPh78KvgrZ34tf2TJAZNKiFiM86JnI=
+tuios.dev/ui/cli v0.0.0-20270101063400-987ebe3d72ba/go.mod h1:shuyKZH8tt1dXwhdqHoN9NL5m1tROcsNWFR+b6vrsvg=
 tuios.dev/vt v0.3.4-0.20261231224743-5a19222a07a3 h1:8iXL2j028PqUjDbl/dgfejfIxymOQ/jQPVPpF6hBbIc=
 tuios.dev/vt v0.3.4-0.20261231224743-5a19222a07a3/go.mod h1:A92poIu0/rBc2fzAFefPjleKTsHm9wQB8K7s1S/Sm5o=
