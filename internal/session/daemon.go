@@ -24,6 +24,7 @@ import (
 	"github.com/Gaurav-Gosain/tuios/internal/herdrcli"
 	"github.com/Gaurav-Gosain/tuios/internal/hooks"
 	"github.com/Gaurav-Gosain/tuios/internal/memtrim"
+	"github.com/Gaurav-Gosain/tuios/internal/netwatch"
 	"github.com/Gaurav-Gosain/tuios/internal/openedcopy"
 	"github.com/Gaurav-Gosain/tuios/internal/pastebuf"
 	"github.com/Gaurav-Gosain/tuios/internal/procinfo"
@@ -1002,6 +1003,7 @@ func (d *Daemon) setupFederation(hosts []federation.Host) {
 		HeartbeatTimeout: d.hostHeartbeatTimeout,
 		CallTimeout:      d.hostCallTimeout,
 		X11Display:       d.x11ForwardDisplay,
+		WatchNetwork:     netwatch.Watch,
 	})
 }
 

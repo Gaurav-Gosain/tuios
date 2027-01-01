@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"maps"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -66,6 +68,11 @@ type Options struct {
 	// Tailnet returns the socket of tailscaled, empty for the usual one, and
 	// whether tuios may ask Tailscale. Nil asks on the usual socket.
 	Tailnet func() (socket string, ok bool)
+
+	// WatchNetwork calls up each time this machine gets a route to other
+	// networks, until ctx ends. Links that are down then dial again now, and
+	// links that are up ask their host at once. Nil watches nothing.
+	WatchNetwork func(ctx context.Context, up func())
 
 	now            func() time.Time
 	stallLimit     time.Duration
@@ -252,6 +259,9 @@ type Manager struct {
 	stopped bool
 	routes  routeBook
 
+	watching   bool
+	netPending bool
+
 	wg sync.WaitGroup
 }
 
@@ -284,6 +294,7 @@ func (m *Manager) Start(ctx context.Context) {
 	}
 	m.started = true
 	m.ctx, m.cancel = context.WithCancel(ctx)
+	m.watching = false
 	for _, name := range m.table.Names() {
 		h, err := m.table.Lookup(name)
 		if err != nil || m.off[name] {
@@ -295,6 +306,10 @@ func (m *Manager) Start(ctx context.Context) {
 }
 
 func (m *Manager) startLink(h Host) {
+	if watch, ctx := m.opts.WatchNetwork, m.ctx; watch != nil && !m.watching {
+		m.watching = true
+		m.wg.Go(func() { watch(ctx, m.networkBack) })
+	}
 	ctx, cancel := context.WithCancel(m.ctx)
 	s := &supervised{link: newLink(h, m.opts), stop: cancel, done: make(chan struct{})}
 	m.links[h.Name] = s
@@ -511,6 +526,24 @@ func (m *Manager) Want(host string) {
 	if l := m.link(host); l != nil {
 		l.want()
 	}
+}
+
+func (m *Manager) networkBack() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.netPending {
+		return
+	}
+	m.netPending = true
+	time.AfterFunc(networkSettle, func() {
+		m.mu.Lock()
+		m.netPending = false
+		links := slices.Collect(maps.Values(m.links))
+		m.mu.Unlock()
+		for _, s := range links {
+			s.link.networkBack()
+		}
+	})
 }
 
 // PeerCame says that the host itself just opened a link to this machine, so it

@@ -155,6 +155,7 @@ type link struct {
 	lastOK          time.Time
 	lastTry         time.Time
 	peerDial        time.Time
+	netDial         time.Time
 
 	drops        int
 	dropReason   string
@@ -435,6 +436,11 @@ const eagerRetry = 5 * time.Second
 
 const wantedFor = 15 * time.Second
 
+const (
+	networkGap    = 10 * time.Second
+	networkSettle = 300 * time.Millisecond
+)
+
 const retryWindow = 2 * time.Minute
 
 const retryMinGap = 2 * time.Second
@@ -463,6 +469,23 @@ func (l *link) retry() {
 	case !up:
 		poke(l.wake)
 	}
+}
+
+func (l *link) networkBack() {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	now := l.opts.now()
+	if l.status == StatusApproval || (!l.netDial.IsZero() && now.Sub(l.netDial) < networkGap) {
+		return
+	}
+	l.netDial = now
+	if l.status == StatusUp {
+		l.retryProbe = true
+		poke(l.probe)
+		return
+	}
+	l.asked = true
+	poke(l.wake)
 }
 
 func (l *link) peerCame() {
