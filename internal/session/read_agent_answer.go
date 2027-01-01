@@ -36,6 +36,7 @@ const (
 	answerPoll        = 250 * time.Millisecond
 	answerPollMax     = 5 * time.Second
 	answerRecordLag   = 10 * time.Second
+	answerNoRecordLag = time.Second
 	answerSettle      = 10 * time.Second
 )
 
@@ -189,7 +190,10 @@ func (d *Daemon) promptAnswer(sess *Session, id, wait string) *ReadAgentResult {
 	if i == ambiguousTurn {
 		return is(PromptAnswerUnknown, true, "The conversation does not identify this prompt. To check the turns, run tuios read-agent "+paneArgs(sess, w.ID)+" --list 10")
 	}
-	age := time.Since(time.Unix(0, p.At))
+	age, lag := time.Since(time.Unix(0, p.At)), answerRecordLag
+	if wait == waitForTaken {
+		lag = recordLag(verr)
+	}
 	if i < 0 {
 		look := " To see the pane, run tuios capture-pane " + paneArgs(sess, w.ID)
 		switch {
@@ -211,7 +215,7 @@ func (d *Daemon) promptAnswer(sess *Session, id, wait string) *ReadAgentResult {
 			return is(PromptAnswerNotTaken, age >= answerRecordLag, "The input box holds text, and the conversation of the agent does not have yours. It can still be in the box."+look)
 		case !p.Took:
 			return is(PromptAnswerNotTaken, false, "tuios typed the text. The agent has not taken it yet.")
-		case age < answerRecordLag || agentStateBusy(w.AgentState) && wait != waitForTaken:
+		case age < lag || agentStateBusy(w.AgentState) && wait != waitForTaken:
 			return is(PromptAnswerWorking, false, "")
 		}
 		note := "The agent took a text at that time, but tuios does not find this text in its conversation."
@@ -263,6 +267,16 @@ func (d *Daemon) promptAnswer(sess *Session, id, wait string) *ReadAgentResult {
 		return is(PromptAnswerStopped, true, "The agent came to rest, and its conversation has no final message for this text.")
 	}
 	return is(PromptAnswerWorking, false, "")
+}
+
+func recordLag(verr *verbError) time.Duration {
+	switch {
+	case verr != nil && verr.Code == ErrVerbUnsupportedHarness:
+		return 0
+	case verr != nil && verr.Code == ErrVerbNoTranscript:
+		return answerNoRecordLag
+	}
+	return answerRecordLag
 }
 
 type typedAnswer struct {
