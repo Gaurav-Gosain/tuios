@@ -17,6 +17,12 @@ func TestObjects(t *testing.T) {
 		{`m := map[string]any{"x": f(), "y": map[string]any{"z": nil}}`, `m := jsonx.Object2("x", f(), "y", jsonx.Object1("z", nil))`},
 		{`m := map[string]any{"a": 1, "b": 2, "c": 3, "d": 4, "e": map[string]any{"z": 5}}`, `m := jsonx.Object([]jsonx.Field{{Key:"a",Value: 1}, {Key:"b",Value: 2}, {Key:"c",Value: 3}, {Key:"d",Value: 4}, {Key:"e",Value: jsonx.Object1("z", 5)}})`},
 		{`m := map[string]any{}`, ""},
+		{`m := map[string]any{}; m["a"] = map[string]any{"x": v}`, `m := map[string]any{}; jsonx.Set(m, "a", jsonx.Object1("x", v))`},
+		{`m := map[string]any{}; if ok { m["a"] = f() }`, `m := map[string]any{}; if ok { jsonx.Set(m, "a", f()) }`},
+		{`m := map[string]any{}; if ok { m := other; m["a"] = f() }`, ""},
+		{`if ok { m := map[string]any{} }; m["a"] = f()`, ""},
+		{`m := map[string]any{}; m[k] = v; m["a"], m["b"] = f()`, ""},
+		{`m := map[string]any{}; m["a"] /* keep */ = v`, ""},
 		{`m := map[string]any{"x": 1, k: v}`, ""},
 		{`m := map[string]string{"x": "y"}`, ""},
 		{`jsonx := other; m := map[string]any{"x": jsonx}`, ""},
@@ -40,7 +46,7 @@ func TestObjects(t *testing.T) {
 
 func undoObjects(t *testing.T, path string, src []byte) []byte {
 	t.Helper()
-	if !bytes.Contains(src, []byte("jsonx.Object")) {
+	if !bytes.Contains(src, []byte("jsonx.Object")) && !bytes.Contains(src, []byte("jsonx.Set(")) {
 		return src
 	}
 	fs := token.NewFileSet()
@@ -58,6 +64,10 @@ func undoObjects(t *testing.T, path string, src []byte) []byte {
 		start, end := offset(call.Pos()), offset(call.Rparen)
 		name := string(src[start:offset(call.Lparen)])
 		switch name {
+		case "jsonx.Set":
+			id := call.Args[0].(*ast.Ident)
+			key := call.Args[1].(*ast.BasicLit)
+			edits = append(edits, edit{start, offset(call.Args[2].Pos()), id.Name + "[" + key.Value + "] = "}, edit{end, end + 1, ""})
 		case "jsonx.Object1", "jsonx.Object2", "jsonx.Object3", "jsonx.Object4":
 			if len(call.Args) != 2*int(name[len(name)-1]-'0') {
 				t.Fatal("wrong object arity", path)

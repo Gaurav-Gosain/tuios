@@ -71,6 +71,10 @@ func rewriteObjects(rel string, src []byte) ([]byte, error) {
 			continue
 		}
 		for node := range ast.Preorder(fn.Body) {
+			if block, ok := node.(*ast.BlockStmt); ok {
+				edits = appendWrites(edits, block, defs, src, offset)
+				continue
+			}
 			lit, ok := node.(*ast.CompositeLit)
 			if !ok || len(lit.Elts) == 0 || string(src[offset(lit.Pos()):offset(lit.Lbrace)+1]) != objectPrefix {
 				continue
@@ -110,6 +114,45 @@ func appendObject(edits []edit, lit *ast.CompositeLit, offset func(token.Pos) in
 		} else {
 			a, b := offset(elt.Pos()), offset(elt.End())
 			edits = append(edits, edit{a, a, "{Key:"}, edit{colon, colon + 1, ",Value:"}, edit{b, b, "}"})
+		}
+	}
+	return edits
+}
+
+func appendWrites(edits []edit, block *ast.BlockStmt, defs map[string]int, src []byte, offset func(token.Pos) int) []edit {
+	for i, stmt := range block.List {
+		decl, ok := stmt.(*ast.AssignStmt)
+		if !ok || decl.Tok != token.DEFINE || len(decl.Lhs) != 1 || len(decl.Rhs) != 1 {
+			continue
+		}
+		id, ok := decl.Lhs[0].(*ast.Ident)
+		if !ok || defs[id.Name] != 1 {
+			continue
+		}
+		lit, ok := decl.Rhs[0].(*ast.CompositeLit)
+		if !ok || string(src[offset(lit.Pos()):offset(lit.Lbrace)+1]) != objectPrefix {
+			continue
+		}
+		for _, later := range block.List[i+1:] {
+			for node := range ast.Preorder(later) {
+				assign, ok := node.(*ast.AssignStmt)
+				if !ok || assign.Tok != token.ASSIGN || len(assign.Lhs) != 1 || len(assign.Rhs) != 1 {
+					continue
+				}
+				index, ok := assign.Lhs[0].(*ast.IndexExpr)
+				if !ok {
+					continue
+				}
+				key, ok := index.Index.(*ast.BasicLit)
+				if !ok || key.Kind != token.STRING {
+					continue
+				}
+				a, b, end := offset(assign.Pos()), offset(assign.Rhs[0].Pos()), offset(assign.End())
+				if string(src[a:b]) != id.Name+"["+key.Value+"] = " {
+					continue
+				}
+				edits = append(edits, edit{a, b, "jsonx.Set(" + id.Name + ", " + key.Value + ", "}, edit{end, end, ")"})
+			}
 		}
 	}
 	return edits

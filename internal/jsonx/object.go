@@ -48,3 +48,10 @@ func Object(fields []Field) map[string]any {
 	}
 	return m
 }
+
+// Set adds or replaces one field in an existing object.
+//
+//go:noinline
+func Set(m map[string]any, key string, value any) {
+	m[key] = value
+}

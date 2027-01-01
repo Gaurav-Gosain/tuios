@@ -23,3 +23,12 @@ func TestObjectFields(t *testing.T) {
 		}
 	}
 }
+
+func TestSetReplacesOneField(t *testing.T) {
+	m := Object2("a", 1, "b", 2)
+	Set(m, "a", nil)
+	Set(m, "c", 3)
+	if !reflect.DeepEqual(m, map[string]any{"a": nil, "b": 2, "c": 3}) {
+		t.Fatalf("got %#v", m)
+	}
+}
