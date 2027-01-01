@@ -16,8 +16,8 @@ import (
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/cmd/tuios-mobile/phone"
-	"github.com/Gaurav-Gosain/tuios/internal/webpreview"
 	dc "github.com/Gaurav-Gosain/tuios/internal/daemonclient"
+	"github.com/Gaurav-Gosain/tuios/internal/webpreview"
 	"tuios.dev/vt"
 )
 
