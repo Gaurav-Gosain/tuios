@@ -2,6 +2,7 @@ package session
 
 import (
 	"math/rand/v2"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -32,6 +33,32 @@ func TestHideSecretsMatchesThePattern(t *testing.T) {
 	}
 	if hidden < 40_000 {
 		t.Fatalf("only %d texts held a secret, so the comparison says little", hidden)
+	}
+}
+
+func TestHideSecretsDoesNotRetainLargeInput(t *testing.T) {
+	runtime.GC()
+	runtime.GC()
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+
+	keep := make([]string, 0, 4)
+	for range 4 {
+		s := "token=" + strings.Repeat("x", 4<<20)
+		got := hideSecrets(s)
+		if got != "token=[redacted]" {
+			t.Fatalf("got %q, want token=[redacted]", got)
+		}
+		keep = append(keep, got)
+	}
+
+	runtime.GC()
+	runtime.GC()
+	runtime.ReadMemStats(&after)
+	runtime.KeepAlive(keep)
+
+	if after.HeapAlloc > before.HeapAlloc && after.HeapAlloc-before.HeapAlloc > 2<<20 {
+		t.Fatalf("retained %d bytes for 4 small redacted strings", after.HeapAlloc-before.HeapAlloc)
 	}
 }
 

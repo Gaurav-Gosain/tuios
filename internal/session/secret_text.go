@@ -8,10 +8,7 @@ import (
 
 const secretPattern = `(?i)\b((?:[a-z0-9_]*(?:token|secret|password|passwd|api[_-]?key|access[_-]?key|private[_-]?key|credential)s?)\s*[=:]\s*|bearer\s+)("[^"]*"|'[^']*'|[^\s"']+)`
 
-var (
-	secretAnywhere = lazyre.New(secretPattern)
-	secretHere     = lazyre.New(`^(?:` + secretPattern + `)`)
-)
+var secretAnywhere = lazyre.New(secretPattern)
 
 var (
 	secretNames    = []string{"token", "secret", "password", "passwd", "credential"}
@@ -31,61 +28,130 @@ func hideSecrets(s string) string {
 	var b strings.Builder
 	done := 0
 	for i := 0; i < len(s); i++ {
-		start := -1
+		valStart := -1
 		switch s[i] {
 		case '=', ':':
-			start = secretNameStart(s[:i])
+			if secretNameStart(s[:i], done) >= done {
+				j := i + 1
+				for j < len(s) && isSecretSpace(s[j]) {
+					j++
+				}
+				valStart = j
+			}
 		case 'b', 'B':
 			if hasFoldAt(s, i, secretBearer) && (i == 0 || !nameByte(s[i-1])) {
-				start = i
+				j := i + len(secretBearer)
+				if j < len(s) && isSecretSpace(s[j]) {
+					for j < len(s) && isSecretSpace(s[j]) {
+						j++
+					}
+					valStart = j
+				}
 			}
 		}
-		if start < done {
+		if valStart < 0 {
 			continue
 		}
-		loc := secretHere().FindStringSubmatchIndex(s[start:])
-		if loc == nil {
+		valEnd := secretValueEnd(s, valStart)
+		if valEnd < 0 {
 			continue
 		}
-		b.WriteString(s[done : start+loc[3]])
+		if done == 0 {
+			b.Grow(valStart + len("[redacted]") + len(s) - valEnd)
+		}
+		b.WriteString(s[done:valStart])
 		b.WriteString("[redacted]")
-		done = start + loc[1]
+		done = valEnd
 		i = done - 1
 	}
 	if done == 0 {
 		return s
 	}
 	b.WriteString(s[done:])
+	if b.Cap() > 2*b.Len() && b.Cap()-b.Len() > 4096 {
+		return strings.Clone(b.String())
+	}
 	return b.String()
 }
 
-func secretNameStart(s string) int {
-	name := strings.TrimRight(s, " \t\n\f\r")
-	if n := len(name); n > 0 && name[n-1]|0x20 == 's' {
-		name = name[:n-1]
-	}
-	for _, w := range secretNames {
-		if at := len(name) - len(w); hasFoldAt(name, at, w) {
-			return at
-		}
-	}
-	key := len(name) - len("key")
-	if !hasFoldAt(name, key, "key") {
+func isSecretSpace(c byte) bool {
+	return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f'
+}
+
+func secretValueEnd(s string, p int) int {
+	if p >= len(s) {
 		return -1
 	}
-	if key > 0 && (name[key-1] == '_' || name[key-1] == '-') {
-		key--
+	if q := s[p]; q == '"' || q == '\'' {
+		if end := strings.IndexByte(s[p+1:], q); end >= 0 {
+			return p + 1 + end + 1
+		}
+		return -1
 	}
-	for _, w := range secretKeyKinds {
-		if at := key - len(w); hasFoldAt(name, at, w) {
-			return at
+	end := p
+	for end < len(s) {
+		c := s[end]
+		if c == '"' || c == '\'' || isSecretSpace(c) {
+			break
+		}
+		end++
+	}
+	if end == p {
+		return -1
+	}
+	return end
+}
+
+func secretNameStart(s string, minStart int) int {
+	n := len(s)
+	for n > minStart && isSecretSpace(s[n-1]) {
+		n--
+	}
+	if n <= minStart {
+		return -1
+	}
+	if s[n-1]|0x20 == 's' {
+		n--
+		if n <= minStart {
+			return -1
+		}
+	}
+	name := s[:n]
+	switch name[n-1] | 0x20 {
+	case 'n', 't', 'd', 'l':
+		for _, w := range secretNames {
+			if at := n - len(w); at >= minStart && hasFoldAt(name, at, w) {
+				return at
+			}
+		}
+		return -1
+	case 'y':
+		key := n - len("key")
+		if key < minStart || !hasFoldAt(name, key, "key") {
+			return -1
+		}
+		if key > minStart && (name[key-1] == '_' || name[key-1] == '-') {
+			key--
+		}
+		for _, w := range secretKeyKinds {
+			if at := key - len(w); at >= minStart && hasFoldAt(name, at, w) {
+				return at
+			}
 		}
 	}
 	return -1
 }
 
 func hasFoldAt(s string, at int, word string) bool {
-	return at >= 0 && at+len(word) <= len(s) && strings.EqualFold(s[at:at+len(word)], word)
+	if at < 0 || at+len(word) > len(s) {
+		return false
+	}
+	for i := range len(word) {
+		if s[at+i]|0x20 != word[i] {
+			return false
+		}
+	}
+	return true
 }
 
 func nameByte(c byte) bool {
