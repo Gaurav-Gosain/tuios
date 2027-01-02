@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/daemonclient"
 	"github.com/Gaurav-Gosain/tuitest"
 )
 
@@ -169,6 +170,7 @@ func TestXpanesSpeedyIntervalAndCloseWorkspace(t *testing.T) {
 		}
 	}
 
+	created := subscribeLines(t, base, "-s", "xp", "--types", "window-created", "--count", "3")
 	stamp := base + "/start-"
 	if out, err := tuiosCLI(t, base, "select-workspace", "-s", "xp", "1"); err != nil {
 		t.Fatalf("back to workspace 1: %v\n%s", err, out)
@@ -178,7 +180,7 @@ func TestXpanesSpeedyIntervalAndCloseWorkspace(t *testing.T) {
 	}
 	leaveTerminalMode(t, term)
 	enterTerminalMode(t, term)
-	if err := term.SendKeys(tuiosBin+" xpanes --no-sync -s --interval 0.5 -c 'date +%s%N > "+stamp+"{}; echo HELD-{}' p q r", tuitest.Enter); err != nil {
+	if err := term.SendKeys(tuiosBin+" xpanes --no-sync -s --interval 0.5 -c 'echo \"$TUIOS_PANE_ID\" > "+stamp+"{}; echo HELD-{}' p q r", tuitest.Enter); err != nil {
 		t.Fatalf("type xpanes -s: %v", err)
 	}
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
@@ -190,17 +192,25 @@ func TestXpanesSpeedyIntervalAndCloseWorkspace(t *testing.T) {
 	if n := len(onWorkspace(2)); n != 3 {
 		t.Fatalf("after their commands stopped, %d -s panes are left, want 3\n%s", n, term.Snapshot())
 	}
+	opened := make(map[string]int64)
+	for _, line := range created() {
+		var event daemonclient.Event
+		if err := json.Unmarshal([]byte(line), &event); err != nil {
+			t.Fatal(err)
+		}
+		opened[event.Window] = event.Time
+	}
 	var starts []int64
 	for _, it := range []string{"p", "q", "r"} {
 		data, err := os.ReadFile(stamp + it)
 		if err != nil {
-			t.Fatalf("no start time for %s: %v", it, err)
+			t.Fatal(err)
 		}
-		ns, err := strconv.ParseInt(strings.TrimSpace(string(data)), 10, 64)
-		if err != nil {
-			t.Fatalf("start time %q: %v", data, err)
+		at := opened[strings.TrimSpace(string(data))]
+		if at == 0 {
+			t.Fatalf("No creation event for pane %s (%q). Got %v.", it, data, opened)
 		}
-		starts = append(starts, ns)
+		starts = append(starts, at)
 	}
 	for i := 1; i < len(starts); i++ {
 		if gap := time.Duration(starts[i] - starts[i-1]); gap < 400*time.Millisecond {
