@@ -71,11 +71,7 @@ func DeleteBranchAt(dir, branch, sha string) error {
 
 // MergeBase is the full hash of the best common ancestor of a and b.
 func MergeBase(path, a, b string) (string, error) {
-	out, err := run(path, "merge-base", a, b)
-	if err != nil {
-		return "", err
-	}
-	return strings.TrimSpace(out), nil
+	return MergeBaseCtx(context.Background(), path, a, b)
 }
 
 // HasCommit reports whether the repository at dir holds the commit sha.

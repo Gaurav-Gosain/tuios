@@ -472,6 +472,11 @@ func AheadCtx(ctx context.Context, path, base string) (int, error) {
 	if err != nil {
 		return 0, err
 	}
+	if head == "HEAD" && from != "" {
+		if t, ok := gitstate.Tips(path, from); ok && t[1] != "" && (t[1] == from || t[1] == t[2]) {
+			return 0, nil
+		}
+	}
 	out, err := runCtx(ctx, path, nil, "rev-list", "--count", from+".."+head)
 	if err != nil {
 		return 0, err

@@ -249,3 +249,24 @@ func TestLocateSkipsAGitDirectoryWithNoHead(t *testing.T) {
 		t.Fatalf("Locate gave %q, %v, want the repository above, %q", root, ok, repo)
 	}
 }
+
+func TestReadUpstreamPast64KiBConfigPadding(t *testing.T) {
+	withTracking(t)
+	repo := repoWithUpstream(t)
+	cfgPath := filepath.Join(repo, ".git", "config")
+	orig, err := os.ReadFile(cfgPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	padded := strings.Repeat("# padding\n", 7000) + string(orig)
+	if err := os.WriteFile(cfgPath, []byte(padded), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	st, ok := Read(repo)
+	if !ok {
+		t.Fatal("Read returned !ok")
+	}
+	if st.Upstream != "refs/remotes/origin/main" {
+		t.Fatalf("Upstream = %q, want refs/remotes/origin/main", st.Upstream)
+	}
+}

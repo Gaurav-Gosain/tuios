@@ -135,27 +135,27 @@ func readHead(gitdir, commonDir, root string) string {
 // DetectWithin is DetectEither with a time limit. A folder that does not answer
 // in that time, such as one on a lost network share, is no answer.
 func DetectWithin(dir string, limit time.Duration) (info Info, main, ok bool) {
-	type answer struct {
-		info     Info
-		main, ok bool
+	var i Info
+	var m, found bool
+	if !within(limit, func() { i, m, found = DetectEither(dir) }) {
+		return Info{}, false, false
 	}
-	a, _ := within(limit, func() (a answer) {
-		a.info, a.main, a.ok = DetectEither(dir)
-		return a
-	})
-	return a.info, a.main, a.ok
+	return i, m, found
 }
 
-func within[T any](limit time.Duration, f func() T) (v T, ok bool) {
-	done := make(chan T, 1)
-	go func() { done <- f() }()
+func within(limit time.Duration, f func()) bool {
+	done := make(chan struct{})
+	go func() {
+		f()
+		close(done)
+	}()
 	t := time.NewTimer(limit)
 	defer t.Stop()
 	select {
-	case v = <-done:
-		return v, true
+	case <-done:
+		return true
 	case <-t.C:
-		return v, false
+		return false
 	}
 }
 
@@ -174,18 +174,12 @@ func Root(dir string) (string, error) {
 // commits. A ".git" that is a link to the repository of another folder answers
 // that folder. A repository that does not answer in ten seconds is an error.
 func RootAndStore(dir string) (root, store string, err error) {
-	type answer struct {
-		root, store string
-		err         error
-	}
-	a, ok := within(locateLimit, func() (a answer) {
-		a.root, a.store, a.err = rootAndStore(dir)
-		return a
-	})
-	if !ok {
+	var r, s string
+	var e error
+	if !within(locateLimit, func() { r, s, e = rootAndStore(dir) }) {
 		return "", "", errfmt.Errorf("%s did not answer in %s", dir, locateLimit)
 	}
-	return a.root, a.store, a.err
+	return r, s, e
 }
 
 func rootAndStore(dir string) (root, store string, err error) {
@@ -307,20 +301,7 @@ func Add(repoRoot, path, branch, base string) (created bool, err error) {
 // Changes counts the paths in a worktree that differ from HEAD, untracked
 // files included. Zero means nothing would be lost by removing it.
 func Changes(path string) (int, error) {
-	if gitstate.Find(path).JJ {
-		return jjChanges(context.Background(), path)
-	}
-	out, err := run(path, "status", "--porcelain", "--untracked-files=all")
-	if err != nil {
-		return 0, err
-	}
-	n := 0
-	for line := range strings.SplitSeq(out, "\n") {
-		if strings.TrimSpace(line) != "" {
-			n++
-		}
-	}
-	return n, nil
+	return ChangesCtx(context.Background(), path)
 }
 
 func statusEntries(path string) (ignored, untracked []string, err error) {
@@ -453,6 +434,9 @@ func OwnCommits(path string) (int, error) {
 	if gitstate.Find(path).JJ {
 		return 0, nil
 	}
+	if t, ok := gitstate.Tips(path, ""); ok && t[0] != "" && t[1] != "" {
+		return 0, nil
+	}
 	out, err := run(path, "rev-list", "--count", "HEAD", "--not", "--branches", "--tags", "--remotes")
 	if err != nil {
 		return 0, err
@@ -462,15 +446,7 @@ func OwnCommits(path string) (int, error) {
 
 // Ahead counts the commits on the worktree's HEAD that base does not have.
 func Ahead(path, base string) (int, error) {
-	head, from, err := WorkRevs(context.Background(), path, base)
-	if err != nil {
-		return 0, err
-	}
-	out, err := run(path, "rev-list", "--count", from+".."+head)
-	if err != nil {
-		return 0, err
-	}
-	return strconv.Atoi(strings.TrimSpace(out))
+	return AheadCtx(context.Background(), path, base)
 }
 
 // Stash moves every uncommitted change in the worktree, untracked files

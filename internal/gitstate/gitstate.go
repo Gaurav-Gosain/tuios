@@ -308,6 +308,61 @@ func resolveRef(gitdir, commondir, root, ref string) string {
 	return ""
 }
 
+func isFullHex(s string) bool {
+	return (len(s) == 40 || len(s) == 64) && isHex(s)
+}
+
+// Tips reads HEAD and optionally a local branch base from ref files without
+// starting git. The returned array holds [headBranch, headSHA, baseSHA].
+func Tips(dir, base string) (out [3]string, ok bool) {
+	gitdir, commondir, _, found := Locate(dir)
+	if !found || usesReftable(commondir) {
+		return out, false
+	}
+	line, err := readFirstLine(filepath.Join(gitdir, "HEAD"))
+	if err != nil || IsReftableHead(line) {
+		return out, false
+	}
+	if ref, sym := strings.CutPrefix(line, "ref:"); sym {
+		ref = strings.TrimSpace(ref)
+		b, local := strings.CutPrefix(ref, "refs/heads/")
+		if !local || b == "" {
+			return out, false
+		}
+		out[0] = b
+		out[1] = resolveRef(gitdir, commondir, "", ref)
+		if out[1] != "" && !isFullHex(out[1]) {
+			return out, false
+		}
+	} else if isFullHex(line) {
+		out[1] = line
+	} else {
+		return out, false
+	}
+	if base == "" {
+		return out, true
+	}
+	if out[1] == "" || base[0] == '-' || strings.Contains(base, "..") || strings.ContainsAny(base, " \t\r\n~^:?*[\\@{") {
+		return out, false
+	}
+	if resolveRef(gitdir, commondir, "", "refs/"+base) != "" || resolveRef(gitdir, commondir, "", "refs/tags/"+base) != "" {
+		return out, false
+	}
+	if isFullHex(base) {
+		if strings.EqualFold(base, out[1]) {
+			out[2] = out[1]
+			return out, true
+		}
+		return out, false
+	}
+	out[2] = resolveRef(gitdir, commondir, "", "refs/heads/"+base)
+	if !isFullHex(out[2]) {
+		out[2] = ""
+		return out, true
+	}
+	return out, true
+}
+
 func upstreamOf(commondir, branch string) string {
 	f, err := Open(filepath.Join(commondir, "config"))
 	if err != nil {
@@ -339,9 +394,7 @@ func upstreamOf(commondir, branch string) string {
 			merge = strings.TrimSpace(value)
 		}
 	}
-	if sc.Err() != nil {
-		return ""
-	}
+	_ = sc.Err()
 	if remote == "" || merge == "" {
 		return ""
 	}

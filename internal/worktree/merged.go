@@ -47,28 +47,35 @@ func Merged(path, repoRoot, branch, start, base string) (string, error) {
 		key = path + "\x00" + branch + "\x00" + start + "\x00" + base + "\x00" + ops
 	} else {
 		if base == "" {
-			out, err := run(repoRoot, "symbolic-ref", "--quiet", "--short", "HEAD")
-			if err != nil {
-				return "", err
+			if t, ok := gitstate.Tips(repoRoot, ""); ok && t[0] != "" {
+				base = t[0]
+			} else {
+				out, err := run(repoRoot, "symbolic-ref", "--quiet", "--short", "HEAD")
+				if err != nil {
+					return "", err
+				}
+				base = strings.TrimSpace(out)
 			}
-			base = strings.TrimSpace(out)
 		}
 		if base == "" || strings.HasPrefix(base, "-") {
 			return "", nil
 		}
 		refs = []string{base}
-		var err error
-		tips, err = revParse(path, "HEAD", base+"^{commit}", base+"@{upstream}^{commit}")
-		if err == nil {
-			up, uerr := run(path, "rev-parse", "--abbrev-ref", base+"@{upstream}")
-			if uerr == nil && strings.TrimSpace(up) != "" {
-				refs = append(refs, strings.TrimSpace(up))
-			} else {
-				tips = tips[:2]
+		if t, ok := gitstate.Tips(path, base); ok && t[1] != "" && t[2] != "" {
+			tips = []string{t[1], t[2]}
+			if upSHA, upName, uok := revParseUpstream(path, base); uok {
+				refs = append(refs, upName)
+				tips = append(tips, upSHA)
 			}
 		} else {
-			if tips, err = revParse(path, "HEAD", base+"^{commit}"); err != nil {
-				return "", err
+			var err error
+			if all, aerr := revParseWithUpstream(path, base); aerr == nil {
+				tips = all[:3]
+				refs = append(refs, all[3])
+			} else {
+				if tips, err = revParse(path, "HEAD", base+"^{commit}"); err != nil {
+					return "", err
+				}
 			}
 		}
 		key = path + "\x00" + start + "\x00" + base + "\x00" + strings.Join(tips, "\x00")
@@ -103,13 +110,20 @@ func Merged(path, repoRoot, branch, start, base string) (string, error) {
 }
 
 func mergedInto(path, branch, start, head, target string) bool {
-	mb, err := MergeBase(path, head, target)
-	if err != nil {
-		return false
+	mb := head
+	if head != target {
+		var err error
+		mb, err = MergeBase(path, head, target)
+		if err != nil {
+			return false
+		}
 	}
 	if mb == head {
 		if r := gitstate.Find(path); r.JJ {
 			return jjMadeCommits(context.Background(), r.Root, branch, start)
+		}
+		if start != "" && start == head {
+			return false
 		}
 		return madeCommits(path, start, head)
 	}
@@ -208,4 +222,34 @@ func revParse(dir string, revs ...string) ([]string, error) {
 		return nil, errfmt.Errorf("git rev-parse: %d hashes for %d revisions", len(hashes), len(revs))
 	}
 	return hashes, nil
+}
+
+func revParseUpstream(dir, base string) (sha, short string, ok bool) {
+	if base == "" || strings.HasPrefix(base, "-") {
+		return "", "", false
+	}
+	out, err := run(dir, "rev-parse", base+"@{upstream}^{commit}", "--abbrev-ref", base+"@{upstream}")
+	if err != nil {
+		return "", "", false
+	}
+	lines := strings.Split(strings.TrimRight(out, "\r\n"), "\n")
+	if len(lines) != 2 || lines[0] == "" || lines[1] == "" {
+		return "", "", false
+	}
+	return lines[0], lines[1], true
+}
+
+func revParseWithUpstream(dir, base string) ([]string, error) {
+	if base == "" || strings.HasPrefix(base, "-") {
+		return nil, errfmt.Errorf("%q is not a revision", base)
+	}
+	out, err := run(dir, "rev-parse", "HEAD", base+"^{commit}", base+"@{upstream}^{commit}", "--abbrev-ref", base+"@{upstream}")
+	if err != nil {
+		return nil, err
+	}
+	lines := strings.Split(strings.TrimRight(out, "\r\n"), "\n")
+	if len(lines) != 4 || lines[3] == "" {
+		return nil, errfmt.Errorf("git rev-parse: %d lines for upstream query", len(lines))
+	}
+	return lines, nil
 }
