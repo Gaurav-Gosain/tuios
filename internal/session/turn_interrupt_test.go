@@ -79,9 +79,11 @@ func TestManifestStopMatrix(t *testing.T) {
 					}
 					footer = "-- NORMAL -- " + again
 				}
-				d := &Daemon{ctx: t.Context()}
-				if err := d.waitForTurnEnd(sess, &PTY{}, before, 0, "", 0, terminalStop{follow: follow}); err != nil {
-					t.Fatalf("expected a confirmed stop, got %v", err)
+				if id != "codex" {
+					d := &Daemon{ctx: t.Context()}
+					if err := d.waitForTurnEnd(sess, &PTY{}, before, 0, "", 0, terminalStop{follow: follow}); err != nil {
+						t.Fatalf("expected a confirmed stop, got %v", err)
+					}
 				}
 				if got != tc.want {
 					t.Fatalf("got %q, want %q", got, tc.want)

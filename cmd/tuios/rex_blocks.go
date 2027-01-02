@@ -131,12 +131,17 @@ func (p *rexPlugin) welcome() error {
 	return p.send(map[string]any{"type": "welcome", "api_revision": 77, "version": version, "creators": []map[string]any{creator}})
 }
 
+var (
+	rexOutside = "Rex starts this command for its blocks. Open a tuios block in Rex."
+	rexTooOld  = "This version of Rex cannot show tuios blocks. Update Rex."
+)
+
 func runRexBlocks() error {
 	a, b, _ := strings.Cut(os.Getenv("REX_PLUGIN_PIPES"), ",")
 	i, _ := strconv.Atoi(a)
 	o, _ := strconv.Atoi(b)
 	if i < 3 || o < 3 || i == o {
-		return errors.New("Open Inbox in Rex.")
+		return errors.New(rexOutside)
 	}
 	protectRexPipes(i, o)
 	input := bufio.NewReader(os.NewFile(uintptr(i), "Rex input"))
@@ -183,7 +188,7 @@ func (p *rexPlugin) handle(m rexMessage) error {
 	switch m.Type {
 	case "hello":
 		if m.Revision < 77 || m.Min > 77 {
-			return errors.New("Use Rex with plugin API 77.")
+			return errors.New(rexTooOld)
 		}
 		p.socket = m.Endpoint
 		return p.welcome()

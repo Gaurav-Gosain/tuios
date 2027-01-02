@@ -428,19 +428,20 @@ func (p *protocolTurns) record(window string, t ReadAgentTurn, finishOnly bool) 
 	}
 }
 
-func (p *protocolTurns) watchEnd(window, key string, pid int) (bool, <-chan struct{}) {
+func (p *protocolTurns) watchEnd(window, key string, pid int) (ended, replaced bool, changed <-chan struct{}) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if h := p.panes[window]; h != nil && len(h.Turns) != 0 {
-		last := h.Turns[len(h.Turns)-1]
-		if last.Key == key && last.reporterPID == pid && last.End != "" {
-			return true, nil
+	if h := p.panes[window]; h != nil {
+		for i, t := range h.Turns {
+			if t.Key == key && t.reporterPID == pid && t.End != "" {
+				return true, i < len(h.Turns)-1, nil
+			}
 		}
 	}
 	if p.changed == nil {
 		p.changed = make(chan struct{})
 	}
-	return false, p.changed
+	return false, false, p.changed
 }
 
 func (p *protocolTurns) read(window string) ([]ReadAgentTurn, string) {

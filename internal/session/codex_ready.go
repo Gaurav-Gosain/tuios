@@ -60,7 +60,11 @@ func (d *Daemon) waitCodexReady(sess *Session, pty *PTY, w WindowState, pid int,
 		if key == "" {
 			ready = d.codexReady(sess, now, pty, pid)
 		} else {
-			ready, recorded = d.protoTurns.watchEnd(w.ID, key, pid)
+			var replaced bool
+			ready, replaced, recorded = d.protoTurns.watchEnd(w.ID, key, pid)
+			if replaced {
+				return nil
+			}
 			box := protocolBox(pty)
 			ready = ready && box.Known && !box.Draft && !box.Form && (now.AgentState == AgentStateIdle || now.AgentState == AgentStateDone)
 			if ready {

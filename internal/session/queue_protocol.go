@@ -320,7 +320,7 @@ func (d *Daemon) recoverCodexStage(sess *Session, window string, e *queueEntry, 
 	}
 	changed, pending := a.changed, a.pending
 	for {
-		ended, recorded := d.protoTurns.watchEnd(window, a.prior, a.pos.PID)
+		ended, _, recorded := d.protoTurns.watchEnd(window, a.prior, a.pos.PID)
 		if !ended || !pending {
 			select {
 			case <-stop:
