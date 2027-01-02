@@ -179,7 +179,7 @@ These commands carry everything between agents and the person:
 | `tuios read-agent-messages`, `tuios wait-for agent-message` | Read the inbox, or block until mail arrives |
 | `tuios ask-agent` | Types a question at an agent that is at its prompt, submits it, and returns its answer: the agent's text since the question from its transcript, or what the pane printed for an agent with no transcript (a full-screen agent redraws, so its new lines can be empty). Refuses a pane on `needs_input` (`agent_blocked`), since the text would answer its prompt |
 | `tuios read-agent` | Prints the last finished answer of an agent, whole, with the question that it answers, for Claude Code, Codex, Antigravity and protocol panes. You may read a pane when you may capture it. `--answer-to ID` prints the answer to one prompt, or its state |
-| `tuios tell-agent` | Sends a text to an agent through its queue, and proves that the agent took it. Prints an ID for `tuios read-agent --answer-to` |
+| `tuios tell-agent` | Sends a text to an agent, and says if the agent took it. Prints an ID for `tuios read-agent --answer-to` |
 | `tuios ask-human` | Puts a question with fixed answers in the Inbox and returns your answer. While the call waits, the asking pane shows `needs_input` with the question as its note |
 
 What keeps it safe: every body an agent reads is fenced as untrusted data and

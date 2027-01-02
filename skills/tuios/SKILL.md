@@ -115,7 +115,7 @@ work. Do not rename a session with `rename-session` unless the person asks.
 | Command | Use it when | What it does |
 | --- | --- | --- |
 | `tuios ask-agent -s "$TUIOS_SESSION" -w review 'Is the retry safe?'` | You need the answer now | Waits until the agent is at rest, types the question, and prints the answer. Refuses an agent on `needs_input`. |
-| `tuios tell-agent -s "$TUIOS_SESSION" review 'Run the migrations'` | You give work and must know that the agent took it | Queues the text, and waits until the conversation of the agent has it. Prints an ID for `read-agent --answer-to`. Claude Code, Codex and Antigravity. |
+| `tuios tell-agent -s "$TUIOS_SESSION" review 'Run the migrations'` | You give work and must know that the agent took it | Queues the text, and waits until the conversation of the agent has it. Prints an ID for `read-agent --answer-to`. For agents other than Claude Code, Codex and Antigravity, the state of the agent is the proof, and `read-agent` has no answer. Use `ask-agent` to get one. |
 | `tuios send-agent-message -s "$TUIOS_SESSION" -w review 'Rebased, please retest'` | You leave a note, or the agent is busy or not running | Puts mail in its inbox. Types nothing. |
 | `tuios queue -s "$TUIOS_SESSION" -w review 'Then run the migrations'` | You give a busy agent its next task | Types the text as a prompt when the agent next comes to rest. |
 | `tuios send-text` | The pane runs a shell or a program, not an agent | Types at once. Do not use it to talk to an agent. |

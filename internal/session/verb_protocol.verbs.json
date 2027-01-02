@@ -449,6 +449,10 @@
       {
         "name": "confirm",
         "description": "The token for the set of panes the selector matches, from a confirm_required hint or from list-agents with the same selector. The write goes ahead only when the selector still matches exactly that set; otherwise it fails with confirm_required again and the new set."
+      },
+      {
+        "name": "until",
+        "description": "taken: return when the agent state shows that the target took the text, and do not wait for its reply. The result is agent_told, with prompt in the place of reply. prompt.taken is false when nothing confirmed it within stall_timeout. An older daemon refuses this parameter."
       }
     ],
     "returns": [
@@ -507,6 +511,10 @@
       {
         "name": "truncated",
         "description": "Whether older reply lines were cut to fit the line cap."
+      },
+      {
+        "name": "prompt",
+        "description": "With until: id, status, taken, proof and sent_at of the text, as in read-agent. taken is true when the agent state showed it."
       }
     ],
     "examples": [

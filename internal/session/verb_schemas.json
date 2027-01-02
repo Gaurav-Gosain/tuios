@@ -87,8 +87,8 @@
   },
   {
     "n": "ask-agent",
-    "p": "session;window;from;from_host;text;ready_timeout:int=30000;settle:int=2000;timeout:int=300000;lines:int=200;force:bool=false;allow_blocked:bool=false;stall_timeout:int=5000;select;confirm",
-    "r": "replies:[]object;answered:int;failed:int;id;window;waited_for;queued_behind:int;waited_turn_ms:int;settled_by{agent-state|idle|timeout|window-closed|session-closed|shutdown};state;untrusted:bool;reply;lines:int;truncated:bool"
+    "p": "session;window;from;from_host;text;ready_timeout:int=30000;settle:int=2000;timeout:int=300000;lines:int=200;force:bool=false;allow_blocked:bool=false;stall_timeout:int=5000;select;confirm;until{taken}",
+    "r": "replies:[]object;answered:int;failed:int;id;window;waited_for;queued_behind:int;waited_turn_ms:int;settled_by{agent-state|idle|timeout|window-closed|session-closed|shutdown};state;untrusted:bool;reply;lines:int;truncated:bool;prompt:object"
   },
   {
     "n": "ask-human",

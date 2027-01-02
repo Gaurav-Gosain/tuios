@@ -894,6 +894,9 @@ func (d *Daemon) verbAskAgent(cs *connState, params json.RawMessage) (any, *verb
 	if strings.TrimSpace(p.Text) == "" {
 		return nil, invalidParam("text", "text is required: there is no question to ask")
 	}
+	if p.Until != "" && p.Until != waitForTaken {
+		return nil, invalidParam("until", "until is taken, or leave it out to wait for the reply", waitForTaken)
+	}
 	if p.Select != "" {
 		return d.askAgentSelect(cs, p)
 	}
@@ -941,6 +944,7 @@ type askAgentParams struct {
 	Force        bool   `json:"force"`
 	AllowBlocked bool   `json:"allow_blocked"`
 	StallTimeout int    `json:"stall_timeout"`
+	Until        string `json:"until"`
 	Select       string `json:"select"`
 	Confirm      string `json:"confirm"`
 }
@@ -1129,6 +1133,10 @@ func (d *Daemon) askAgent(cs *connState, sess *Session, state *SessionState, tar
 		return nil, promptWriteError(werr)
 	}
 	gate.markSubmitted(submittedAt)
+	if p.Until == waitForTaken {
+		sess.crew.push(CrewEvent{Kind: "prompt", At: submittedAt.UnixNano(), From: cmp.Or(from, fromLabel), FromHost: origin.host, To: target.ID, Title: p.Text})
+		return d.askTaken(sess, target, pty, gate, proof, id, promptBody(p.Text), durationOr(p.StallTimeout, d.promptStall()))
+	}
 	sess.crew.push(CrewEvent{Kind: "question", At: submittedAt.UnixNano(), From: cmp.Or(from, fromLabel), FromHost: origin.host, To: target.ID, Title: p.Text})
 
 	stall := durationOr(p.StallTimeout, d.promptStall())
@@ -1180,6 +1188,32 @@ func (d *Daemon) askAgent(cs *connState, sess *Session, state *SessionState, tar
 		"truncated":         truncated,
 		"reply_source":      replySource,
 		"invisible_removed": hidden,
+	}, nil
+}
+
+func (d *Daemon) askTaken(sess *Session, target *WindowState, pty *PTY, gate *promptGate, proof mailProof, id, text string, stall time.Duration) (map[string]any, *verbError) {
+	gate.outputCounts = false
+	taken, gone := d.waitPromptTaken(sess, pty, gate, stall)
+	if gone {
+		return nil, newVerbError(ErrVerbWindowNotFound, "the pane closed before the agent took the text")
+	}
+	said := ReadAgentPrompt{ID: id, Status: PromptAnswerUnclear, SentAt: gate.submittedAt / int64(time.Millisecond), Final: true}
+	if taken && gate.proves() {
+		d.queue.sent.took(id)
+		said = ReadAgentPrompt{ID: id, Status: PromptAnswerWorking, Taken: true, Proof: PromptProofState, SentAt: said.SentAt}
+	} else {
+		proof.rememberDraft(text, nil)
+		d.queue.sent.stalled(id)
+	}
+	state, _ := sess.windowAgentState(target.ID)
+	return map[string]any{
+		"type":    "agent_told",
+		"id":      id,
+		"session": sess.Name(),
+		"window":  target.ID,
+		"name":    windowLabelOf(target),
+		"state":   state.Name(),
+		"prompt":  said,
 	}, nil
 }
 

@@ -340,8 +340,8 @@ func TestATextLeftInTheBoxIsNotAnAnswer(t *testing.T) {
 	}
 }
 
-// TestTellAgentTypesNothingWithoutProof: a pane with no agent and one with an
-// agent that tuios cannot read get no text, and the error says why. An ID from
+// TestTellAgentTypesNothingWithoutProof: a pane with no agent and one that an
+// agent left get no text, and the error says why. An ID from
 // before a restart of the daemon names no prompt, so it cannot give the answer
 // to another one.
 func TestTellAgentTypesNothingWithoutProof(t *testing.T) {
@@ -356,7 +356,7 @@ func TestTellAgentTypesNothingWithoutProof(t *testing.T) {
 	}
 	refused("a shell", "agent", "tell-agent", other, "marker-one", "-s", s.sess)
 	mustCLI(t, s.base, "set-agent-state", "-s", s.sess, "-w", other, "idle", "--harness", "aider")
-	refused("an agent that tuios cannot read", "aider", "tell-agent", other, "marker-two", "-s", s.sess)
+	refused("the shell of an agent that left", "not in front", "tell-agent", other, "marker-two", "-s", s.sess)
 	if screen := mustCLI(t, s.base, "capture-pane", "-s", s.sess, "-w", other); strings.Contains(screen, "marker") {
 		t.Errorf("ASSERTION: a refused text was typed:\n%s", screen)
 	}

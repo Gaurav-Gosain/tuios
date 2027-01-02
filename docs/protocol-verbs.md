@@ -746,6 +746,7 @@ Ask another agent a question, or with select and confirm every agent pane a sele
 | `stall_timeout` | int |  | `5000` | Milliseconds after Enter within which the target must show it took the question: its agent state turns working or needs_input, it finishes a turn, or, for an agent whose harness cannot show working, it prints something. If it shows none of these the ask fails with prompt_stalled. The question was typed either way. |
 | `select` | string |  |  | A selector: space-separated key:value terms, all of which must match, each with comma-separated alternatives. Keys: harness (id or program name), state, needs:you, session (glob), group (fan-out group, glob), host (local or a host name, glob), name (window name, glob), cwd (the directory or under it; ~ is home), task (a task card the pane holds, by id, glob), stage (the stage of a card the pane holds), parent and root (the parent agent pane, or the first of its chain, by window id or a start of it). Asks every pane the selector matches at once, at most 16. It reaches agent panes on this machine, in every session, and takes no session and no window. Without confirm nothing is sent: the call fails with confirm_required, whose hint lists the panes in available and carries the token in confirm. |
 | `confirm` | string |  |  | The token for the set of panes the selector matches, from a confirm_required hint or from list-agents with the same selector. The write goes ahead only when the selector still matches exactly that set; otherwise it fails with confirm_required again and the new set. |
+| `until` | string |  |  | taken: return when the agent state shows that the target took the text, and do not wait for its reply. The result is agent_told, with prompt in the place of reply. prompt.taken is false when nothing confirmed it within stall_timeout. An older daemon refuses this parameter. One of `taken`. |
 
 | Result field | Type | Description |
 |---|---|---|
@@ -763,6 +764,7 @@ Ask another agent a question, or with select and confirm every agent pane a sele
 | `reply` | string | What the pane printed after the question was sent. |
 | `lines` | int | How many lines the reply holds. |
 | `truncated` | bool | Whether older reply lines were cut to fit the line cap. |
+| `prompt` | object | With until: id, status, taken, proof and sent_at of the text, as in read-agent. taken is true when the agent state showed it. |
 
 ```json
 {"id":1,"verb":"ask-agent","params":{"session":"work","window":"review","from":"$TUIOS_PANE_ID","text":"does the payment retry path look right to you?"}}

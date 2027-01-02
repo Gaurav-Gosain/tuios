@@ -11,6 +11,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/errfmt"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
@@ -63,7 +64,9 @@ func runTellAgent(w io.Writer, sessionName, window, requestID, text string, time
 	}
 	defer t.Close()
 	_, err = t.client.Call("read-agent", t.params(map[string]any{"window": window}))
-	if call := (*session.VerbCallError)(nil); err != nil && (!errors.As(err, &call) || call.Code != session.ErrVerbNoTranscript) {
+	if call := (*session.VerbCallError)(nil); err != nil && errors.As(err, &call) && call.Code == session.ErrVerbUnsupportedHarness {
+		return tellByState(w, t, window, requestID, text, timeout, jsonOutput)
+	} else if err != nil && (call == nil || call.Code != session.ErrVerbNoTranscript) {
 		return reportVerbError(t.explain("read-agent", err), jsonOutput)
 	}
 	params := t.params(map[string]any{"window": window, "text": text})
@@ -103,11 +106,11 @@ func runTellAgent(w io.Writer, sessionName, window, requestID, text string, time
 		fmt.Fprintf(w, "%s took the text %s.\n", name, plainLine(id))
 		return nil
 	}
-	status := answerStatus(res.Prompt)
 	if res.Prompt.Taken || res.Prompt.Proof == session.PromptProofState {
-		status = "tuios could not confirm delivery of text " + plainLine(id)
+		fmt.Fprintln(w, unconfirmedText(name, id))
+		return exitWith(code)
 	}
-	status += "."
+	status := answerStatus(res.Prompt) + "."
 	if res.Note != "" {
 		status += " " + res.Note
 	}
@@ -115,6 +118,56 @@ func runTellAgent(w io.Writer, sessionName, window, requestID, text string, time
 		status += " Do not send the text again. Check with " + answerCommand(sessionName, window, id, false)
 	}
 	fmt.Fprintf(w, "%s: %s\n", name, plainLine(status))
+	return exitWith(code)
+}
+
+func unconfirmedText(name, id string) string {
+	return "tuios typed the text " + plainLine(id) + " into " + name + " but could not confirm that the agent took it, so check the pane before you send it again."
+}
+
+func tellByState(w io.Writer, t *verbTarget, window, requestID, text string, timeout int, jsonOutput bool) error {
+	if requestID != "" {
+		return reportVerbError(errors.New("tuios sent nothing. --request-id does not work with this agent. Send the text without it"), jsonOutput)
+	}
+	params := t.params(map[string]any{"window": window, "text": text, "until": "taken", "ready_timeout": timeout, "timeout": timeout})
+	if t.host != "" {
+		params["from_host"] = config.ThisMachine()
+	} else if from := senderPane(""); from != "" {
+		params["from"] = from
+	}
+	stop := t.waitNotice(os.Stderr, jsonOutput)
+	raw, err := t.client.CallWithTimeout("ask-agent", params, askGrace(timeout, timeout))
+	stop()
+	if call := (*session.VerbCallError)(nil); errors.As(err, &call) && call.Code == session.ErrVerbInvalidParams && call.Hint != nil && call.Hint.Param == "until" {
+		return reportVerbError(errors.New("tuios sent nothing. The tuios of that pane is too old to send a text to this agent. Upgrade it, then send the text again"), jsonOutput)
+	}
+	if err != nil {
+		return reportVerbError(t.explain("tell-agent", err), jsonOutput)
+	}
+	var res struct {
+		ID     string                   `json:"id"`
+		Name   string                   `json:"name"`
+		Prompt *session.ReadAgentPrompt `json:"prompt"`
+	}
+	if err := jsonx.Unmarshal(raw, &res); err != nil {
+		return errfmt.Errorf("failed to parse response: %w", err)
+	}
+	code := 0
+	if res.Prompt != nil && !res.Prompt.Taken {
+		code = answerExitLook
+	}
+	if jsonOutput {
+		if err := printVerbResultOn(t, raw, true); err != nil {
+			return err
+		}
+		return exitWith(code)
+	}
+	name := plainLine(firstNonEmptyText(res.Name, window)) + t.on()
+	if code == 0 {
+		fmt.Fprintf(w, "%s took the text %s.\n", name, plainLine(res.ID))
+		return nil
+	}
+	fmt.Fprintln(w, unconfirmedText(name, res.ID))
 	return exitWith(code)
 }
 

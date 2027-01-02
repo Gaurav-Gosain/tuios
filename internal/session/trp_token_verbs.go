@@ -52,7 +52,7 @@ send-keys:session=S,window=P,keys=I,literal=I,raw=I,repeat=I,allow_blocked=I,exp
 steer-agent:session=S,window=P,text=I,queued_id=X,human_nonce=X,expect=I
 stop-turn:session=S,window=P
 queue-prompt:replace_id=X,original=X,check_images=I,session=S,window=P,text=I,parts=I,human_nonce=I,from=P,client_id=I,expect=I,host=X
-ask-agent:session=S,window=P,from=P,from_host=X,text=I,ready_timeout=I,settle=I,timeout=I,lines=I,force=I,allow_blocked=I,stall_timeout=I,select=X,confirm=X
+ask-agent:session=S,window=P,from=P,from_host=X,text=I,ready_timeout=I,settle=I,timeout=I,lines=I,force=I,allow_blocked=I,stall_timeout=I,select=X,confirm=X,until=I
 run:session=S,window=P,command=I,args=I,timeout=I,lines=I
 respond:session=S,window=P,action=I,value=I,prompt_id=I,human_nonce=I,timeout=I,risk_ack=I,expect=I
 clear-history:session=S,window=P,screen=I
