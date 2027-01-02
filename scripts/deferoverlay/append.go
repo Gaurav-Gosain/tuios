@@ -153,6 +153,9 @@ func collectPkgAppendInfo(root, dir string, cache map[string]*pkgAppendInfo) *pk
 				if !ok || id.Name != "append" {
 					continue
 				}
+				if skipsEllipsisCompilerOpt(call) {
+					continue
+				}
 				k := resolveSliceKind(call.Args[0], lt, info)
 				if k == "" {
 					continue
@@ -399,6 +402,29 @@ func resolveSliceKind(expr ast.Expr, lt *localAppendTypes, info *pkgAppendInfo) 
 	return ""
 }
 
+func skipsEllipsisCompilerOpt(call *ast.CallExpr) bool {
+	if !call.Ellipsis.IsValid() || len(call.Args) != 2 {
+		return false
+	}
+	arg := call.Args[1]
+	if sl, ok := arg.(*ast.SliceExpr); ok {
+		arg = sl.X
+	}
+	src, ok := arg.(*ast.CallExpr)
+	if !ok {
+		return false
+	}
+	if id, ok := src.Fun.(*ast.Ident); ok && (id.Name == "make" || id.Name == "string") {
+		return true
+	}
+	if arr, ok := src.Fun.(*ast.ArrayType); ok && arr.Len == nil {
+		if id, ok := arr.Elt.(*ast.Ident); ok && id.Name == "byte" {
+			return true
+		}
+	}
+	return false
+}
+
 func appendHelper(kind string, nargs int, ellipsis bool, counts map[string]int) string {
 	if ellipsis {
 		if nargs != 1 {
@@ -517,6 +543,9 @@ func rewriteAppend(root, rel string, src []byte, cache map[string]*pkgAppendInfo
 				if defs[kind] != 0 {
 					continue
 				}
+			}
+			if skipsEllipsisCompilerOpt(call) {
+				continue
 			}
 			helper := appendHelper(kind, len(call.Args)-1, call.Ellipsis.IsValid(), info.counts)
 			if helper == "" {

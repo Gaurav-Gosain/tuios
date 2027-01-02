@@ -15,7 +15,7 @@ func TestRewriteAppend(t *testing.T) {
 	cache := map[string]*pkgAppendInfo{
 		"internal/session": {
 			structs: map[string]bool{"item": true},
-			counts:  map[string]int{"struct:item:1": 4},
+			counts:  map[string]int{"struct:item:1": 4, "struct:item:...": 4},
 		},
 	}
 	for _, tt := range []struct{ in, want string }{
@@ -37,6 +37,11 @@ func TestRewriteAppend(t *testing.T) {
 		{`var ps []*item; ps = append(ps, nil)`, `var ps []*item; ps = slicex.Append(ps, nil)`},
 		{`var xs []item; xs = append(xs, item{})`, `var xs []item; xs = slicex.Append(xs, item{})`},
 		{`var xs []item; xs = append(xs, item{}, item{})`, ""},
+		{`var xs []item; xs = append(xs, make([]item, 4)...)`, ""},
+		{`var b []byte; b = append(b, make([]byte, 8)...)`, ""},
+		{`var b []byte; b = append(b, make([]byte, 8)[:4]...)`, ""},
+		{`var b []byte; s := "hi"; b = append(b, []byte(s)...)`, ""},
+		{`var b []byte; s := []byte("hi"); b = append(b, string(s)...)`, ""},
 		{`append := 1; _ = append`, ""},
 		{`slicex := 1; var s []string; s = append(s, "a"); _ = slicex`, ""},
 	} {

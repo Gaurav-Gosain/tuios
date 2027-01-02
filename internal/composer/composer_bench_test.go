@@ -44,3 +44,17 @@ func BenchmarkFrameUnchanged(b *testing.B) {
 		m.Render(80, st, testSurface)
 	}
 }
+
+func TestSplicePreallocatedZeroAllocs(t *testing.T) {
+	m := New(Options{})
+	m.cells = make([]cell, 0, 4096)
+	ins := []cell{{s: "a", w: 1}}
+	allocs := testing.AllocsPerRun(50, func() {
+		m.cells = m.cells[:0]
+		m.size = 0
+		m.splice(0, 0, ins)
+	})
+	if allocs != 0 {
+		t.Fatalf("splice allocated %.1f times per insert, want 0", allocs)
+	}
+}
