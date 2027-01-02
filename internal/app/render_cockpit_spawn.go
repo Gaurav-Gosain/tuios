@@ -419,7 +419,9 @@ func (m *OS) drawSpawnFields(c *ckCanvas, l ckLook, t spawnTone, p spawnLayout, 
 		hit(x0, y+1, sx, y+2, "agent:"+strconv.Itoa(i))
 		sx++
 	}
-	if len(s.agents) == 0 && s.read {
+	if len(s.agents) == 0 && !s.read {
+		c.text(x, y+1, x+w, ckSeg{t: "Looking for agents.", fg: pal.FgMute})
+	} else if len(s.agents) == 0 {
 		c.text(x, y+1, x+w, ckSeg{t: "No agent found. Install one, such as claude or codex.", fg: pal.Warning})
 	} else {
 		mx := c.text(sx+1, y+1, 0, ckSeg{t: more, fg: pal.FgMute})

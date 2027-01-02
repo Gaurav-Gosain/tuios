@@ -71,3 +71,31 @@ func TestSpawnNoticeLeavesAttemptsVisible(t *testing.T) {
 		}
 	}
 }
+
+func TestSpawnMoreNeedsAgents(t *testing.T) {
+	m := inboxOS(t, zeroSettle())
+	m.OpenInbox("")
+	m.CockpitNewAgent()
+	s := m.Inbox.ck.spawn
+	l := m.cockpitLook()
+	draw := func() string {
+		var c *ckCanvas
+		c = c.reset(160, 48, l.canvas)
+		m.drawSpawnSheet(c, l, 0)
+		return ansi.Strip(c.render())
+	}
+	if strings.Contains(draw(), " more ") {
+		t.Fatal("The sheet offered an empty agent list.")
+	}
+	m.applySpawnInfo(spawnInfoMsg{gen: s.gen, folder: s.folder, agents: []spawnAgent{{id: "aider", cmd: "aider"}}})
+	for y, line := range strings.Split(draw(), "\n") {
+		if x := strings.Index(line, " more "); x >= 0 {
+			m.spawnClick(ansi.StringWidth(line[:x])+2, y)
+			if !s.list || s.listFor != spAgent || s.dd == nil {
+				t.Fatal("More did not open the agent list.")
+			}
+			return
+		}
+	}
+	t.Fatal("The sheet did not offer the agent list.")
+}
