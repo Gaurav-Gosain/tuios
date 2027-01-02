@@ -63,9 +63,20 @@ func runTellAgent(w io.Writer, sessionName, window, requestID, text string, time
 		return reportVerbError(err, jsonOutput)
 	}
 	defer t.Close()
-	_, err = t.client.Call("read-agent", t.params(map[string]any{"window": window}))
+	raw, err := t.client.Call("read-agent", t.params(map[string]any{"window": window}))
+	if err == nil && requestID == "" && agentErrored(raw) {
+		if err := tellByState(w, t, window, text, timeout, jsonOutput); !errors.Is(err, errNoUntil) {
+			return err
+		}
+	}
 	if call := (*session.VerbCallError)(nil); err != nil && errors.As(err, &call) && call.Code == session.ErrVerbUnsupportedHarness {
-		return tellByState(w, t, window, requestID, text, timeout, jsonOutput)
+		if requestID != "" {
+			return reportVerbError(errors.New("tuios sent nothing. --request-id does not work with this agent. Send the text without it"), jsonOutput)
+		}
+		if err = tellByState(w, t, window, text, timeout, jsonOutput); errors.Is(err, errNoUntil) {
+			return reportVerbError(err, jsonOutput)
+		}
+		return err
 	} else if err != nil && (call == nil || call.Code != session.ErrVerbNoTranscript) {
 		return reportVerbError(t.explain("read-agent", err), jsonOutput)
 	}
@@ -76,7 +87,7 @@ func runTellAgent(w io.Writer, sessionName, window, requestID, text string, time
 	if from := senderPane(""); from != "" && t.host == "" {
 		params["from"] = from
 	}
-	raw, err := t.client.Call("queue-prompt", params)
+	raw, err = t.client.Call("queue-prompt", params)
 	if err != nil {
 		return reportVerbError(t.explain("queue-prompt", err), jsonOutput)
 	}
@@ -125,10 +136,16 @@ func unconfirmedText(name, id string) string {
 	return "tuios typed the text " + plainLine(id) + " into " + name + " but could not confirm that the agent took it, so check the pane before you send it again."
 }
 
-func tellByState(w io.Writer, t *verbTarget, window, requestID, text string, timeout int, jsonOutput bool) error {
-	if requestID != "" {
-		return reportVerbError(errors.New("tuios sent nothing. --request-id does not work with this agent. Send the text without it"), jsonOutput)
+var errNoUntil = errors.New("tuios sent nothing. The tuios of that pane is too old to send a text to this agent. Upgrade it, then send the text again")
+
+func agentErrored(raw json.RawMessage) bool {
+	var now struct {
+		State string `json:"state"`
 	}
+	return jsonx.Unmarshal(raw, &now) == nil && now.State == session.AgentStateErrored.Name()
+}
+
+func tellByState(w io.Writer, t *verbTarget, window, text string, timeout int, jsonOutput bool) error {
 	params := t.params(map[string]any{"window": window, "text": text, "until": "taken", "ready_timeout": timeout, "timeout": timeout})
 	if t.host != "" {
 		params["from_host"] = config.ThisMachine()
@@ -139,7 +156,7 @@ func tellByState(w io.Writer, t *verbTarget, window, requestID, text string, tim
 	raw, err := t.client.CallWithTimeout("ask-agent", params, askGrace(timeout, timeout))
 	stop()
 	if call := (*session.VerbCallError)(nil); errors.As(err, &call) && call.Code == session.ErrVerbInvalidParams && call.Hint != nil && call.Hint.Param == "until" {
-		return reportVerbError(errors.New("tuios sent nothing. The tuios of that pane is too old to send a text to this agent. Upgrade it, then send the text again"), jsonOutput)
+		return errNoUntil
 	}
 	if err != nil {
 		return reportVerbError(t.explain("tell-agent", err), jsonOutput)

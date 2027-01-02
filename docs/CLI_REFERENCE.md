@@ -4357,8 +4357,8 @@ This is for Claude Code, Codex, Antigravity and protocol panes, because tuios
 can read their conversations. It needs the access for `tuios queue` and for
 `tuios read-agent`.
 
-For each other agent, tuios makes the checks of [`ask-agent`](#tuios-ask-agent)
-and types the text. It types nothing at a question, over a draft or into a pane
+For each other agent, and for an agent that stopped at an error, tuios makes the
+checks of [`ask-agent`](#tuios-ask-agent) and types the text. It types nothing at a question, over a draft or into a pane
 that the agent left. The state of the agent is then the proof. If the agent does
 not come to rest in time, tuios types nothing and keeps nothing in the queue. If
 tuios cannot confirm that the agent took the text, it says so, and the exit
