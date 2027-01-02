@@ -130,17 +130,17 @@ func TestLiveConversation(t *testing.T) {
 			l.tapped("Send")
 			l.reads("1 message waits")
 			l.tapped("1 message waits")
-			var take string
+			var edit string
 			l.until("the app has the whole message", func() bool {
 				for _, s := range l.tt.Texts() {
-					if strings.HasPrefix(s, "Take back: ") {
-						take = s
+					if strings.HasPrefix(s, "Edit: ") {
+						edit = s
 					}
 				}
-				return take != ""
+				return edit != ""
 			})
 			l.shot("queue")
-			l.tapped(take)
+			l.tapped(edit)
 			l.gone("1 message waits")
 			l.reads("Your text is in the message box.")
 
