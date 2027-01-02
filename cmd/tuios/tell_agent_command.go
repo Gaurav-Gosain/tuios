@@ -92,8 +92,16 @@ func runTellAgent(w io.Writer, sessionName, window, requestID, text string, time
 		return reportVerbError(t.explain("queue-prompt", err), jsonOutput)
 	}
 	id := promptIDOf(raw)
-	if !jsonOutput && isTerminal(os.Stderr) {
-		fmt.Fprintf(os.Stderr, "Queued text %s. Waiting for confirmation.\n", plainLine(id))
+	var queued struct {
+		Position   int  `json:"position"`
+		Delivering bool `json:"delivering"`
+	}
+	if !jsonOutput {
+		if jsonx.Unmarshal(raw, &queued) == nil && queued.Position > 0 && !queued.Delivering {
+			fmt.Fprintf(os.Stderr, "Text %s is number %d in the queue. Use --now for a correction to the running turn.\n", plainLine(id), queued.Position)
+		} else if isTerminal(os.Stderr) {
+			fmt.Fprintf(os.Stderr, "Queued text %s. Waiting for confirmation.\n", plainLine(id))
+		}
 	}
 	raw, res, err := callAnswer(t, window, id, tellWait(t.host, raw), timeout, false)
 	if err != nil {
@@ -125,7 +133,7 @@ func runTellAgent(w io.Writer, sessionName, window, requestID, text string, time
 	if res.Note != "" {
 		status += " " + res.Note
 	}
-	if code != answerExitEnded {
+	if code != answerExitEnded && res.Prompt.BlockedBy == "" {
 		status += " Do not send the text again. Check with " + answerCommand(sessionName, window, id, false)
 	}
 	fmt.Fprintf(w, "%s: %s\n", name, plainLine(status))
@@ -284,7 +292,12 @@ func answerExit(p *session.ReadAgentPrompt) int {
 	switch p.Status {
 	case session.PromptAnswerAnswered:
 		return 0
-	case session.PromptAnswerQueued, session.PromptAnswerWorking:
+	case session.PromptAnswerQueued:
+		if p.Final {
+			return answerExitLook
+		}
+		return answerExitNotYet
+	case session.PromptAnswerWorking:
 		return answerExitNotYet
 	case session.PromptAnswerStopped, session.PromptAnswerGone:
 		return answerExitEnded
