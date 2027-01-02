@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"strings"
+	"sync"
 	"unicode"
 	"unicode/utf8"
 )
@@ -91,10 +92,27 @@ func FoldSearch(s string) string {
 	return string(AppendSearchFold(make([]byte, 0, len(s)), []byte(s)))
 }
 
+const foldTableLen = 0x590
+
+var foldTable = sync.OnceValue(func() *[foldTableLen]uint16 {
+	t := new([foldTableLen]uint16)
+	for r := range t {
+		t[r] = uint16(foldRuneSlow(rune(r)))
+	}
+	return t
+})
+
 func foldSearchRune(r rune) rune {
-	if (r >= 0x24ea && r < 0x2c00) || (r >= 0x2e80 && r < 0xa640) {
+	if (r >= 0x590 && r < 0x10a0) || (r >= 0x24ea && r < 0x2c00) || (r >= 0x2e80 && r < 0xa640) || (r >= 0xac00 && r < 0xfb00) {
 		return r
 	}
+	if r >= 0 && r < foldTableLen {
+		return rune(foldTable()[r])
+	}
+	return foldRuneSlow(r)
+}
+
+func foldRuneSlow(r rune) rune {
 	r = unicode.ToLower(r)
 	low := r
 	for o := unicode.SimpleFold(r); o != r; o = unicode.SimpleFold(o) {

@@ -37,3 +37,13 @@ func TestFoldSearchFindsWhatTheRegexpFinds(t *testing.T) {
 		_ = e.Close()
 	}
 }
+
+// TestFoldTableMatchesTheFullFold holds the table and the ranges without case
+// to the full fold.
+func TestFoldTableMatchesTheFullFold(t *testing.T) {
+	for r := rune(-1); r <= unicode.MaxRune; r++ {
+		if got, want := foldSearchRune(r), foldRuneSlow(r); got != want {
+			t.Fatalf("U+%04X folds to U+%04X, the full fold says U+%04X", r, got, want)
+		}
+	}
+}
