@@ -1,6 +1,7 @@
 package loom
 
 import (
+	"slices"
 	"strings"
 	"unicode/utf8"
 )
@@ -63,35 +64,167 @@ func atomize(spans []span) []atom {
 	return out
 }
 
-func fitsOneLine(spans []span, w int, mode wrapMode) bool {
-	n := 0
+func plainASCII(spans []span) bool {
 	for _, s := range spans {
 		for i := range len(s.text) {
 			if c := s.text[i]; c < ' ' || c > '~' {
 				return false
 			}
 		}
-		n += len(s.text)
 	}
-	return mode == wrapNone || w <= 0 || n <= w
+	return true
+}
+
+func fitsOneLine(spans []span, w int, mode wrapMode) bool {
+	return mode == wrapNone || w <= 0 || spansLen(spans) <= w
 }
 
 func wrap(spans []span, w int, mode wrapMode) []line {
-	if fitsOneLine(spans, w, mode) {
-		var l line
-		for _, s := range spans {
-			if s.text != "" {
-				l = append(l, s)
+	for _, s := range spans {
+		if strings.IndexByte(s.text, '\r') >= 0 {
+			return wrapAtoms(spans, w, mode)
+		}
+	}
+	p := wrapper{w: w, mode: mode}
+	var row []span
+	for _, s := range spans {
+		for {
+			at := strings.IndexByte(s.text, '\n')
+			if at < 0 {
+				break
+			}
+			p.row(append(row, span{text: s.text[:at], st: s.st}), true)
+			row, s.text = row[:0], s.text[at+1:]
+		}
+		if s.text != "" {
+			row = append(row, s)
+		}
+	}
+	if len(row) > 0 || len(p.lines) == 0 {
+		p.row(row, false)
+	}
+	return p.lines
+}
+
+type wrapper struct {
+	w     int
+	mode  wrapMode
+	lines []line
+}
+
+func (p *wrapper) row(spans []span, ended bool) {
+	switch {
+	case !plainASCII(spans):
+		p.atoms(atomize(spans), spans, ended)
+	case fitsOneLine(spans, p.w, p.mode) && !(p.trims() && startsWithSpace(spans)):
+		p.add(spans, 0, spansLen(spans))
+	default:
+		p.bytes(spans, ended)
+	}
+}
+
+func (p *wrapper) trims() bool {
+	return p.mode != wrapNone && len(p.lines) > 0 && len(p.lines[len(p.lines)-1]) > 0
+}
+
+func (p *wrapper) add(spans []span, from, to int) {
+	var l line
+	at := 0
+	for _, s := range spans {
+		lo, hi := max(from-at, 0), min(to-at, len(s.text))
+		if lo < hi {
+			l = append(l, span{text: s.text[lo:hi], st: s.st})
+		}
+		at += len(s.text)
+	}
+	p.lines = append(p.lines, l)
+}
+
+func (p *wrapper) bytes(spans []span, ended bool) {
+	i, start, end, space := 0, 0, 0, -1
+	for si, s := range spans {
+		for k := range len(s.text) {
+			blank := s.text[k] == ' '
+			if p.mode != wrapNone && p.w > 0 && end-start >= p.w {
+				switch {
+				case blank:
+					p.add(spans, start, trimEnd(spans, si, start, end))
+					i++
+					start, end, space = i, i, -1
+					continue
+				case p.mode == wrapWord && space >= 0:
+					p.add(spans, start, trimEnd(spans, si, start, space))
+					start, space = space+1, -1
+				case end > start:
+					p.add(spans, start, end)
+					start, space = end, -1
+				}
+			}
+			i++
+			if blank && start == end && p.trims() {
+				start, end = i, i
+				continue
+			}
+			end = i
+			if blank {
+				space = i - 1
 			}
 		}
-		return []line{l}
 	}
-	return wrapAtoms(spans, w, mode)
+	if ended || end > start {
+		p.add(spans, start, end)
+	}
+}
+
+func trimEnd(spans []span, last, start, end int) int {
+	at := spansLen(spans[:last+1])
+	for i := last; i >= 0; i-- {
+		at -= len(spans[i].text)
+		for end > start && end > at {
+			if spans[i].text[end-at-1] != ' ' {
+				return end
+			}
+			end--
+		}
+	}
+	return end
+}
+
+func spansLen(spans []span) int {
+	n := 0
+	for _, s := range spans {
+		n += len(s.text)
+	}
+	return n
+}
+
+func startsWithSpace(spans []span) bool {
+	for _, s := range spans {
+		if s.text != "" {
+			return s.text[0] == ' '
+		}
+	}
+	return false
 }
 
 func wrapAtoms(spans []span, w int, mode wrapMode) []line {
+	p := wrapper{w: w, mode: mode}
 	atoms := atomize(spans)
-	var rows [][]atom
+	for {
+		at := slices.IndexFunc(atoms, func(a atom) bool { return a.g == "\n" })
+		if at < 0 {
+			break
+		}
+		p.atoms(atoms[:at], spans, true)
+		atoms = atoms[at+1:]
+	}
+	if len(atoms) > 0 || len(p.lines) == 0 {
+		p.atoms(atoms, spans, false)
+	}
+	return p.lines
+}
+
+func (p *wrapper) atoms(atoms []atom, spans []span, ended bool) {
 	var cur []atom
 	curW, lastSpace := 0, -1
 	push := func(soft bool) {
@@ -100,20 +233,16 @@ func wrapAtoms(spans []span, w int, mode wrapMode) []line {
 				cur = cur[:len(cur)-1]
 			}
 		}
-		rows = append(rows, cur)
+		p.lines = append(p.lines, joinAtoms(cur, spans))
 		cur, curW, lastSpace = nil, 0, -1
 	}
 	for _, a := range atoms {
-		if a.g == "\n" {
-			push(false)
-			continue
-		}
-		if mode != wrapNone && w > 0 && curW+a.w > w {
+		if p.mode != wrapNone && p.w > 0 && curW+a.w > p.w {
 			switch {
 			case a.g == " ":
 				push(true)
 				continue
-			case mode == wrapWord && lastSpace >= 0:
+			case p.mode == wrapWord && lastSpace >= 0:
 				rest := append([]atom(nil), cur[lastSpace+1:]...)
 				cur = cur[:lastSpace]
 				push(true)
@@ -125,10 +254,8 @@ func wrapAtoms(spans []span, w int, mode wrapMode) []line {
 				push(false)
 			}
 		}
-		if a.g == " " && len(cur) == 0 && len(rows) > 0 && mode != wrapNone {
-			if prev := rows[len(rows)-1]; len(prev) > 0 {
-				continue
-			}
+		if a.g == " " && len(cur) == 0 && p.trims() {
+			continue
 		}
 		cur = append(cur, a)
 		curW += a.w
@@ -136,14 +263,9 @@ func wrapAtoms(spans []span, w int, mode wrapMode) []line {
 			lastSpace = len(cur) - 1
 		}
 	}
-	if len(cur) > 0 || len(rows) == 0 {
+	if ended || len(cur) > 0 || len(p.lines) == 0 {
 		push(false)
 	}
-	out := make([]line, len(rows))
-	for i, r := range rows {
-		out[i] = joinAtoms(r, spans)
-	}
-	return out
 }
 
 func joinAtoms(atoms []atom, spans []span) line {

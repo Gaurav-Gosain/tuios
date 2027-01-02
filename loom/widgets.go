@@ -221,10 +221,8 @@ func (t *textWidget) paint(s *Surface, _ *box, c *canvas, r Rect) {
 			lines[len(lines)-1] = cutLine(append(last, span{text: " ", st: style{}}), min(last.width()+1, r.Dx()), s.g.ellipsis)
 		}
 	}
-	for i, l := range lines {
-		if i >= r.Dy() {
-			break
-		}
+	for i := max(c.clip.Min.Y-r.Min.Y, 0); i < min(len(lines), r.Dy(), c.clip.Max.Y-r.Min.Y); i++ {
+		l := lines[i]
 		c.drawLine(r.Min.X, r.Min.Y+i, r.Dx(), l, t.align)
 		if t.rule && i == 0 {
 			x := r.Min.X + l.width() + 1
