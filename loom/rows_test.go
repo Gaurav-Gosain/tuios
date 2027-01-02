@@ -256,3 +256,17 @@ func TestRowsShrinkInPlace(t *testing.T) {
 		}
 	}
 }
+// TestDefaultFocusLeavesAField folds a card with a click. The card then takes
+// the default focus, and the field that had it must be drawn again.
+func TestDefaultFocusLeavesAField(t *testing.T) {
+	s := mustSurface(t, `<tml version="1"><col><input name="q" label="Q" value="a"/><card id="c" title="c"><text if="false">x</text></card></col></tml>`)
+	s.Render(40, 20)
+	card, ok := s.Rect("c")
+	if !ok {
+		t.Fatal("no card on the screen")
+	}
+	if _, err := s.Mouse(Mouse{X: card.Min.X, Y: card.Min.Y, Button: MouseLeft}); err != nil {
+		t.Fatal(err)
+	}
+	sameAsFresh(t, s, 40, 20)
+}

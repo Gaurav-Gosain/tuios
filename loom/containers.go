@@ -198,7 +198,8 @@ func (s *Surface) markFocusCards() {
 				holds = true
 			}
 		}
-		if _, ok := b.w.(*cardWidget); ok && holds {
+		_, card := b.w.(*cardWidget)
+		if holds && card || b.key != "" && (b.key == key || b.key == old) {
 			b.dirty = true
 		}
 		return holds
