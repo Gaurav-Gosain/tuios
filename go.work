@@ -42,8 +42,6 @@ replace tuios.dev/shot v0.2.2-0.20261231151855-2404a8fc3ab0 => ./shot
 
 replace tuios.dev/tml v0.1.2-0.20261231053052-a73cb7edb7db => ./tml
 
-replace tuios.dev/trp v0.0.0-20261231215508-ef881da0b093 => ./trp
-
 replace tuios.dev/harness v0.0.0-20270102034038-f0b38d025bcc => ./harness
 
 replace tuios.dev/cellstr v0.0.0-20270102065927-707bd9d7b07c => ./cellstr
@@ -63,3 +61,5 @@ replace tuios.dev/ui/chart v0.0.0-20270102072118-6af4e7f7eab6 => ./ui/chart
 replace tuios.dev/loom v0.2.3-0.20270102072203-8f1a592e78af => ./loom
 
 replace tuios.dev/ui/cli v0.0.0-20270102072322-bbf3c11ffcde => ./ui/cli
+
+replace tuios.dev/trp v0.0.0-20270102084323-1c03794cbcdf => ./trp
