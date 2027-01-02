@@ -248,24 +248,19 @@ func (d *Daemon) crossSessionPane(sess *Session, target string) *crossPane {
 	return found
 }
 
-func (d *Daemon) renameHolderSessions(old, newName string) {
-	for _, sess := range d.manager.AllSessions() {
-		if sess.Name() == newName {
-			continue
+func (s *Session) renameHolders(old, newName string) {
+	_ = s.mutateState(func(st *SessionState) error {
+		changed := false
+		for i := range st.Tasks {
+			if st.Tasks[i].renameHolderSession(old, newName) {
+				changed = true
+			}
 		}
-		_ = sess.mutateState(func(st *SessionState) error {
-			changed := false
-			for i := range st.Tasks {
-				if st.Tasks[i].renameHolderSession(old, newName) {
-					changed = true
-				}
-			}
-			if !changed {
-				return errNoTaskMove
-			}
-			return nil
-		})
-	}
+		if !changed {
+			return errNoTaskMove
+		}
+		return nil
+	})
 }
 
 func (d *Daemon) forgetCrossHold(sess *Session, window, id string) {

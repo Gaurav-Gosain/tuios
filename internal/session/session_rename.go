@@ -67,9 +67,6 @@ func (d *Daemon) verbRenameSession(cs *connState, params json.RawMessage) (any, 
 		}
 		return nil, verbErrParamOnly(ErrVerbInvalidParams, err.Error(), "name")
 	}
-	if name != old {
-		d.renameHolderSessions(old, name)
-	}
 	return map[string]any{"type": "session_renamed", "session": name, "old_name": old}, nil
 }
 

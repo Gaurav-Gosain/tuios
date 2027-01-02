@@ -88,10 +88,12 @@ func TestCopyModeReadsOldHistoryFromTheDaemon(t *testing.T) {
 				}, uiTimeout); err != nil {
 					t.Fatalf("ASSERTION: the copy of the whole history did not end\n%s", term.Snapshot())
 				}
-				out, err := tuiosCLI(t, base, "show-buffer")
-				if err != nil {
-					t.Fatalf("show-buffer: %v", err)
-				}
+				var out string
+				waitUntil(t, "the daemon did not get the copied text", uiTimeout, func() (bool, string) {
+					got, err := tuiosCLI(t, base, "show-buffer")
+					out = got
+					return err == nil, got
+				})
 				next := 1
 				for line := range strings.Lines(out) {
 					if strings.TrimSpace(line) == fmt.Sprintf("HIST%d", next) {

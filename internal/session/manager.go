@@ -604,9 +604,6 @@ func (m *Manager) renameSessionIf(old, newName, id string) (*Session, error) {
 		st.DisplayName = ""
 		return nil
 	})
-	if onRename != nil {
-		onRename(sess, old)
-	}
 
 	for _, s := range others {
 		if wt := s.Worktree(); wt != nil && wt.LaunchedFrom == old {
@@ -614,9 +611,13 @@ func (m *Manager) renameSessionIf(old, newName, id string) (*Session, error) {
 			moved.LaunchedFrom = newName
 			_ = s.SetWorktree(&moved)
 		}
+		s.renameHolders(old, newName)
 	}
 	for _, s := range append(others, sess) {
 		s.renameStartedBy(old, newName)
+	}
+	if onRename != nil {
+		onRename(sess, old)
 	}
 
 	if !m.practice {
