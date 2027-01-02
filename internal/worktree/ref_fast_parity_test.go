@@ -194,3 +194,78 @@ func TestMergedUpstreamThroughSymbolicRef(t *testing.T) {
 		t.Fatalf("Merged = %q, want feature", into)
 	}
 }
+
+func TestAheadRootRefPrecedenceAndUppercaseBranch(t *testing.T) {
+	repo := testutil.GitRepo(t)
+	parentSHA := testutil.Git(t, repo, "rev-parse", "HEAD")
+	if err := os.WriteFile(filepath.Join(repo, "c2.txt"), []byte("two\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	testutil.Git(t, repo, "add", "c2.txt")
+	testutil.Git(t, repo, "commit", "-q", "-m", "c2")
+	headSHA := testutil.Git(t, repo, "rev-parse", "HEAD")
+
+	testutil.Git(t, repo, "branch", "ORIG_HEAD", headSHA)
+	if err := os.WriteFile(filepath.Join(repo, ".git", "ORIG_HEAD"), []byte(parentSHA+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := gitstate.Tips(repo, "ORIG_HEAD"); ok {
+		t.Fatal("Tips should defer to git when root ref ORIG_HEAD exists")
+	}
+	got, err := Ahead(repo, "ORIG_HEAD")
+	if err != nil {
+		t.Fatalf("Ahead(ORIG_HEAD): %v", err)
+	}
+	want, err := refAheadByGit(repo, "ORIG_HEAD")
+	if err != nil {
+		t.Fatalf("refAheadByGit(ORIG_HEAD): %v", err)
+	}
+	if got != want || got != 1 {
+		t.Fatalf("Ahead(ORIG_HEAD) = %d, want %d", got, want)
+	}
+
+	testutil.Git(t, repo, "branch", "FETCH_HEAD", headSHA)
+	if err := os.WriteFile(filepath.Join(repo, ".git", "FETCH_HEAD"), []byte(parentSHA+"\t\tbranch 'main' of .\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := gitstate.Tips(repo, "FETCH_HEAD"); ok {
+		t.Fatal("Tips should defer to git when root ref FETCH_HEAD exists")
+	}
+	gotFetch, err := Ahead(repo, "FETCH_HEAD")
+	if err != nil {
+		t.Fatalf("Ahead(FETCH_HEAD): %v", err)
+	}
+	wantFetch, err := refAheadByGit(repo, "FETCH_HEAD")
+	if err != nil {
+		t.Fatalf("refAheadByGit(FETCH_HEAD): %v", err)
+	}
+	if gotFetch != wantFetch || gotFetch != 1 {
+		t.Fatalf("Ahead(FETCH_HEAD) = %d, want %d", gotFetch, wantFetch)
+	}
+
+	testutil.Git(t, repo, "branch", "MAIN", parentSHA)
+	tips, ok := gitstate.Tips(repo, "MAIN")
+	if !ok || tips[2] != parentSHA {
+		t.Fatalf("Tips(MAIN) = (%v, %t), want base=%s ok=true", tips, ok, parentSHA)
+	}
+	gotMain, err := Ahead(repo, "MAIN")
+	if err != nil {
+		t.Fatalf("Ahead(MAIN): %v", err)
+	}
+	wantMain, err := refAheadByGit(repo, "MAIN")
+	if err != nil {
+		t.Fatalf("refAheadByGit(MAIN): %v", err)
+	}
+	if gotMain != wantMain || gotMain != 1 {
+		t.Fatalf("Ahead(MAIN at parent) = %d, want %d", gotMain, wantMain)
+	}
+
+	testutil.Git(t, repo, "branch", "-f", "MAIN", headSHA)
+	gotMainHead, err := Ahead(repo, "MAIN")
+	if err != nil {
+		t.Fatalf("Ahead(MAIN at HEAD): %v", err)
+	}
+	if gotMainHead != 0 {
+		t.Fatalf("Ahead(MAIN at HEAD) = %d, want 0", gotMainHead)
+	}
+}

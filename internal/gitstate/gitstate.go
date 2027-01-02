@@ -312,6 +312,19 @@ func isFullHex(s string) bool {
 	return (len(s) == 40 || len(s) == 64) && isHex(s)
 }
 
+func hasRootRef(gitdir, commondir, name string) bool {
+	rel := filepath.FromSlash(name)
+	if fi, err := os.Lstat(filepath.Join(gitdir, rel)); err == nil && !fi.IsDir() {
+		return true
+	}
+	if commondir != gitdir {
+		if fi, err := os.Lstat(filepath.Join(commondir, rel)); err == nil && !fi.IsDir() {
+			return true
+		}
+	}
+	return false
+}
+
 // Tips reads HEAD and optionally a local branch base from ref files without
 // starting git. The returned array holds [headBranch, headSHA, baseSHA].
 func Tips(dir, base string) (out [3]string, ok bool) {
@@ -343,6 +356,9 @@ func Tips(dir, base string) (out [3]string, ok bool) {
 		return out, true
 	}
 	if out[1] == "" || base[0] == '-' || strings.Contains(base, "..") || strings.ContainsAny(base, " \t\r\n~^:?*[\\@{") {
+		return out, false
+	}
+	if strings.HasPrefix(base, "refs/") || hasRootRef(gitdir, commondir, base) {
 		return out, false
 	}
 	if resolveRef(gitdir, commondir, "", "refs/"+base) != "" || resolveRef(gitdir, commondir, "", "refs/tags/"+base) != "" {
