@@ -27,6 +27,7 @@ draw() {
 	case "$H:$view" in
 	claude-code:rest) printf '\n%s\n\342\235\257 %s\n%s\n  ? for shortcuts\n' "$rule" "$draft" "$rule" ;;
 	claude-code:work) printf '✻ Brewing… (1s · ↑ 1.2k tokens)\n%s\n\342\235\257 %s\n%s\n  esc to interrupt\n' "$rule" "$draft" "$rule" ;;
+	codex:cancel) printf '• Cancelling the turn\n\n› \n\n  ? for shortcuts\n' ;;
 	codex:rest) printf '\n\342\200\272 %s\n\n  ? for shortcuts\n' "$draft" ;;
 	codex:work) printf '• Working (1s • esc to interrupt)\n\n\342\200\272 %s\n\n  ? for shortcuts\n' "$draft" ;;
 	antigravity:rest) printf '%s\n> %s\n%s\n? for shortcuts\n' "$rule" "$draft" "$rule" ;;
@@ -68,7 +69,18 @@ draw
 while IFS= read -r -n1 -d '' c; do
 	case "$c" in
 	$'\r' | $'\n')
-		if [ -n "$draft" ] && [ ! -e "$D/leave" ]; then
+		if [ "$view" = cancel ]; then
+			printf '%s\n' "$draft" >>"$D/lost"
+			draft=""
+		elif [ -n "$draft" ] && [ -e "$D/drop" ]; then
+			rm "$D/drop"
+			printf '%s\n' "$draft" >>"$D/lost"
+			draft="" view=cancel
+			draw
+			read -r release <"$D/resume"
+			sent="■ Conversation interrupted - use /feedback if something went wrong" view=rest
+			printf '\033]7501;state=idle:app=codex\033\\'
+		elif [ -n "$draft" ] && [ ! -e "$D/leave" ]; then
 			sent="> $draft" view=work
 			asked "$draft"
 			case "$H" in antigravity) hook PreInvocation ;; *) hook UserPromptSubmit ',"prompt":"x"' ;; esac
@@ -87,6 +99,16 @@ while IFS= read -r -n1 -d '' c; do
 		claude-code) hook Notification ',"notification_type":"permission_prompt","message":"Claude needs your permission"' ;;
 		codex) hook PermissionRequest ',"tool_name":"shell","tool_input":{"command":"git push"}' ;;
 		esac
+		;;
+	$'\x1b')
+		stopped
+		view=cancel
+		draw
+		hook Stop ',"last_assistant_message":""'
+		;;
+	$'\x07')
+		sent="■ Conversation interrupted - use /feedback if something went wrong" view=rest
+		printf '\033]7501;state=idle:app=codex\033\\'
 		;;
 	$'\x18')
 		stopped
