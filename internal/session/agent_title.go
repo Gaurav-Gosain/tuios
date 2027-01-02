@@ -65,7 +65,7 @@ func (s *Session) lookAtPane(ptyID string, reg *harness.Registry, look paneLook)
 	if hid == "" {
 		return false
 	}
-	s.idle.noteHarnessSeen(winID, hid, time.Now())
+	s.idle.noteHarnessSeen(winID, hid, pty.typedSeq.Load(), time.Now())
 
 	var title, screen agentVerdict
 	if look.title {
@@ -74,11 +74,12 @@ func (s *Session) lookAtPane(ptyID string, reg *harness.Registry, look paneLook)
 			title.ok = false
 		}
 	}
-	screenLooked := false
+	screenLooked, boxRest := false, false
 	if look.screen {
 		lines := reg.ScreenLines(hid)
 		if lines > 0 {
-			needBox := reg.HasBoxRule(hid) && !pty.hasSeenBox(hid)
+			rests := reg.EmptyBoxIsRest(hid)
+			needBox := reg.HasBoxRule(hid) && (rests || !pty.hasSeenBox(hid))
 			var tail, shown []string
 			below := -1
 			if needBox {
@@ -98,6 +99,14 @@ func (s *Session) lookAtPane(ptyID string, reg *harness.Registry, look paneLook)
 				if box.Known {
 					pty.noteBoxSeen(hid)
 				}
+				boxRest = rests && !screen.ok && box.Known && !box.Draft && !box.Cut && s.idle.boxIsRest(winID, pty.typedSeq.Load())
+			}
+			if rests && screen.ok && screen.state == AgentStateWorking {
+				s.idle.noteWorked(winID)
+			}
+			if boxRest {
+				screen = agentVerdict{ok: true, state: AgentStateIdle, message: "Waits at its prompt.", source: AgentSourceScreen}
+				s.idle.endGrace(winID)
 			}
 			if screenLooked && !screen.ok {
 				s.releaseAgentBlockerOverride(winID)

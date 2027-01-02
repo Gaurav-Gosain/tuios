@@ -94,7 +94,7 @@ func TestMailWakesAtRecordedPrompt(t *testing.T) {
 				t.Fatalf("mail held at empty box: %s", why)
 			}
 			report(AgentStateUnknown)
-			s.idle.noteHarnessSeen(window, tc.harness, time.Now().Add(-time.Minute))
+			s.idle.noteHarnessSeen(window, tc.harness, 0, time.Now().Add(-time.Minute))
 			p.mail("Please check the build.")
 			eventually(t, "the agent takes its mail at the visible idle prompt", 4*time.Second, func() bool {
 				return strings.HasSuffix(p.received(), bracketedPasteEnd+"\r")

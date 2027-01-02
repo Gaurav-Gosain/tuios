@@ -14,7 +14,7 @@ func TestChildWakeKeepsItsDeadlineDuringScreenScan(t *testing.T) {
 		}
 	}
 	paintPane(t, p.pty, recordedPane(t, "codex-0.179.0", 1))
-	s.idle.noteHarnessSeen(window, "codex", time.Now().Add(-time.Minute))
+	s.idle.noteHarnessSeen(window, "codex", 0, time.Now().Add(-time.Minute))
 	d.queue.mu.Lock()
 	d.queue.rest = time.Hour
 	d.queue.mu.Unlock()

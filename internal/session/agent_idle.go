@@ -22,6 +22,8 @@ type idlePending struct {
 type harnessSeen struct {
 	harness string
 	at      time.Time
+	typed   uint64
+	worked  bool
 }
 
 type idleGate struct {
@@ -51,7 +53,32 @@ func (g *idleGate) signInWait(windowID string, asks bool, now time.Time) time.Du
 	return max(signInSettle-g.clock.Since(since), 0)
 }
 
-func (g *idleGate) noteHarnessSeen(windowID, harness string, now time.Time) {
+func (g *idleGate) noteWorked(windowID string) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if h, ok := g.seen[windowID]; ok && !h.worked {
+		h.worked = true
+		g.seen[windowID] = h
+	}
+}
+
+func (g *idleGate) boxIsRest(windowID string, typed uint64) bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	h, ok := g.seen[windowID]
+	return ok && (h.worked || h.typed == typed)
+}
+
+func (g *idleGate) endGrace(windowID string) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if h, ok := g.seen[windowID]; ok {
+		h.at = h.at.Add(-agentStartupGrace)
+		g.seen[windowID] = h
+	}
+}
+
+func (g *idleGate) noteHarnessSeen(windowID, harness string, typed uint64, now time.Time) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if g.seen == nil {
@@ -60,7 +87,7 @@ func (g *idleGate) noteHarnessSeen(windowID, harness string, now time.Time) {
 	if h, ok := g.seen[windowID]; ok && h.harness == harness {
 		return
 	}
-	g.seen[windowID] = harnessSeen{harness: harness, at: now}
+	g.seen[windowID] = harnessSeen{harness: harness, at: now, typed: typed}
 	delete(g.pending, windowID)
 }
 

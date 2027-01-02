@@ -331,8 +331,20 @@ func (d *Daemon) waitAgentStart(sess *Session, windowID, harnessID string, timeo
 	heldTimer := time.NewTimer(agentHeldAfter)
 	defer heldTimer.Stop()
 	trust := d.trustAnswerDue(windowID)
+	var detect <-chan time.Time
+	if !reportedOnly && d.agentDetectInterval > 0 && d.agentMatcher.registry.EmptyBoxIsRest(harnessID) {
+		ticker := time.NewTicker(screenScanInterval)
+		defer ticker.Stop()
+		detect = ticker.C
+	}
 	for {
 		select {
+		case <-detect:
+			if w, ok := current(); !ok || w.AgentHarness != "" {
+				detect = nil
+				continue
+			}
+			d.detectPane(sess, windowID)
 		case <-boxCheck:
 			boxCheck = nil
 		case <-trust:
@@ -360,6 +372,17 @@ func (d *Daemon) waitAgentStart(sess *Session, windowID, harnessID string, timeo
 		if w, outcome, done := check(); done {
 			return w, outcome
 		}
+	}
+}
+
+func (d *Daemon) detectPane(sess *Session, windowID string) {
+	w, ok := findWindowState(sess.GetState(), windowID)
+	if !ok || d.agentsOff.Load() {
+		return
+	}
+	sess.scanAgentDetection(d.foregroundResolver(sess), d.agentMatcher.identifyKept, func(ptyID string) bool { return ptyID == w.PTYID })
+	for _, ptyID := range sess.takeHarnessNamed() {
+		sess.scanPaneForAgent(ptyID, d.agentMatcher.registry)
 	}
 }
 

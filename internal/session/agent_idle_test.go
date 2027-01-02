@@ -79,7 +79,7 @@ func TestIdleGateOnlyHoldsWorking(t *testing.T) {
 func TestIdleGateStartupGrace(t *testing.T) {
 	var g idleGate
 	t0 := time.Now()
-	g.noteHarnessSeen("w", "claude-code", t0)
+	g.noteHarnessSeen("w", "claude-code", 0, t0)
 	ok, wait := g.admit("w", AgentStateUnknown, t0.Add(time.Second))
 	if ok {
 		t.Fatal("published inside the startup grace")
@@ -90,11 +90,11 @@ func TestIdleGateStartupGrace(t *testing.T) {
 	if ok, _ := g.admit("w", AgentStateUnknown, t0.Add(agentStartupGrace)); !ok {
 		t.Fatal("did not publish once the grace ended")
 	}
-	g.noteHarnessSeen("w", "claude-code", t0.Add(agentStartupGrace))
+	g.noteHarnessSeen("w", "claude-code", 0, t0.Add(agentStartupGrace))
 	if ok, _ := g.admit("w", AgentStateUnknown, t0.Add(agentStartupGrace)); !ok {
 		t.Fatal("seeing the same harness again restarted the grace")
 	}
-	g.noteHarnessSeen("w", "codex", t0.Add(agentStartupGrace))
+	g.noteHarnessSeen("w", "codex", 0, t0.Add(agentStartupGrace))
 	if ok, _ := g.admit("w", AgentStateUnknown, t0.Add(agentStartupGrace+time.Second)); ok {
 		t.Fatal("a new harness in the pane got no grace")
 	}
@@ -122,7 +122,7 @@ func bundledRegistry(t *testing.T) *harness.Registry {
 }
 
 func pastStartupGrace(sess *Session, windowID, harnessID string) {
-	sess.idle.noteHarnessSeen(windowID, harnessID, time.Now().Add(-2*agentStartupGrace))
+	sess.idle.noteHarnessSeen(windowID, harnessID, 0, time.Now().Add(-2*agentStartupGrace))
 }
 
 func waitForAgentState(t *testing.T, sess *Session, windowID string, want AgentState, within time.Duration) bool {
