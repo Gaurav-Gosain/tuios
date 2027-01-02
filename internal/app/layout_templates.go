@@ -234,8 +234,10 @@ func (m *OS) layoutPickerRows() []LayoutTemplate {
 	return FilterLayoutTemplates(m.LayoutPickerItems, m.layoutList.Query.String())
 }
 
-func layoutPicker() *listPicker {
-	return &listPicker{
+var layoutPickerDef listPicker
+
+func init() {
+	layoutPickerDef = listPicker{
 		kind:  "layout",
 		state: func(m *OS) *listnav.State { return &m.layoutList },
 		count: func(m *OS) int { return len(m.layoutPickerRows()) },
@@ -260,6 +262,8 @@ func layoutPicker() *listPicker {
 		clearKey: true,
 	}
 }
+
+func layoutPicker() *listPicker { return &layoutPickerDef }
 
 // CloseLayoutPicker puts the layout picker away, in either mode, and forgets
 // what was typed.

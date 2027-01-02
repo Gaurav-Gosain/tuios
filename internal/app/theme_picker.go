@@ -86,8 +86,10 @@ func (m *OS) themePickerPreview() {
 // ThemePickerMove moves the selection by delta and previews the new row.
 func (m *OS) ThemePickerMove(delta int) { themePicker().move(m, delta) }
 
-func themePicker() *listPicker {
-	return &listPicker{
+var themePickerDef listPicker
+
+func init() {
+	themePickerDef = listPicker{
 		kind:  "themepicker",
 		state: func(m *OS) *listnav.State { return &m.themeList },
 		count: func(m *OS) int { return len(m.themePickerItems()) },
@@ -109,6 +111,8 @@ func themePicker() *listPicker {
 		clearKey: true,
 	}
 }
+
+func themePicker() *listPicker { return &themePickerDef }
 
 func themePickerKeys(m *OS, key string) (tea.Cmd, bool) {
 	if m.ThemePickerPair != "" {

@@ -66,6 +66,7 @@ func (m *OS) rebuildPaletteItems() {
 	items = append(items, m.linkForwardPaletteItems()...)
 	items = append(items, m.watchTaskPaletteItems()...)
 	items = append(items, m.PaletteSessionItems...)
+	items = groupPaletteItems(items)
 	items = append(items, m.PaletteKeybindItems...)
 	items = append(items, m.PaletteSettingItems...)
 	m.PaletteItems = items
@@ -132,37 +133,53 @@ func (m *OS) paletteRescroll() {
 	m.paletteRows(filtered, paletteGrouped(m.paletteList.Query.String()) && !m.fileSearch, visible)
 }
 
-func palettePicker() *listPicker {
-	return &listPicker{
-		kind:  "palette",
-		state: func(m *OS) *listnav.State { return &m.paletteList },
-		count: func(m *OS) int { return len(m.filteredPaletteItems()) },
-		visible: func(m *OS) int {
-			_, visible, _ := m.paletteLayout(nil)
-			return visible
-		},
-		page:     func(m *OS) int { return m.PalettePageRows() },
-		rescroll: func(m *OS) { m.paletteRescroll() },
-		keys: func(m *OS, key string) (tea.Cmd, bool) {
-			if m.prompt.req != nil {
-				return m.promptKey(key)
+func (m *OS) paletteRowCount() int {
+	if m.prompt.req == nil && !m.fileSearch && m.paletteList.Query.String() == "" {
+		items := m.allPaletteItems()
+		n := 0
+		for i := range items {
+			if !items[i].Setting && !items[i].Keybind {
+				n++
 			}
-			if key == PaletteRebindKey {
-				m.RebindPaletteSelection()
-				return nil, true
-			}
-			return nil, false
-		},
-		accept: func(m *OS) tea.Cmd { return m.ActivateCommandPalette() },
-		close: func(m *OS) tea.Cmd {
-			if m.prompt.req != nil {
-				return m.promptCancel()
-			}
-			m.CloseCommandPalette()
-			return nil
-		},
-		clearKey: true,
+		}
+		return n
 	}
+	return len(m.filteredPaletteItems())
+}
+
+var palettePickerDef = listPicker{
+	kind:  "palette",
+	state: func(m *OS) *listnav.State { return &m.paletteList },
+	count: func(m *OS) int { return m.paletteRowCount() },
+	visible: func(m *OS) int {
+		_, visible, _ := m.paletteLayout(nil)
+		return visible
+	},
+	page:     func(m *OS) int { return m.PalettePageRows() },
+	rescroll: func(m *OS) { m.paletteRescroll() },
+	keys: func(m *OS, key string) (tea.Cmd, bool) {
+		if m.prompt.req != nil {
+			return m.promptKey(key)
+		}
+		if key == PaletteRebindKey {
+			m.RebindPaletteSelection()
+			return nil, true
+		}
+		return nil, false
+	},
+	accept: func(m *OS) tea.Cmd { return m.ActivateCommandPalette() },
+	close: func(m *OS) tea.Cmd {
+		if m.prompt.req != nil {
+			return m.promptCancel()
+		}
+		m.CloseCommandPalette()
+		return nil
+	},
+	clearKey: true,
+}
+
+func palettePicker() *listPicker {
+	return &palettePickerDef
 }
 
 // PalettePageRows is how many rows a page key moves the palette by.

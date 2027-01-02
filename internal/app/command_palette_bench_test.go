@@ -204,3 +204,15 @@ func TestOpenCommandPaletteLazySettingsParity(t *testing.T) {
 		t.Fatal("in-place UserConfig.Hosts edit was not visible after reopening palette")
 	}
 }
+
+func TestGroupPaletteItemsDoesNotAliasInput(t *testing.T) {
+	src := []CommandPaletteItem{{Name: "open", Category: "Window"}}
+	got := groupPaletteItems(src)
+	if len(got) != 1 || got[0].Name != "open" {
+		t.Fatalf("got %+v, want [open]", got)
+	}
+	got[0].Name = "edit"
+	if src[0].Name != "open" {
+		t.Fatalf("mutating grouped output mutated source: got %q, want open", src[0].Name)
+	}
+}

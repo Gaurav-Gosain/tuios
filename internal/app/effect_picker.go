@@ -168,25 +168,25 @@ func (m *OS) effectPickerPreview() tea.Cmd {
 	return m.effectPreviewTick()
 }
 
-func effectPicker() *listPicker {
-	return &listPicker{
-		kind:  "effectpicker",
-		state: func(m *OS) *listnav.State { return &m.effectList },
-		count: func(m *OS) int { return len(m.effectPickerItems()) },
-		visible: func(m *OS) int {
-			visible := m.livePickerRows(m.effectPickerPanel())
-			return visible
-		},
-		accept:     func(m *OS) tea.Cmd { return m.EffectPickerApplySelection() },
-		moved:      func(m *OS) tea.Cmd { return m.effectPickerPreview() },
-		refiltered: func(m *OS) tea.Cmd { return m.effectPickerPreview() },
-		close: func(m *OS) tea.Cmd {
-			m.CancelEffectPicker()
-			return nil
-		},
-		clearKey: true,
-	}
+var effectPickerDef = listPicker{
+	kind:  "effectpicker",
+	state: func(m *OS) *listnav.State { return &m.effectList },
+	count: func(m *OS) int { return len(m.effectPickerItems()) },
+	visible: func(m *OS) int {
+		visible := m.livePickerRows(m.effectPickerPanel())
+		return visible
+	},
+	accept:     func(m *OS) tea.Cmd { return m.EffectPickerApplySelection() },
+	moved:      func(m *OS) tea.Cmd { return m.effectPickerPreview() },
+	refiltered: func(m *OS) tea.Cmd { return m.effectPickerPreview() },
+	close: func(m *OS) tea.Cmd {
+		m.CancelEffectPicker()
+		return nil
+	},
+	clearKey: true,
 }
+
+func effectPicker() *listPicker { return &effectPickerDef }
 
 // CloseEffectPicker hides the picker and takes the animation off the screen.
 func (m *OS) CloseEffectPicker() {

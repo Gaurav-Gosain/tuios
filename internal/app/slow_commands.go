@@ -134,8 +134,10 @@ func (m *OS) slowCmdsAccept() tea.Cmd {
 
 func slowCmdsVisible(n int) int { return min(max(n, 5), 10) }
 
-func slowCmdsPicker() *listPicker {
-	return &listPicker{
+var slowCmdsPickerDef listPicker
+
+func init() {
+	slowCmdsPickerDef = listPicker{
 		kind:    overlayKindSlowCmds,
 		state:   func(m *OS) *listnav.State { return &m.slowCmds.list },
 		count:   func(m *OS) int { return len(m.slowCmdsRows()) },
@@ -155,6 +157,8 @@ func slowCmdsPicker() *listPicker {
 		clearKey: true,
 	}
 }
+
+func slowCmdsPicker() *listPicker { return &slowCmdsPickerDef }
 
 func slowCmdStatus(r session.SlowCommand) string {
 	switch {

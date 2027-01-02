@@ -170,8 +170,10 @@ func gotoNewSessionName(query string) (string, bool) {
 	return q, true
 }
 
-func gotoPicker() *listPicker {
-	return &listPicker{
+var gotoPickerDef listPicker
+
+func init() {
+	gotoPickerDef = listPicker{
 		kind:    "goto",
 		state:   func(m *OS) *listnav.State { return &m.gotoPicker.list },
 		count:   func(m *OS) int { return len(m.gotoFiltered()) },
@@ -188,6 +190,8 @@ func gotoPicker() *listPicker {
 		clearKey: true,
 	}
 }
+
+func gotoPicker() *listPicker { return &gotoPickerDef }
 
 func gotoPickerKeys(m *OS, key string) (tea.Cmd, bool) {
 	g := &m.gotoPicker

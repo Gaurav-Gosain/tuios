@@ -107,10 +107,14 @@ func (p *listPicker) wheel(m *OS, up bool) tea.Cmd {
 }
 
 func (p *listPicker) hover(m *OS, i int) tea.Cmd {
+	st := p.state(m)
+	if i < 0 || i == st.Cursor {
+		return nil
+	}
 	if p.rest != nil && !p.rest(m, i) {
 		return nil
 	}
-	return p.afterMove(m, p.state(m).Select(i, p.rows(m), p.shown(m)))
+	return p.afterMove(m, st.Select(i, p.rows(m), p.shown(m)))
 }
 
 func (p *listPicker) click(m *OS, i int) tea.Cmd {

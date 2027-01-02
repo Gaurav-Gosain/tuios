@@ -366,8 +366,10 @@ func portsFirst(rows []portRow) int {
 	return 0
 }
 
-func portsPicker() *listPicker {
-	return &listPicker{
+var portsPickerDef listPicker
+
+func init() {
+	portsPickerDef = listPicker{
 		kind:  overlayKindPorts,
 		state: func(m *OS) *listnav.State { return &m.ports.list },
 		count: func(m *OS) int { return len(m.portsRows()) },
@@ -390,6 +392,8 @@ func portsPicker() *listPicker {
 		clearKey: true,
 	}
 }
+
+func portsPicker() *listPicker { return &portsPickerDef }
 
 func (m *OS) portsHint() string {
 	if add, ok := m.portSpec(m.ports.list.Query.String()); ok {

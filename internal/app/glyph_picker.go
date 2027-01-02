@@ -162,22 +162,22 @@ func (m *OS) glyphPickerPreview() tea.Cmd {
 // GlyphPickerMove moves the selection by delta and previews the new row.
 func (m *OS) GlyphPickerMove(delta int) { glyphPicker().move(m, delta) }
 
-func glyphPicker() *listPicker {
-	return &listPicker{
-		kind:  "glyphpicker",
-		state: func(m *OS) *listnav.State { return &m.glyphList },
-		count: func(m *OS) int { return len(m.glyphPickerItems()) },
-		visible: func(m *OS) int {
-			visible := m.livePickerRows(m.glyphPickerPanel())
-			return visible
-		},
-		accept:     func(m *OS) tea.Cmd { return m.GlyphPickerApplySelection() },
-		moved:      func(m *OS) tea.Cmd { return m.glyphPickerPreview() },
-		refiltered: func(m *OS) tea.Cmd { return m.glyphPickerPreview() },
-		close:      func(m *OS) tea.Cmd { return m.CancelGlyphPicker() },
-		clearKey:   true,
-	}
+var glyphPickerDef = listPicker{
+	kind:  "glyphpicker",
+	state: func(m *OS) *listnav.State { return &m.glyphList },
+	count: func(m *OS) int { return len(m.glyphPickerItems()) },
+	visible: func(m *OS) int {
+		visible := m.livePickerRows(m.glyphPickerPanel())
+		return visible
+	},
+	accept:     func(m *OS) tea.Cmd { return m.GlyphPickerApplySelection() },
+	moved:      func(m *OS) tea.Cmd { return m.glyphPickerPreview() },
+	refiltered: func(m *OS) tea.Cmd { return m.glyphPickerPreview() },
+	close:      func(m *OS) tea.Cmd { return m.CancelGlyphPicker() },
+	clearKey:   true,
 }
+
+func glyphPicker() *listPicker { return &glyphPickerDef }
 
 // GlyphPickerApplySelection commits the selected set, persists it, and closes.
 func (m *OS) GlyphPickerApplySelection() tea.Cmd {

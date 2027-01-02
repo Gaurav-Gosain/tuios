@@ -297,35 +297,35 @@ func (m *OS) locateRerun() tea.Cmd {
 	return m.RunLocate(l.title, l.cwd)
 }
 
-func locatePicker() *listPicker {
-	return &listPicker{
-		kind:  overlayKindLocate,
-		state: func(m *OS) *listnav.State { return &m.locate.list },
-		count: func(m *OS) int { return len(m.locateFiltered()) },
-		visible: func(m *OS) int {
-			_, rows, _ := m.listOverlayLayout(m.locateOverlay())
-			return rows
-		},
-		keys: func(m *OS, key string) (tea.Cmd, bool) {
-			switch key {
-			case "ctrl+c":
-				m.CloseLocate()
-				return nil, true
-			case "ctrl+r":
-				return m.locateRerun(), true
-			}
-			return nil, false
-		},
-		accept:     func(m *OS) tea.Cmd { return m.LocateAccept() },
-		moved:      func(m *OS) tea.Cmd { return m.locatePreviewCmd() },
-		refiltered: func(m *OS) tea.Cmd { return m.locatePreviewCmd() },
-		close: func(m *OS) tea.Cmd {
+var locatePickerDef = listPicker{
+	kind:  overlayKindLocate,
+	state: func(m *OS) *listnav.State { return &m.locate.list },
+	count: func(m *OS) int { return len(m.locateFiltered()) },
+	visible: func(m *OS) int {
+		_, rows, _ := m.listOverlayLayout(m.locateOverlay())
+		return rows
+	},
+	keys: func(m *OS, key string) (tea.Cmd, bool) {
+		switch key {
+		case "ctrl+c":
 			m.CloseLocate()
-			return nil
-		},
-		clearKey: true,
-	}
+			return nil, true
+		case "ctrl+r":
+			return m.locateRerun(), true
+		}
+		return nil, false
+	},
+	accept:     func(m *OS) tea.Cmd { return m.LocateAccept() },
+	moved:      func(m *OS) tea.Cmd { return m.locatePreviewCmd() },
+	refiltered: func(m *OS) tea.Cmd { return m.locatePreviewCmd() },
+	close: func(m *OS) tea.Cmd {
+		m.CloseLocate()
+		return nil
+	},
+	clearKey: true,
 }
+
+func locatePicker() *listPicker { return &locatePickerDef }
 
 func (m *OS) locatePreviewCmd() tea.Cmd {
 	row, ok := m.locateCurrent()

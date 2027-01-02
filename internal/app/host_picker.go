@@ -339,8 +339,10 @@ func (m *OS) hostPickerRows() []HostPickerItem {
 	return FilterHostPickerItems(m.HostPickerItems, m.hostList.Query.String())
 }
 
-func hostPicker() *listPicker {
-	return &listPicker{
+var hostPickerDef listPicker
+
+func init() {
+	hostPickerDef = listPicker{
 		kind:  "hostpicker",
 		state: func(m *OS) *listnav.State { return &m.hostList },
 		count: func(m *OS) int { return len(m.hostPickerRows()) },
@@ -364,6 +366,8 @@ func hostPicker() *listPicker {
 		clearKey: true,
 	}
 }
+
+func hostPicker() *listPicker { return &hostPickerDef }
 
 // GlobalSessionName is the session that holds panes from more than one
 // machine.

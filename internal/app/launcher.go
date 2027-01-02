@@ -185,8 +185,10 @@ func (m *OS) LauncherPageRows() int {
 	return max(visible, 1)
 }
 
-func launcherPicker() *listPicker {
-	return &listPicker{
+var launcherPickerDef listPicker
+
+func init() {
+	launcherPickerDef = listPicker{
 		kind:  "launcher",
 		state: func(m *OS) *listnav.State { return &m.launcherList },
 		count: func(m *OS) int { return len(m.filteredLauncherItems()) },
@@ -211,6 +213,8 @@ func launcherPicker() *listPicker {
 		clearKey: true,
 	}
 }
+
+func launcherPicker() *listPicker { return &launcherPickerDef }
 
 func (m *OS) launcherSelection(idx int) (applist.Entry, bool) {
 	filtered := m.filteredLauncherItems()
