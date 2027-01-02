@@ -110,9 +110,12 @@ type wrapper struct {
 	w     int
 	mode  wrapMode
 	lines []line
+	first int
+	at    int
 }
 
 func (p *wrapper) row(spans []span, ended bool) {
+	p.first, p.at = 0, 0
 	switch {
 	case !plainASCII(spans):
 		p.atoms(atomize(spans), spans, ended)
@@ -128,9 +131,22 @@ func (p *wrapper) trims() bool {
 }
 
 func (p *wrapper) add(spans []span, from, to int) {
-	var l line
-	at := 0
-	for _, s := range spans {
+	for p.first < len(spans) && p.at+len(spans[p.first].text) <= from {
+		p.at += len(spans[p.first].text)
+		p.first++
+	}
+	last, at := p.first, p.at
+	for last < len(spans) && at < to {
+		at += len(spans[last].text)
+		last++
+	}
+	if from >= to || last == p.first {
+		p.lines = append(p.lines, nil)
+		return
+	}
+	l := make(line, 0, last-p.first)
+	at = p.at
+	for _, s := range spans[p.first:last] {
 		lo, hi := max(from-at, 0), min(to-at, len(s.text))
 		if lo < hi {
 			l = append(l, span{text: s.text[lo:hi], st: s.st})
@@ -142,18 +158,20 @@ func (p *wrapper) add(spans []span, from, to int) {
 
 func (p *wrapper) bytes(spans []span, ended bool) {
 	i, start, end, space := 0, 0, 0, -1
+	next := 0
 	for si, s := range spans {
+		next += len(s.text)
 		for k := range len(s.text) {
 			blank := s.text[k] == ' '
 			if p.mode != wrapNone && p.w > 0 && end-start >= p.w {
 				switch {
 				case blank:
-					p.add(spans, start, trimEnd(spans, si, start, end))
+					p.add(spans, start, trimEnd(spans[:si+1], next, start, end))
 					i++
 					start, end, space = i, i, -1
 					continue
 				case p.mode == wrapWord && space >= 0:
-					p.add(spans, start, trimEnd(spans, si, start, space))
+					p.add(spans, start, trimEnd(spans[:si+1], next, start, space))
 					start, space = space+1, -1
 				case end > start:
 					p.add(spans, start, end)
@@ -176,9 +194,8 @@ func (p *wrapper) bytes(spans []span, ended bool) {
 	}
 }
 
-func trimEnd(spans []span, last, start, end int) int {
-	at := spansLen(spans[:last+1])
-	for i := last; i >= 0; i-- {
+func trimEnd(spans []span, at, start, end int) int {
+	for i := len(spans) - 1; i >= 0 && end > start; i-- {
 		at -= len(spans[i].text)
 		for end > start && end > at {
 			if spans[i].text[end-at-1] != ' ' {

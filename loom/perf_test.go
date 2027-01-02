@@ -203,3 +203,18 @@ func TestMotionBudget(t *testing.T) {
 		t.Errorf("an idle Render allocates %.0f times, %.0f with no motion", n, idle)
 	}
 }
+
+// BenchmarkWrapManyStyles wraps one text that changes its style at each word.
+// Four times the text must cost about four times the work.
+func BenchmarkWrapManyStyles(b *testing.B) {
+	for _, n := range []int{350, 1400} {
+		b.Run(fmt.Sprint(n), func(b *testing.B) {
+			s := mustSurface(b, `<tml version="1"><text>`+strings.Repeat(`<b>word </b>word `, n)+`</text></tml>`)
+			i := 0
+			for b.Loop() {
+				i++
+				s.Render(19+i%2, 24)
+			}
+		})
+	}
+}
