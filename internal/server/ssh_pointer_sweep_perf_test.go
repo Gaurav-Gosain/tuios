@@ -6,7 +6,6 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"net"
 	"os"
 	"path/filepath"
 	"sync/atomic"
@@ -33,13 +32,13 @@ func TestPerfSSHPointerSweep(t *testing.T) {
 		t.Skip("set TUIOS_PERF=1 to measure the pointer sweep over SSH")
 	}
 
-	port := freePort(t)
+	listener, addr := openListener(t)
 	hostKey := filepath.Join(t.TempDir(), "test_host_key")
 	ctx, cancel := context.WithCancel(context.Background())
 	serveErr := make(chan error, 1)
 	go func() {
 		serveErr <- StartSSHServer(ctx, &SSHServerConfig{
-			Host: "127.0.0.1", Port: port, KeyPath: hostKey, Ephemeral: true, Version: "test",
+			listener: listener, Host: "127.0.0.1", KeyPath: hostKey, Ephemeral: true, Version: "test",
 			NoAuth: true,
 		})
 	}()
@@ -52,7 +51,6 @@ func TestPerfSSHPointerSweep(t *testing.T) {
 	})
 
 	clientCfg := &gossh.ClientConfig{User: "tester", HostKeyCallback: gossh.InsecureIgnoreHostKey(), Timeout: 2 * time.Second}
-	addr := net.JoinHostPort("127.0.0.1", port)
 	var client *gossh.Client
 	deadline := time.Now().Add(5 * time.Second)
 	for {

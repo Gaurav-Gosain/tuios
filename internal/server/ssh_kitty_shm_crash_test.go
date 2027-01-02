@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/base64"
 	"fmt"
-	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -100,14 +99,14 @@ func TestSSHKittyShmDoesNotKillSession(t *testing.T) {
 		}
 	}
 
-	port := freePort(t)
+	listener, addr := openListener(t)
 	hostKey := filepath.Join(t.TempDir(), "test_host_key")
 	ctx, cancel := context.WithCancel(context.Background())
 	serveErr := make(chan error, 1)
 	go func() {
 		serveErr <- StartSSHServer(ctx, &SSHServerConfig{
+			listener:  listener,
 			Host:      "127.0.0.1",
-			Port:      port,
 			KeyPath:   hostKey,
 			Ephemeral: true,
 			Version:   "test",
@@ -122,7 +121,6 @@ func TestSSHKittyShmDoesNotKillSession(t *testing.T) {
 		}
 	})
 
-	addr := net.JoinHostPort("127.0.0.1", port)
 	const numSessions = 8
 	var wg sync.WaitGroup
 	errs := make([]error, numSessions)

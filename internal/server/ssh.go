@@ -33,6 +33,7 @@ import (
 // SSHServerConfig holds configuration for the SSH server.
 type SSHServerConfig struct {
 	imageSymbols string
+	listener     net.Listener
 
 	Host           string
 	Port           string
@@ -152,7 +153,11 @@ func StartSSHServer(ctx context.Context, cfg *SSHServerConfig) error {
 			mode = "ephemeral"
 		}
 		log.Printf("Starting SSH server on %s (mode: %s)", server.Addr, mode)
-		if err := server.ListenAndServe(); err != nil {
+		serve := server.ListenAndServe
+		if cfg.listener != nil {
+			serve = func() error { return server.Serve(cfg.listener) }
+		}
+		if err := serve(); err != nil {
 			log.Printf("SSH server error: %v", err)
 		}
 	}()

@@ -271,13 +271,13 @@ func TestStartSSHServerRefusesABindWithNoKeys(t *testing.T) {
 
 func startAuthenticatedServer(t *testing.T, keysFile string) string {
 	t.Helper()
-	port := freePort(t)
+	listener, addr := openListener(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	serveErr := make(chan error, 1)
 	go func() {
 		serveErr <- StartSSHServer(ctx, &SSHServerConfig{
+			listener:           listener,
 			Host:               "127.0.0.1",
-			Port:               port,
 			KeyPath:            filepath.Join(t.TempDir(), "host_key"),
 			AuthorizedKeysPath: keysFile,
 			NoAuth:             keysFile == "",
@@ -293,20 +293,7 @@ func startAuthenticatedServer(t *testing.T, keysFile string) string {
 			t.Log("server did not shut down within timeout")
 		}
 	})
-
-	addr := net.JoinHostPort("127.0.0.1", port)
-	deadline := time.Now().Add(10 * time.Second)
-	for {
-		conn, err := net.DialTimeout("tcp", addr, time.Second)
-		if err == nil {
-			_ = conn.Close()
-			return addr
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("SSH server never started listening: %v", err)
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
+	return addr
 }
 
 func dialSSH(addr string, auth []gossh.AuthMethod) (*gossh.Client, error) {

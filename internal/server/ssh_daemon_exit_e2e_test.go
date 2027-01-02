@@ -3,7 +3,6 @@ package server
 import (
 	"context"
 	"io"
-	"net"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -42,13 +41,13 @@ func startSSHExitRun(t *testing.T, name string) *sshExitRun {
 	}
 	t.Cleanup(d.Stop)
 
-	port := freePort(t)
+	listener, addr := openListener(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	serveErr := make(chan error, 1)
 	go func() {
 		serveErr <- StartSSHServer(ctx, &SSHServerConfig{
+			listener:       listener,
 			Host:           "127.0.0.1",
-			Port:           port,
 			KeyPath:        filepath.Join(t.TempDir(), "host_key"),
 			DefaultSession: name,
 			Version:        "test",
@@ -69,7 +68,6 @@ func startSSHExitRun(t *testing.T, name string) *sshExitRun {
 		HostKeyCallback: gossh.InsecureIgnoreHostKey(),
 		Timeout:         2 * time.Second,
 	}
-	addr := net.JoinHostPort("127.0.0.1", port)
 	var client *gossh.Client
 	deadline := time.Now().Add(10 * time.Second)
 	for {
