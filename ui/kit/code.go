@@ -252,6 +252,15 @@ func (c *Code) Height(w int) int {
 	return len(c.rows) + c.header()
 }
 
+// SourceLine returns the one-based line for a body row after Height or Draw.
+// Rows start at zero. A row outside the body has no line.
+func (c *Code) SourceLine(row int) int {
+	if row < 0 || row >= len(c.rows) {
+		return 0
+	}
+	return c.rows[row].line + 1
+}
+
 // Size is the cells the block takes inside at most w by h cells.
 func (c *Code) Size(f *ui.Frame, w, h int) (cw, ch int) {
 	c.prepare()

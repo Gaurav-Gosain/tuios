@@ -8,7 +8,7 @@ import (
 	"tuios.dev/ui/token"
 )
 
-func (v *rexInbox) colorReply(data []byte) bool {
+func (v *rexBlockView) colorReply(data []byte) bool {
 	if len(data) < 3 || data[0] != 27 {
 		return false
 	}
@@ -33,14 +33,14 @@ func (v *rexInbox) colorReply(data []byte) bool {
 	return false
 }
 
-func (v *rexInbox) fit() {
+func (v *rexBlockView) fit() {
 	t, _ := token.Derive(token.Seeds{Ground: v.colors[1], Ink: v.colors[0], Accent: v.colors[2]})
 	v.theme = *t.Fit(token.TrueColor)
 }
 
 func rexColor(c token.RGB) cell.Color { return cell.RGB(c.R, c.G, c.B) }
 
-func (v *rexInbox) styles() {
+func (v *rexBlockView) styles() {
 	fg, bg, accent := v.colors[0], v.colors[1], v.colors[2]
 	if token.Contrast(bg, accent) < 3 {
 		accent = token.Mix(accent, fg, .45)
@@ -67,11 +67,11 @@ func (v *rexInbox) styles() {
 	v.code = tab.Style(cell.Style{Fg: rexColor(token.Mix(accent, fg, .12)), Bg: soft})
 }
 
-func (v *rexInbox) fill(x, y, w, h int, st uint16) {
+func (v *rexBlockView) fill(x, y, w, h int, st uint16) {
 	v.frame.Fill(cell.Rect{X: x, Y: y, W: w, H: h}, st)
 }
 
-func (v *rexInbox) chrome(title, count string, split int) {
+func (v *rexBlockView) chrome(title, count string, split int) {
 	w, h := v.frame.Buf.W, v.frame.Buf.H
 	v.text(2, 1, 6, "tuios", v.accent)
 	v.text(9, 1, w-12-len(count), title, v.bold)

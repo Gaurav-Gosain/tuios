@@ -13,7 +13,7 @@ import (
 	"tuios.dev/ui/hit"
 )
 
-func (v *rexInbox) text(x, y, width int, s string, style uint16) int {
+func (v *rexBlockView) text(x, y, width int, s string, style uint16) int {
 	b := v.frame.Buf
 	if y < 0 || y >= b.H || x >= b.W {
 		return 0
@@ -21,18 +21,18 @@ func (v *rexInbox) text(x, y, width int, s string, style uint16) int {
 	return v.frame.TextCut(x, y, s, style, min(b.W-x, width))
 }
 
-func (v *rexInbox) region(x, y, width, height int, kind hit.Kind, index int) {
+func (v *rexBlockView) region(x, y, width, height int, kind hit.Kind, index int) {
 	v.frame.Hits.Add(hit.Region{Rect: cell.Rect{X: x, Y: y, W: width, H: height}, Kind: kind, Index: index})
 }
 
-func (v *rexInbox) hint(x, y, i int, key, label string) int {
+func (v *rexBlockView) hint(x, y, i int, key, label string) int {
 	w := v.text(x, y, 12, key, v.accent)
 	w += v.text(x+w, y, 13, label, v.dim)
 	v.region(x, y, w, 1, hit.Area, i)
 	return x + w + 2
 }
 
-func (v *rexInbox) draw() {
+func (v *rexBlockView) draw() {
 	if v.stream == nil {
 		return
 	}
@@ -42,7 +42,9 @@ func (v *rexInbox) draw() {
 	w, h := f.Buf.W, f.Buf.H
 	v.styles()
 	if w < 28 || h < 14 {
-		v.text(1, 0, w-1, "Enlarge the Inbox.", v.bold)
+		v.text(1, 0, w-1, "Enlarge the block.", v.bold)
+	} else if v.doc != nil {
+		v.drawDocument(w, h)
 	} else {
 		v.layout(w, h)
 	}
@@ -53,7 +55,7 @@ func (v *rexInbox) draw() {
 	}
 }
 
-func (v *rexInbox) layout(w, h int) {
+func (v *rexBlockView) layout(w, h int) {
 	n := len(v.items)
 	split := 0
 	if w >= 80 && n > 0 {
@@ -144,7 +146,7 @@ func (q *rexQuestion) label() string {
 	return q.name + " · " + q.agent
 }
 
-func (v *rexInbox) list(split, h int) {
+func (v *rexBlockView) list(split, h int) {
 	rows := 4
 	if h < 18 {
 		rows = 3
@@ -217,7 +219,7 @@ func (q *rexQuestion) context() (string, string, string) {
 	return title, before, detail
 }
 
-func (v *rexInbox) snippet(x, y, w int, s string, diff bool) {
+func (v *rexBlockView) snippet(x, y, w int, s string, diff bool) {
 	st := v.panel
 	switch {
 	case diff && strings.HasPrefix(s, "+"):
@@ -253,7 +255,7 @@ func (v *rexInbox) snippet(x, y, w int, s string, diff bool) {
 	}
 }
 
-func (v *rexInbox) detail(x, width, h int) {
+func (v *rexBlockView) detail(x, width, h int) {
 	q := v.items[v.index]
 	age := q.age()
 	v.text(x, 4, width-len(age)-1, q.label(), v.bold)
@@ -340,7 +342,7 @@ func (v *rexInbox) detail(x, width, h int) {
 	}
 }
 
-func (v *rexInbox) buttons(q *rexQuestion, x, y, width int) {
+func (v *rexBlockView) buttons(q *rexQuestion, x, y, width int) {
 	if len(q.answers) == 0 {
 		v.text(x, y, width, "Answer in the original pane.", v.dim)
 		return

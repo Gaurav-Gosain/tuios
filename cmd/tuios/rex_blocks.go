@@ -28,16 +28,18 @@ type rexCaller struct {
 }
 
 type rexMessage struct {
-	Type, Method, Token, Dir, Action string
-	ID, Seq                          int
-	Revision                         int    `json:"api_revision"`
-	Min                              int    `json:"api_min_revision"`
-	Endpoint                         string `json:"data_endpoint"`
-	Block                            string `json:"block_id"`
-	Stream                           int    `json:"stream_id"`
-	Size                             rexclient.Size
-	Caller                           rexCaller
-	Event                            struct {
+	Type, Method, Token, Dir, Action, Flavor string
+	Options                                  rexFileOptions
+	Args                                     struct{ Receipt string }
+	ID, Seq                                  int
+	Revision                                 int    `json:"api_revision"`
+	Min                                      int    `json:"api_min_revision"`
+	Endpoint                                 string `json:"data_endpoint"`
+	Block                                    string `json:"block_id"`
+	Stream                                   int    `json:"stream_id"`
+	Size                                     rexclient.Size
+	Caller                                   rexCaller
+	Event                                    struct {
 		Type    string
 		Payload struct {
 			ID     int
@@ -52,7 +54,7 @@ type rexMessage struct {
 type rexPlugin struct {
 	out                    *os.File
 	socket                 string
-	views                  map[string]*rexInbox
+	views                  map[string]*rexBlockView
 	feed                   chan func()
 	rexItems, panes, items []*rexQuestion
 	sources                *rexSources
@@ -61,7 +63,8 @@ type rexPlugin struct {
 	problem                string
 }
 
-type rexInbox struct {
+type rexBlockView struct {
+	doc                       *rexDocument
 	bold, dim, accent, active uint16
 	*rexPlugin
 	theme                                                          token.Fitted
@@ -87,6 +90,7 @@ var rexMoves = []struct{ method, title, keys string }{
 	{"forward", "Next answer", "right tab"}, {"back", "Previous answer", "left shift+tab"},
 	{"answer", "Send answer", "enter"}, {"refresh", "Refresh Inbox", "r"},
 	{"more", "Scroll down", "pagedown"}, {"less", "Scroll up", "pageup"},
+	{"comment", "Comment on this line", "c"}, {"notes", "Go to the next note", "n"}, {"author", "Choose the plan author", "a"},
 }
 
 func init() {
@@ -114,7 +118,9 @@ func (p *rexPlugin) welcome() error {
 		}
 	}
 	flavor := map[string]any{"name": "inbox", "title": "tuios Inbox", "description": "Read and answer questions from agents.", "ui": []string{"terminal"}, "bound_actions": true}
-	creator := map[string]any{"name": "dev.tuios", "title": "tuios", "description": "Agent questions", "flavors": []map[string]any{flavor}, "api": map[string]any{"methods": methods, "keys": keys}}
+	methods["read_note"] = map[string]any{"description": "Acknowledge a review note."}
+	plan := rexFileFlavor("plan", "Plan", "Read a plan and comment on a line.")
+	creator := map[string]any{"name": "dev.tuios", "title": "tuios", "description": "tuios blocks", "flavors": []map[string]any{flavor, plan}, "api": map[string]any{"methods": methods, "keys": keys}}
 	return p.send(map[string]any{"type": "welcome", "api_revision": 77, "version": version, "creators": []map[string]any{creator}})
 }
 
@@ -126,7 +132,7 @@ func runRexBlocks() error {
 		return errors.New("Open Inbox in Rex.")
 	}
 	input := bufio.NewReader(os.NewFile(uintptr(i), "Rex input"))
-	p := &rexPlugin{out: os.NewFile(uintptr(o), "Rex output"), views: map[string]*rexInbox{}, feed: make(chan func())}
+	p := &rexPlugin{out: os.NewFile(uintptr(o), "Rex output"), views: map[string]*rexBlockView{}, feed: make(chan func())}
 	messages := make(chan rexMessage)
 	go func() {
 		defer close(messages)
@@ -167,8 +173,11 @@ func (p *rexPlugin) handle(m rexMessage) error {
 		p.socket = m.Endpoint
 		return p.welcome()
 	case "block.restore", "block.create":
-		v = &rexInbox{rexPlugin: p, id: m.Block}
+		v = &rexBlockView{rexPlugin: p, id: m.Block}
 		p.views[m.Block] = v
+		if m.Flavor == "plan" {
+			v.openDocument(m)
+		}
 		if m.Type == "block.restore" {
 			s, _ := os.ReadFile(filepath.Join(m.Dir, "selection"))
 			v.selected = string(s)
@@ -188,6 +197,9 @@ func (p *rexPlugin) handle(m rexMessage) error {
 	case "ack":
 		return nil
 	case "block.snapshot":
+		if v != nil && v.doc != nil {
+			return v.snapshot(m)
+		}
 		if v != nil {
 			if err := os.WriteFile(filepath.Join(m.Dir, "selection"), []byte(v.selected), 0600); err != nil {
 				return err
@@ -200,10 +212,16 @@ func (p *rexPlugin) handle(m rexMessage) error {
 			}
 		}
 	case "block.call":
+		if m.Method == "read_note" && v != nil && v.doc != nil {
+			v.ackNote(m.Args.Receipt)
+		}
 		if v != nil && (!strings.HasPrefix(m.Method, "answer") || m.Action == m.Method) {
 			v.move(m.Method, m.Caller)
 		}
 	case "block.close":
+		if v != nil && v.doc != nil {
+			v.closeDocument()
+		}
 		if v != nil && v.stream != nil {
 			_ = v.stream.Close()
 			v.stream = nil
@@ -226,7 +244,7 @@ func (p *rexPlugin) handle(m rexMessage) error {
 	return nil
 }
 
-func (v *rexInbox) open(m rexMessage) error {
+func (v *rexBlockView) open(m rexMessage) error {
 	tokenBytes, err := base64.RawURLEncoding.DecodeString(m.Token)
 	if err != nil {
 		return err
@@ -249,7 +267,7 @@ func (v *rexInbox) open(m rexMessage) error {
 	return nil
 }
 
-func (v *rexInbox) resize(w, h int) {
+func (v *rexBlockView) resize(w, h int) {
 	if v.colors[2] == (token.RGB{}) {
 		v.colors = [3]token.RGB{token.Hex("#e1e4ed"), token.Hex("#191c25"), token.Hex("#93baff")}
 		v.fit()
@@ -259,7 +277,7 @@ func (v *rexInbox) resize(w, h int) {
 	v.draw()
 }
 
-func (v *rexInbox) read(c net.Conn, id int) {
+func (v *rexBlockView) read(c net.Conn, id int) {
 	r := bufio.NewReader(c)
 	var caller rexCaller
 	var head [5]byte
@@ -297,7 +315,7 @@ func (v *rexInbox) read(c net.Conn, id int) {
 	}
 }
 
-func (v *rexInbox) input(kind byte, data []byte, from rexCaller) {
+func (v *rexBlockView) input(kind byte, data []byte, from rexCaller) {
 	switch kind {
 	case 2:
 		if len(data) == 16 {
@@ -331,19 +349,26 @@ func (v *rexInbox) input(kind byte, data []byte, from rexCaller) {
 			}
 			switch r.Kind {
 			case hit.Row:
-				v.selectItem(r.Index)
+				if v.doc != nil {
+					v.doc.Line = r.Index
+					v.scroll = 0
+				} else {
+					v.selectItem(r.Index)
+				}
 				v.draw()
 			case hit.Button:
 				v.choice = r.Index
 				v.move("answer", from)
-			default:
-				v.move(rexMoves[r.Index].method, from)
+			case hit.Area:
+				if r.ID == 0 && r.Index >= 0 && r.Index < len(rexMoves) {
+					v.move(rexMoves[r.Index].method, from)
+				}
 			}
 		}
 	}
 }
 
-func (v *rexInbox) showReceipt(q *rexQuestion, a rexAnswer) {
+func (v *rexBlockView) showReceipt(q *rexQuestion, a rexAnswer) {
 	v.receipt = q
 	v.sent = a.label
 	if a.action == "text" {
@@ -360,7 +385,7 @@ func (v *rexInbox) showReceipt(q *rexQuestion, a rexAnswer) {
 	})
 }
 
-func (v *rexInbox) selectItem(i int) {
+func (v *rexBlockView) selectItem(i int) {
 	v.index = i
 	v.selected = v.items[i].id
 	v.choice = 0
@@ -368,7 +393,11 @@ func (v *rexInbox) selectItem(i int) {
 	v.note = ""
 }
 
-func (v *rexInbox) move(method string, from rexCaller) {
+func (v *rexBlockView) move(method string, from rexCaller) {
+	if v.doc != nil {
+		v.documentMove(method, from)
+		return
+	}
 	if method == "refresh" {
 		v.refresh()
 		return

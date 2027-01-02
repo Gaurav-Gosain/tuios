@@ -67,7 +67,7 @@ func (p *rexPlugin) refresh() {
 	}
 }
 
-func (v *rexInbox) reconcile() {
+func (v *rexBlockView) reconcile() {
 	if len(v.items) == 0 {
 		return
 	}
@@ -105,6 +105,12 @@ func (p *rexSources) publish(items []*rexQuestion, native bool, problem string) 
 		}
 		slices.SortStableFunc(p.items, func(a, b *rexQuestion) int { return a.since.Compare(b.since) })
 		for _, v := range p.views {
+			if v.doc != nil {
+				if v.doc.Agent != "" {
+					v.draw()
+				}
+				continue
+			}
 			v.reconcile()
 			v.draw()
 		}
@@ -442,7 +448,7 @@ func rexPanes() []*rexQuestion {
 	return rows
 }
 
-func (v *rexInbox) ask(from rexCaller) {
+func (v *rexBlockView) ask(from rexCaller) {
 	if v.sending || v.pending != nil || from.Client == "" || v.frame == nil || v.frame.Buf.W < 28 || v.frame.Buf.H < 14 {
 		return
 	}
@@ -461,18 +467,29 @@ func (v *rexInbox) ask(from rexCaller) {
 		prompt["kind"] = "pick"
 		prompt["items"] = []map[string]any{{"id": "send", "title": a.label}}
 	}
-	v.seq++
-	args := map[string]any{"client_id": from.Client, "prompt": prompt}
-	payload := map[string]any{"target": nil, "method": "session.prompt", "args": args, "id": v.seq}
-	msg := map[string]any{"type": "block.action", "block_id": v.id, "seq": v.seq, "action": map[string]any{"type": "api", "payload": payload}}
-	if v.send(msg) == nil {
+	if v.prompt(from, prompt) {
 		v.pending = q
 		v.answer = a
 	}
 }
 
-func (v *rexInbox) confirm(m rexMessage) {
+func (v *rexBlockView) prompt(from rexCaller, prompt map[string]any) bool {
+	if from.Client == "" {
+		return false
+	}
+	v.seq++
+	args := map[string]any{"client_id": from.Client, "prompt": prompt}
+	payload := map[string]any{"target": nil, "method": "session.prompt", "args": args, "id": v.seq}
+	msg := map[string]any{"type": "block.action", "block_id": v.id, "seq": v.seq, "action": map[string]any{"type": "api", "payload": payload}}
+	return v.send(msg) == nil
+}
+
+func (v *rexBlockView) confirm(m rexMessage) {
 	payload := m.Event.Payload
+	if v.doc != nil {
+		v.documentReply(m)
+		return
+	}
 	if v.pending == nil || v.seq != payload.ID {
 		return
 	}
@@ -498,7 +515,7 @@ func (v *rexInbox) confirm(m rexMessage) {
 	v.sendAnswer(q, a)
 }
 
-func (v *rexInbox) sendAnswer(q *rexQuestion, a rexAnswer) {
+func (v *rexBlockView) sendAnswer(q *rexQuestion, a rexAnswer) {
 	v.sending = true
 	v.note = "Sending…"
 	v.draw()

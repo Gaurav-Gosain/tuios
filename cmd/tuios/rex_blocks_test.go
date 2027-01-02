@@ -16,14 +16,14 @@ type rexScreen struct{ net.Conn }
 
 func (rexScreen) Write(p []byte) (int, error) { return len(p), nil }
 
-func testInbox(w, h int) *rexInbox {
+func testInbox(w, h int) *rexBlockView {
 	a := &rexQuestion{id: "one", name: "Index", message: "Rebuild the index?", source: "Rex / Books"}
 	a.options([]string{"approve", "deny"}, nil, nil)
 	b := &rexQuestion{id: "two", name: "Proof", message: "Which cover?", source: "Rex / Books"}
 	b.options([]string{"text"}, nil, nil)
 	a.state, b.state = "blocked", "blocked"
 	p := &rexPlugin{waiting: 2, items: []*rexQuestion{a, b}}
-	v := &rexInbox{rexPlugin: p, stream: rexScreen{}}
+	v := &rexBlockView{rexPlugin: p, stream: rexScreen{}}
 	v.selectItem(0)
 	v.resize(w, h)
 	return v
