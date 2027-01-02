@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/overlay"
 	"tuios.dev/cell"
 	"tuios.dev/cellstr"
 	"tuios.dev/glint"
@@ -397,7 +398,7 @@ func (v *rexBlockView) buttons(q *rexQuestion, x, y, width int) {
 		if i == v.choice {
 			style = v.active
 		}
-		key := "↵"
+		key := overlay.EnterGlyph
 		if i < 9 {
 			key = strconv.Itoa(i + 1)
 		}
