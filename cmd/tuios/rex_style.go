@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"tuios.dev/cell"
+	"tuios.dev/cellstr"
 	"tuios.dev/ui/token"
 )
 
@@ -74,8 +75,8 @@ func (v *rexBlockView) fill(x, y, w, h int, st uint16) {
 func (v *rexBlockView) chrome(title, count string, split int) {
 	w, h := v.frame.Buf.W, v.frame.Buf.H
 	v.text(2, 1, 6, "tuios", v.accent)
-	v.text(9, 1, w-12-len(count), title, v.bold)
-	v.text(w-2-len(count), 1, len(count), count, v.dim)
+	v.text(9, 1, w-12-cellstr.Width(count), title, v.bold)
+	v.text(w-2-cellstr.Width(count), 1, cellstr.Width(count), count, v.dim)
 	rule := strings.Repeat("─", w-4)
 	v.text(2, 2, w-4, rule, v.line)
 	v.text(2, h-3, w-4, rule, v.line)

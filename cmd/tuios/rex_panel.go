@@ -53,6 +53,9 @@ func (v *rexBlockView) runPanel(read func() func()) {
 			case <-d.reload:
 			}
 			apply := read()
+			if apply == nil {
+				return
+			}
 			select {
 			case <-d.stop:
 				return

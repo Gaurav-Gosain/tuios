@@ -18,6 +18,7 @@ import (
 
 type rexAnswer struct{ label, action, value, keys string }
 type rexQuestion struct {
+	remote                                  bool
 	id, name, source, kind, message, detail string
 	agent, state, folder, branch            string
 	since                                   time.Time
@@ -233,7 +234,7 @@ func appendRexQuestions(rows []*rexQuestion, c *rexclient.Control, reg *harness.
 		if name != "" && name != r.Title && name != agent {
 			source += " / " + name
 		}
-		q := &rexQuestion{id: b.BlockID + "/" + r.ID, name: cmp.Or(r.Title, name, agent), agent: agent, kind: r.Kind, source: source, message: cmp.Or(r.Msg, r.State), rx: c, block: b, record: r, state: r.State, since: r.UpdatedAt}
+		q := &rexQuestion{remote: host != "", id: b.BlockID + "/" + r.ID, name: cmp.Or(r.Title, name, agent), agent: agent, kind: r.Kind, source: source, message: cmp.Or(r.Msg, r.State), rx: c, block: b, record: r, state: r.State, since: r.UpdatedAt}
 		if r.State == "blocked" {
 			fg, screen, ok := q.readScreen()
 			q.folder = fg.Cwd

@@ -296,8 +296,15 @@ func (v *rexBlockView) detail(x, width, h int) {
 				indent = s[:min(len(s)-len(rest), width-6)]
 				s = s[len(indent):]
 			}
+			first := indent
+			if title == "Command" && (strings.HasPrefix(s, "$ ") || strings.HasPrefix(s, "❯ ")) {
+				first += s[:strings.IndexByte(s, ' ')+1]
+				s = s[strings.IndexByte(s, ' ')+1:]
+				indent += "  "
+			}
 			for _, part := range cellstr.Wrap(s, width-4-len(indent), cellstr.WrapOptions{}) {
-				lines = append(lines, indent+part)
+				lines = append(lines, first+part)
+				first = indent
 			}
 		}
 	}

@@ -349,36 +349,40 @@ func (c *rexComment) deliver(block string, opts rexFileOptions, q *rexQuestion) 
 		}
 		c.Queued = res.Queued
 	} else {
-		if q == nil || q.rx == nil {
-			return false
-		}
-		if _, _, ok := q.readScreen(); !ok {
-			return false
-		}
-		recs, err := q.rx.ProgramStatus(q.block, 0)
-		if err != nil {
-			return false
-		}
-		found := false
-		for _, r := range recs {
-			if r.State == "blocked" {
-				return false
-			}
-			if r.Owner == q.record.Owner && r.ID == q.record.ID && r.App == q.record.App {
-				found = true
-			}
-		}
-		if !found {
-			return false
-		}
 		text := review.Compose(review.Message{From: "Rex", SenderBy: review.ByShell, Notes: []review.Note{*n}}) + "\n" + ack
-		_, err = q.rx.BlockCall(q.block, "com.superlogical.terminal.input", map[string]any{"parts": []map[string]any{{"paste": text}, {"key": "enter"}}})
-		if err != nil {
+		if !q.sendText(text) {
 			return false
 		}
 	}
 	n.SentAt = time.Now().UnixNano()
 	return true
+}
+
+func (q *rexQuestion) sendText(text string) bool {
+	if q == nil || q.rx == nil {
+		return false
+	}
+	if _, _, ok := q.readScreen(); !ok {
+		return false
+	}
+	recs, err := q.rx.ProgramStatus(q.block, 0)
+	if err != nil {
+		return false
+	}
+	found := false
+	for _, r := range recs {
+		if r.State == "blocked" {
+			return false
+		}
+		if r.Owner == q.record.Owner && r.ID == q.record.ID && r.App == q.record.App {
+			found = true
+		}
+	}
+	if !found {
+		return false
+	}
+	_, err = q.rx.BlockCall(q.block, "com.superlogical.terminal.input", map[string]any{"parts": []map[string]any{{"paste": text}, {"key": "enter"}}})
+	return err == nil
 }
 
 func (v *rexBlockView) ackNote(receipt string) {

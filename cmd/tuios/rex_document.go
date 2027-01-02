@@ -18,6 +18,7 @@ type rexDocument struct {
 	rexFileOptions
 	Line     int
 	Notes    []rexComment
+	Assigned map[string]rexAssignment
 	source   []byte
 	lines    []string
 	blocks   []rexSection
@@ -145,6 +146,8 @@ func (v *rexBlockView) watchDocument(d *rexDocument) {
 			d.source = raw
 			if d.tml != nil {
 				d.tml.reset()
+			} else if list, ok := d.panel.(*rexIdeas); ok {
+				list.load(d)
 			} else if problem == "" {
 				d.loadPlan(strings.TrimSuffix(plainText(string(raw)), "\n"))
 			}
