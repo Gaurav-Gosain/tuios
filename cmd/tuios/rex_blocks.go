@@ -379,6 +379,10 @@ func (v *rexBlockView) input(kind byte, data []byte, from rexCaller) {
 					}
 					v.note = ""
 					v.doc.Line = r.Index
+					if t, ok := v.doc.panel.(*rexTurns); ok {
+						t.diff = nil
+						v.doc.request()
+					}
 					v.scroll = 0
 				} else {
 					v.selectItem(r.Index)
