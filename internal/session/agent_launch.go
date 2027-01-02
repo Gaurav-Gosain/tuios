@@ -446,6 +446,10 @@ func (d *Daemon) typePromptWhile(sess *Session, windowID string, pastes []string
 }
 
 func (d *Daemon) typePromptGuarded(sess *Session, windowID string, pastes []string, submitted func(), use inputUse, claim *noticeClaim, x *paneExpect, promptID string, old *legacyPaste) (string, string, int64, *promptGate) {
+	return d.typeCheckedPrompt(sess, windowID, pastes, submitted, use, claim, x, promptID, old, nil)
+}
+
+func (d *Daemon) typeCheckedPrompt(sess *Session, windowID string, pastes []string, submitted func(), use inputUse, claim *noticeClaim, x *paneExpect, promptID string, old *legacyPaste, verify func() bool) (string, string, int64, *promptGate) {
 	why, proof := d.agentInput(sess, windowID, use)
 	if why != "" {
 		return PromptNotSent, why, 0, nil
@@ -473,6 +477,9 @@ func (d *Daemon) typePromptGuarded(sess *Session, windowID string, pastes []stri
 			return verr
 		}
 		before = d.beforePaste(sess, windowID, use, proof)
+		if before == "" && verify != nil && !verify() {
+			before = mailHeldGone
+		}
 		if before == "" && old != nil {
 			before = old.begin(d, sess, proof, bracket, strings.Join(pastes, ""))
 		}
@@ -493,7 +500,13 @@ func (d *Daemon) typePromptGuarded(sess *Session, windowID string, pastes []stri
 			}
 			gate.confirm = func() bool { return d.legacyTaken(windowID, promptID) }
 		} else if promptID != "" {
-			d.markPrompt(sess, windowID, promptID, strings.Join(pastes, ""))
+			file := d.markPrompt(sess, windowID, promptID, strings.Join(pastes, ""))
+			if verify == nil && use == inputQueued && proof.protocol == "" && proof.harness == "codex" && file != nil && len(pastes) == 1 {
+				w, _, ok := currentAgentTurn(sess, windowID)
+				if pid, front := d.agentInFront(sess, w); ok && front && pid > 0 {
+					gate.codex = &codexSubmission{pid: pid, file: file, keyAt: proof.keyAt, conv: proof.conv, seq: pty.typedSeq.Load() + 1, changed: pty.watchVT()}
+				}
+			}
 		}
 		held = d.mailProofLost(sess, windowID, proof)
 		if verr := d.expectSubmit(sess, windowID, x); verr != nil && held == "" {
@@ -542,11 +555,14 @@ func (d *Daemon) typePromptGuarded(sess *Session, windowID string, pastes []stri
 	}
 	taken, gone := d.waitPromptTaken(sess, pty, gate, stall)
 	retries := 1
-	if proof.harness == "codex" && (use == inputQueued || use == inputLaunch) {
+	if proof.harness == "codex" && (use == inputQueued || use == inputLaunch) && verify == nil {
 		retries = 2
-		if !taken && !gone && len(pastes) == 1 && proof.protocol == "" && pty.ownsText() && !d.ownTextInBox(sess, windowID) {
+		if gate.codex == nil && !taken && !gone && len(pastes) == 1 && proof.protocol == "" && pty.ownsText() && !d.ownTextInBox(sess, windowID) {
 			taken, gone = d.waitPromptTaken(sess, pty, gate, min(stall, time.Second))
 		}
+	}
+	if verify != nil {
+		retries = 0
 	}
 	for range retries {
 		if taken || gone || len(pastes) != 1 || proof.protocol != "" || !d.ownTextInBox(sess, windowID) {

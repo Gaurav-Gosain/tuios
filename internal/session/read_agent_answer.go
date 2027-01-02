@@ -48,12 +48,14 @@ const (
 // typed into the pane, while the pane shows the same prompt: the agent has not
 // said yet if it took that answer.
 type ReadAgentPrompt struct {
-	ID     string `json:"id"`
-	Status string `json:"status"`
-	Taken  bool   `json:"taken"`
-	Proof  string `json:"proof,omitempty"`
-	SentAt int64  `json:"sent_at,omitempty"`
-	Final  bool   `json:"final"`
+	ID        string `json:"id"`
+	Status    string `json:"status"`
+	Taken     bool   `json:"taken"`
+	Proof     string `json:"proof,omitempty"`
+	SentAt    int64  `json:"sent_at,omitempty"`
+	Final     bool   `json:"final"`
+	Position  int    `json:"position,omitempty"`
+	BlockedBy string `json:"blocked_by,omitempty"`
 }
 
 func noPromptError(id, session string) *verbError {
@@ -126,21 +128,29 @@ func (d *Daemon) readAnswer(cs *connState, session, window, id, wait string, tim
 }
 
 func (q *agentQueues) entryOf(window, id string) (state, waits string) {
+	state, waits, _, _ = q.entryStatus(window, id)
+	return
+}
+
+func (q *agentQueues) entryStatus(window, id string) (state, waits, blocker string, position int) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	if pq := q.panes[window]; pq != nil {
-		for _, e := range pq.entries {
+		for i, e := range pq.entries {
 			if e.id == id {
-				return e.state, e.waits
+				if head := pq.entries[0]; head != e && head.state == queueStalled {
+					blocker = head.id
+				}
+				return e.state, e.waits, blocker, i + 1
 			}
 		}
 	}
-	return "", ""
+	return "", "", "", 0
 }
 
 func (d *Daemon) promptAnswer(sess *Session, id, wait string) *ReadAgentResult {
 	first, _ := d.queue.sent.get(id)
-	entry, waits := d.queue.entryOf(first.Window, id)
+	entry, waits, blocker, position := d.queue.entryStatus(first.Window, id)
 	p, ok := d.queue.sent.get(id)
 	if !ok {
 		p = first
@@ -167,11 +177,19 @@ func (d *Daemon) promptAnswer(sess *Session, id, wait string) *ReadAgentResult {
 	stillAsks := asks && !d.answeredJustNow(sess, w)
 	peek := "The agent waits on a prompt. To see it, run tuios peek-prompt " + paneArgs(sess, w.ID)
 	if p.At == 0 {
+		said.Position, said.BlockedBy = position, blocker
 		switch {
 		case p.Dropped != "":
 			return is(PromptAnswerGone, true, "The text was not typed, and it left the queue: "+p.Dropped+".")
 		case entry == "":
 			return is(PromptAnswerGone, true, "The text was not typed, and it left the queue. Someone dropped it, or the agent left the pane.")
+		case blocker != "":
+			args := paneArgs(sess, w.ID)
+			note := "Message " + blocker + " stalled. Your text stays queued. Check the pane with tuios capture-pane " + args + "."
+			if head, ok := d.queue.sent.get(blocker); ok && head.Position.Protocol && !head.Position.Staged {
+				return is(PromptAnswerQueued, true, note+" The agent can still take that message. Check it with tuios read-agent "+args+" --answer-to "+blocker)
+			}
+			return is(PromptAnswerQueued, true, note+" To discard the stalled message, run tuios queue rm "+args+" "+blocker)
 		case asks:
 			return is(PromptAnswerAsks, stillAsks, peek+". Your text stays in the queue until someone answers the prompt.")
 		case waits != "":

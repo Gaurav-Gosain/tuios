@@ -430,3 +430,62 @@ func TestCodexQueueCancelOldLog(t *testing.T) {
 		})
 	}
 }
+
+func TestCodexQueueAfterStagedRemoval(t *testing.T) {
+	h := newCodexQueueTest(t)
+	h.connect()
+	id := h.queueShell("discard")
+	nextCodexEvent(t, h.wire)
+	if nextCodexEvent(t, h.done) != PromptStalled {
+		t.Fatal("expected a stalled draft")
+	}
+	next := h.queueShell("also discard")
+	h.cancelAll(nil, []string{id, next})
+	fresh := h.queueShell("fresh")
+	h.feed(nextCodexEvent(t, h.wire))
+	h.feed(nextCodexEvent(t, h.wire))
+	h.accept(h.request("turn/start", "fresh"), "fresh")
+	if nextCodexEvent(t, h.done) != PromptSent {
+		t.Fatal("fresh prompt stalled")
+	}
+	h.finish("fresh", "new answer")
+	if !h.d.promptAnswer(h.s, fresh, "").Prompt.Taken {
+		t.Fatal("no receipt")
+	}
+}
+
+func TestCodexQueueDroppedAtCancel(t *testing.T) {
+	h := newCodexQueueTest(t)
+	h.connect()
+	h.feed("old question\r")
+	h.states.until(t, "working")
+	h.accept(h.request("turn/start", "old question"), "old")
+	h.feed("\x03")
+	h.reply(h.request("turn/interrupt", ""), map[string]any{})
+	h.screen.until(t, "cancelling the turn")
+	if err := h.Report(t.Context(), "idle", "", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	id := h.queueShell("follow up")
+	h.feed(nextCodexEvent(t, h.wire))
+	if nextCodexEvent(t, h.done) != PromptStalled {
+		t.Fatal("expected a stalled draft")
+	}
+	h.noStart()
+	h.send(map[string]any{"method": "turn/completed", "params": map[string]any{"threadId": "local", "turn": map[string]string{"id": "old", "status": "interrupted"}}})
+	h.states.until(t, "idle")
+	h.screen.until(t, "> type a prompt")
+	h.feed(nextCodexEvent(t, h.wire))
+	h.feed(nextCodexEvent(t, h.wire))
+	h.accept(h.request("turn/start", "follow up"), "new")
+	if nextCodexEvent(t, h.done) != PromptSent {
+		t.Fatal("no receipt for the replacement draft")
+	}
+	h.finish("new", "new answer")
+	got := h.d.promptAnswer(h.s, id, "")
+	if !got.Prompt.Taken || len(got.Turns) != 1 || got.Turns[0].Answer != "new answer" {
+		t.Fatalf("failed recovery: %+v", got)
+	}
+	h.requireIDs()
+	h.noStart()
+}

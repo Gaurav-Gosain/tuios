@@ -105,7 +105,8 @@ var handoffFields = []struct {
 		"counted from the entries": "bytes",
 	}},
 	{protocolTurns{}, "panes", map[string]string{
-		"a lock": "mu",
+		"active readers of this daemon": "changed",
+		"a lock":                        "mu",
 	}},
 	{kittyReplayLog{}, "kittyReplayRecord kept bytes sixels", map[string]string{
 		"set when the pane closes":          "closed",
@@ -151,7 +152,7 @@ var handoffFields = []struct {
 		"a pending claim that the mail wake resolves": "claim",
 	}},
 	{queueEntry{}, "id text by from origin at state parts size typed asks restored conv sender expect submitted submissionUnknown", map[string]string{
-		"made again by resumeQueues":              "recheck done unwatch client box",
+		"made again by resumeQueues":              "recheck done unwatch client box checkDrop",
 		"settled by the upgrade before it writes": "typing taken disabled",
 		"carried with the mail, as a wake":        "mailWake claim",
 		"proof of the draft in the old pane":      "retry",

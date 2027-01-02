@@ -441,6 +441,7 @@ func (d *Daemon) verbCancelQueued(cs *connState, params json.RawMessage) (any, *
 				q.sent.dropped(e.id, "someone cancelled it")
 				cancelled = append(cancelled, e.id)
 				if e.state == queueStalled {
+					q.unstampLocked(window)
 					stalledIn = append(stalledIn, window)
 				}
 				if e.mailWake && e.done != nil {

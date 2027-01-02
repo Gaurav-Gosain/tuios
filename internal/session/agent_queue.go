@@ -87,6 +87,7 @@ type queueEntry struct {
 	submissionUnknown bool
 	box               *PTY
 	retry             *mailProof
+	checkDrop         chan struct{}
 }
 
 func (e *queueEntry) mayHaveSubmitted() bool {
@@ -229,6 +230,11 @@ func (d *Daemon) queueLimitEnded(sess *Session, w *WindowState) bool {
 
 func (d *Daemon) readPaneRest(sess *Session, target *WindowState) paneRest {
 	r := paneRest{ready: d.agentReady(target, fanReadyStates), stateAt: target.AgentStateAt}
+	if r.ready && target.AgentHarness == "codex" {
+		if pty := sess.GetPTY(target.PTYID); pty != nil && pty.stoppingTurn.Load() {
+			return paneRest{}
+		}
+	}
 	r.unknown = !r.ready && target.AgentState == AgentStateUnknown
 	if usageLimited(*target) {
 		r.ready = d.queueLimitEnded(sess, target)
@@ -329,6 +335,7 @@ func (d *Daemon) queuePrompt(sess *Session, target *WindowState, e *queueEntry) 
 	e.at = now.UnixNano()
 	e.state = queueWaiting
 	pq.entries = append(pq.entries, e)
+	pq.checkDropped()
 	pq.bytes += e.size
 	q.bytes += e.size
 	q.total.Add(1)
@@ -357,6 +364,15 @@ func (d *Daemon) queuePrompt(sess *Session, target *WindowState, e *queueEntry) 
 	LogBasic("Queued %s for window %s (by %s, %d queued)", e.id, shortWindowID(target.ID), e.by, res.Queued)
 	d.publishQueued(target.ID)
 	return res, nil
+}
+
+func (pq *paneQueue) checkDropped() {
+	if len(pq.entries) > 0 && pq.entries[0].checkDrop != nil {
+		select {
+		case pq.entries[0].checkDrop <- struct{}{}:
+		default:
+		}
+	}
 }
 
 func (q *agentQueues) armLocked(d *Daemon, window string, pq *paneQueue, wait time.Duration) {
@@ -823,6 +839,14 @@ func (d *Daemon) deliverQueued(window string) {
 		if live {
 			unwatch = make(chan struct{})
 			e.unwatch = unwatch
+			terminal := !kept && prompt != nil && prompt.codex != nil && e.submitted > 0 && e.delivery == nil
+			staged := e.delivery != nil && e.delivery.pos.Staged && e.delivery.prior != ""
+			if (terminal || staged) && !e.mailWake && len(e.parts) == 0 && !e.restored {
+				e.checkDrop = make(chan struct{}, 1)
+				if len(pq.entries) > 1 {
+					pq.checkDropped()
+				}
+			}
 		}
 		stalled = live && !e.mailWake
 		notify = stalled && !e.told
@@ -914,6 +938,16 @@ func (d *Daemon) senderLabel(o queueOrigin) string {
 	return windowLabelOf(w)
 }
 
+func (d *Daemon) queuedSubmission(sess *Session, window string, e *queueEntry) func() {
+	return func() {
+		sess.talked.Store(window, e.byPerson())
+		d.queue.submitted(e)
+		if !e.mailWake && e.origin.kind == "pane" && e.origin.window != "" && e.origin.window != window {
+			sess.crew.add("prompt", e.origin.window, window, e.text)
+		}
+	}
+}
+
 func (d *Daemon) typeQueued(sess *Session, target *WindowState, e *queueEntry) (string, string, int64, *promptGate) {
 	if why := d.queueOriginRefusal(e, sess, target); why != "" {
 		return queueRefused, why, 0, nil
@@ -921,13 +955,7 @@ func (d *Daemon) typeQueued(sess *Session, target *WindowState, e *queueEntry) (
 	if verr := d.refuseBlockedAgent(sess, target.ID); verr != nil {
 		return PromptNotSent, verr.Message, 0, nil
 	}
-	submitted := func() {
-		sess.talked.Store(target.ID, e.byPerson())
-		d.queue.submitted(e)
-		if !e.mailWake && e.origin.kind == "pane" && e.origin.window != "" && e.origin.window != target.ID {
-			sess.crew.add("prompt", e.origin.window, target.ID, e.text)
-		}
-	}
+	submitted := d.queuedSubmission(sess, target.ID, e)
 	if e.recheck != nil {
 		text, undo, ok := e.recheck()
 		if !ok {
@@ -1079,12 +1107,19 @@ const (
 
 func (d *Daemon) watchStalledQueue(sess *Session, window string, e *queueEntry, unwatch <-chan struct{}, gate *promptGate, summary string) {
 	if e.delivery != nil {
+		if e.delivery.pos.Staged && e.delivery.prior != "" && e.checkDrop != nil {
+			d.recoverCodexStage(sess, window, e, unwatch)
+		}
 		if !d.waitProtocolReceipt(window, e.id, e.delivery, unwatch) {
 			return
 		}
 		gate = &promptGate{taken: "protocol"}
 	} else if gate == nil {
 		return
+	} else if e.checkDrop != nil && gate.pty != nil {
+		if !d.watchCodexDrop(sess, window, e, unwatch, gate) {
+			return
+		}
 	} else if gate.pty == nil {
 		gate.late = true
 		if !gate.check(sess, nil) {

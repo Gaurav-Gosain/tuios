@@ -125,7 +125,7 @@ func (s *sentPrompts) indexLocked(id string) int {
 	return -1
 }
 
-func (d *Daemon) markPrompt(sess *Session, window, id, text string) {
+func (d *Daemon) markPrompt(sess *Session, window, id, text string) (file os.FileInfo) {
 	var pos promptPosition
 	if d.paneProtocol(window) != "" {
 		pos.Protocol = true
@@ -135,9 +135,11 @@ func (d *Daemon) markPrompt(sess *Session, window, id, text string) {
 	} else if f, ok := sess.joinedConversation(window); ok {
 		if info, err := os.Lstat(f.path); err == nil && info.Mode().IsRegular() {
 			pos.Path, pos.Offset = f.path, info.Size()
+			file = info
 		}
 	}
 	d.queue.sent.typingAt(id, text, time.Now(), pos)
+	return file
 }
 
 func (s *sentPrompts) typingAt(id, text string, at time.Time, pos promptPosition) {

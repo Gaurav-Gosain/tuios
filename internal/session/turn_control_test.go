@@ -28,6 +28,7 @@ func TestRunningTurnControls(t *testing.T) {
 				go func() {
 					for deadline := time.Now().Add(2 * time.Second); time.Now().Before(deadline); {
 						if p.received() == "\x1b" {
+							paintPane(t, p.pty, "■ Conversation interrupted\r\n› \r\n  ? for shortcuts")
 							_, _, _ = p.sess.ApplyAgentReport(p.window, AgentReport{State: AgentStateIdle, Source: AgentSourceReport, Harness: "codex"})
 							return
 						}

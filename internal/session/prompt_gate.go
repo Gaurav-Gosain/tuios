@@ -38,6 +38,7 @@ type promptGate struct {
 	clear        func() bool
 	confirm      func() bool
 	retry        *mailProof
+	codex        *codexSubmission
 }
 
 func (d *Daemon) newPromptGate(sess *Session, windowID string) *promptGate {

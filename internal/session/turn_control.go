@@ -73,7 +73,18 @@ func (d *Daemon) controlTurn(cs *connState, verb string, params json.RawMessage)
 		if !pty.stoppingTurn.CompareAndSwap(false, true) {
 			return nil, inputHeld("another stop request is pending")
 		}
-		defer pty.stoppingTurn.Store(false)
+		defer func() {
+			pty.stoppingTurn.Store(false)
+			if w.AgentHarness == "codex" {
+				q := &d.queue
+				q.mu.Lock()
+				if pq := q.panes[w.ID]; pq != nil {
+					pq.checkDropped()
+					go d.deliverQueued(w.ID)
+				}
+				q.mu.Unlock()
+			}
+		}()
 	}
 	protocol := d.paneProtocol(w.ID)
 	pid, front := d.agentInFront(sess, w)
@@ -245,6 +256,9 @@ func currentAgentTurn(sess *Session, window string) (WindowState, int64, bool) {
 const stopTurnTimeout = 4 * time.Second
 
 func (d *Daemon) waitForTurnEnd(sess *Session, pty *PTY, w WindowState, since int64, key string, pid int, stop terminalStop) *verbError {
+	if key != "" || w.AgentHarness == "codex" {
+		return d.waitCodexReady(sess, pty, w, pid, key)
+	}
 	deadline := time.NewTimer(stopTurnTimeout)
 	defer deadline.Stop()
 	tick := time.NewTicker(40 * time.Millisecond)
@@ -258,20 +272,12 @@ func (d *Daemon) waitForTurnEnd(sess *Session, pty *PTY, w WindowState, since in
 			return newVerbError(ErrVerbNotReady, "The daemon stopped. Check the pane.")
 		case <-tick.C:
 		}
-		if key != "" {
-			turns, _ := d.protoTurns.read(w.ID)
-			for _, t := range turns {
-				if t.Key == key && t.reporterPID == pid && t.End != "" {
-					return nil
-				}
-			}
-		}
 		now, started, ok := currentAgentTurn(sess, w.ID)
 		if !ok || now.PTYID != pty.ID || now.AgentHarness != w.AgentHarness || now.AgentSessionID != w.AgentSessionID || pty.IsExited() {
 			return newVerbError(ErrVerbNotReady, "The pane changed before the turn ended. Check the pane.")
 		}
-		if key == "" && (now.AgentState == AgentStateIdle || now.AgentState == AgentStateDone || now.CompletionSeq > w.CompletionSeq ||
-			now.AgentState == AgentStateWorking && since > 0 && started > since) {
+		if now.AgentState == AgentStateIdle || now.AgentState == AgentStateDone || now.CompletionSeq > w.CompletionSeq ||
+			now.AgentState == AgentStateWorking && since > 0 && started > since {
 			return nil
 		}
 		if now.AgentState == AgentStateNeedsInput {

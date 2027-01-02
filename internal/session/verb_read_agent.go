@@ -270,8 +270,9 @@ func questionKey(conversation, key string) string {
 }
 
 type protocolTurns struct {
-	mu    sync.Mutex
-	panes map[string]*protocolHistory
+	mu      sync.Mutex
+	panes   map[string]*protocolHistory
+	changed chan struct{}
 }
 
 type protocolHistory struct {
@@ -421,6 +422,25 @@ func (p *protocolTurns) record(window string, t ReadAgentTurn, finishOnly bool) 
 		}
 	}
 	h.Turns = turns
+	if p.changed != nil {
+		close(p.changed)
+		p.changed = nil
+	}
+}
+
+func (p *protocolTurns) watchEnd(window, key string, pid int) (bool, <-chan struct{}) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if h := p.panes[window]; h != nil && len(h.Turns) != 0 {
+		last := h.Turns[len(h.Turns)-1]
+		if last.Key == key && last.reporterPID == pid && last.End != "" {
+			return true, nil
+		}
+	}
+	if p.changed == nil {
+		p.changed = make(chan struct{})
+	}
+	return false, p.changed
 }
 
 func (p *protocolTurns) read(window string) ([]ReadAgentTurn, string) {

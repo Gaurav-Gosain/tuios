@@ -227,7 +227,9 @@ func (s *Session) Run(ctx context.Context) int {
 					return 0
 				}
 			}
-			s.redrawInput()
+			if len(ks) != 1 || s.draft == nil {
+				s.redrawInput()
+			}
 			if s.keysHandled != nil {
 				s.keysHandled()
 			}

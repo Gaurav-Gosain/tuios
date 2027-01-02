@@ -7,6 +7,7 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/agentproto"
 	"github.com/Gaurav-Gosain/tuios/internal/invisible"
+	"github.com/Gaurav-Gosain/tuios/internal/transcriptview"
 )
 
 func writeQueueFrame(p *PTY, data []byte, check func() *verbError) (int, error) {
@@ -21,6 +22,10 @@ type protocolDelivery struct {
 	pos            promptPosition
 	ready, checked chan string
 	accepted       chan struct{}
+	prior          string
+	pending        bool
+	changed        <-chan struct{}
+	seq            uint64
 }
 
 func newProtocolDelivery(pos promptPosition) *protocolDelivery {
@@ -81,6 +86,9 @@ func (d *Daemon) typeProtocolQueued(sess *Session, w *WindowState, e *queueEntry
 		return PromptNotSent, mailHeldGone, 0, nil
 	}
 	tickets := d.understandsQueue(sess, w, pid)
+	if e.delivery != nil && !tickets {
+		return PromptNotSent, mailHeldGone, 0, nil
+	}
 	if e.repeatWarning() {
 		p, _ := d.queue.sent.get(e.id)
 		if tickets || p.Position.PID != 0 && p.Position.PID != pid {
@@ -100,6 +108,21 @@ func (d *Daemon) typeProtocolQueued(sess *Session, w *WindowState, e *queueEntry
 	a := newProtocolDelivery(promptPosition{Protocol: true, Staged: true, Ticket: ticket, PID: pid, Thread: w.AgentSessionID})
 	q := &d.queue
 	seq := p.pty.typedSeq.Load()
+	if prev := e.delivery; prev != nil {
+		if !prev.pos.Staged || prev.pos.PID != pid || prev.seq != seq || prev.pos.Thread != w.AgentSessionID {
+			return PromptNotSent, mailHeldGone, 0, nil
+		}
+	} else if len(e.parts) == 0 {
+		if turns, _ := d.protoTurns.read(w.ID); len(turns) != 0 {
+			last := turns[len(turns)-1]
+			if last.reporterPID == pid && last.Conversation == w.AgentSessionID {
+				a.prior = last.Key
+				a.pending = last.End == ""
+				a.seq = seq + 1
+				a.changed = p.pty.watchVT()
+			}
+		}
+	}
 	_, release := p.pty.holdForDelivery()
 	defer release()
 	at := time.Now()
@@ -144,6 +167,9 @@ func (d *Daemon) typeProtocolQueued(sess *Session, w *WindowState, e *queueEntry
 		default:
 		}
 		if stage {
+			if e.delivery != nil {
+				q.sent.update(e.id, func(p *sentPrompt) { p.Stalled = false })
+			}
 			e.delivery = a
 			q.sent.pin(sentPrompt{ID: e.id, Window: w.ID, Session: sess.ID})
 			q.sent.typingAt(e.id, text, at, a.pos)
@@ -163,7 +189,7 @@ func (d *Daemon) typeProtocolQueued(sess *Session, w *WindowState, e *queueEntry
 		return PromptStalled, "The protocol pane did not confirm this prompt. Check the pane.", at.UnixNano(), nil
 	}
 	n, err := writeQueueFrame(p.pty, body, func() *verbError { return guard(true, false) })
-	if e.delivery == nil {
+	if e.delivery != a {
 		return PromptNotSent, mailHeldGone, 0, nil
 	}
 	if err != nil || n != len(body) {
@@ -284,4 +310,54 @@ func (d *Daemon) resumeProtocolQueue(sess *Session, w *WindowState) {
 		summary = d.attention.openQueueStalled(sess.Name(), w)
 	}
 	go d.watchStalledQueue(sess, w.ID, e, stop, nil, summary)
+}
+
+func (d *Daemon) recoverCodexStage(sess *Session, window string, e *queueEntry, stop <-chan struct{}) {
+	a := e.delivery
+	pty, err := d.resolvePTYForTarget(sess, window)
+	if err != nil {
+		return
+	}
+	changed, pending := a.changed, a.pending
+	for {
+		ended, recorded := d.protoTurns.watchEnd(window, a.prior, a.pos.PID)
+		if !ended || !pending {
+			select {
+			case <-stop:
+				return
+			case <-d.ctx.Done():
+				return
+			case <-recorded:
+			case <-changed:
+			case <-e.checkDrop:
+			case <-a.ready:
+			}
+		}
+		pending = false
+		changed = pty.watchVT()
+		w, _, ok := currentAgentTurn(sess, window)
+		if !ok || w.PTYID != pty.ID || w.AgentSessionID != a.pos.Thread || pty.typedSeq.Load() != a.seq || d.paneProtocol(window) != agentproto.ProtocolCodex {
+			return
+		}
+		turns, _ := d.protoTurns.read(window)
+		if len(turns) == 0 {
+			return
+		}
+		last := turns[len(turns)-1]
+		if last.Key != a.prior || last.reporterPID != a.pos.PID || last.Conversation != a.pos.Thread {
+			return
+		}
+		if last.End == "" {
+			continue
+		}
+		if a.pending && last.End != transcriptview.EndStopped {
+			return
+		}
+		box := protocolBox(pty)
+		if !box.Known || box.Draft || box.Form || (w.AgentState != AgentStateIdle && w.AgentState != AgentStateDone) || pty.stoppingTurn.Load() {
+			continue
+		}
+		d.retypeCodex(sess, &w, e, nil)
+		return
+	}
 }
