@@ -171,6 +171,17 @@ func storedCellWidth(data []byte, x int) (int, bool) {
 				return 0, false
 			}
 			continue
+		case sbSpaces:
+			if i+1 >= len(data) {
+				return 0, false
+			}
+			n := int(data[i+1])
+			if x >= col && x < col+n {
+				return 1, true
+			}
+			col += n
+			i += 2
+			continue
 		}
 		w := 1
 		if data[i] == sbCell {

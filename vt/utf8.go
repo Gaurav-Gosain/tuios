@@ -45,6 +45,7 @@ type openGrapheme struct {
 	baseRune    rune
 }
 
+//go:noinline
 func (o *openGrapheme) baseCluster() string {
 	if o.baseRune != 0 {
 		if o.baseRune < utf8.RuneSelf {
@@ -124,7 +125,7 @@ var standaloneRanges = [...]struct {
 	{0x2010, 0x2027, 1}, {0x202F, 0x203B, 1}, {0x20A0, 0x20C0, 1},
 	{0x2190, 0x2193, 1}, {0x219A, 0x21A8, 1}, {0x21AB, 0x2319, 1},
 	{0x2500, 0x25A9, 1}, {0x25AC, 0x25B5, 1}, {0x25B7, 0x25BF, 1}, {0x25C1, 0x25FA, 1},
-	{0x2717, 0x271C, 1}, {0x2765, 0x2794, 1}, {0x2800, 0x28FF, 1},
+	{0x2713, 0x2713, 1}, {0x2717, 0x271C, 1}, {0x2765, 0x2794, 1}, {0x2800, 0x28FF, 1},
 	{0x3000, 0x3029, 2}, {0x3041, 0x3096, 2}, {0x309B, 0x30FF, 2},
 }
 
@@ -168,28 +169,74 @@ func cannotExtendPrevious(r rune) bool {
 	return false
 }
 
+//go:noinline
+func fastEmojiWidth(r rune) int {
+	if (r >= 0x1F337 && r <= 0x1F37C) || (r >= 0x1F37E && r <= 0x1F393) ||
+		(r >= 0x1F3A0 && r <= 0x1F3CA) || (r >= 0x1F400 && r <= 0x1F43E) ||
+		(r >= 0x1F442 && r <= 0x1F4FC) || (r >= 0x1F4FF && r <= 0x1F53D) ||
+		(r >= 0x1F600 && r <= 0x1F64F) || (r >= 0x1F680 && r <= 0x1F6C5) ||
+		(r >= 0x1F910 && r <= 0x1F93A) || (r >= 0x1F93C && r <= 0x1F945) ||
+		(r >= 0x1F947 && r <= 0x1F9FF) {
+		return 2
+	}
+	return 0
+}
+
+func fastWidthAfterNoJoin(r rune) int {
+	if w := fastStandaloneWidth(r); w > 0 {
+		return w
+	}
+	if r >= 0x1F337 {
+		return fastEmojiWidth(r)
+	}
+	return 0
+}
+
+//go:noinline
 func decodeFastUTF8(p []byte) (rune, int) {
 	if len(p) == 0 {
 		return utf8.RuneError, 0
 	}
 	b0 := p[0]
-	if b0 < 0xc2 || b0 >= 0xf0 {
-		return utf8.RuneError, 0
-	}
 	if b0 < 0xe0 {
-		if len(p) < 2 || p[1]&0xc0 != 0x80 {
+		if b0 < 0xc2 || len(p) < 2 || p[1]&0xc0 != 0x80 {
 			return utf8.RuneError, 0
 		}
 		return rune(b0&0x1f)<<6 | rune(p[1]&0x3f), 2
 	}
-	if len(p) < 3 || p[1]&0xc0 != 0x80 || p[2]&0xc0 != 0x80 {
+	if b0 < 0xf0 {
+		if len(p) < 3 || p[1]&0xc0 != 0x80 || p[2]&0xc0 != 0x80 {
+			return utf8.RuneError, 0
+		}
+		r := rune(b0&0x0f)<<12 | rune(p[1]&0x3f)<<6 | rune(p[2]&0x3f)
+		if r < 0x800 || (r >= 0xd800 && r <= 0xdfff) {
+			return utf8.RuneError, 0
+		}
+		return r, 3
+	}
+	if b0 > 0xf4 || len(p) < 4 || p[1]&0xc0 != 0x80 || p[2]&0xc0 != 0x80 || p[3]&0xc0 != 0x80 {
 		return utf8.RuneError, 0
 	}
-	r := rune(b0&0x0f)<<12 | rune(p[1]&0x3f)<<6 | rune(p[2]&0x3f)
-	if r < 0x800 || (r >= 0xd800 && r <= 0xdfff) {
+	r := rune(b0&0x07)<<18 | rune(p[1]&0x3f)<<12 | rune(p[2]&0x3f)<<6 | rune(p[3]&0x3f)
+	if r < 0x10000 || r > 0x10ffff {
 		return utf8.RuneError, 0
 	}
-	return r, 3
+	return r, 4
+}
+
+//go:noinline
+func (e *Emulator) flushPrintSpan(y, lo, hi int) {
+	if y < 0 {
+		return
+	}
+	g := e.scr.buf
+	g.rows[y].touch(lo, hi)
+	g.raiseExt(y, hi)
+	g.dropTail(y)
+	if g.prot != nil {
+		g.clearProtected(y, lo, hi)
+	}
+	e.markPrinted(lo, y, hi-lo)
 }
 
 func (e *Emulator) printUTF8Run(p []byte) int {
@@ -207,14 +254,14 @@ func (e *Emulator) printUTF8Run(p []byte) int {
 	if sz == 0 {
 		return 0
 	}
-	w := fastStandaloneWidth(r)
+	w := fastWidthAfterNoJoin(r)
 	if w == 0 {
 		return 0
 	}
 	awm := e.autoWrapMode()
 	x, y := e.scr.cur.X, e.scr.cur.Y
 	left, right := e.wrapMargins(x)
-	if right-left < 2 {
+	if right-left < 2 || x < 0 || y < 0 || y >= len(g.rows) {
 		return 0
 	}
 	styleID, ok := e.scr.curPenID()
@@ -222,82 +269,197 @@ func (e *Emulator) printUTF8Run(p []byte) int {
 		return 0
 	}
 	styleTabGen := g.tabGen
+	asciiOK := e.charsets[e.gl] == nil
 	off := 0
 	var lastR rune
 	var lastW, lastX, lastY int
 	spanY := -1
 	spanLo, spanHi := 0, 0
-	flushSpan := func() {
-		if spanY < 0 {
-			return
-		}
-		gr := &g.rows[spanY]
-		gr.touch(spanLo, spanHi)
-		g.raiseExt(spanY, spanHi)
-		g.dropTail(spanY)
-		if g.prot != nil {
-			g.clearProtected(spanY, spanLo, spanHi)
-		}
-		e.markPrinted(spanLo, spanY, spanHi-spanLo)
-		spanY = -1
+	gr := &g.rows[y]
+	if !gr.live {
+		g.makeLive(y)
 	}
+	row := gr.cells
+	oldWideHi := int(gr.wideHi)
 	for {
 		nextOff := off + sz
 		var nr rune
 		var nsz, nw int
-		if nextOff < len(p) && p[nextOff] >= utf8.RuneSelf {
-			nr, nsz = decodeFastUTF8(p[nextOff:])
-			if nsz == 0 || !cannotExtendPrevious(nr) {
-				break
+		if nextOff < len(p) {
+			nb := p[nextOff]
+			if nb >= ansi.SP && nb < ansi.DEL && asciiOK {
+				nr, nsz, nw = rune(nb), 1, 1
+			} else if nb >= utf8.RuneSelf {
+				nr, nsz = decodeFastUTF8(p[nextOff:])
+				nw = fastWidthAfterNoJoin(nr)
+				if nsz == 0 || (nw == 0 && !cannotExtendPrevious(nr)) {
+					break
+				}
 			}
-			nw = fastStandaloneWidth(nr)
 		}
+		needWrap := false
 		if w == 2 && x+2 > right {
 			if !awm || right < g.width {
 				break
 			}
-			flushSpan()
-			if e.atPhantom {
-				e.noteSoftWrap(left, right)
-				e.index()
-				y = e.scr.cur.Y
-				x = left
-				right = min(right, e.scr.scroll.Max.X)
-			} else {
+			if spanY >= 0 {
+				e.flushPrintSpan(spanY, spanLo, spanHi)
+				spanY = -1
+			}
+			e.scr.cur.X, e.scr.cur.Y = x, y
+			if !e.atPhantom {
 				e.scr.SetCell(x, y, nil)
 				e.noteSoftWrap(left, right)
 				if g.SoftWrapped(y) {
 					g.setPadded(y)
 				}
-				e.index()
-				y = e.scr.cur.Y
-				x = left
-				right = min(right, e.scr.scroll.Max.X)
+			} else {
+				e.noteSoftWrap(left, right)
 			}
+			needWrap = true
 		} else if e.atPhantom && awm {
-			flushSpan()
+			if spanY >= 0 {
+				e.flushPrintSpan(spanY, spanLo, spanHi)
+				spanY = -1
+			}
+			e.scr.cur.X, e.scr.cur.Y = x, y
 			e.noteSoftWrap(left, right)
+			needWrap = true
+		}
+		if needWrap {
 			e.index()
 			y = e.scr.cur.Y
 			x = left
 			right = min(right, e.scr.scroll.Max.X)
-		}
-		if x < 0 || x+w > g.width || y < 0 || y >= len(g.rows) {
-			break
-		}
-		if styleTabGen != g.tabGen {
-			styleID, ok = e.scr.curPenID()
-			if !ok {
+			if y == len(g.rows)-1 && x == 0 && g.ext[y] == 0 && len(p)-off >= len(g.rows)*g.width {
+				e.scr.cur.X = 0
+				if k, _ := e.streamSimpleLines(p[off:]); k > 0 {
+					return off + k
+				}
+			}
+			if x < 0 || x+w > g.width || y < 0 || y >= len(g.rows) {
 				break
 			}
-			styleTabGen = g.tabGen
+			if styleTabGen != g.tabGen {
+				styleID, ok = e.scr.curPenID()
+				if !ok {
+					break
+				}
+				styleTabGen = g.tabGen
+			}
+			gr = &g.rows[y]
+			if !gr.live {
+				g.makeLive(y)
+			}
+			row = gr.cells
+			oldWideHi = int(gr.wideHi)
+		} else if x+w > g.width {
+			break
 		}
-		gr := &g.rows[y]
-		if !gr.live {
-			g.makeLive(y)
+		if x >= oldWideHi && !e.atPhantom && x+w <= right && asciiOK {
+			startX := x
+			hitEnd := false
+			stopRun := false
+			wideStart := -1
+			wideEnd := 0
+			for {
+				row[x] = cell{r: uint32(r) ^ runeBias, style: styleID, w: uint8(w) ^ 1}
+				if w == 2 {
+					row[x+1] = zeroWidthCell
+					if wideStart < 0 {
+						wideStart = x
+					}
+					wideEnd = x + 2
+				}
+				lastR, lastW, lastX = r, w, x
+				x += w
+				off = nextOff
+				if x >= right {
+					hitEnd = true
+					break
+				}
+				if nw == 0 {
+					stopRun = true
+					break
+				}
+				if nw == 2 && x+2 > right {
+					r, sz, w = nr, nsz, nw
+					break
+				}
+				r, sz, w = nr, nsz, nw
+				nextOff = off + sz
+				nr, nsz, nw = 0, 0, 0
+				if nextOff < len(p) {
+					nb := p[nextOff]
+					if nb >= ansi.SP && nb < ansi.DEL {
+						nr, nsz, nw = rune(nb), 1, 1
+					} else if nb >= utf8.RuneSelf {
+						if nb >= 0xc2 && nb < 0xe0 && nextOff+1 < len(p) {
+							b1 := p[nextOff+1]
+							if b1&0xc0 == 0x80 {
+								r2 := rune(nb&0x1f)<<6 | rune(b1&0x3f)
+								if w2 := int(standaloneTable[r2]); w2 > 0 {
+									nr, nsz, nw = r2, 2, w2
+								}
+							}
+						} else if nb >= 0xe0 && nb < 0xf0 && nextOff+2 < len(p) {
+							b1, b2 := p[nextOff+1], p[nextOff+2]
+							if ((b1 ^ 0x80) | (b2 ^ 0x80)) < 0x40 {
+								r3 := rune(nb&0x0f)<<12 | rune(b1&0x3f)<<6 | rune(b2&0x3f)
+								if r3 >= 0x800 {
+									if r3 < standaloneTableLen {
+										if w3 := int(standaloneTable[r3]); w3 > 0 {
+											nr, nsz, nw = r3, 3, w3
+										}
+									} else if (r3 >= 0x3400 && r3 <= 0x9fff) || (r3 >= 0xac00 && r3 <= 0xd7a3) {
+										nr, nsz, nw = r3, 3, 2
+									}
+								}
+							}
+						}
+						if nsz == 0 {
+							nr, nsz = decodeFastUTF8(p[nextOff:])
+							nw = fastWidthAfterNoJoin(nr)
+							if nsz == 0 || (nw == 0 && !cannotExtendPrevious(nr)) {
+								stopRun = true
+								break
+							}
+						}
+					}
+				}
+			}
+			lastY = y
+			if wideStart >= 0 {
+				gr.noteWide(wideStart, wideEnd-wideStart)
+				oldWideHi = int(gr.wideHi)
+			}
+			endX := lastX + lastW
+			if spanY == y && startX == spanHi {
+				spanHi = endX
+			} else {
+				if spanY >= 0 {
+					e.flushPrintSpan(spanY, spanLo, spanHi)
+				}
+				spanY, spanLo, spanHi = y, startX, endX
+			}
+			if hitEnd {
+				e.parkedX, e.parkedY = lastX, y
+				e.atPhantom = awm
+				x = right - 1
+				if nw == 0 {
+					break
+				}
+				r, sz, w = nr, nsz, nw
+			} else {
+				e.parkedX = -1
+				e.atPhantom = false
+				if stopRun {
+					break
+				}
+			}
+			continue
 		}
-		row := gr.cells
-		if w == 1 && !e.atPhantom && x+1 < right && sz == 3 && p[off] == 0xe2 {
+		if w == 1 && sz == 3 && !e.atPhantom && x+1 < right && p[off] == 0xe2 {
 			b0, b1, b2 := p[off], p[off+1], p[off+2]
 			if (b1 == 0x94 || b1 == 0x95 || (b1 == 0x96 && b2 <= 0x9f)) && b2 >= 0x80 && b2 < 0xc0 {
 				if nextOff+3 <= len(p) && p[nextOff] == b0 && p[nextOff+1] == b1 && p[nextOff+2] == b2 {
@@ -325,12 +487,13 @@ func (e *Emulator) printUTF8Run(p []byte) int {
 						if spanY == y && startX == spanHi {
 							spanHi = x
 						} else {
-							flushSpan()
+							if spanY >= 0 {
+								e.flushPrintSpan(spanY, spanLo, spanHi)
+							}
 							spanY, spanLo, spanHi = y, startX, x
 						}
 						e.parkedX = -1
 						e.atPhantom = false
-						e.scr.cur.X, e.scr.cur.Y = x, y
 						if off >= len(p) || p[off] < utf8.RuneSelf {
 							break
 						}
@@ -349,21 +512,28 @@ func (e *Emulator) printUTF8Run(p []byte) int {
 			}
 		}
 		cc := cell{r: uint32(r) ^ runeBias, style: styleID, w: uint8(w) ^ 1}
-		sameWide := w == 2 && row[x].w == 3 && row[x+1] == zeroWidthCell
-		if !sameWide && gr.overlapsWide(x, x+w) && (row[x].w != 0 || (w == 2 && row[x+1].w != 0)) {
-			flushSpan()
+		if x < oldWideHi && !(w == 2 && row[x].w == 3 && row[x+1] == zeroWidthCell) && gr.overlapsWide(x, x+w) && (row[x].w != 0 || (w == 2 && row[x+1].w != 0)) {
+			if spanY >= 0 {
+				e.flushPrintSpan(spanY, spanLo, spanHi)
+				spanY = -1
+			}
+			e.scr.cur.X, e.scr.cur.Y = x, y
 			e.scr.setRuneCell(x, y, cc, w)
 			e.markPrinted(x, y, w)
+			oldWideHi = int(gr.wideHi)
 		} else {
 			row[x] = cc
 			if w == 2 {
 				row[x+1] = zeroWidthCell
 				gr.noteWide(x, 2)
+				oldWideHi = int(gr.wideHi)
 			}
 			if spanY == y && x == spanHi {
 				spanHi = x + w
 			} else {
-				flushSpan()
+				if spanY >= 0 {
+					e.flushPrintSpan(spanY, spanLo, spanHi)
+				}
 				spanY, spanLo, spanHi = y, x, x+w
 			}
 		}
@@ -377,17 +547,19 @@ func (e *Emulator) printUTF8Run(p []byte) int {
 			e.atPhantom = false
 			x += w
 		}
-		e.scr.cur.X, e.scr.cur.Y = x, y
 		off = nextOff
 		if nw == 0 {
 			break
 		}
 		r, sz, w = nr, nsz, nw
 	}
-	flushSpan()
+	if spanY >= 0 {
+		e.flushPrintSpan(spanY, spanLo, spanHi)
+	}
 	if off == 0 {
 		return 0
 	}
+	e.scr.cur.X, e.scr.cur.Y = x, y
 	e.scr.wideCol = false
 	e.lastRune = lastR
 	e.lastCluster = ""
@@ -420,7 +592,7 @@ func (e *Emulator) handlePrint(r rune) {
 		}
 		e.grapheme = utf8.AppendRune(e.grapheme, r)
 		if e.openGrapheme.active {
-			e.extendOpenGrapheme()
+			e.extendOpenGrapheme(r)
 		}
 	}
 }
@@ -551,24 +723,27 @@ func (e *Emulator) flushGraphemeAtWriteEnd() {
 	e.grapheme = append(e.grapheme[:0], open...)
 }
 
-func (e *Emulator) extendOpenGrapheme() {
-	method := ansi.GraphemeWidth
-	first, width := ansi.FirstGraphemeCluster(e.grapheme, method)
-	if len(first) != len(e.grapheme) {
-		e.openGrapheme.disarm()
-		e.grapheme = append(e.grapheme[:0], e.grapheme[len(first):]...)
-		return
-	}
-
-	if len(e.grapheme) > maxClusterBytes {
-		_, n := utf8.DecodeLastRune(e.grapheme)
-		e.grapheme = e.grapheme[:len(e.grapheme)-n]
-		return
+func (e *Emulator) extendOpenGrapheme(r rune) {
+	width := e.openGrapheme.width
+	fastComb := !e.refMode && r >= 0x0300 && r <= 0x036F && width > 0 && len(e.grapheme) <= maxClusterBytes &&
+		(e.openGrapheme.baseRune != 0 || !IsKittyPlaceholder(e.openGrapheme.base))
+	if !fastComb {
+		first, w := ansi.FirstGraphemeCluster(e.grapheme, ansi.GraphemeWidth)
+		if len(first) != len(e.grapheme) {
+			e.openGrapheme.disarm()
+			e.grapheme = append(e.grapheme[:0], e.grapheme[len(first):]...)
+			return
+		}
+		width = w
+		if len(e.grapheme) > maxClusterBytes {
+			_, n := utf8.DecodeLastRune(e.grapheme)
+			e.grapheme = e.grapheme[:len(e.grapheme)-n]
+			return
+		}
 	}
 	var run clusterRun
-	s := run.str(e, e.grapheme, len(e.grapheme))
-	cluster := s
-	placeholder := IsKittyPlaceholder(cluster)
+	cluster := run.str(e, e.grapheme, len(e.grapheme))
+	placeholder := !fastComb && IsKittyPlaceholder(cluster)
 	droppedPlaceholder := placeholder && e.kittyPlaceholderMode == KittyPlaceholdersDrop
 	if droppedPlaceholder {
 		width = 1
@@ -588,7 +763,7 @@ func (e *Emulator) extendOpenGrapheme() {
 			}
 			return
 		}
-		e.grapheme = append(e.grapheme[:0], s[len(drawn):]...)
+		e.grapheme = append(e.grapheme[:0], cluster[len(drawn):]...)
 		return
 	}
 
@@ -695,6 +870,12 @@ func (e *Emulator) printASCIIRun(run []byte) {
 			x = left
 			right = min(right, e.scr.ScrollRegion().Max.X)
 			e.scr.cur.X = x
+			if y == len(e.scr.buf.rows)-1 && x == 0 && e.scr.buf.ext[y] == 0 && len(run) >= len(e.scr.buf.rows)*right {
+				if k, _ := e.streamSimpleLines(run); k > 0 {
+					run = run[k:]
+					continue
+				}
+			}
 		}
 		n := min(len(run), right-x)
 		if n <= 0 {

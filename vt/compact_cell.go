@@ -35,10 +35,6 @@ func (c cell) width() int { return int(c.w ^ 1) }
 
 func (c cell) plainASCII() bool { return c.r < utf8.RuneSelf && c == cell{r: c.r} }
 
-func (c cell) sameStyleASCII(id uint16) bool {
-	return c.r < utf8.RuneSelf && c == cell{r: c.r, style: id}
-}
-
 func (c cell) spacer() bool { return c.w == 1 && c.flags&cellNoText != 0 }
 
 type cellTables struct {
@@ -205,6 +201,7 @@ func (t *cellTables) runeString(r rune) string {
 	return s
 }
 
+//go:noinline
 func (t *cellTables) clusterID(s string) (uint32, bool) {
 	if id, ok := t.clusterIdx[s]; ok {
 		return id, true

@@ -65,7 +65,6 @@ func (e *Emulator) fastCSI(p []byte) int {
 		e.eraseCharacter(e.scr.Width() - e.scr.cur.X)
 		return 3
 	}
-	var p0, p1, p2, p3, p4 int
 	var raw [16]ansi.Param
 	n := 0
 	val := parser.MissingParam
@@ -86,26 +85,10 @@ func (e *Emulator) fastCSI(p []byte) int {
 			continue
 		}
 		if b == ';' {
-			switch n {
-			case 0:
-				p0 = val
-			case 1:
-				p1 = val
-			case 2:
-				p2 = val
-			case 3:
-				p3 = val
-			case 4:
-				p4 = val
-			default:
-				if n == 5 {
-					raw[0], raw[1], raw[2], raw[3], raw[4] = ansi.Param(p0), ansi.Param(p1), ansi.Param(p2), ansi.Param(p3), ansi.Param(p4)
-				}
-				if n >= len(raw) {
-					return 0
-				}
-				raw[n] = ansi.Param(val)
+			if n >= len(raw) {
+				return 0
 			}
+			raw[n] = ansi.Param(val)
 			n++
 			val = parser.MissingParam
 			has = true
@@ -119,53 +102,50 @@ func (e *Emulator) fastCSI(p []byte) int {
 			return 0
 		}
 		if has {
-			switch n {
-			case 0:
-				p0 = val
-			case 1:
-				p1 = val
-			case 2:
-				p2 = val
-			case 3:
-				p3 = val
-			case 4:
-				p4 = val
-			default:
-				if n == 5 {
-					raw[0], raw[1], raw[2], raw[3], raw[4] = ansi.Param(p0), ansi.Param(p1), ansi.Param(p2), ansi.Param(p3), ansi.Param(p4)
-				}
-				if n >= len(raw) {
-					return 0
-				}
-				raw[n] = ansi.Param(val)
+			if n >= len(raw) {
+				return 0
 			}
+			raw[n] = ansi.Param(val)
 			n++
 		}
-		if b == 'm' && n <= 5 {
-			if e.fastSGRSmall(n, p0, p1, p2, p3, p4) {
-				return j + 1
+		if b == 'm' {
+			if n == 5 && raw[1] == 2 {
+				s := e.scr
+				c := e.rgbColor(uint8(raw[2].Param(0)), uint8(raw[3].Param(0)), uint8(raw[4].Param(0)))
+				switch raw[0] {
+				case 38:
+					s.cur.fgIndex = 0
+					s.cur.Pen.Fg = c
+					s.invalidatePen()
+					return j + 1
+				case 48:
+					s.cur.Pen.Bg = c
+					s.invalidatePen()
+					return j + 1
+				case 58:
+					s.cur.ulIndex = 0
+					s.cur.Pen.UnderlineColor = c
+					s.invalidatePen()
+					return j + 1
+				}
 			}
+			e.handleSgr(raw[:n])
+			return j + 1
 		}
 		if b == 'H' || b == 'f' {
 			e.flushGrapheme()
 			row, col := 1, 1
-			if n >= 1 && p0 != parser.MissingParam && p0 > 0 {
-				row = p0
+			if n >= 1 && int(raw[0]) != parser.MissingParam && int(raw[0]) > 0 {
+				row = int(raw[0])
 			}
-			if n >= 2 && p1 != parser.MissingParam && p1 > 0 {
-				col = p1
+			if n >= 2 && int(raw[1]) != parser.MissingParam && int(raw[1]) > 0 {
+				col = int(raw[1])
 			}
 			e.setCursorPosition(min(e.Width()-1, col-1), min(e.Height()-1, row-1))
 			return j + 1
 		}
-		if n <= 5 {
-			raw[0], raw[1], raw[2], raw[3], raw[4] = ansi.Param(p0), ansi.Param(p1), ansi.Param(p2), ansi.Param(p3), ansi.Param(p4)
-		}
 		params := ansi.Params(raw[:n])
 		switch b {
-		case 'm':
-			e.fastSGR(params)
-			return j + 1
 		case 'K':
 			v, _, _ := params.Param(0, 0)
 			if v < 0 || v > 2 {
@@ -211,262 +191,6 @@ func (e *Emulator) fastCSI(p []byte) int {
 		}
 	}
 	return 0
-}
-
-func paramOrZero(v int) int {
-	if v == parser.MissingParam {
-		return 0
-	}
-	return v
-}
-
-func (e *Emulator) fastSGRSmall(n, p0, p1, p2, p3, p4 int) bool {
-	s := e.scr
-	cur := &s.cur
-	switch n {
-	case 0:
-		cur.Pen = uv.Style{}
-		cur.fgIndex, cur.ulIndex = 0, 0
-		s.setResetPen()
-		return true
-	case 1:
-		p := paramOrZero(p0)
-		switch {
-		case p == 0:
-			cur.Pen = uv.Style{}
-			cur.fgIndex, cur.ulIndex = 0, 0
-			s.setResetPen()
-			return true
-		case p >= 30 && p <= 37:
-			cur.fgIndex = basicPenFlag | uint8(p-30)
-			cur.Pen.Fg = e.PaletteColor(p - 30)
-			s.invalidatePen()
-			return true
-		case p == 39:
-			cur.fgIndex = 0
-			cur.Pen.Fg = nil
-			s.invalidatePen()
-			return true
-		case p == 49:
-			cur.Pen.Bg = nil
-			s.invalidatePen()
-			return true
-		case p >= 40 && p <= 47:
-			cur.Pen.Bg = e.PaletteColor(p - 40)
-			s.invalidatePen()
-			return true
-		case p >= 90 && p <= 97:
-			cur.fgIndex = basicPenFlag | uint8(p-90+8)
-			cur.Pen.Fg = e.PaletteColor(p - 90 + 8)
-			s.invalidatePen()
-			return true
-		case p >= 100 && p <= 107:
-			cur.Pen.Bg = e.PaletteColor(p - 100 + 8)
-			s.invalidatePen()
-			return true
-		case p == 1:
-			cur.Pen.Attrs |= uv.AttrBold
-			s.invalidatePen()
-			return true
-		case p == 3:
-			cur.Pen.Attrs |= uv.AttrItalic
-			s.invalidatePen()
-			return true
-		case p == 4:
-			cur.Pen.Underline = ansi.UnderlineSingle
-			s.invalidatePen()
-			return true
-		case p == 7:
-			cur.Pen.Attrs |= uv.AttrReverse
-			s.invalidatePen()
-			return true
-		case p == 22:
-			cur.Pen.Attrs &^= uv.AttrBold | uv.AttrFaint
-			s.invalidatePen()
-			return true
-		case p == 23:
-			cur.Pen.Attrs &^= uv.AttrItalic
-			s.invalidatePen()
-			return true
-		case p == 24:
-			cur.Pen.Underline = ansi.UnderlineNone
-			s.invalidatePen()
-			return true
-		case p == 27:
-			cur.Pen.Attrs &^= uv.AttrReverse
-			s.invalidatePen()
-			return true
-		}
-	case 3:
-		if paramOrZero(p1) == 5 && p2 != parser.MissingParam && p2 >= 0 && p2 <= 255 {
-			c := e.IndexedColor(p2)
-			var slotIdx uint8
-			if p2 <= 15 {
-				slotIdx = uint8(p2 + 1)
-			}
-			switch paramOrZero(p0) {
-			case 38:
-				cur.Pen.Fg, cur.fgIndex = c, slotIdx
-				s.invalidatePen()
-				return true
-			case 48:
-				cur.Pen.Bg = c
-				s.invalidatePen()
-				return true
-			case 58:
-				cur.Pen.UnderlineColor, cur.ulIndex = c, slotIdx
-				s.invalidatePen()
-				return true
-			}
-		}
-	case 5:
-		if paramOrZero(p1) == 2 {
-			r, g, b := uint8(paramOrZero(p2)), uint8(paramOrZero(p3)), uint8(paramOrZero(p4))
-			switch paramOrZero(p0) {
-			case 38:
-				cur.fgIndex = 0
-				cur.Pen.Fg = e.rgbColor(r, g, b)
-				s.invalidatePen()
-				return true
-			case 48:
-				cur.Pen.Bg = e.rgbColor(r, g, b)
-				s.invalidatePen()
-				return true
-			case 58:
-				cur.ulIndex = 0
-				cur.Pen.UnderlineColor = e.rgbColor(r, g, b)
-				s.invalidatePen()
-				return true
-			}
-		}
-	}
-	return false
-}
-
-func (e *Emulator) fastSGR(params ansi.Params) {
-	s := e.scr
-	cur := &s.cur
-	switch len(params) {
-	case 0:
-		cur.Pen = uv.Style{}
-		cur.fgIndex, cur.ulIndex = 0, 0
-		s.setResetPen()
-		return
-	case 1:
-		p := params[0].Param(0)
-		switch {
-		case p == 0:
-			cur.Pen = uv.Style{}
-			cur.fgIndex, cur.ulIndex = 0, 0
-			s.setResetPen()
-			return
-		case p >= 30 && p <= 37:
-			cur.fgIndex = basicPenFlag | uint8(p-30)
-			cur.Pen.Fg = e.PaletteColor(p - 30)
-			s.invalidatePen()
-			return
-		case p == 39:
-			cur.fgIndex = 0
-			cur.Pen.Fg = nil
-			s.invalidatePen()
-			return
-		case p == 49:
-			cur.Pen.Bg = nil
-			s.invalidatePen()
-			return
-		case p >= 40 && p <= 47:
-			cur.Pen.Bg = e.PaletteColor(p - 40)
-			s.invalidatePen()
-			return
-		case p >= 90 && p <= 97:
-			cur.fgIndex = basicPenFlag | uint8(p-90+8)
-			cur.Pen.Fg = e.PaletteColor(p - 90 + 8)
-			s.invalidatePen()
-			return
-		case p >= 100 && p <= 107:
-			cur.Pen.Bg = e.PaletteColor(p - 100 + 8)
-			s.invalidatePen()
-			return
-		case p == 1:
-			cur.Pen.Attrs |= uv.AttrBold
-			s.invalidatePen()
-			return
-		case p == 3:
-			cur.Pen.Attrs |= uv.AttrItalic
-			s.invalidatePen()
-			return
-		case p == 4:
-			cur.Pen.Underline = ansi.UnderlineSingle
-			s.invalidatePen()
-			return
-		case p == 7:
-			cur.Pen.Attrs |= uv.AttrReverse
-			s.invalidatePen()
-			return
-		case p == 22:
-			cur.Pen.Attrs &^= uv.AttrBold | uv.AttrFaint
-			s.invalidatePen()
-			return
-		case p == 23:
-			cur.Pen.Attrs &^= uv.AttrItalic
-			s.invalidatePen()
-			return
-		case p == 24:
-			cur.Pen.Underline = ansi.UnderlineNone
-			s.invalidatePen()
-			return
-		case p == 27:
-			cur.Pen.Attrs &^= uv.AttrReverse
-			s.invalidatePen()
-			return
-		}
-	case 3:
-		if params[1].Param(0) == 5 {
-			idx := params[2].Param(-1)
-			if idx >= 0 && idx <= 255 {
-				c := e.IndexedColor(idx)
-				var slotIdx uint8
-				if idx <= 15 {
-					slotIdx = uint8(idx + 1)
-				}
-				switch params[0].Param(0) {
-				case 38:
-					cur.Pen.Fg, cur.fgIndex = c, slotIdx
-					s.invalidatePen()
-					return
-				case 48:
-					cur.Pen.Bg = c
-					s.invalidatePen()
-					return
-				case 58:
-					cur.Pen.UnderlineColor, cur.ulIndex = c, slotIdx
-					s.invalidatePen()
-					return
-				}
-			}
-		}
-	case 5:
-		if params[1].Param(0) == 2 {
-			r, g, b := uint8(params[2].Param(0)), uint8(params[3].Param(0)), uint8(params[4].Param(0))
-			switch params[0].Param(0) {
-			case 38:
-				cur.fgIndex = 0
-				cur.Pen.Fg = e.rgbColor(r, g, b)
-				s.invalidatePen()
-				return
-			case 48:
-				cur.Pen.Bg = e.rgbColor(r, g, b)
-				s.invalidatePen()
-				return
-			case 58:
-				cur.ulIndex = 0
-				cur.Pen.UnderlineColor = e.rgbColor(r, g, b)
-				s.invalidatePen()
-				return
-			}
-		}
-	}
-	e.handleSgr(params)
 }
 
 func (e *Emulator) handleCsi(cmd ansi.Cmd, params ansi.Params) {

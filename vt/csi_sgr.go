@@ -88,9 +88,9 @@ func (e *Emulator) parseThemedColor(params ansi.Params, i int) (color.Color, int
 }
 
 func (e *Emulator) handleSgr(params ansi.Params) {
-	e.scr.invalidatePen()
 	if len(params) == 5 {
 		if r, g, b, ok := rgbParams(params); ok {
+			e.scr.invalidatePen()
 			switch params[0].Param(0) {
 			case 38:
 				e.scr.cur.fgIndex = 0
@@ -108,6 +108,11 @@ func (e *Emulator) handleSgr(params ansi.Params) {
 	}
 
 	e.readStyleWithTheme(params, &e.scr.cur)
+	if e.scr.cur.Pen.IsZero() {
+		e.scr.setResetPen()
+	} else {
+		e.scr.invalidatePen()
+	}
 }
 
 func (e *Emulator) readStyleWithTheme(params ansi.Params, cur *Cursor) {
@@ -119,7 +124,9 @@ func (e *Emulator) readStyleWithTheme(params ansi.Params, cur *Cursor) {
 	}
 
 	for i := 0; i < len(params); i++ {
-		param, hasMore, _ := params.Param(i, 0)
+		raw := params[i]
+		hasMore := raw.HasMore()
+		param := raw.Param(0)
 		switch param {
 		case 0:
 			*pen = uv.Style{}
@@ -180,37 +187,53 @@ func (e *Emulator) readStyleWithTheme(params ansi.Params, cur *Cursor) {
 			pen.Attrs &^= uv.AttrStrikethrough
 		case 30, 31, 32, 33, 34, 35, 36, 37:
 			cur.fgIndex = basicPenFlag | uint8(param-30)
-			pen.Fg = e.PaletteColor(int(param - 30))
-		case 38:
+			pen.Fg = e.PaletteColor(param - 30)
+		case 38, 48, 58:
+			if !hasMore && i+2 < len(params) && params[i+1] == 5 && !params[i+2].HasMore() {
+				if idx := params[i+2].Param(-1); idx >= 0 && idx <= 255 {
+					c := e.IndexedColor(idx)
+					var slotIdx uint8
+					if idx <= 15 {
+						slotIdx = uint8(idx + 1)
+					}
+					switch param {
+					case 38:
+						pen.Fg, cur.fgIndex = c, slotIdx
+					case 48:
+						pen.Bg = c
+					case 58:
+						pen.UnderlineColor, cur.ulIndex = c, slotIdx
+					}
+					i += 2
+					continue
+				}
+			}
 			if c, skip, index := e.parseThemedColor(params, i); skip != 0 {
-				pen.Fg, cur.fgIndex = c, index
+				switch param {
+				case 38:
+					pen.Fg, cur.fgIndex = c, index
+				case 48:
+					pen.Bg = c
+				case 58:
+					pen.UnderlineColor, cur.ulIndex = c, index
+				}
 				i += skip
 			}
 		case 39:
 			cur.fgIndex = 0
 			pen.Fg = nil
 		case 40, 41, 42, 43, 44, 45, 46, 47:
-			pen.Bg = e.PaletteColor(int(param - 40))
-		case 48:
-			if c, skip, _ := e.parseThemedColor(params, i); skip != 0 {
-				pen.Bg = c
-				i += skip
-			}
+			pen.Bg = e.PaletteColor(param - 40)
 		case 49:
 			pen.Bg = nil
-		case 58:
-			if c, skip, index := e.parseThemedColor(params, i); skip != 0 {
-				pen.UnderlineColor, cur.ulIndex = c, index
-				i += skip
-			}
 		case 59:
 			cur.ulIndex = 0
 			pen.UnderlineColor = nil
 		case 90, 91, 92, 93, 94, 95, 96, 97:
 			cur.fgIndex = basicPenFlag | uint8(param-90+8)
-			pen.Fg = e.PaletteColor(int(param - 90 + 8))
+			pen.Fg = e.PaletteColor(param - 90 + 8)
 		case 100, 101, 102, 103, 104, 105, 106, 107:
-			pen.Bg = e.PaletteColor(int(param - 100 + 8))
+			pen.Bg = e.PaletteColor(param - 100 + 8)
 		case 53, 55:
 			e.logf("unhandled sequence: SGR %d", param)
 		default:

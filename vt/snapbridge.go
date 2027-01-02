@@ -343,6 +343,16 @@ func packScrollbackDirect(cp any, styleIndex func(uv.Style, uv.Link) uint32) (bl
 						styleDirty = false
 					}
 					toks = append(toks, snapCellTok{off: uint32(off), n: uint16(sz), width: cw, style: sidx})
+				case sbSpaces:
+					if p+1 >= len(rem) {
+						p = len(rem)
+						break
+					}
+					n := min(int(rem[p+1]), w-len(toks))
+					for range n {
+						toks = append(toks, snapCellTok{off: ^uint32(0), n: 1, width: 1, style: 0})
+					}
+					p += 2
 				default:
 					off, sz, next, ok := readContentSpan(rem, p)
 					if !ok {
@@ -361,7 +371,7 @@ func packScrollbackDirect(cp any, styleIndex func(uv.Style, uv.Link) uint32) (bl
 			kept := len(toks)
 			for kept > 0 {
 				t := &toks[kept-1]
-				if t.style != 0 || t.width != 1 || t.n != 1 || rem[t.off] != ' ' {
+				if t.style != 0 || t.width != 1 || t.n != 1 || (t.off != ^uint32(0) && rem[t.off] != ' ') {
 					break
 				}
 				kept--
@@ -380,7 +390,11 @@ func packScrollbackDirect(cp any, styleIndex func(uv.Style, uv.Link) uint32) (bl
 				for k := a; k < b; k++ {
 					t := &toks[k]
 					if t.width == 1 && t.n == 1 {
-						buf = append(buf, 5, rem[t.off])
+						if t.off == ^uint32(0) {
+							buf = append(buf, 5, ' ')
+						} else {
+							buf = append(buf, 5, rem[t.off])
+						}
 					} else {
 						buf = appendPackedCellContent(buf, int(t.width), rem[t.off:t.off+uint32(t.n)])
 					}
@@ -406,7 +420,7 @@ func readContentSpan(data []byte, i int) (off, size, next int, ok bool) {
 			return 0, 0, i, false
 		}
 		return next - len(s), len(s), next, true
-	case sbStyle, sbLink, sbCell:
+	case sbStyle, sbLink, sbCell, sbSpaces:
 		return 0, 0, i, false
 	}
 	r, sz := utf8.DecodeRune(data[i:])

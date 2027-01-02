@@ -367,6 +367,7 @@ func (e *Emulator) handleDefaultApc(data []byte) bool {
 	return e.handleKittyApc(data)
 }
 
+//go:noinline
 func csiCount(params ansi.Params, i int) int {
 	n, _, _ := params.Param(i, 1)
 	if n < 1 {

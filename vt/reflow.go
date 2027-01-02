@@ -59,6 +59,7 @@ type reflowScratch struct {
 // Reflow returns its own buffers to the pool as soon as it loads the grid.
 func (e *Emulator) ReleaseReflowScratch() {
 	e.parser.releaseData()
+	e.stream = nil
 	if e.scrs[0].buf != nil {
 		e.scrs[0].buf.releaseMirrors()
 	}

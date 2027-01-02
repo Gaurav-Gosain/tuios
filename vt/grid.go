@@ -173,6 +173,7 @@ func (g *grid) setProtected(x, y, n int, on bool) {
 	}
 }
 
+//go:noinline
 func (g *grid) clearProtected(y, x0, x1 int) {
 	if y < 0 || y >= len(g.prot) || g.prot[y] == nil {
 		return
@@ -634,6 +635,7 @@ func (g *grid) decodeInto(dst uv.Line, src []cell) {
 	}
 }
 
+//go:noinline
 func (g *grid) makeLive(y int) []cell {
 	r := &g.rows[y]
 	if r.cells == nil {
@@ -643,6 +645,7 @@ func (g *grid) makeLive(y int) []cell {
 	return r.cells
 }
 
+//go:noinline
 func (g *grid) allocSlab() {
 	g.slab = make([]cell, g.width*len(g.rows))
 	for y := range g.rows {

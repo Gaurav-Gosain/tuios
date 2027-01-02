@@ -24,6 +24,8 @@ func ringLinks(t *testing.T, sb *Scrollback) (bytes, rows int) {
 				_, seen, at, ok = readLink(data, at+1, seen)
 			case sbCell:
 				at, ok = skipContent(data, at+2)
+			case sbSpaces:
+				at, ok = at+2, at+2 <= len(data)
 			default:
 				at, ok = skipContent(data, at)
 			}

@@ -122,6 +122,18 @@ func (w *styledWriter) cells(data []byte, width int) int {
 			if w.link, seen, i, ok = readLinkCached(data, i+1, seen, &w.links); !ok {
 				return x
 			}
+		case sbSpaces:
+			if i+1 >= len(data) {
+				return x
+			}
+			n := min(int(data[i+1]), width-x)
+			st, lnk := w.st, w.link
+			w.st, w.link = packedStyle{}, uv.Link{}
+			w.setPen()
+			w.out = appendSpaces(w.out, n)
+			w.st, w.link = st, lnk
+			x += n
+			i += 2
 		default:
 			cols := 1
 			if data[i] == sbCell {

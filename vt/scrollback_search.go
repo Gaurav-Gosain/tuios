@@ -254,6 +254,18 @@ func extractSearchLineBytes(dst, data []byte, fold, padSpaces bool) ([]byte, boo
 			} else {
 				dst = AppendSearchFold(dst, content)
 			}
+		case sbSpaces:
+			if i+1 >= len(data) {
+				i = len(data)
+				break
+			}
+			n := int(data[i+1])
+			if rem := int(width - x); n > rem {
+				n = rem
+			}
+			dst = appendSpaces(dst, n)
+			x += uint64(n)
+			i += 2
 		default:
 			content, j, ok := readContentBytes(data, i)
 			if !ok {
@@ -539,6 +551,19 @@ func appendSelectionWholeLine(out, data []byte, wraps, padded bool) []byte {
 			if w > 1 {
 				covered = w - 1
 			}
+		case sbSpaces:
+			if i+1 >= len(data) {
+				i = len(data)
+				break
+			}
+			n := min(int(data[i+1]), limit-x)
+			if !wraps {
+				pending += n
+			} else {
+				out = appendSpaces(out, n)
+			}
+			x += n
+			i += 2
 		default:
 			content, j, ok := readContentBytes(data, i)
 			if !ok {

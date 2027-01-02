@@ -232,6 +232,16 @@ func appendTextCells(cells []TextCell, data []byte, width int) []TextCell {
 			i = j
 			dst[k] = TextCell{Content: content, Width: w}
 			k++
+		case sbSpaces:
+			if i+1 >= len(data) {
+				return dst[:k]
+			}
+			end := min(k+int(data[i+1]), len(dst))
+			for k < end {
+				dst[k] = asciiTextCells[' ']
+				k++
+			}
+			i += 2
 		default:
 			content, j, ok := readContentBytes(data, i)
 			if !ok {
@@ -258,7 +268,7 @@ func readContentBytes(data []byte, i int) ([]byte, int, bool) {
 			return nil, i, false
 		}
 		return s[:len(s):len(s)], next, true
-	case sbStyle, sbLink, sbCell:
+	case sbStyle, sbLink, sbCell, sbSpaces:
 		return nil, i, false
 	}
 	r, size := utf8.DecodeRune(data[i:])

@@ -224,6 +224,17 @@ func appendLineTextBytes(out, data []byte) []byte {
 				}
 				out = append(out, content...)
 			}
+		case sbSpaces:
+			if i+1 >= len(data) {
+				return out
+			}
+			n := int(data[i+1])
+			if rem := int(width - x); n > rem {
+				n = rem
+			}
+			pending += n
+			x += uint64(n)
+			i += 2
 		default:
 			content, j, ok := readContentBytes(data, i)
 			if !ok {

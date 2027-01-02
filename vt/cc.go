@@ -29,6 +29,7 @@ func (e *Emulator) index() {
 	e.atPhantom = false
 }
 
+//go:noinline
 func (e *Emulator) noteSoftWrap(left, right int) {
 	if left != 0 || right != e.scr.Width() {
 		return

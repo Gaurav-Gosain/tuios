@@ -79,6 +79,7 @@ type Emulator struct {
 	lastCellLeft, lastCellRight int
 	parkedX, parkedY            int
 	openGrapheme                openGrapheme
+	stream                      *streamRing
 
 	parser    *seqParser
 	lastState parser.State
@@ -267,6 +268,7 @@ func (e *Emulator) Render() string {
 	return e.scr.buf.Render()
 }
 
+//go:noinline
 func appendU8Dec(dst []byte, v uint8) []byte {
 	if v >= 100 {
 		return append(dst, '0'+v/100, '0'+(v/10)%10, '0'+v%10)
@@ -1676,7 +1678,7 @@ func (e *Emulator) Write(p []byte) (n int, err error) {
 	for i := 0; i < len(p); i++ {
 		if !e.refMode {
 			if e.parser.state == parser.GroundState {
-				if e.scr == &e.scrs[0] && i >= streamSkip && len(p)-i >= 512 && len(e.grapheme) == 0 && e.scr.cur.X == 0 && e.scr.cur.Y == len(e.scr.buf.rows)-1 {
+				if e.scr == &e.scrs[0] && i >= streamSkip && len(p)-i >= 512 && len(e.grapheme) == 0 && e.scr.cur.Y == len(e.scr.buf.rows)-1 && e.scr.buf.ext[e.scr.cur.Y] == 0 {
 					if k, skip := e.streamSimpleLines(p[i:]); k > 0 {
 						streamMiss = 0
 						e.lastState = parser.GroundState

@@ -52,6 +52,7 @@ func penIndexColor(index uint8) color.Color {
 	return ansi.IndexedColor(index - 1)
 }
 
+//go:noinline
 func (c *Cursor) placeholderColors(style *uv.Style) {
 	if c.fgIndex != 0 {
 		style.Fg = penIndexColor(c.fgIndex)

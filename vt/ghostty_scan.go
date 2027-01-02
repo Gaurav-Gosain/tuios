@@ -123,6 +123,7 @@ func newGhosttyScanner(hooks ghosttyScanHooks) *ghosttyScanner {
 	return &ghosttyScanner{hooks: hooks}
 }
 
+//go:noinline
 func (s *ghosttyScanner) emit(b byte)         { s.out = append(s.out, b) }
 func (s *ghosttyScanner) emitBytes(p ...byte) { s.out = append(s.out, p...) }
 
@@ -200,6 +201,7 @@ func (s *ghosttyScanner) buffer(b byte) {
 	s.seq = append(s.seq, b)
 }
 
+//go:noinline
 func (s *ghosttyScanner) resetSeq() {
 	s.seq = s.seq[:0]
 	s.overflow = false
