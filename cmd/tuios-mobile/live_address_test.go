@@ -19,7 +19,7 @@ func TestLiveTypeAnAddress(t *testing.T) {
 		t.Run(d.name, func(t *testing.T) {
 			f := startFirstUse(t, d.w, d.h)
 			f.draw()
-			f.click("Type an address")
+			f.click("Type an address, Connect with SSH or tuios://")
 			f.says("Let this device in")
 			f.shot("a1-page")
 			f.types("Address", f.addr)
