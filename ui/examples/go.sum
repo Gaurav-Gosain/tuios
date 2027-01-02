@@ -68,5 +68,5 @@ tuios.dev/ui v0.0.0-20270102071034-922c9759a1b1 h1:oYMDGFbZlQNgBiQzu+THTck5N5AaE
 tuios.dev/ui v0.0.0-20270102071034-922c9759a1b1/go.mod h1:/LdaTtvZjGM99H6SrNxxibDu0QETuddYBMfyOj+N0S0=
 tuios.dev/ui/chart v0.0.0-20270102071156-53381ee841bf h1:vfnPZsWu9ZqLvCOwJ6Um/oV7AynQgfcQAKKA0sf1s70=
 tuios.dev/ui/chart v0.0.0-20270102071156-53381ee841bf/go.mod h1:888OUIUeIIhUzw/Z1kaQSHZJEH5/Vg7G2y6JSfPDt1s=
-tuios.dev/ui/tea v0.0.0-20270102035808-8b261f47db8d h1:PpgAQPnMzqL1wxpc3cIeIKcfElXVbHoko9ounWN2lC4=
-tuios.dev/ui/tea v0.0.0-20270102035808-8b261f47db8d/go.mod h1:v8OD0UgJ3BZgkbp6IeFgxckKnp9FRMPqzzotDCxA4aQ=
+tuios.dev/ui/tea v0.0.0-20270102071156-53381ee841bf h1:7IL970+UItnC+UMxzq1EgQxrLCs7bFm8iUKsffi7/HI=
+tuios.dev/ui/tea v0.0.0-20270102071156-53381ee841bf/go.mod h1:G7cAa8p4+ERLoWH4F6mElxuut+puR2QoHJ38nx8ag/Y=
