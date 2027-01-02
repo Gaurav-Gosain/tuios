@@ -375,9 +375,9 @@ tuios.dev/shot v0.2.2-0.20261231151855-2404a8fc3ab0 h1:A/0e3Aylr794sMXwRizlLedxm
 tuios.dev/shot v0.2.2-0.20261231151855-2404a8fc3ab0/go.mod h1:xp5YbWJlDkd3AWkBWPn04Nq1ajRXbk0HQvS33Ro3ISo=
 tuios.dev/swatch v0.1.2-0.20261231151855-2404a8fc3ab0 h1:N/wNchSXulczorsCBGTKMnPALbm9BUOtRGqopNtOJjk=
 tuios.dev/swatch v0.1.2-0.20261231151855-2404a8fc3ab0/go.mod h1:+ugij9/if5+9Gn+LQWgYwkr+KJgEKacdCGVGV+d5gzw=
-tuios.dev/tml v0.1.2-0.20261231053052-a73cb7edb7db h1:WtRR3xlll+PH2DjPdbLbHwapl7zufz95kHp+0gl8Cuo=
-tuios.dev/tml v0.1.2-0.20261231053052-a73cb7edb7db/go.mod h1:8F9rKdZTa4zslNLjGxEMDA+UUw3RODNSU/tbYDcSMdc=
+tuios.dev/tml v0.1.2-0.20270102090642-3342b406add7 h1:H52UvZ4v2ZMsBcdvcbhQqQiohKweULl7URLHewNaMEw=
+tuios.dev/tml v0.1.2-0.20270102090642-3342b406add7/go.mod h1:8F9rKdZTa4zslNLjGxEMDA+UUw3RODNSU/tbYDcSMdc=
 tuios.dev/ui v0.0.0-20270102071941-4d2ed9e46a5d h1:4QLLS0yszLQPTovlZcOmaMSHPA3PXwxI024iicnGoBc=
 tuios.dev/ui v0.0.0-20270102071941-4d2ed9e46a5d/go.mod h1:6bAysBDNH7Ln3INjGFkYE8jwEPuRMVIYh1beNZz+yQ4=
-tuios.dev/vt v0.3.4-0.20270102071719-98b201090c9a h1:BaDJOeCs4NijpJ+ZOzKsnvKCg3xP7xodRWOvmpGQtto=
-tuios.dev/vt v0.3.4-0.20270102071719-98b201090c9a/go.mod h1:OMvZdlppp+a7STkVuRH8AXkjx/4V6XfwtxN6fVRXGFo=
+tuios.dev/vt v0.3.4-0.20270102093937-31a8efac2ff0 h1:ni3vDEEamgaUbXgpRxXNkDw8yBSkdlCGVWlVVTIzG4M=
+tuios.dev/vt v0.3.4-0.20270102093937-31a8efac2ff0/go.mod h1:TWiNQ3lqNV0V9U5KbVA8KEzKlYnrF1BAHWKj/9ajIyE=
