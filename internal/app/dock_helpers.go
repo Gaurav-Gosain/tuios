@@ -6,7 +6,6 @@ import (
 	"strconv"
 	"strings"
 
-	"charm.land/lipgloss/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/layout"
 	"github.com/Gaurav-Gosain/tuios/internal/overlay"
@@ -54,6 +53,10 @@ type DockLayout struct {
 	VisibleItems   []DockItem // Items that fit and should be displayed
 	ModeInfo       ModeInfo   // Mode display information for styling
 	WorkspaceStrip dockWorkspaceStrip
+
+	sessionStrip      string
+	sessionCells      []dockSessionCell
+	sessionStripWidth int
 }
 
 type dockWorkspaceTab struct {
@@ -102,7 +105,7 @@ const dockWorkspaceArrowWidth = 2
 
 func workspacePillWidth(label string, s *config.Settings) int {
 	lc, rc := s.GetDockWorkspaceCapLeft(), s.GetDockWorkspaceCapRight()
-	return lipgloss.Width(lc) + lipgloss.Width(rc) + lipgloss.Width(label) + 2
+	return textWidth(lc) + textWidth(rc) + textWidth(label) + 2
 }
 
 func (m *OS) dockTabs() config.DockTabsConfig {
@@ -114,14 +117,14 @@ func (m *OS) dockTabs() config.DockTabsConfig {
 
 func (m *OS) dockTabWidth(t *config.DockTabsConfig, label string) int {
 	if t.Flat() && !t.Caps {
-		return lipgloss.Width(label) + 2
+		return textWidth(label) + 2
 	}
 	return workspacePillWidth(label, &m.Settings)
 }
 
 func dockTabGap(t *config.DockTabsConfig) int {
 	if t.Flat() && t.Separator != "" {
-		return lipgloss.Width(t.Separator)
+		return textWidth(t.Separator)
 	}
 	return dockWorkspacePillGap
 }
@@ -232,7 +235,7 @@ func (m *OS) workspacePillClipped(n int) bool {
 		return false
 	}
 	tabs := m.dockTabs()
-	return lipgloss.Width(m.workspaceTabText(&tabs, n)) > limit
+	return textWidth(m.workspaceTabText(&tabs, n)) > limit
 }
 
 func (m *OS) workspacePillHidesName(n int) bool {
@@ -522,7 +525,9 @@ func (m *OS) CalculateDockLayout() DockLayout {
 	layout.CustomRight = m.dockCustomWidth(m.dockPlan.Right)
 	layout.LeftWidth += layout.CustomLeft
 
-	barWidth := max(m.GetRenderWidth()-m.dockSessionStripWidth(), 0)
+	layout.sessionStrip, layout.sessionCells = m.buildDockSessionStrip()
+	layout.sessionStripWidth = textWidth(layout.sessionStrip)
+	barWidth := max(m.GetRenderWidth()-layout.sessionStripWidth, 0)
 
 	stripRoom := barWidth - layout.LeftWidth
 	if layout.CustomCenter > 0 && m.dockPlan.Has(config.DockComponentNotifications) {
@@ -687,30 +692,30 @@ func (m *OS) buildDockLeftText() (modeLabel, trail, tape string, width int, mode
 	}
 
 	if m.dockPlan.Has(config.DockComponentMode) && modeLabel != "" {
-		width += lipgloss.Width(m.Settings.GetDockModeCapLeft()) +
-			lipgloss.Width(modeLabel) +
-			lipgloss.Width(m.Settings.GetDockModeCapRight())
+		width += textWidth(m.Settings.GetDockModeCapLeft()) +
+			textWidth(modeLabel) +
+			textWidth(m.Settings.GetDockModeCapRight())
 	} else {
 		modeLabel = ""
 	}
 	if m.dockPlan.Has(config.DockComponentTrail) {
-		width += lipgloss.Width(trail)
+		width += textWidth(trail)
 	} else {
 		trail = ""
 	}
 	if note := m.hostLinkNote(); note != "" {
-		width -= lipgloss.Width(trail)
+		width -= textWidth(trail)
 		trail = note
-		width += lipgloss.Width(trail)
+		width += textWidth(trail)
 	}
 	if m.dockPlan.Has(config.DockComponentTape) {
-		width += lipgloss.Width(tape)
+		width += textWidth(tape)
 	} else {
 		tape = ""
 	}
 	width += m.spotlightChipWidth()
-	width += lipgloss.Width(m.calmChip())
-	width += lipgloss.Width(m.keyModeChip())
+	width += textWidth(m.calmChip())
+	width += textWidth(m.keyModeChip())
 	width += 4
 
 	return modeLabel, trail, tape, width, modeInfo
@@ -739,7 +744,7 @@ func (m *OS) dockTypingHint() string {
 		return ""
 	}
 	key := m.firstTypeKey()
-	if key == "" || lipgloss.Width(key+" to type") > m.GetRenderWidth()/4 {
+	if key == "" || textWidth(key+" to type") > m.GetRenderWidth()/4 {
 		return ""
 	}
 	return key + " to type"
@@ -764,7 +769,7 @@ func (m *OS) calculateDockRightWidth() int {
 	if len(parts) == 0 {
 		return custom
 	}
-	return custom + lipgloss.Width(strings.Join(parts, " ")) + dockSysInfoMargin
+	return custom + textWidth(strings.Join(parts, " ")) + dockSysInfoMargin
 }
 
 func (m *OS) dockMeterParts() []string {
@@ -841,9 +846,9 @@ func (m *OS) getDockItems() []DockItem {
 		}
 		labelText := dockItemLabelWith(itemNumber, window.CustomName, status)
 
-		itemWidth := lipgloss.Width(m.Settings.GetDockPillLeftChar()) +
-			lipgloss.Width(labelText) +
-			lipgloss.Width(m.Settings.GetDockPillRightChar())
+		itemWidth := textWidth(m.Settings.GetDockPillLeftChar()) +
+			textWidth(labelText) +
+			textWidth(m.Settings.GetDockPillRightChar())
 
 		items = append(items, DockItem{
 			WindowIndex: windowIndex,
@@ -879,7 +884,7 @@ func (layout *DockLayout) calculateItemPositions(screenWidth int, allItems []Doc
 func shortenDockItemNames(available int, allItems []DockItem) bool {
 	entryWidthAt := func(item DockItem, b int) int {
 		name := overlay.Truncate(item.Name, b)
-		return item.Width - lipgloss.Width(item.Label) + lipgloss.Width(item.labelAt(name))
+		return item.Width - textWidth(item.Label) + textWidth(item.labelAt(name))
 	}
 	named := 0
 	for _, item := range allItems {
@@ -892,7 +897,7 @@ func shortenDockItemNames(available int, allItems []DockItem) bool {
 	}
 	longest := 0
 	for _, item := range allItems {
-		longest = max(longest, lipgloss.Width(item.Name))
+		longest = max(longest, textWidth(item.Name))
 	}
 	totalAt := func(b int) int {
 		total := 0
@@ -920,7 +925,7 @@ func shortenDockItemNames(available int, allItems []DockItem) bool {
 	for i := range allItems {
 		item := &allItems[i]
 		label := item.labelAt(overlay.Truncate(item.Name, budget))
-		item.Width += lipgloss.Width(label) - lipgloss.Width(item.Label)
+		item.Width += textWidth(label) - textWidth(item.Label)
 		item.Label = label
 	}
 	return true

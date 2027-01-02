@@ -65,7 +65,7 @@ func capTab(tab string, ground color.Color, caps dockCaps) string {
 		return tab
 	}
 	if ground == nil || chromekit.IsNoColor(ground) {
-		return strings.Repeat(" ", lipgloss.Width(lc)) + tab + strings.Repeat(" ", lipgloss.Width(rc))
+		return strings.Repeat(" ", textWidth(lc)) + tab + strings.Repeat(" ", textWidth(rc))
 	}
 	return coloredText(ground, lc) + tab + coloredText(ground, rc)
 }
@@ -373,7 +373,7 @@ func (m *OS) renderDockString() (string, int) {
 			if cell == "" {
 				continue
 			}
-			w := lipgloss.Width(cell)
+			w := textWidth(cell)
 			dockItemsStr.WriteString(cell)
 			centerHelp = append(centerHelp, dockCustomHit{X0: relX, X1: relX + w, Name: name})
 			if dockCellClickable(name) {
@@ -419,7 +419,7 @@ func (m *OS) renderDockString() (string, int) {
 				nameLabel + sgrFg(bgColor, m.Settings.GetDockPillRightChar())
 			dockItemsStr.WriteString(chunk)
 
-			w := lipgloss.Width(chunk)
+			w := textWidth(chunk)
 			span := itemSpan{windowIndex: windowIndex, x0: relX, x1: relX + w}
 			if dockItem.Label != dockItem.labelAt(dockItem.Name) {
 				span.cut = dockItem.Name
@@ -433,7 +433,7 @@ func (m *OS) renderDockString() (string, int) {
 		if layout.TruncatedCount > 0 {
 			marker := " ..."
 			dockItemsStr.WriteString(coloredText(dockStripArrowFg(pal), marker))
-			overflowX0, overflowX1 = relX, relX+lipgloss.Width(marker)
+			overflowX0, overflowX1 = relX, relX+textWidth(marker)
 			relX = overflowX1
 		}
 	}
@@ -447,7 +447,7 @@ func (m *OS) renderDockString() (string, int) {
 	var leftB strings.Builder
 	leftX := 0
 	chip := m.spotlightChip()
-	chipW := lipgloss.Width(chip)
+	chipW := textWidth(chip)
 	m.recordSpotlightChip(0, 0, dockY)
 	calm := m.calmChip()
 	calm += m.keyModeChip()
@@ -457,7 +457,7 @@ func (m *OS) renderDockString() (string, int) {
 		}
 		leftB.WriteString(chip)
 		leftB.WriteString(calm)
-		leftX += chipW + lipgloss.Width(calm)
+		leftX += chipW + textWidth(calm)
 	}
 	trailW := 0
 	for _, name := range m.dockPlan.Left {
@@ -467,7 +467,7 @@ func (m *OS) renderDockString() (string, int) {
 		case config.DockComponentMode:
 			chunk = styledModeText
 			if chip != "" {
-				m.recordSpotlightChip(leftX+lipgloss.Width(chunk), chipW, dockY)
+				m.recordSpotlightChip(leftX+textWidth(chunk), chipW, dockY)
 				chunk += chip
 			}
 			chunk += calm
@@ -483,7 +483,7 @@ func (m *OS) renderDockString() (string, int) {
 		if chunk == "" {
 			continue
 		}
-		w := lipgloss.Width(chunk)
+		w := textWidth(chunk)
 		m.dockHelpHits = append(m.dockHelpHits,
 			dockCustomHit{X0: leftX, X1: leftX + w, Y: dockY, Name: name})
 		if custom {
@@ -500,12 +500,11 @@ func (m *OS) renderDockString() (string, int) {
 
 	renderWidth := m.GetRenderWidth()
 
-	sessionStrip, sessionCells := m.buildDockSessionStrip()
-	stripW := lipgloss.Width(sessionStrip)
+	sessionStrip, sessionCells, stripW := layout.sessionStrip, layout.sessionCells, layout.sessionStripWidth
 	barWidth := max(renderWidth-stripW, 0)
 
-	actualLeftWidth := lipgloss.Width(leftInfo)
-	centerWidth := lipgloss.Width(dockItemsStr.String())
+	actualLeftWidth := textWidth(leftInfo)
+	centerWidth := textWidth(dockItemsStr.String())
 	anchored := centerWidth > 0 && layout.CustomCenter > 0
 	centerX := actualLeftWidth
 	if anchored {
@@ -541,7 +540,7 @@ func (m *OS) renderDockString() (string, int) {
 		for _, h := range centerHelp {
 			fixed = max(fixed, h.X1)
 		}
-		room := rightRoom - lipgloss.Width(buttons)
+		room := rightRoom - textWidth(buttons)
 		want := min(notif.Width, notifReadableWidth) + 1
 		for _, c := range notif.Choices {
 			want = min(want+2+c.X1-c.X0, notif.Width+1)
@@ -602,14 +601,14 @@ func (m *OS) renderDockString() (string, int) {
 				rightCustom[i].X1 += notif.Width
 			}
 			rightInfo += buttons
-			rightWidth += lipgloss.Width(buttons)
+			rightWidth += textWidth(buttons)
 		}
 	case len(legend) > 0:
 		rightInfo = renderModeLegend(legend, rightWidth, pal)
 	default:
 		rightInfo, rightCustom, rightHelp = m.renderDockRightCells(rightWidth, sysInfoStyle)
 	}
-	if w := lipgloss.Width(rightInfo); w > rightWidth {
+	if w := textWidth(rightInfo); w > rightWidth {
 		rightInfo = cellstr.Cut(rightInfo, rightWidth, "")
 	}
 
@@ -617,7 +616,7 @@ func (m *OS) renderDockString() (string, int) {
 	rightSpacer := max(barWidth-centerX-centerWidth-rightWidth, 0)
 
 	notifX0 := actualLeftWidth + leftSpacer + centerWidth + rightSpacer
-	notifW := rightWidth - lipgloss.Width(buttons)
+	notifW := rightWidth - textWidth(buttons)
 	m.notifHit = notifHitZones{
 		Active:    hasNotif,
 		X0:        notifX0,
@@ -655,7 +654,7 @@ func (m *OS) renderDockString() (string, int) {
 			X0: itemsX + h.X0, X1: itemsX + h.X1, Y: itemY, Name: h.Name,
 		})
 	}
-	rightBlockX := notifX0 + rightWidth - lipgloss.Width(rightInfo)
+	rightBlockX := notifX0 + rightWidth - textWidth(rightInfo)
 	for _, h := range rightCustom {
 		m.dockCustomHits = append(m.dockCustomHits, dockCustomHit{
 			X0: rightBlockX + h.X0, X1: rightBlockX + h.X1, Y: itemY, Name: h.Name, Button: h.Button,
@@ -677,7 +676,7 @@ func (m *OS) renderDockString() (string, int) {
 
 	if m.paneHint != "" && !m.dockPlan.Has(config.DockComponentMode) && m.dockPlan.Has(config.DockComponentNotifications) && len(legend) == 0 {
 		hint := m.dockTypingHint()
-		if w := lipgloss.Width(hint) + 2; hint != "" && w <= rightSpacer {
+		if w := textWidth(hint) + 2; hint != "" && w <= rightSpacer {
 			dockItems += coloredText(pal.FgDim, " "+hint+" ")
 			centerWidth += w
 			rightSpacer -= w
@@ -713,7 +712,7 @@ func (m *OS) renderDockString() (string, int) {
 	}
 	separator := m.cachedSeparator
 
-	if ruleWidth := lipgloss.Width(notifRule); ruleWidth > 0 && notifX0 < renderWidth {
+	if ruleWidth := textWidth(notifRule); ruleWidth > 0 && notifX0 < renderWidth {
 		if room := renderWidth - notifX0; ruleWidth > room {
 			notifRule, ruleWidth = cellstr.Cut(notifRule, room, ""), room
 		}
@@ -753,9 +752,9 @@ func assembleDockBar(left string, leftW, leftSpacer int, items string, itemsW, r
 			lipgloss.NewStyle().Width(rightSpacer).Render(""),
 			lipgloss.NewStyle().Width(rightW).Align(lipgloss.Right).Render(right),
 		)
-		return bar, lipgloss.Width(bar)
+		return bar, textWidth(bar)
 	}
-	rightPad := max(rightW-lipgloss.Width(right), 0)
+	rightPad := max(rightW-textWidth(right), 0)
 	var b strings.Builder
 	b.Grow(len(left) + len(items) + len(right) + leftSpacer + rightSpacer + rightPad)
 	b.WriteString(left)
@@ -763,5 +762,5 @@ func assembleDockBar(left string, leftW, leftSpacer int, items string, itemsW, r
 	b.WriteString(items)
 	b.WriteString(strings.Repeat(" ", rightSpacer+rightPad))
 	b.WriteString(right)
-	return b.String(), leftW + leftSpacer + itemsW + rightSpacer + rightPad + lipgloss.Width(right)
+	return b.String(), leftW + leftSpacer + itemsW + rightSpacer + rightPad + textWidth(right)
 }

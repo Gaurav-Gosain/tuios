@@ -10,7 +10,7 @@ import (
 
 // TestFocusedTitleIsBold: the focused pane's title differs from the others by
 // attribute, not only by colour, at truecolor and at 16 colours (what NO_COLOR
-// falls back to). Negative control: return st unchanged from focusMark.
+// falls back to). Negative control: ignore focused in titleRun.
 func TestFocusedTitleIsBold(t *testing.T) {
 	for name, opts := range map[string][]apptest.Option{
 		"truecolor": {apptest.Panes(2)},

@@ -179,7 +179,7 @@ func renderDockCell(text string, st config.DockCellStyle, pal *chromekit.Palette
 		return body
 	}
 	if chromekit.IsNoColor(bg) {
-		return strings.Repeat(" ", lipgloss.Width(st.CapLeft)) + body + strings.Repeat(" ", lipgloss.Width(st.CapRight))
+		return strings.Repeat(" ", textWidth(st.CapLeft)) + body + strings.Repeat(" ", textWidth(st.CapRight))
 	}
 	caps := foregroundStyle(bg)
 	if st.CapLeft != "" {
@@ -226,7 +226,7 @@ func (m *OS) dockCustomCells(names []string) (cells []string, widths []int, keys
 			continue
 		}
 		cells = append(cells, cell)
-		widths = append(widths, lipgloss.Width(cell))
+		widths = append(widths, textWidth(cell))
 		keys = append(keys, name)
 	}
 	return cells, widths, keys
@@ -420,7 +420,7 @@ func (m *OS) renderDockRightCells(room int, meterStyle lipgloss.Style) (string, 
 			}
 			segs = append(segs, segment{
 				text:   cell,
-				width:  lipgloss.Width(cell),
+				width:  textWidth(cell),
 				name:   name,
 				custom: strings.HasPrefix(name, config.DockCustomPrefix) || strings.HasPrefix(name, config.DockPluginPrefix),
 				hit:    dockCellClickable(name),
@@ -436,10 +436,10 @@ func (m *OS) renderDockRightCells(room int, meterStyle lipgloss.Style) (string, 
 			text, width := seg.text, seg.width
 			if seg.meters {
 				text = meterStyle.Render(strings.Join(meters, " "))
-				width = lipgloss.Width(text)
+				width = textWidth(text)
 				px := x
 				for i, part := range meters {
-					pw := lipgloss.Width(part)
+					pw := textWidth(part)
 					helpHits = append(helpHits, dockCustomHit{X0: px, X1: px + pw, Name: meterNames[i]})
 					px += pw + 1
 				}
@@ -447,7 +447,7 @@ func (m *OS) renderDockRightCells(room int, meterStyle lipgloss.Style) (string, 
 			if seg.buttons {
 				var bh []dockCustomHit
 				text, bh = m.renderDockButtons(fit)
-				width = lipgloss.Width(text)
+				width = textWidth(text)
 				for _, h := range bh {
 					h.X0, h.X1 = h.X0+x, h.X1+x
 					hits = append(hits, h)

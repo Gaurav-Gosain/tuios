@@ -97,6 +97,28 @@ func (u *uvCells) toUV(c kcell.Cell) uv.Cell {
 	return out
 }
 
+type markerWatch struct {
+	tab  *kcell.Table
+	gen  uint32
+	next uint32
+	held bool
+}
+
+func (w *markerWatch) holds(tab *kcell.Table) bool {
+	if w.tab != tab || w.gen != tab.Gen() {
+		*w = markerWatch{tab: tab, gen: tab.Gen()}
+	}
+	for !w.held {
+		s := tab.ClusterOf(w.next)
+		if s == "" && tab.ClusterOf(w.next+1) == "" {
+			return false
+		}
+		w.held = vt.IsSixelMarker(s)
+		w.next++
+	}
+	return true
+}
+
 func (c *frameCanvas) marker(cell *kcell.Cell) (string, bool) {
 	if cell.Flags&kcell.FlagCluster == 0 {
 		return "", false

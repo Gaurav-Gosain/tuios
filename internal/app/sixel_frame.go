@@ -445,7 +445,11 @@ func (m *OS) scanSixelFrame(canvas *frameCanvas) {
 	infos := map[uint32]sixelInfo{}
 	var dim color.Color
 	conv := m.uvCells.on(canvas.Tab)
-	for y := range canvas.H {
+	scan := canvas.H
+	if !m.sixelMarks.holds(canvas.Tab) {
+		scan = 0
+	}
+	for y := range scan {
 		line := canvas.Row(y)
 		for x := range line {
 			text, is := canvas.marker(&line[x])

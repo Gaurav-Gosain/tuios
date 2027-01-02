@@ -120,7 +120,7 @@ func TestDockSessionStripWidthMatchesWhatIsDrawn(t *testing.T) {
 		for _, daemon := range []bool{true, false} {
 			m := dockSessionOS(t, width, daemon)
 			strip, _ := m.buildDockSessionStrip()
-			if got, want := m.dockSessionStripWidth(), lipgloss.Width(strip); got != want {
+			if got, want := m.CalculateDockLayout().sessionStripWidth, lipgloss.Width(strip); got != want {
 				t.Errorf("width %d daemon %v: layout reserved %d columns, the renderer drew %d", width, daemon, got, want)
 			}
 		}

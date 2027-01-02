@@ -30,7 +30,7 @@ func agentMarkLead() int {
 }
 
 func agentMarkGap(mark string) string {
-	return strings.Repeat(" ", max(agentMarkLead()-lipgloss.Width(mark), 1))
+	return strings.Repeat(" ", max(agentMarkLead()-textWidth(mark), 1))
 }
 
 func agentMark(state string, doneSeen bool, running int, pal *chromekit.Palette) (string, color.Color) {
@@ -43,22 +43,19 @@ func (m *OS) windowMarkState(w *terminal.Window) string {
 	return displayState(state, seen, w.AgentSubagents)
 }
 
-func badgeStyle(badgeBg color.Color) lipgloss.Style {
-	return foregroundStyle(theme.ContrastText(badgeBg)).Background(badgeBg)
-}
-
 func titleBadgeText(windowName, agentState string, badgeBg color.Color, focused bool) string {
-	nameStyle := focusMark(badgeStyle(badgeBg), focused)
+	name := titleRun(sgrStyle{fg: theme.ContrastText(badgeBg), bg: badgeBg}, focused)
 	glyph := agentStateIndicator(agentState)
 	if glyph == "" || !strings.HasPrefix(windowName, glyph) {
-		return nameStyle.Render(" " + windowName + " ")
+		return name(" " + windowName + " ")
 	}
 	rest := strings.TrimPrefix(windowName, glyph)
-	glyphStyle := lipgloss.NewStyle().
-		Background(badgeBg).
-		Foreground(theme.ReadableAt(agentGlyphColor(agentState, theme.UIPtr()), badgeBg, theme.MarkFloor)).
-		Bold(true)
-	return nameStyle.Render(" ") + glyphStyle.Render(glyph) + nameStyle.Render(rest+" ")
+	mark := sgrStyle{
+		fg:   theme.ReadableAt(agentGlyphColor(agentState, theme.UIPtr()), badgeBg, theme.MarkFloor),
+		bg:   badgeBg,
+		bold: true,
+	}
+	return name(" ") + sgrRun(mark, glyph, "", 0, "") + name(rest+" ")
 }
 
 func getBorder(s *config.Settings) lipgloss.Border {
@@ -88,22 +85,27 @@ func windowTitleBadge(windowName, agentState string, col color.Color, focused bo
 		sgrFg(col, s.GetWindowPillRight())
 }
 
-func focusMark(st lipgloss.Style, focused bool) lipgloss.Style {
-	if !focused {
-		return st
+func titleRun(st sgrStyle, focused bool) func(string) string {
+	if focused && theme.Depth() == chromekit.Depth16 {
+		style := lipgloss.NewStyle().Foreground(st.fg).Bold(true).Underline(true)
+		if st.bg != nil {
+			style = style.Background(st.bg)
+		}
+		return func(s string) string { return style.Render(s) }
 	}
-	return st.Bold(true).Underline(theme.Depth() == chromekit.Depth16)
+	st.bold = focused
+	return func(s string) string { return sgrRun(st, s, "", 0, "") }
 }
 
 func titlePlainText(windowName, agentState string, col color.Color, focused bool) string {
-	nameStyle := focusMark(foregroundStyle(col), focused)
+	name := titleRun(sgrStyle{fg: col}, focused)
 	glyph := agentStateIndicator(agentState)
 	if glyph == "" || !strings.HasPrefix(windowName, glyph) {
-		return nameStyle.Render(" " + windowName + " ")
+		return name(" " + windowName + " ")
 	}
 	rest := strings.TrimPrefix(windowName, glyph)
-	glyphStyle := foregroundStyle(agentGlyphColor(agentState, theme.UIPtr())).Bold(true)
-	return nameStyle.Render(" ") + glyphStyle.Render(glyph) + nameStyle.Render(rest+" ")
+	mark := sgrStyle{fg: agentGlyphColor(agentState, theme.UIPtr()), bold: true}
+	return name(" ") + sgrRun(mark, glyph, "", 0, "") + name(rest+" ")
 }
 
 func titleFill(align string, padding, center int) (before, after int) {
@@ -129,8 +131,8 @@ func layoutBorderRow(badge, pill string, width int, col color.Color, isTop bool,
 
 	fill, cornerLeft, cornerRight := borderRowGlyphs(isTop, s)
 
-	pillWidth := lipgloss.Width(pill)
-	padding := width - lipgloss.Width(badge) - pillWidth
+	pillWidth := textWidth(pill)
+	padding := width - textWidth(badge) - pillWidth
 	if padding < 0 {
 		badge, padding = "", width-pillWidth
 	}
@@ -156,7 +158,7 @@ func layoutBorderRow(badge, pill string, width int, col color.Color, isTop bool,
 	}
 	return buttonBorderRow{
 		text:      render(cornerLeft) + badge + middle + pill + render(cornerRight),
-		pillStart: 1 + lipgloss.Width(badge) + padding,
+		pillStart: 1 + textWidth(badge) + padding,
 	}
 }
 
@@ -177,7 +179,7 @@ func alignedBorderRow(badge, pill string, before, after int, pillLeft bool, st s
 	}
 	return buttonBorderRow{
 		text:      render(cornerLeft) + run(before) + badge + run(after) + pill + render(cornerRight),
-		pillStart: 1 + before + lipgloss.Width(badge) + after,
+		pillStart: 1 + before + textWidth(badge) + after,
 	}
 }
 
@@ -216,12 +218,12 @@ func windowTitleText(window *terminal.Window, markState string, position int, ma
 		summary := printableTitle(window.ResultSummary)
 		exit, _, _ := strings.Cut(summary, " · ")
 		room := max(maxWidth-2, 0)
-		if lipgloss.Width(joinTitleParts(indicator, exit)) > room {
-			if lipgloss.Width(exit) <= room {
+		if textWidth(joinTitleParts(indicator, exit)) > room {
+			if textWidth(exit) <= room {
 				return exit
 			}
 			code := strings.TrimPrefix(exit, "Exit ")
-			if lipgloss.Width(code) <= room {
+			if textWidth(code) <= room {
 				return code
 			}
 			return ""
@@ -249,7 +251,7 @@ func windowTitleText(window *terminal.Window, markState string, position int, ma
 	}
 
 	if indicator != "" {
-		maxWidth = max(maxWidth-lipgloss.Width(indicator)-1, 0)
+		maxWidth = max(maxWidth-textWidth(indicator)-1, 0)
 	}
 
 	maxNameLen := max(maxWidth-6, 0)
@@ -289,7 +291,7 @@ func (m *OS) windowBorderRows(width int, color color.Color, window *terminal.Win
 	titlePos := m.Settings.WindowTitlePosition
 
 	buttons, hits := m.buildWindowButtons(color, window, isTiling)
-	buttonsWidth := lipgloss.Width(buttons)
+	buttonsWidth := textWidth(buttons)
 
 	var titleMaxWidth int
 	if titlePos == "top" {
@@ -343,7 +345,7 @@ func (m *OS) windowBorderRows(width int, color color.Color, window *terminal.Win
 		bottomBorder = renderTitleBadge(windowName, markState, width, color, m.titleInk(window, color), m.GetFocusedWindow() == window, false, &m.Settings)
 	} else if scrollIndicator != "" {
 		indicator := boldText(theme.ScrollIndicator(), true, scrollIndicator)
-		indicatorWidth := lipgloss.Width(indicator)
+		indicatorWidth := textWidth(indicator)
 		lineWidth := max(width-indicatorWidth, 0)
 		bottomBorder = coloredText(color, m.Settings.GetWindowBorderBottomLeft()+strings.Repeat(m.Settings.GetWindowBorderBottom(), lineWidth)) + indicator + coloredText(color, m.Settings.GetWindowBorderBottomRight())
 	} else {
@@ -368,7 +370,7 @@ func renderTitleBadge(windowName, agentState string, width int, color, ink color
 	}
 
 	nameBadge := windowTitleBadge(windowName, agentState, ink, focused, s)
-	badgeWidth := lipgloss.Width(nameBadge)
+	badgeWidth := textWidth(nameBadge)
 	totalPadding := width - badgeWidth
 
 	if totalPadding < 0 {

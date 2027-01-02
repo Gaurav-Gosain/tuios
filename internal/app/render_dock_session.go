@@ -4,7 +4,6 @@ import (
 	"strconv"
 	"strings"
 
-	"charm.land/lipgloss/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
@@ -47,11 +46,6 @@ func (m *OS) buildDockSessionStrip() (string, []dockSessionCell) {
 	return b.String(), cells
 }
 
-func (m *OS) dockSessionStripWidth() int {
-	strip, _ := m.buildDockSessionStrip()
-	return lipgloss.Width(strip)
-}
-
 func (m *OS) dockAgentsCell(waiting int, pal *chromekit.Palette) dockSessionCell {
 	body := " " + dockSessionIcon(DockSessionAgents, &m.Settings) + " "
 	st := sgrStyle{bold: true}
@@ -64,7 +58,7 @@ func (m *OS) dockAgentsCell(waiting int, pal *chromekit.Palette) dockSessionCell
 	default:
 		st.fg = pal.Fg
 	}
-	return dockSessionCell{Text: sgrRun(st, body, "", 0, ""), Width: lipgloss.Width(body), Action: DockSessionAgents}
+	return dockSessionCell{Text: sgrRun(st, body, "", 0, ""), Width: textWidth(body), Action: DockSessionAgents}
 }
 
 func (m *OS) dockSessionCell(a DockSessionAction, pal *chromekit.Palette) dockSessionCell {
@@ -83,5 +77,5 @@ func (m *OS) dockSessionCell(a DockSessionAction, pal *chromekit.Palette) dockSe
 		st = sgrStyle{fg: theme.Readable(pal.FgMute, pal.Canvas)}
 	}
 
-	return dockSessionCell{Text: sgrRun(st, body, "", 0, ""), Width: lipgloss.Width(body), Action: a}
+	return dockSessionCell{Text: sgrRun(st, body, "", 0, ""), Width: textWidth(body), Action: a}
 }

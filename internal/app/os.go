@@ -543,6 +543,7 @@ type OS struct {
 	linkTab             *kcell.Table
 	frameFx             frameStyles
 	uvCells             uvCells
+	sixelMarks          markerWatch
 
 	dropWashMap, dropTintMap, dropSolidMap styleMap[[6]uint32]
 	canvasIsFrame                          bool

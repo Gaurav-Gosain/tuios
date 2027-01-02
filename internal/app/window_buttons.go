@@ -5,7 +5,6 @@ import (
 	"slices"
 	"strings"
 
-	"charm.land/lipgloss/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
 	"github.com/Gaurav-Gosain/tuios/internal/theme"
@@ -179,7 +178,7 @@ func (m *OS) buildWindowButtons(col color.Color, window *terminal.Window, isTili
 	var hits []WindowButtonRect
 	offset := 0
 	for _, p := range pieces {
-		w := lipgloss.Width(p.text)
+		w := textWidth(p.text)
 		if p.action != WindowButtonNone {
 			hits = append(hits, WindowButtonRect{Action: p.action, X: offset, W: w})
 		}
@@ -190,8 +189,9 @@ func (m *OS) buildWindowButtons(col color.Color, window *terminal.Window, isTili
 }
 
 func windowPillPieces(col color.Color, isTiling bool, s *config.Settings) []windowButtonPiece {
-	pillCap := foregroundStyle(col).Render
-	glyph := badgeStyle(col).Render
+	badge := sgrStyle{fg: theme.ContrastText(col), bg: col}
+	pillCap := func(text string) string { return sgrFg(col, text) }
+	glyph := func(text string) string { return sgrRun(badge, text, "", 0, "") }
 
 	type control struct {
 		action WindowButtonAction
