@@ -55,10 +55,12 @@ type Browser struct {
 	LayoutRightW int // right pane width
 	LayoutPaneH  int // pane height (rows)
 
-	list     []string
-	listMode BrowserMode
-	listed   bool
-	widest   int
+	list           []string
+	listMode       BrowserMode
+	listed         bool
+	widest         int
+	jsonExtracted  bool
+	pathsExtracted bool
 }
 
 // NewBrowser creates a browser from parsed command blocks.
@@ -68,11 +70,10 @@ func NewBrowser(blocks []CommandBlock) *Browser {
 		MultiSelect: make(map[int]bool),
 	}
 	b.rebuildFiltered()
-	b.extractContent()
 	return b
 }
 
-func (b *Browser) extractContent() {
+func (b *Browser) combinedOutput() string {
 	var allOutput strings.Builder
 	for _, block := range b.Blocks {
 		if block.Output != "" {
@@ -80,11 +81,34 @@ func (b *Browser) extractContent() {
 			allOutput.WriteByte('\n')
 		}
 	}
-	combined := allOutput.String()
-	b.JSONBlocks = ExtractJSON(combined)
-	b.PathBlocks = ExtractPaths(combined)
+	return allOutput.String()
+}
+
+func (b *Browser) ensureJSON() {
+	if b.jsonExtracted {
+		return
+	}
+	b.jsonExtracted = true
+	b.JSONBlocks = ExtractJSON(b.combinedOutput())
 	b.rebuildFilteredJSON()
+}
+
+func (b *Browser) ensurePaths() {
+	if b.pathsExtracted {
+		return
+	}
+	b.pathsExtracted = true
+	b.PathBlocks = ExtractPaths(b.combinedOutput())
 	b.rebuildFilteredPaths()
+}
+
+func (b *Browser) ensureModeContent() {
+	switch b.Mode {
+	case ModeJSON:
+		b.ensureJSON()
+	case ModePaths:
+		b.ensurePaths()
+	}
 }
 
 func (b *Browser) rebuildFiltered() {
@@ -119,6 +143,7 @@ func (b *Browser) rebuildFilteredPaths() {
 // the widest one, as width counts them. Both are kept until the search or the
 // mode changes. The caller must not change the rows.
 func (b *Browser) List(width func(string) int) (rows []string, widest int) {
+	b.ensureModeContent()
 	if b.listed && b.listMode == b.Mode {
 		return b.list, b.widest
 	}
@@ -162,8 +187,10 @@ func (b *Browser) clampSelection() {
 func (b *Browser) filteredCount() int {
 	switch b.Mode {
 	case ModeJSON:
+		b.ensureJSON()
 		return len(b.FilteredJSON)
 	case ModePaths:
+		b.ensurePaths()
 		return len(b.FilteredPaths)
 	default:
 		return len(b.FilteredIdx)
@@ -249,13 +276,18 @@ func (b *Browser) SearchPaste(s string) {
 func (b *Browser) refilter() {
 	b.listed = false
 	b.rebuildFiltered()
-	b.rebuildFilteredJSON()
-	b.rebuildFilteredPaths()
+	if b.jsonExtracted {
+		b.rebuildFilteredJSON()
+	}
+	if b.pathsExtracted {
+		b.rebuildFilteredPaths()
+	}
 }
 
 // CycleMode cycles through browser modes.
 func (b *Browser) CycleMode() {
 	b.Mode = (b.Mode + 1) % 3
+	b.ensureModeContent()
 	b.SelectedIdx = 0
 	b.PreviewScroll = 0
 	b.ScrollOffset = 0
@@ -264,6 +296,7 @@ func (b *Browser) CycleMode() {
 // SetMode switches to a specific mode.
 func (b *Browser) SetMode(mode BrowserMode) {
 	b.Mode = mode
+	b.ensureModeContent()
 	b.SelectedIdx = 0
 	b.PreviewScroll = 0
 	b.ScrollOffset = 0
@@ -279,7 +312,11 @@ func (b *Browser) SelectedCommand() *CommandBlock {
 
 // SelectedJSON returns the currently selected JSON block, or nil.
 func (b *Browser) SelectedJSON() *JSONBlock {
-	if b.Mode != ModeJSON || len(b.FilteredJSON) == 0 || b.SelectedIdx >= len(b.FilteredJSON) {
+	if b.Mode != ModeJSON {
+		return nil
+	}
+	b.ensureJSON()
+	if len(b.FilteredJSON) == 0 || b.SelectedIdx >= len(b.FilteredJSON) {
 		return nil
 	}
 	return &b.JSONBlocks[b.FilteredJSON[b.SelectedIdx]]
@@ -287,7 +324,11 @@ func (b *Browser) SelectedJSON() *JSONBlock {
 
 // SelectedPath returns the currently selected path block, or nil.
 func (b *Browser) SelectedPath() *PathBlock {
-	if b.Mode != ModePaths || len(b.FilteredPaths) == 0 || b.SelectedIdx >= len(b.FilteredPaths) {
+	if b.Mode != ModePaths {
+		return nil
+	}
+	b.ensurePaths()
+	if len(b.FilteredPaths) == 0 || b.SelectedIdx >= len(b.FilteredPaths) {
 		return nil
 	}
 	return &b.PathBlocks[b.FilteredPaths[b.SelectedIdx]]

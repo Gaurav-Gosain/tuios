@@ -61,3 +61,48 @@ func TestFallbackCommandIsBounded(t *testing.T) {
 		}
 	})
 }
+
+type cellOnlySource struct {
+	vt.Terminal
+}
+
+func TestParseRegexWideCharSpacingMatchesLiveScreen(t *testing.T) {
+	term := vt.NewWithScrollback(80, 3, 100)
+	_, _ = term.Write([]byte("$ 界a\r\nout\r\n\r\n\r\n\r\n"))
+	if term.ScrollbackLen() == 0 {
+		t.Fatal("expected prompt to scroll into history")
+	}
+	got := scrollback.ParseBlocks(term)
+	want := scrollback.ParseBlocks(cellOnlySource{term})
+	if len(got) != 1 || len(want) != 1 {
+		t.Fatalf("got %d blocks, want %d", len(got), len(want))
+	}
+	if got[0].Command != want[0].Command || got[0].Command != "界 a" {
+		t.Fatalf("command = %q, want %q", got[0].Command, want[0].Command)
+	}
+}
+
+func TestParseStyledOutputOmitsConcealAndOSC8Links(t *testing.T) {
+	const prompt = "\x1b]133;A\x07$ \x1b]133;B\x07"
+	const done = "\x1b]133;D;0\x07"
+	input := prompt + "echo test\r\n\x1b]133;C\x07" +
+		"\x1b[8msecret\x1b[0m \x1b]8;;https://example.com\x1b\\link\x1b]8;;\x1b\\ \x1b[1;32mok\x1b[0m\r\n" +
+		strings.Repeat("pad\r\n", 10) +
+		done + prompt
+	term := vt.NewWithScrollback(80, 4, 100)
+	_, _ = term.Write([]byte(input))
+	if term.ScrollbackLen() == 0 {
+		t.Fatal("expected output to scroll into history")
+	}
+	got := scrollback.ParseBlocks(term)
+	want := scrollback.ParseBlocks(cellOnlySource{term})
+	if len(got) != 1 || len(want) != 1 {
+		t.Fatalf("got %d blocks, want %d", len(got), len(want))
+	}
+	if got[0].StyledOutput != want[0].StyledOutput {
+		t.Fatalf("StyledOutput mismatch:\n got: %q\nwant: %q", got[0].StyledOutput, want[0].StyledOutput)
+	}
+	if strings.Contains(got[0].StyledOutput, "\x1b[8m") || strings.Contains(got[0].StyledOutput, "\x1b]8;") {
+		t.Fatalf("StyledOutput retained conceal or OSC8: %q", got[0].StyledOutput)
+	}
+}

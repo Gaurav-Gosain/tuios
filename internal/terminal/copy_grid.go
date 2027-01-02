@@ -127,6 +127,51 @@ func (p *paneText) ScrollbackRows(from, end int, fn func(index int, line uv.Line
 	}
 }
 
+func (p *paneText) ScrollbackTextRows(from, end int, fn func(index, width int, text []byte) bool) {
+	remote := p.w.remoteLines().n
+	for from = max(from, 0); from < min(end, remote); from++ {
+		line := p.w.ScrollbackLine(from)
+		if !fn(from, len(line), []byte(line.String())) {
+			return
+		}
+	}
+	if from < end {
+		if tr, ok := p.t.(interface {
+			ScrollbackTextRows(from, end int, fn func(index, width int, text []byte) bool)
+		}); ok {
+			tr.ScrollbackTextRows(from-remote, end-remote, func(i, width int, text []byte) bool {
+				return fn(i+remote, width, text)
+			})
+			return
+		}
+		p.t.ScrollbackRows(from-remote, end-remote, func(i int, line uv.Line) bool {
+			return fn(i+remote, len(line), []byte(line.String()))
+		})
+	}
+}
+
+func (p *paneText) ScrollbackStyledRows(from, end int, fn func(index int, row []byte) bool) {
+	remote := p.w.remoteLines().n
+	for from = max(from, 0); from < min(end, remote); from++ {
+		if !fn(from, []byte(p.w.ScrollbackLine(from).Render())) {
+			return
+		}
+	}
+	if from < end {
+		if sr, ok := p.t.(interface {
+			ScrollbackStyledRows(from, end int, fn func(index int, row []byte) bool)
+		}); ok {
+			sr.ScrollbackStyledRows(from-remote, end-remote, func(i int, row []byte) bool {
+				return fn(i+remote, row)
+			})
+			return
+		}
+		p.t.ScrollbackRows(from-remote, end-remote, func(i int, line uv.Line) bool {
+			return fn(i+remote, []byte(line.Render()))
+		})
+	}
+}
+
 func (p *paneText) ScrollbackPadded(index int) bool { return p.w.ScrollbackPadded(index) }
 func (p *paneText) ScrollbackGeneration() uint64    { return p.w.ScrollbackGeneration() }
 
