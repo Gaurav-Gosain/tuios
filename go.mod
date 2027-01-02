@@ -97,5 +97,5 @@ require (
 	github.com/xo/terminfo v1.2.0 // indirect
 	github.com/yusufpapurcu/wmi v1.2.4 // indirect
 	golang.org/x/exp v0.0.0-20260908205506-85c1c2202aba // indirect
-	tuios.dev/ui/chart v0.0.0-20270102071156-53381ee841bf // indirect
+	tuios.dev/ui/chart v0.0.0-20270102072118-6af4e7f7eab6 // indirect
 )
