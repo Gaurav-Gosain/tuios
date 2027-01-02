@@ -257,6 +257,18 @@ const startAgentEarlyExit = time.Second
 
 const codexBoxGrace = 2 * time.Second
 
+const copilotBoxGrace = 10 * time.Second
+
+func startBoxGrace(harnessID string) time.Duration {
+	switch harnessID {
+	case "codex":
+		return codexBoxGrace
+	case "copilot":
+		return copilotBoxGrace
+	}
+	return 0
+}
+
 func readyBy(w WindowState) string {
 	if w.AgentState == AgentStateUnknown {
 		return "quiet"
@@ -299,14 +311,14 @@ func (d *Daemon) waitAgentStart(sess *Session, windowID, harnessID string, timeo
 		if !reportedOnly {
 			ready = d.agentReady(&judged, fanReadyStates)
 		}
-		if ready && !reportedOnly && judged.AgentHarness == "codex" {
+		if grace := startBoxGrace(judged.AgentHarness); ready && !reportedOnly && grace > 0 {
 			pty := sess.GetPTY(w.PTYID)
-			reg := d.agentMatcher.registry
+			hid, reg := judged.AgentHarness, d.agentMatcher.registry
 			if boxSince.IsZero() {
 				boxSince = time.Now()
 			}
-			v, blocked := screenBlocked(pty, "codex", reg)
-			ready = !blocked && (promptBoxEmpty(pty, "codex", reg) || time.Since(boxSince) >= codexBoxGrace)
+			v, blocked := screenBlocked(pty, hid, reg)
+			ready = !blocked && (promptBoxEmpty(pty, hid, reg) || time.Since(boxSince) >= grace)
 			if blocked && stopOnBlocked && d.trustAnswerDue(windowID) == nil {
 				w.AgentState, w.AgentKind = v.state, v.kind
 				return w, agentStartBlocked, true

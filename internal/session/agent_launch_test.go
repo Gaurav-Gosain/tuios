@@ -312,6 +312,44 @@ func TestCodexLaunchRequiresTheComposerAfterIdle(t *testing.T) {
 	}
 }
 
+// TestCopilotLaunchWaitsForItsBox: Copilot reports idle before its opening
+// animation ends, and in a new folder it then asks for trust. A prompt typed
+// at the report was lost. The rows are from a start of Copilot CLI.
+func TestCopilotLaunchWaitsForItsBox(t *testing.T) {
+	const animation = clearScreen + "  Current   Sessions   Issues   Pull requests   Gists\r\n\r\n   ▀▀▀▀▀▀▀▀▀▀▀▀▀▀      ▀▀▀▀▀▀▀▀▀▀▀▀▀▀"
+	for _, tc := range []struct {
+		name, next string
+		want       agentStartOutcome
+	}{
+		{"a folder it trusts", "╻▄▄▄▄▄▄▄▄\r\n┃\r\n╹▀▀▀▀▀▀▀▀\r\n Interactive · Manual Approval · / commands · ? help · tab next tab", agentStartReady},
+		{"a new folder", "│ Do you trust the files in this folder?  │\r\n│ ❯ 1. Yes  │\r\n│ ↑/↓ to navigate · enter to select · esc to cancel  │", agentStartBlocked},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d, _ := startTestDaemon(t)
+			sess, id := bareSessionWithSilentWindow(t)
+			pty := sess.GetPTY(ptyIDOfWindow(t, sess, id))
+			if _, applied, err := sess.ApplyAgentReport(id, AgentReport{State: AgentStateIdle, Source: AgentSourceProgram, Harness: "copilot"}); err != nil || !applied {
+				t.Fatalf("idle report: applied=%v, err=%v", applied, err)
+			}
+			feedVT(t, pty, animation)
+			done := make(chan agentStartOutcome, 1)
+			go func() {
+				_, outcome := d.waitAgentStart(sess, id, "copilot", 5*time.Second, true, false, nil)
+				done <- outcome
+			}()
+			select {
+			case got := <-done:
+				t.Fatalf("the start returned %s during the animation", got)
+			case <-time.After(2 * screenScanInterval):
+			}
+			feedVT(t, pty, clearScreen+tc.next)
+			if got := <-done; got != tc.want {
+				t.Errorf("the start returned %s, want %s", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestCodexLaunchWithoutAReadableBoxStillTakesItsPrompt(t *testing.T) {
 	d, _ := startTestDaemon(t)
 	sess, id := bareSessionWithSilentWindow(t)
