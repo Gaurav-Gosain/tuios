@@ -10,6 +10,8 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -717,6 +719,8 @@ sleep 60`
 	}
 	saveStagePNG(t, outDir, "agents-remote.png", tt)
 
+	var notices []string
+	ag.Notify = func(msg string) { notices = append(notices, msg) }
 	if err := tt.Click("Rebuild now"); err != nil {
 		t.Fatalf("answer remote question: %v", err)
 	}
@@ -729,8 +733,9 @@ sleep 60`
 		t.Fatal("timed out waiting for remote federation answer")
 	}
 
-	notice := ""
-	ag.Notify = func(msg string) { notice = msg }
+	stageWaitUntil(t, tt, 8*time.Second, "answered remote question reflected", func() bool {
+		return slices.ContainsFunc(notices, func(n string) bool { return strings.HasPrefix(n, "Sent “Rebuild now” to ") })
+	})
 	ag.Select(localKey)
 	ag.SelectedOption.Set(1)
 	tt.Advance(agents.AskSettle)
@@ -746,7 +751,7 @@ sleep 60`
 		t.Fatal("timed out waiting for local answer")
 	}
 	stageWaitUntil(t, tt, 5*time.Second, "answered local question reflected", func() bool {
-		return notice == "Sent “1 hour” to Tests." || tt.HasText("Sent “1 hour” to Tests.")
+		return slices.Contains(notices, "Sent “1 hour” to Tests.") || tt.HasText("Sent “1 hour” to Tests.")
 	})
 	tt.Advance(250 * time.Millisecond)
 	saveStagePNG(t, outDir, "agents-answered.png", tt)
