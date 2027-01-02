@@ -11,7 +11,10 @@ func (c *TUIClient) SessionLayoutGeneration() uint64 {
 func (s *Session) keepRectsOfStaleLayout(state *SessionState) bool {
 	gen := state.LayoutGen
 	state.LayoutGen = 0
-	if gen == 0 || gen >= s.LayoutGeneration() {
+	s.sizeMu.RLock()
+	rectGen := s.rectGen
+	s.sizeMu.RUnlock()
+	if gen == 0 || gen >= rectGen {
 		return false
 	}
 	s.stateMu.RLock()

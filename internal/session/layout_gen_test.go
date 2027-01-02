@@ -52,3 +52,34 @@ func TestAPushTiledInAnOlderLayoutKeepsTheSessionsRectangles(t *testing.T) {
 		}
 	}
 }
+
+func TestSameSizeOwnerChangeKeepsPendingLayout(t *testing.T) {
+	s, err := NewSession("handoff", &SessionConfig{}, 122, 42)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(s.Stop)
+	s.UpdateState(&SessionState{Name: "handoff", CurrentWorkspace: 1, BaseVersion: 1,
+		Windows: []WindowState{{ID: "w", Workspace: 1, Width: 122, Height: 42}}})
+	settle := func(client string, reserve LayoutReserve) uint64 {
+		s.swapWindowSizePolicy("smallest", SizeOwner{Client: client})
+		return s.SettleLayout(122, 42, reserve)
+	}
+	gen := settle("bootstrap", LayoutReserve{})
+	if settle("controller", LayoutReserve{}) <= gen {
+		t.Fatal("The new owner needs a new announcement.")
+	}
+	push := func() *SessionState {
+		return &SessionState{LayoutGen: gen, Windows: []WindowState{{ID: "w", Workspace: 1, Width: 61, Height: 20}}}
+	}
+	st := push()
+	if s.keepRectsOfStaleLayout(st) || st.Windows[0].Width != 61 {
+		t.Errorf("The owner changed without a resize. Got width %d, want 61.", st.Windows[0].Width)
+	}
+	settle("controller", LayoutReserve{Left: 12})
+	settle("next", LayoutReserve{Left: 12})
+	st = push()
+	if !s.keepRectsOfStaleLayout(st) || st.Windows[0].Width != 122 {
+		t.Errorf("The reserve changed. Got width %d, want 122.", st.Windows[0].Width)
+	}
+}

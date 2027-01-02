@@ -1582,6 +1582,7 @@ type Session struct {
 	height     int
 	reserve    LayoutReserve
 	layoutGen  uint64
+	rectGen    uint64 // First generation with the current size and reserve.
 	sizePolicy string
 	sizedBy    SizeOwner
 	sizeMu     sync.RWMutex
@@ -3816,9 +3817,12 @@ func (s *Session) LayoutReserve() LayoutReserve {
 func (s *Session) SettleLayout(width, height int, r LayoutReserve) uint64 {
 	s.sizeMu.Lock()
 	defer s.sizeMu.Unlock()
+	s.layoutGen++
+	if s.rectGen == 0 || s.width != width || s.height != height || s.reserve != r {
+		s.rectGen = s.layoutGen
+	}
 	s.width, s.height = width, height
 	s.reserve = r
-	s.layoutGen++
 	return s.layoutGen
 }
 
