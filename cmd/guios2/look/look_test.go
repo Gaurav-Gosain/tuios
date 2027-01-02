@@ -249,6 +249,11 @@ func settle(tt *ui.Tester) {
 
 func open(tt *ui.Tester, p *Panel, path string) {
 	p.Open(path)
+	tt.Frame()
+	for end := time.Now().Add(10 * time.Second); tt.HasText("Reading ") && time.Now().Before(end); tt.Frame() {
+		tt.Advance(20 * time.Millisecond)
+		time.Sleep(5 * time.Millisecond)
+	}
 	settle(tt)
 }
 
