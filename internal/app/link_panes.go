@@ -101,10 +101,7 @@ func (m *OS) openLinkedPane(p session.ExecuteCommandPayload) error {
 	w.FramePastes = m.DaemonClient.HasFeature(session.FeaturePasteFrames)
 	m.CancelPendingSplit()
 	m.SplitTargetWindowID, m.PreselectionDir = target, dir
-	instant := m.layoutInstant
-	m.layoutInstant = true
 	m.placeNewWindow(w, false)
-	m.layoutInstant = instant
 	m.SplitTargetWindowID = ""
 	m.MarkAllDirty()
 	return nil
@@ -213,14 +210,21 @@ func (m *OS) settlePaneEdits(state *session.SessionState) *session.SessionState 
 			continue
 		}
 		if i := m.windowIndexByID(id); i >= 0 {
-			w := m.Windows[i]
-			m.CancelSnapAnimation(w)
+			w, glide := m.Windows[i], m.snapInFlight(m.Windows[i])
 			m.bindPaneID(id, real.ID)
 			confirmed := *real
 			confirmed.X, confirmed.Y, confirmed.Width, confirmed.Height = w.X, w.Y, w.Width, w.Height
+			if glide != nil {
+				confirmed.X, confirmed.Y, confirmed.Width, confirmed.Height = glide.EndX, glide.EndY, glide.EndWidth, glide.EndHeight
+			}
 			confirmed.Workspace, confirmed.Zoomed, confirmed.CustomName = w.Workspace, w.Zoomed, w.CustomName
 			w.Close()
 			m.Windows[i] = m.createWindowFromSync(&confirmed)
+			if glide != nil {
+				next := m.Windows[i]
+				next.X, next.Y, next.Width, next.Height = w.X, w.Y, w.Width, w.Height
+				glide.Window = next
+			}
 		}
 		if name, ok := edits.renamed[id]; ok {
 			if m.editLinkedPane("RenameWindow", real.ID, name) != nil {

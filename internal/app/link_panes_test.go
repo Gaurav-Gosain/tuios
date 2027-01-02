@@ -252,3 +252,51 @@ func TestReconnectKeepsPasteSeparateFromEnter(t *testing.T) {
 		t.Fatalf("Expected two separate frames, got %q", u.Pieces)
 	}
 }
+
+// A pane on another machine opens with the same motion as a local one, and the
+// answer of the daemon does not cut it short.
+func TestLinkedPaneOpensWithMotion(t *testing.T) {
+	r := newRigSized(t, 1, 140, 46)
+	m := r.m
+	updates := linkedModel(t, m)
+	m.layoutInstant = false
+	m.Settings.Motion = config.MotionFull
+	now := time.Now()
+	m.clock = func() time.Time { return now }
+	m.msgClock = now
+	m.SplitFocusedVertical()
+	preview := m.GetFocusedWindow()
+	a := m.snapInFlight(preview)
+	if a == nil {
+		t.Fatal("the new pane has no motion")
+	}
+	if m.snapInFlight(m.Windows[0]) == nil {
+		t.Error("the pane beside it has no motion")
+	}
+	end := [4]int{a.EndX, a.EndY, a.EndWidth, a.EndHeight}
+	now = now.Add(a.Duration / 4)
+	m.UpdateAnimations()
+	at := [4]int{preview.X, preview.Y, preview.Width, preview.Height}
+	if at == end {
+		t.Fatal("the pane was at its place after a quarter of the motion")
+	}
+	settleLinked(t, m, updates)
+	w := m.GetFocusedWindow()
+	if w == preview || w.PTYID == "" {
+		t.Fatal("the daemon has not answered")
+	}
+	if got := [4]int{w.X, w.Y, w.Width, w.Height}; got != at {
+		t.Errorf("the answer moved the pane from %v to %v", at, got)
+	}
+	if m.snapInFlight(w) == nil {
+		t.Fatal("the answer stopped the motion")
+	}
+	now = now.Add(a.Duration)
+	m.UpdateAnimations()
+	if got := [4]int{w.X, w.Y, w.Width, w.Height}; got != end {
+		t.Errorf("the pane stopped at %v, want %v", got, end)
+	}
+	if w.Terminal.Width() != w.ContentWidth() || w.Terminal.Height() != w.ContentHeight() {
+		t.Errorf("the terminal is %dx%d, want %dx%d", w.Terminal.Width(), w.Terminal.Height(), w.ContentWidth(), w.ContentHeight())
+	}
+}
