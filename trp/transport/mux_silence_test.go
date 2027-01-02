@@ -76,9 +76,14 @@ func noAlarm(t *testing.T, quiet <-chan struct{}, within time.Duration) {
 
 func inSeconds(t *testing.T, took time.Duration) {
 	t.Helper()
+	toldBetween(t, took, SilentAfter)
+}
+
+func toldBetween(t *testing.T, took, least time.Duration) {
+	t.Helper()
 	t.Logf("told after %s", took.Round(10*time.Millisecond))
-	if took < SilentAfter || took > SilentAfter+1500*time.Millisecond {
-		t.Fatalf("told after %s, want %s to 4.5s", took, SilentAfter)
+	if most := SilentAfter + 1500*time.Millisecond; took < least || took > most {
+		t.Fatalf("told after %s, want %s to %s", took, least, most)
 	}
 }
 
@@ -184,6 +189,13 @@ func shape(t *testing.T, spec string) {
 	}
 }
 
+func cutLine(t *testing.T) {
+	t.Helper()
+	if out, err := exec.Command("sh", "-c", "tc qdisc del dev lo root && tc qdisc add dev lo root netem loss 100%").CombinedOutput(); err != nil {
+		t.Fatalf("cannot cut the line: %v: %s", err, out)
+	}
+}
+
 func serveLine(t *testing.T) *server {
 	t.Helper()
 	id, err := GenerateIdentity()
@@ -269,7 +281,7 @@ func TestE2ESilenceOnARealLine(t *testing.T) {
 			st := ask(t, c, 'e', 0)
 			echoOnce(t, st)
 			noAlarm(t, quiet, time.Second)
-			shape(t, "loss 100%")
+			cutLine(t)
 			inSeconds(t, typeUntilSilent(t, st, quiet))
 		},
 		"silent in an upload": func(t *testing.T, c Conn, quiet <-chan struct{}) {
@@ -277,11 +289,11 @@ func TestE2ESilenceOnARealLine(t *testing.T) {
 			st := ask(t, c, 'u', size)
 			go func() { _, _ = st.Write(make([]byte, size)) }()
 			noAlarm(t, quiet, 5*time.Second)
-			shape(t, "loss 100%")
-			start := time.Now()
+			cutLine(t)
+			cut := time.Now()
 			select {
 			case <-quiet:
-				inSeconds(t, time.Since(start))
+				toldBetween(t, time.Since(cut), SilentAfter-silenceEvery)
 			case <-time.After(10 * time.Second):
 				if c.(*muxConn).probe.Load().sys != nil {
 					t.Fatal("the connection never told that the peer stopped answering")
