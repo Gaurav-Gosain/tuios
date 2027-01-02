@@ -1,6 +1,7 @@
 package vt
 
 import (
+	"bytes"
 	"fmt"
 	"math/rand"
 	"strings"
@@ -326,5 +327,78 @@ func TestTextWithoutSpacesAfterASplitCharacter(t *testing.T) {
 		if t.Failed() {
 			return
 		}
+	}
+}
+
+func TestASCIIRunLenMatchesByteScan(t *testing.T) {
+	var buf [96]byte
+	for i := range buf {
+		buf[i] = 'a' + byte(i%26)
+	}
+	for pos := range 65 {
+		for b := range 256 {
+			orig := buf[pos]
+			buf[pos] = byte(b)
+			want := 0
+			for want < len(buf) && buf[want] >= 0x20 && buf[want] < 0x7f {
+				want++
+			}
+			got := asciiRunLen(buf[:])
+			buf[pos] = orig
+			if got != want {
+				t.Fatalf("pos=%d byte=0x%02x: got %d want %d", pos, b, got, want)
+			}
+		}
+	}
+}
+
+func TestStreamLongASCIIAndLogsEdgeParity(t *testing.T) {
+	var logsBuf strings.Builder
+	for i := range 2000 {
+		fmt.Fprintf(&logsBuf, "%09d INFO request handled path=/api/v1/items/%d status=200 dur=%dms bytes=%d\r\n", i, i, i%90, 1000+i%9000)
+	}
+	longWithSpaces := []byte(strings.Repeat("abc   def   ", 4000))
+	cases := []struct {
+		name  string
+		cols  int
+		rows  int
+		maxSB int
+		chunk int
+		data  []byte
+	}{
+		{"logs-32k", 80, 24, 1000, 32 << 10, []byte(logsBuf.String())},
+		{"logs-4k", 80, 24, 500, 4096, []byte(logsBuf.String())},
+		{"long-exact-mult", 80, 24, 600, 24 * 80, []byte(strings.Repeat("abcdefghij", 2000))},
+		{"long-exact-plus1", 80, 24, 600, 25*80 + 1, []byte(strings.Repeat("abcdefghij", 2000))},
+		{"long-exact-minus1", 80, 24, 600, 25*80 - 1, []byte(strings.Repeat("abcdefghij", 2000))},
+		{"long-trailing-spaces", 80, 24, 600, 16 << 10, longWithSpaces},
+		{"long-wide-140", 140, 24, 600, 32 << 10, []byte(strings.Repeat("0123456789", 8000))},
+		{"long-colored", 80, 24, 600, 16 << 10, append([]byte("\x1b[32m"), bytes.Repeat([]byte("abcdefgh "), 4000)...)},
+		{"logs-then-esc", 80, 24, 600, 32 << 10, append([]byte(logsBuf.String()[:60000]), []byte("\x1b[2;3H\x1b[31mhi\x1b[0m")...)},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := NewEmulator(tc.cols, tc.rows)
+			got.SetScrollbackMaxLines(tc.maxSB)
+			defer func() { _ = got.Close() }()
+			want := NewEmulator(tc.cols, tc.rows)
+			want.SetScrollbackMaxLines(tc.maxSB)
+			defer func() { _ = want.Close() }()
+			want.refMode = true
+
+			var gotTrim, wantTrim int
+			got.scrs[0].scrollback.SetOnTrim(func(n int) { gotTrim += n })
+			want.scrs[0].scrollback.SetOnTrim(func(n int) { wantTrim += n })
+
+			for off := 0; off < len(tc.data); off += tc.chunk {
+				seg := tc.data[off:min(off+tc.chunk, len(tc.data))]
+				_, _ = got.Write(seg)
+				_, _ = want.Write(seg)
+			}
+			assertEmulatorsIdentical(t, tc.name, got, want)
+			if gotTrim != wantTrim {
+				t.Fatalf("%s: trim count got %d want %d", tc.name, gotTrim, wantTrim)
+			}
+		})
 	}
 }

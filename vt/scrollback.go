@@ -62,7 +62,8 @@ type Scrollback struct {
 	linkBytes int
 	stored    int64
 
-	spareEnds []uint32
+	spareEnds  []uint32
+	spareWraps []rowFlag
 
 	cacheMu     sync.Mutex
 	cache       map[int]uv.Line
@@ -135,6 +136,28 @@ func (c *sbChunk) flagAt(li int) rowFlag {
 		return c.wraps[li]
 	}
 	return 0
+}
+
+func (c *sbChunk) ensureWraps(n int, spare *[]rowFlag) {
+	if n <= len(c.wraps) {
+		return
+	}
+	oldLen := len(c.wraps)
+	if cap(c.wraps) < n {
+		var next []rowFlag
+		if spare != nil && *spare != nil && cap(*spare) >= n {
+			next = (*spare)[:n]
+			*spare = nil
+			clear(next[oldLen:n])
+		} else {
+			next = make([]rowFlag, n, sbChunkLines)
+		}
+		copy(next, c.wraps)
+		c.wraps = next
+		return
+	}
+	c.wraps = c.wraps[:n]
+	clear(c.wraps[oldLen:n])
 }
 
 //go:noinline
@@ -299,11 +322,16 @@ func (sb *Scrollback) pushCells(cells []cell, plain bool, tab *cellTables, width
 	}
 	c := sb.tailChunk()
 	if plain {
-		c.data = binary.AppendUvarint(c.data, uint64(width))
+		if width < 0x80 {
+			c.data = append(c.data, byte(width))
+		} else {
+			c.data = binary.AppendUvarint(c.data, uint64(width))
+		}
 		n := len(c.data)
 		c.data = slices.Grow(c.data, len(cells))[:n+len(cells)]
+		dst := c.data[n:]
 		for k, cell := range cells {
-			c.data[n+k] = byte(cell.r ^ runeBias)
+			dst[k] = byte(cell.r ^ runeBias)
 		}
 	} else {
 		c.data = sb.encodeCells(c.data, cells, tab, width)
@@ -348,14 +376,15 @@ func (sb *Scrollback) tailChunk() *sbChunk {
 			hint = int(prev.dataLen)
 		}
 		if hint > 0 && hint <= 1<<20 {
+			need := hint + sbChunkLines + 64
 			sp := sbDataPool.Get().(*[]byte)
-			if cap(*sp) >= hint {
+			if cap(*sp) >= need {
 				nc.data = (*sp)[:0]
 				*sp = nil
 				sbDataPool.Put(sp)
 			} else {
 				sbDataPool.Put(sp)
-				nc.data = make([]byte, 0, hint)
+				nc.data = make([]byte, 0, need)
 			}
 		}
 		if nc.ends == nil {
@@ -492,6 +521,9 @@ func (sb *Scrollback) dropOldest(n int) {
 		if sb.spareEnds == nil && cap(sb.chunks[0].ends) == sbChunkLines {
 			sb.spareEnds = sb.chunks[0].ends[:0]
 		}
+		if sb.spareWraps == nil && cap(sb.chunks[0].wraps) == sbChunkLines {
+			sb.spareWraps = sb.chunks[0].wraps[:0]
+		}
 		for k := range dropChunks {
 			if !sb.chunks[k].compressed && cap(sb.chunks[k].data) >= 4096 && cap(sb.chunks[k].data) <= 1<<20 {
 				sp := sbDataPool.Get().(*[]byte)
@@ -522,7 +554,13 @@ func (c *sbChunk) compress(spare *[]uint32) {
 	n := 0
 	var prev uint32
 	for _, end := range c.ends {
-		n += binary.PutUvarint(buf[n:], uint64(end-prev))
+		d := end - prev
+		if d < 0x80 {
+			buf[n] = byte(d)
+			n++
+		} else {
+			n += binary.PutUvarint(buf[n:], uint64(d))
+		}
 		prev = end
 	}
 	c.data = append(c.data, buf[:n]...)

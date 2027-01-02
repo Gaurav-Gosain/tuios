@@ -121,6 +121,7 @@ type streamRing struct {
 	prevHold  bool
 	split     int
 	splitCol  int
+	splitY    int
 	splitOff  int32
 	splitSt   packedStyle
 	splitFg   uint8
@@ -178,25 +179,69 @@ func (sr *streamRing) flushBatch(data []byte, need int) ([]byte, int) {
 					}
 					rem -= run
 				} else {
-					ent := &ring[head]
-					cd = append(cd, wBytes...)
-					cd = append(cd, p[ent.start:ent.end]...)
-					ce = append(ce, uint32(len(cd)))
-					if ent.flag != 0 {
-						c.setFlag(lines, ent.flag)
+					run := 1
+					for run < rem && ring[(head+run)&mask].raw {
+						run++
 					}
-					lines++
-					if ent.lastOff >= 0 {
-						sr.splitOff = ent.lastOff
+					cd = slices.Grow(cd, run*(sr.wLen+sr.w))
+					ce = slices.Grow(ce, run)
+					var wraps []rowFlag
+					if sr.wLen == 1 {
+						wByte := wBytes[0]
+						for i := range run {
+							ent := &ring[head]
+							rowLen := int(ent.end - ent.start)
+							pos := len(cd)
+							cd = cd[:pos+1+rowLen]
+							cd[pos] = wByte
+							copy(cd[pos+1:], p[ent.start:ent.end])
+							ce = append(ce, uint32(len(cd)))
+							if ent.flag != 0 {
+								if wraps == nil {
+									c.ensureWraps(lines+run, &sb.spareWraps)
+									wraps = c.wraps[lines : lines+run]
+								}
+								wraps[i] = ent.flag
+							}
+							if ent.lastOff >= 0 {
+								sr.splitOff = ent.lastOff
+							}
+							head = (head + 1) & mask
+						}
+					} else {
+						for i := range run {
+							ent := &ring[head]
+							rowLen := int(ent.end - ent.start)
+							pos := len(cd)
+							cd = cd[:pos+sr.wLen+rowLen]
+							copy(cd[pos:], wBytes)
+							copy(cd[pos+sr.wLen:], p[ent.start:ent.end])
+							ce = append(ce, uint32(len(cd)))
+							if ent.flag != 0 {
+								if wraps == nil {
+									c.ensureWraps(lines+run, &sb.spareWraps)
+									wraps = c.wraps[lines : lines+run]
+								}
+								wraps[i] = ent.flag
+							}
+							if ent.lastOff >= 0 {
+								sr.splitOff = ent.lastOff
+							}
+							head = (head + 1) & mask
+						}
 					}
-					head = (head + 1) & mask
-					rem--
+					lines += run
+					rem -= run
 				}
 			}
 			last := &ring[(head-1)&mask]
 			sr.split = int(last.srcEnd)
 			sr.splitCol = int(last.endCol)
-			sr.splitSt, sr.splitFg, sr.splitUl = last.style, last.fgIndex, last.ulIndex
+			if last.raw {
+				sr.splitSt, sr.splitFg, sr.splitUl = packedStyle{}, 0, 0
+			} else {
+				sr.splitSt, sr.splitFg, sr.splitUl = last.style, last.fgIndex, last.ulIndex
+			}
 			c.data = cd
 			c.ends = ce
 			c.lines = uint16(lines)
@@ -694,7 +739,7 @@ func (e *Emulator) initStreamRing(p []byte) (*streamRing, int, packedStyle) {
 	g := s.buf
 	sb := s.scrollback
 	h, w := len(g.rows), g.width
-	ringCap := 128
+	ringCap := 256
 	for ringCap < h*2 {
 		ringCap <<= 1
 	}
@@ -721,7 +766,7 @@ func (e *Emulator) initStreamRing(p []byte) (*streamRing, int, packedStyle) {
 	sr.h, sr.w = h, w
 	sr.flushed = false
 	sr.batchTrim = !sb.customTrim
-	sr.split, sr.splitCol, sr.splitOff = 0, 0, -1
+	sr.split, sr.splitCol, sr.splitY, sr.splitOff = 0, 0, 0, -1
 	sr.splitSt, sr.splitFg, sr.splitUl = curStyle, s.cur.fgIndex, s.cur.ulIndex
 	return sr, need, curStyle
 }
@@ -771,12 +816,141 @@ func (e *Emulator) finishStreamRing(sr *streamRing, p []byte, savedCur Cursor, p
 		s.cur.fgIndex, s.cur.ulIndex = sr.splitFg, sr.splitUl
 		s.invalidatePen()
 	}
-	s.cur.X, s.cur.Y = sr.splitCol, 0
+	s.cur.X, s.cur.Y = sr.splitCol, sr.splitY
 	s.wideCol = false
 	e.atPhantom = false
 	e.parkedX = -1
 	e.openGrapheme.disarm()
 	return sr.split, 0
+}
+
+//go:noinline
+func (e *Emulator) streamLongASCII(run []byte) int {
+	if !e.canStreamLines() {
+		return 0
+	}
+	s := e.scr
+	if s.cur.Pen != (uv.Style{}) || s.cur.X != 0 || s.cur.fgIndex != 0 || s.cur.ulIndex != 0 {
+		return 0
+	}
+	g := s.buf
+	h, w := len(g.rows), g.width
+	if w >= 0x80 || len(run) <= h*w {
+		return 0
+	}
+	totalFull := (len(run) - 1) / w
+	if totalFull < h {
+		return 0
+	}
+	sb := s.scrollback
+	batchTrim := !sb.customTrim
+	var prevHold bool
+	if batchTrim {
+		prevHold = sb.holdTrims
+		sb.holdTrims = true
+		sb.heldTrims = 0
+	}
+	g.pushRows(sb, 0, h-1)
+	g.blankRows(0, h-1, nil)
+	g.epoch = gridEpochs.Add(1)
+
+	toScrollback := totalFull - (h - 1)
+	wByte := byte(w)
+	off := 0
+	rem := toScrollback
+	for rem > 0 {
+		c := sb.tailChunk()
+		take := min(rem, sbChunkLines-int(c.lines))
+		cd := slices.Grow(c.data, take*(w+1))
+		ce := slices.Grow(c.ends, take)
+		lines := int(c.lines)
+		c.ensureWraps(lines+take, &sb.spareWraps)
+		wraps := c.wraps[lines : lines+take]
+		for i := range take {
+			row := run[off : off+w]
+			end := w
+			for end > 0 && row[end-1] == ' ' {
+				end--
+			}
+			pos := len(cd)
+			cd = cd[:pos+1+end]
+			cd[pos] = wByte
+			copy(cd[pos+1:], row[:end])
+			ce = append(ce, uint32(len(cd)))
+			wraps[i] = rowWrapped
+			off += w
+		}
+		c.data = cd
+		c.ends = ce
+		c.lines = uint16(lines + take)
+		rem -= take
+		sb.length += take
+		sb.stored += int64(take)
+		sb.gen += uint64(take)
+		if excess := sb.length - sb.maxLines; excess > 0 {
+			sb.dropOldest(excess)
+		}
+		if sb.rowLinks > 0 || len(sb.linkRows) > 0 {
+			sb.boundLinks()
+		}
+	}
+
+	for y := range h - 1 {
+		g.setPlainASCIIRow(y, run[off:off+w], rowWrapped)
+		off += w
+	}
+	if batchTrim {
+		trimmed := sb.heldTrims
+		sb.holdTrims = prevHold
+		sb.heldTrims = 0
+		if trimmed > 0 && sb.onTrim != nil {
+			sb.onTrim(trimmed)
+		}
+	}
+	e.lastRune = rune(run[off-1])
+	e.lastCluster = ""
+	e.lastClusterWidth = 1
+	s.cur.X, s.cur.Y = 0, h-1
+	s.wideCol = false
+	e.atPhantom = false
+	e.parkedX = -1
+	e.openGrapheme.disarm()
+	return off
+}
+
+func (sr *streamRing) blitScreen(p []byte) {
+	if !sr.flushed || sr.count != sr.h {
+		return
+	}
+	n := sr.h - 1
+	ring := sr.ring
+	mask := sr.mask
+	idx := sr.head
+	for range n {
+		ent := &ring[idx]
+		if !ent.raw || ent.flag&^rowWrapped != 0 || ent.endCol != 0 {
+			return
+		}
+		idx = (idx + 1) & mask
+	}
+	idx = sr.head
+	for y := range n {
+		ent := &ring[idx]
+		end := int(ent.end)
+		if ent.lastOff >= 0 && int(ent.lastOff)+1 > end {
+			end = int(ent.lastOff) + 1
+		}
+		sr.g.setPlainASCIIRow(y, p[ent.start:end], ent.flag)
+		if ent.lastOff >= 0 {
+			sr.splitOff = ent.lastOff
+		}
+		idx = (idx + 1) & mask
+	}
+	last := &ring[(sr.head+n-1)&mask]
+	sr.split = int(last.srcEnd)
+	sr.splitCol = 0
+	sr.splitY = n
+	sr.splitSt, sr.splitFg, sr.splitUl = packedStyle{}, 0, 0
 }
 
 func (e *Emulator) streamSimpleLines(p []byte) (int, int) {
@@ -820,19 +994,52 @@ func (e *Emulator) streamSimpleLines(p []byte) (int, int) {
 				rowBody = di
 				col, pending, atPhantom, emitted, rowLastOff = 0, 0, false, packedStyle{}, -1
 			}
-			limit := min(len(p), off+w-col)
-			seg := p[off:limit]
+			var seg []byte
 			var take int
-			if col == 0 && len(seg) >= 8 && seg[1] >= ansi.SP && seg[1] < ansi.DEL {
-				take = asciiRunLen(seg)
+			if col == 0 && curStyle == (packedStyle{}) && curFg == 0 && curUl == 0 {
+				runLen := asciiRunLen(p[off:])
+				if runLen > w && off+runLen == len(p) && sr.count == 0 && !sr.flushed && curFg == 0 && curUl == 0 && wLen == 1 {
+					if k := e.streamLongASCII(p[off:]); k > 0 {
+						sr.data = dst[:0]
+						sr.p, sr.g, sr.sb = nil, nil, nil
+						return off + k, 0
+					}
+				}
+				for runLen > w {
+					seg := p[off : off+w]
+					end := w
+					for end > 0 && seg[end-1] == ' ' {
+						end--
+					}
+					ent := &ring[sr.tail]
+					ent.start = int32(off)
+					ent.end = int32(off + end)
+					ent.srcEnd = int32(off + w)
+					ent.lastOff = int32(off + w - 1)
+					ent.endCol = 0
+					ent.flag = rowWrapped
+					ent.raw = true
+					sr.tail = (sr.tail + 1) & mask
+					sr.count++
+					if sr.count == ringCap {
+						dst, di = sr.flushBatch(dst[:di], need)
+						rowBody = sr.rowStart + wLen
+					}
+					off += w
+					runLen -= w
+				}
+				take = runLen
+				seg = p[off : off+take]
 			} else {
+				limit := min(len(p), off+w-col)
+				seg = p[off:limit]
 				take = 1
 				for take < len(seg) && seg[take] >= ansi.SP && seg[take] < ansi.DEL {
 					take++
 				}
 			}
 			after := off + take
-			if col == 0 && curStyle == (packedStyle{}) && after < len(p) {
+			if col == 0 && curStyle == (packedStyle{}) && curFg == 0 && curUl == 0 && after < len(p) {
 				nb := p[after]
 				var rawSrcEnd, rawCol int
 				var rawFlag rowFlag
@@ -853,10 +1060,14 @@ func (e *Emulator) streamSimpleLines(p []byte) (int, int) {
 					for end > 0 && seg[end-1] == ' ' {
 						end--
 					}
-					ring[sr.tail] = streamRow{
-						start: int32(off), end: int32(off + end), srcEnd: int32(rawSrcEnd),
-						lastOff: int32(after - 1), endCol: uint16(rawCol), flag: rawFlag, raw: true,
-					}
+					ent := &ring[sr.tail]
+					ent.start = int32(off)
+					ent.end = int32(off + end)
+					ent.srcEnd = int32(rawSrcEnd)
+					ent.lastOff = int32(after - 1)
+					ent.endCol = uint16(rawCol)
+					ent.flag = rawFlag
+					ent.raw = true
 					sr.tail = (sr.tail + 1) & mask
 					sr.count++
 					if sr.count == ringCap {
@@ -1000,6 +1211,7 @@ func (e *Emulator) streamSimpleLines(p []byte) (int, int) {
 	if sr.count > h {
 		dst, _ = sr.flushBatch(dst[:di], need)
 	}
+	sr.blitScreen(p)
 	sr.data = dst[:0]
 	return e.finishStreamRing(sr, p, savedCur, penTouched, off)
 }

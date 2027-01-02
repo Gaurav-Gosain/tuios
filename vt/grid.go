@@ -1877,9 +1877,96 @@ func (g *grid) printASCIIID(x, y int, run []byte, id uint16) bool {
 	return true
 }
 
+func (g *grid) setPlainASCIIRow(y int, src []byte, flag rowFlag) {
+	r := &g.rows[y]
+	n := len(src)
+	if n > 0 {
+		if !r.live {
+			g.makeLive(y)
+		}
+		dst := r.cells[:n]
+		k := 0
+		for ; k+4 <= n; k += 4 {
+			dst[k] = cell{r: uint32(src[k]) ^ runeBias}
+			dst[k+1] = cell{r: uint32(src[k+1]) ^ runeBias}
+			dst[k+2] = cell{r: uint32(src[k+2]) ^ runeBias}
+			dst[k+3] = cell{r: uint32(src[k+3]) ^ runeBias}
+		}
+		for ; k < n; k++ {
+			dst[k] = cell{r: uint32(src[k]) ^ runeBias}
+		}
+		r.touch(0, n)
+		r.plain = true
+		r.wideLo, r.wideHi = 0, 0
+		g.ext[y] = n
+	}
+	g.wrap[y] = flag
+}
+
 func (g *grid) pushRows(sb *Scrollback, y, n int) {
 	if g.width == 0 {
 		return
+	}
+	if n > 1 && !sb.discard && g.width < 0x80 && g.tail == nil {
+		wByte := byte(g.width)
+		i := y
+		end := y + n
+		for i < end {
+			if !g.rows[i].live || !g.rows[i].plain {
+				break
+			}
+			c := sb.tailChunk()
+			take := min(end-i, sbChunkLines-int(c.lines))
+			run := 0
+			for run < take && g.rows[i+run].live && g.rows[i+run].plain {
+				run++
+			}
+			cd := slices.Grow(c.data, run*(g.width+1))
+			ce := slices.Grow(c.ends, run)
+			lines := int(c.lines)
+			var wraps []rowFlag
+			for k := range run {
+				rowIdx := i + k
+				cells := g.rows[rowIdx].cells[:g.textExtent(rowIdx)]
+				pos := len(cd)
+				cd = cd[:pos+1+len(cells)]
+				cd[pos] = wByte
+				dst := cd[pos+1:]
+				j := 0
+				for ; j+4 <= len(cells); j += 4 {
+					dst[j] = byte(cells[j].r ^ runeBias)
+					dst[j+1] = byte(cells[j+1].r ^ runeBias)
+					dst[j+2] = byte(cells[j+2].r ^ runeBias)
+					dst[j+3] = byte(cells[j+3].r ^ runeBias)
+				}
+				for ; j < len(cells); j++ {
+					dst[j] = byte(cells[j].r ^ runeBias)
+				}
+				ce = append(ce, uint32(len(cd)))
+				if f := g.wrap[rowIdx]; f != 0 {
+					if wraps == nil {
+						c.ensureWraps(lines+run, &sb.spareWraps)
+						wraps = c.wraps[lines : lines+run]
+					}
+					wraps[k] = f
+				}
+			}
+			c.data = cd
+			c.ends = ce
+			c.lines = uint16(lines + run)
+			sb.length += run
+			sb.stored += int64(run)
+			sb.gen += uint64(run)
+			if excess := sb.length - sb.maxLines; excess > 0 {
+				sb.dropOldest(excess)
+			}
+			if sb.rowLinks > 0 || len(sb.linkRows) > 0 {
+				sb.boundLinks()
+			}
+			i += run
+		}
+		y = i
+		n = end - i
 	}
 	for i := y; i < y+n; i++ {
 		r := &g.rows[i]

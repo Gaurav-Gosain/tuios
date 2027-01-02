@@ -880,6 +880,10 @@ func (e *Emulator) printASCIIRun(run []byte) {
 			right = min(right, e.scr.ScrollRegion().Max.X)
 			e.scr.cur.X = x
 			if y == len(e.scr.buf.rows)-1 && x == 0 && e.scr.buf.ext[y] == 0 && len(run) >= len(e.scr.buf.rows)*right {
+				if k := e.streamLongASCII(run); k > 0 {
+					run = run[k:]
+					continue
+				}
 				if k, _ := e.streamSimpleLines(run); k > 0 {
 					run = run[k:]
 					continue

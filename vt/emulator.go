@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"image/color"
 	"io"
+	"math/bits"
 	"slices"
 	"sync"
 	"sync/atomic"
@@ -1784,14 +1785,33 @@ func asciiRunLen(p []byte) int {
 		hi80 = 0x8080808080808080
 	)
 	n := 0
-	for len(p)-n >= 8 {
-		x := binary.LittleEndian.Uint64(p[n:])
-		if ((x-lo20)|(x+lo01)|x)&hi80 != 0 {
+	for len(p) >= 32 {
+		x0 := binary.LittleEndian.Uint64(p[0:8])
+		x1 := binary.LittleEndian.Uint64(p[8:16])
+		x2 := binary.LittleEndian.Uint64(p[16:24])
+		x3 := binary.LittleEndian.Uint64(p[24:32])
+		bad := ((x0 - lo20) | (x0 + lo01)) |
+			((x1 - lo20) | (x1 + lo01)) |
+			((x2 - lo20) | (x2 + lo01)) |
+			((x3 - lo20) | (x3 + lo01))
+		if bad&hi80 != 0 {
 			break
 		}
+		p = p[32:]
+		n += 32
+	}
+	for len(p) >= 8 {
+		x := binary.LittleEndian.Uint64(p)
+		if m := ((x - lo20) | (x + lo01)) & hi80; m != 0 {
+			return n + bits.TrailingZeros64(m)>>3
+		}
+		p = p[8:]
 		n += 8
 	}
-	for n < len(p) && p[n] >= ansi.SP && p[n] < ansi.DEL {
+	for _, b := range p {
+		if b < ansi.SP || b >= ansi.DEL {
+			break
+		}
 		n++
 	}
 	return n
