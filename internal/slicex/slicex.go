@@ -23,6 +23,13 @@ func Append3[S ~[]E, E any](s S, a, b, c E) S {
 	return append(s, a, b, c)
 }
 
+// Append4 appends a, b, c and d to s.
+//
+//go:noinline
+func Append4[S ~[]E, E any](s S, a, b, c, d E) S {
+	return append(s, a, b, c, d)
+}
+
 // AppendSlice appends src to s.
 //
 //go:noinline
@@ -49,6 +56,13 @@ func AppendString2(s []string, a, b string) []string {
 //go:noinline
 func AppendString3(s []string, a, b, c string) []string {
 	return append(s, a, b, c)
+}
+
+// AppendString4 appends a, b, c and d to s.
+//
+//go:noinline
+func AppendString4(s []string, a, b, c, d string) []string {
+	return append(s, a, b, c, d)
 }
 
 // AppendStrings appends src to s.
@@ -79,6 +93,20 @@ func AppendByte3(s []byte, a, b, c byte) []byte {
 	return append(s, a, b, c)
 }
 
+// AppendByte4 appends a, b, c and d to s.
+//
+//go:noinline
+func AppendByte4(s []byte, a, b, c, d byte) []byte {
+	return append(s, a, b, c, d)
+}
+
+// AppendBytes appends src bytes or string to s.
+//
+//go:noinline
+func AppendBytes[B ~[]byte | ~string](s []byte, src B) []byte {
+	return append(s, src...)
+}
+
 // AppendInt appends v to s.
 //
 //go:noinline
@@ -93,6 +121,13 @@ func AppendInt2(s []int, a, b int) []int {
 	return append(s, a, b)
 }
 
+// AppendInts appends src to s.
+//
+//go:noinline
+func AppendInts(s, src []int) []int {
+	return append(s, src...)
+}
+
 // AppendAny appends v to s.
 //
 //go:noinline
@@ -105,4 +140,11 @@ func AppendAny(s []any, v any) []any {
 //go:noinline
 func AppendAny2(s []any, a, b any) []any {
 	return append(s, a, b)
+}
+
+// AppendAnys appends src to s.
+//
+//go:noinline
+func AppendAnys(s, src []any) []any {
+	return append(s, src...)
 }

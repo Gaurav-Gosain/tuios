@@ -55,6 +55,9 @@ func generate(root, out string) (string, error) {
 			dst, err = rewritePrint(rel, dst)
 		}
 		if err == nil {
+			dst, err = rewriteFmt(rel, dst)
+		}
+		if err == nil {
 			dst, err = rewriteObjects(rel, dst)
 		}
 		if err == nil {
@@ -270,6 +273,44 @@ func rootIdent(e ast.Expr) string {
 		return rootIdent(x.X)
 	}
 	return ""
+}
+
+func exprNames(fn *ast.FuncDecl) (map[string]bool, map[string]int) {
+	used := make(map[string]bool)
+	defs := make(map[string]int)
+	declare := func(x ast.Expr) {
+		if id, ok := x.(*ast.Ident); ok {
+			defs[id.Name]++
+		}
+	}
+	for n := range ast.Preorder(fn) {
+		switch s := n.(type) {
+		case *ast.Ident:
+			used[s.Name] = true
+		case *ast.Field:
+			for _, id := range s.Names {
+				declare(id)
+			}
+		case *ast.TypeSpec:
+			declare(s.Name)
+		case *ast.ValueSpec:
+			for _, id := range s.Names {
+				declare(id)
+			}
+		case *ast.AssignStmt:
+			if s.Tok == token.DEFINE {
+				for _, x := range s.Lhs {
+					declare(x)
+				}
+			}
+		case *ast.RangeStmt:
+			if s.Tok == token.DEFINE {
+				declare(s.Key)
+				declare(s.Value)
+			}
+		}
+	}
+	return used, defs
 }
 
 func names(fn *ast.FuncDecl) (map[string]bool, map[string]int, map[string]bool) {

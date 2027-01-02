@@ -17,6 +17,7 @@ const slicexImport = "; import " + slicexPath
 type pkgAppendInfo struct {
 	structs      map[string]bool
 	structFields map[string]map[string]string
+	structMaps   map[string]map[string]string
 	fieldStruct  map[string]map[string]string
 	counts       map[string]int
 }
@@ -60,6 +61,7 @@ func collectPkgAppendInfo(root, dir string, cache map[string]*pkgAppendInfo) *pk
 	info := &pkgAppendInfo{
 		structs:      make(map[string]bool),
 		structFields: make(map[string]map[string]string),
+		structMaps:   make(map[string]map[string]string),
 		fieldStruct:  make(map[string]map[string]string),
 		counts:       make(map[string]int),
 	}
@@ -106,6 +108,7 @@ func collectPkgAppendInfo(root, dir string, cache map[string]*pkgAppendInfo) *pk
 		sName := ts.Name.Name
 		for _, fld := range st.Fields.List {
 			k := sliceElemKind(fld.Type, info.structs)
+			mk := mapValueSliceKind(fld.Type, info.structs)
 			sub := baseStructIdent(fld.Type)
 			if !info.structs[sub] {
 				sub = ""
@@ -116,6 +119,11 @@ func collectPkgAppendInfo(root, dir string, cache map[string]*pkgAppendInfo) *pk
 						info.structFields[sName] = make(map[string]string)
 					}
 					info.structFields[sName][id.Name] = k
+				} else if mk != "" {
+					if info.structMaps[sName] == nil {
+						info.structMaps[sName] = make(map[string]string)
+					}
+					info.structMaps[sName][id.Name] = mk
 				} else if sub != "" {
 					if info.fieldStruct[sName] == nil {
 						info.fieldStruct[sName] = make(map[string]string)
@@ -131,24 +139,21 @@ func collectPkgAppendInfo(root, dir string, cache map[string]*pkgAppendInfo) *pk
 			if !ok || fn.Body == nil {
 				continue
 			}
-			used, defs, _ := names(fn)
-			if used == nil || defs["append"] != 0 || defs["slicex"] != 0 {
+			_, defs := exprNames(fn)
+			if defs["append"] != 0 || defs["slicex"] != 0 {
 				continue
 			}
-			localSlices, localStructs := collectLocalTypes(fn, defs, info.structs)
-			if len(localSlices) == 0 && len(localStructs) == 0 {
-				continue
-			}
+			lt := collectLocalTypes(fn, defs, info)
 			for node := range ast.Preorder(fn.Body) {
 				call, ok := node.(*ast.CallExpr)
-				if !ok || len(call.Args) < 2 || len(call.Args) > 4 {
+				if !ok || len(call.Args) < 2 || len(call.Args) > 5 {
 					continue
 				}
 				id, ok := call.Fun.(*ast.Ident)
 				if !ok || id.Name != "append" {
 					continue
 				}
-				k := resolveSliceKind(call.Args[0], localSlices, localStructs, info)
+				k := resolveSliceKind(call.Args[0], lt, info)
 				if k == "" {
 					continue
 				}
@@ -212,17 +217,48 @@ func sliceElemKind(expr ast.Expr, pkgStructs map[string]bool) string {
 	return ""
 }
 
-func collectLocalTypes(fn *ast.FuncDecl, defs map[string]int, pkgStructs map[string]bool) (map[string]string, map[string]string) {
-	slicesMap := make(map[string]string)
-	structsMap := make(map[string]string)
+func mapValueSliceKind(expr ast.Expr, pkgStructs map[string]bool) string {
+	mt, ok := expr.(*ast.MapType)
+	if !ok {
+		return ""
+	}
+	return sliceElemKind(mt.Value, pkgStructs)
+}
+
+func ptrSliceElemKind(expr ast.Expr, pkgStructs map[string]bool) string {
+	st, ok := expr.(*ast.StarExpr)
+	if !ok {
+		return ""
+	}
+	return sliceElemKind(st.X, pkgStructs)
+}
+
+type localAppendTypes struct {
+	slices    map[string]string
+	ptrSlices map[string]string
+	maps      map[string]string
+	structs   map[string]string
+}
+
+func collectLocalTypes(fn *ast.FuncDecl, defs map[string]int, info *pkgAppendInfo) *localAppendTypes {
+	lt := &localAppendTypes{
+		slices:    make(map[string]string),
+		ptrSlices: make(map[string]string),
+		maps:      make(map[string]string),
+		structs:   make(map[string]string),
+	}
 	recordType := func(id *ast.Ident, t ast.Expr) {
 		if id == nil || defs[id.Name] != 1 {
 			return
 		}
-		if k := sliceElemKind(t, pkgStructs); k != "" {
-			slicesMap[id.Name] = k
-		} else if s := baseStructIdent(t); pkgStructs[s] {
-			structsMap[id.Name] = s
+		if k := sliceElemKind(t, info.structs); k != "" {
+			lt.slices[id.Name] = k
+		} else if pk := ptrSliceElemKind(t, info.structs); pk != "" {
+			lt.ptrSlices[id.Name] = pk
+		} else if mk := mapValueSliceKind(t, info.structs); mk != "" {
+			lt.maps[id.Name] = mk
+		} else if s := baseStructIdent(t); info.structs[s] {
+			lt.structs[id.Name] = s
 		}
 	}
 	recordFields := func(fl *ast.FieldList) {
@@ -262,27 +298,97 @@ func collectLocalTypes(fn *ast.FuncDecl, defs map[string]int, pkgStructs map[str
 					}
 				}
 			case *ast.CallExpr:
-				if fnID, ok := rhs.Fun.(*ast.Ident); ok && fnID.Name == "make" && len(rhs.Args) >= 2 {
-					recordType(id, rhs.Args[0])
+				if fnID, ok := rhs.Fun.(*ast.Ident); ok {
+					switch fnID.Name {
+					case "make":
+						if len(rhs.Args) >= 1 {
+							recordType(id, rhs.Args[0])
+						}
+					case "append":
+						if len(rhs.Args) >= 1 {
+							if k := resolveSliceKind(rhs.Args[0], lt, info); k != "" {
+								lt.slices[id.Name] = k
+							}
+						}
+					}
+				} else if sel, ok := rhs.Fun.(*ast.SelectorExpr); ok {
+					if pkgID, ok := sel.X.(*ast.Ident); ok {
+						switch pkgID.Name + "." + sel.Sel.Name {
+						case "strings.Split", "strings.SplitN", "strings.SplitAfter", "strings.Fields":
+							if defs["strings"] == 0 {
+								lt.slices[id.Name] = "string"
+							}
+						case "slices.Clone":
+							if defs["slices"] == 0 && len(rhs.Args) == 1 {
+								if k := resolveSliceKind(rhs.Args[0], lt, info); k != "" {
+									lt.slices[id.Name] = k
+								}
+							}
+						}
+					}
 				}
 			}
 		}
 	}
-	return slicesMap, structsMap
+	return lt
 }
 
-func resolveSliceKind(expr ast.Expr, localSlices, localStructs map[string]string, info *pkgAppendInfo) string {
+func resolveMapSliceKind(expr ast.Expr, lt *localAppendTypes, info *pkgAppendInfo) string {
 	switch e := expr.(type) {
 	case *ast.Ident:
-		return localSlices[e.Name]
+		return lt.maps[e.Name]
 	case *ast.SelectorExpr:
 		if id, ok := e.X.(*ast.Ident); ok {
-			if st := localStructs[id.Name]; st != "" {
+			if st := lt.structs[id.Name]; st != "" {
+				return info.structMaps[st][e.Sel.Name]
+			}
+		} else if inner, ok := e.X.(*ast.SelectorExpr); ok {
+			if id, ok := inner.X.(*ast.Ident); ok {
+				if st := lt.structs[id.Name]; st != "" {
+					if sub := info.fieldStruct[st][inner.Sel.Name]; sub != "" {
+						return info.structMaps[sub][e.Sel.Name]
+					}
+				}
+			}
+		}
+	}
+	return ""
+}
+
+func resolveSliceKind(expr ast.Expr, lt *localAppendTypes, info *pkgAppendInfo) string {
+	switch e := expr.(type) {
+	case *ast.Ident:
+		return lt.slices[e.Name]
+	case *ast.SliceExpr:
+		return resolveSliceKind(e.X, lt, info)
+	case *ast.CompositeLit:
+		return sliceElemKind(e.Type, info.structs)
+	case *ast.StarExpr:
+		if id, ok := e.X.(*ast.Ident); ok {
+			return lt.ptrSlices[id.Name]
+		}
+	case *ast.IndexExpr:
+		return resolveMapSliceKind(e.X, lt, info)
+	case *ast.CallExpr:
+		if k := sliceElemKind(e.Fun, info.structs); k != "" && len(e.Args) == 1 {
+			return k
+		}
+		if id, ok := e.Fun.(*ast.Ident); ok && id.Name == "append" && len(e.Args) >= 1 {
+			return resolveSliceKind(e.Args[0], lt, info)
+		}
+		if sel, ok := e.Fun.(*ast.SelectorExpr); ok {
+			if pkgID, ok := sel.X.(*ast.Ident); ok && pkgID.Name == "slices" && sel.Sel.Name == "Clone" && len(e.Args) == 1 {
+				return resolveSliceKind(e.Args[0], lt, info)
+			}
+		}
+	case *ast.SelectorExpr:
+		if id, ok := e.X.(*ast.Ident); ok {
+			if st := lt.structs[id.Name]; st != "" {
 				return info.structFields[st][e.Sel.Name]
 			}
 		} else if inner, ok := e.X.(*ast.SelectorExpr); ok {
 			if id, ok := inner.X.(*ast.Ident); ok {
-				if st := localStructs[id.Name]; st != "" {
+				if st := lt.structs[id.Name]; st != "" {
 					if sub := info.fieldStruct[st][inner.Sel.Name]; sub != "" {
 						return info.structFields[sub][e.Sel.Name]
 					}
@@ -298,8 +404,15 @@ func appendHelper(kind string, nargs int, ellipsis bool, counts map[string]int) 
 		if nargs != 1 {
 			return ""
 		}
-		if kind == "string" {
+		switch kind {
+		case "string":
 			return "slicex.AppendStrings"
+		case "byte":
+			return "slicex.AppendBytes"
+		case "int":
+			return "slicex.AppendInts"
+		case "any":
+			return "slicex.AppendAnys"
 		}
 		if kind == "ptr" || (strings.HasPrefix(kind, "struct:") || strings.HasPrefix(kind, "qual:")) && counts[appendCountKey(kind, nargs, true)] >= 4 {
 			return "slicex.AppendSlice"
@@ -315,6 +428,8 @@ func appendHelper(kind string, nargs int, ellipsis bool, counts map[string]int) 
 			return "slicex.AppendString2"
 		case 3:
 			return "slicex.AppendString3"
+		case 4:
+			return "slicex.AppendString4"
 		}
 	case "byte":
 		switch nargs {
@@ -324,6 +439,8 @@ func appendHelper(kind string, nargs int, ellipsis bool, counts map[string]int) 
 			return "slicex.AppendByte2"
 		case 3:
 			return "slicex.AppendByte3"
+		case 4:
+			return "slicex.AppendByte4"
 		}
 	case "int":
 		switch nargs {
@@ -348,6 +465,8 @@ func appendHelper(kind string, nargs int, ellipsis bool, counts map[string]int) 
 				return "slicex.Append2"
 			case 3:
 				return "slicex.Append3"
+			case 4:
+				return "slicex.Append4"
 			}
 		}
 	}
@@ -375,26 +494,29 @@ func rewriteAppend(root, rel string, src []byte, cache map[string]*pkgAppendInfo
 		if !ok || fn.Body == nil || !bytes.Contains(src[offset(fn.Body.Pos()):offset(fn.End())], []byte("append(")) {
 			continue
 		}
-		used, defs, _ := names(fn)
-		if used == nil || defs["append"] != 0 || defs["slicex"] != 0 || defs["string"] != 0 || defs["byte"] != 0 || defs["int"] != 0 || defs["any"] != 0 {
+		_, defs := exprNames(fn)
+		if defs["append"] != 0 || defs["slicex"] != 0 {
 			continue
 		}
-		localSlices, localStructs := collectLocalTypes(fn, defs, info.structs)
-		if len(localSlices) == 0 && len(localStructs) == 0 {
-			continue
-		}
+		lt := collectLocalTypes(fn, defs, info)
 		for node := range ast.Preorder(fn.Body) {
 			call, ok := node.(*ast.CallExpr)
-			if !ok || len(call.Args) < 2 || len(call.Args) > 4 {
+			if !ok || len(call.Args) < 2 || len(call.Args) > 5 {
 				continue
 			}
 			id, ok := call.Fun.(*ast.Ident)
 			if !ok || id.Name != "append" {
 				continue
 			}
-			kind := resolveSliceKind(call.Args[0], localSlices, localStructs, info)
+			kind := resolveSliceKind(call.Args[0], lt, info)
 			if kind == "" {
 				continue
+			}
+			switch kind {
+			case "string", "byte", "int", "any":
+				if defs[kind] != 0 {
+					continue
+				}
 			}
 			helper := appendHelper(kind, len(call.Args)-1, call.Ellipsis.IsValid(), info.counts)
 			if helper == "" {

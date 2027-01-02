@@ -41,10 +41,8 @@ func applyEdits(src []byte, edits []edit) []byte {
 }
 
 func rewriteObjects(rel string, src []byte) ([]byte, error) {
-	switch filepath.ToSlash(filepath.Dir(rel)) {
-	case "cmd/tuios", "internal/session", "internal/app", "internal/herdrcli",
-		"internal/tmuxcompat", "internal/mcp", "internal/agenthook", "internal/integration":
-	default:
+	dir := filepath.ToSlash(filepath.Dir(rel))
+	if !allowAppendPackage(rel) || dir == "internal/jsonx" || dir == "internal/errfmt" {
 		return src, nil
 	}
 	if !bytes.Contains(src, []byte(objectPrefix)) {

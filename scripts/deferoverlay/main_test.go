@@ -141,6 +141,7 @@ func TestTreeRoundTrip(t *testing.T) {
 		firstCopies[dst] = new
 		rev := undoAppend(t, src, new)
 		rev = undoObjects(t, src, rev)
+		rev = undoFmt(rev)
 		rev = undoPrint(t, src, rev)
 		rev = undoError.ReplaceAll(rev, []byte("errfmt.Errorf("))
 		rev = undoLit.ReplaceAll(rev, []byte("defer func() { _ = $1() }()"))
