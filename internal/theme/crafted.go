@@ -96,7 +96,7 @@ func registerCraftedThemes() {
 		for i, slot := range slots {
 			*slot = c(th.ansi[i])
 		}
-		tint.Register(t)
+		registerTint(t)
 		col := func(hex string) color.Color { return AsColor(c(hex)) }
 		ch := &Chrome{
 			Accent:       col(th.accent),

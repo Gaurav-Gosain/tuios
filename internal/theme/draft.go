@@ -194,7 +194,7 @@ func (d *Draft) Preview() error {
 	}
 	scratch := *t
 	scratch.ID = ScratchID(d.ID)
-	tint.Register(&scratch)
+	registerTint(&scratch)
 	registerChrome(scratch.ID, c)
 	tint.SetTintID(scratch.ID)
 	enabled = true
@@ -208,7 +208,7 @@ func (d *Draft) Preview() error {
 func DropScratch(id string) {
 	scratch := ScratchID(id)
 	registerChrome(scratch, nil)
-	tint.UnregisterIDs(scratch)
+	unregisterTintIDs(scratch)
 }
 
 // Save writes the draft as a sparse file and reads the themes directory

@@ -3,7 +3,7 @@ package theme
 import (
 	"image/color"
 	"log"
-	"sort"
+	"slices"
 	"sync"
 
 	"github.com/Gaurav-Gosain/tuios/internal/chromekit"
@@ -54,16 +54,43 @@ func EnsureRegistry() {
 	})
 }
 
+var (
+	themeIDsMu     sync.RWMutex
+	themeIDsCached []string
+)
+
+func invalidateThemeIDs() {
+	themeIDsMu.Lock()
+	themeIDsCached = nil
+	themeIDsMu.Unlock()
+}
+
+func registerTint(t *tint.Tint) {
+	tint.Register(t)
+	invalidateThemeIDs()
+}
+
+func unregisterTintIDs(ids ...string) {
+	tint.UnregisterIDs(ids...)
+	invalidateThemeIDs()
+}
+
 // AvailableThemes returns the sorted list of registered theme IDs (built-in
 // tints plus any custom themes loaded from the user's themes directory). The
 // list is used by the in-app settings page to cycle themes.
 func AvailableThemes() []string {
 	EnsureRegistry()
+	themeIDsMu.RLock()
+	cached := themeIDsCached
+	themeIDsMu.RUnlock()
+	if cached != nil {
+		return slices.Clone(cached)
+	}
 	ids := tint.TintIDs()
-	sorted := make([]string, len(ids))
-	copy(sorted, ids)
-	sort.Strings(sorted)
-	return sorted
+	themeIDsMu.Lock()
+	themeIDsCached = ids
+	themeIDsMu.Unlock()
+	return slices.Clone(ids)
 }
 
 // CurrentThemeID returns the ID of the active theme, or an empty string when

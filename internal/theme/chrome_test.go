@@ -47,7 +47,7 @@ func writeThemeFile(t *testing.T, body map[string]any) string {
 		t.Fatalf("LoadCustomThemeFile: %v", err)
 	}
 	EnsureRegistry()
-	tint.Register(tn)
+	registerTint(tn)
 	t.Cleanup(func() { registerChrome(tn.ID, nil) })
 	return tn.ID
 }

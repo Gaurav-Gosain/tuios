@@ -3,6 +3,7 @@ package app
 import (
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -77,12 +78,14 @@ func fileKeyStrip(section string) string {
 	return section + "."
 }
 
+var fileKeyWordReplacer = strings.NewReplacer(".", " ", "_", " ", "-", " ")
+
 func fileKeyLabel(k config.FileKey, path string) string {
 	tail := strings.TrimPrefix(path, fileKeyStrip(k.Section))
 	if i := strings.Index(k.Path, ".NAME."); i >= 0 {
 		tail = k.Path[i+len(".NAME."):]
 	}
-	words := strings.NewReplacer(".", " ", "_", " ", "-", " ").Replace(tail)
+	words := fileKeyWordReplacer.Replace(tail)
 	if words == "" {
 		words = path
 	}
@@ -105,8 +108,45 @@ func fileKeyScalar(k config.FileKey) bool {
 	return k.Type == config.OptionBool || k.Type == config.OptionInt || k.Type == config.OptionString
 }
 
+var (
+	settingsFKMu    sync.Mutex
+	settingsFKList  []config.FileKey
+	settingsFKPres  string
+	settingsFKItems []settingItem
+)
+
+func cachedSettingsFileKeys(preset string) ([]config.FileKey, []settingItem) {
+	settingsFKMu.Lock()
+	defer settingsFKMu.Unlock()
+	if settingsFKList == nil {
+		settingsFKList = config.FileKeys()
+	}
+	if settingsFKItems != nil && settingsFKPres == preset {
+		return settingsFKList, settingsFKItems
+	}
+	var nilOS *OS
+	items := make([]settingItem, len(settingsFKList))
+	for i, k := range settingsFKList {
+		if k.FileOnly != "" {
+			continue
+		}
+		if _, grouped := fileKeyGroup(k.Path); grouped {
+			continue
+		}
+		if preset != "" {
+			k = k.WithPreset(preset)
+		}
+		if it, ok := nilOS.fileKeyItem(k, k.Path); ok {
+			items[i] = it
+		}
+	}
+	settingsFKPres = preset
+	settingsFKItems = items
+	return settingsFKList, items
+}
+
 func (m *OS) placeGeneratedRows(cats []settingsCategory, folded []settingsRow) []settingsCategory {
-	reached := map[string]bool{}
+	reached := make(map[string]bool, 320)
 	for _, row := range folded {
 		reached[row.path] = true
 	}
@@ -132,21 +172,28 @@ func (m *OS) placeGeneratedRows(cats []settingsCategory, folded []settingsRow) [
 		return len(cats) - 1
 	}
 
-	for _, o := range config.Options() {
+	excl := settingsUIExcludedMap()
+	fallback := tab(fileKeyFallbackTab)
+	initRegistryItems()
+	for _, o := range regItemOpts {
 		if reached[o.Path] {
 			continue
 		}
-		if _, excluded := settingsUIExcludedMap()[o.Path]; excluded {
+		if _, excluded := excl[o.Path]; excluded {
 			continue
 		}
-		i := tab(fileKeyFallbackTab)
-		cats[i].Items = append(cats[i].Items, m.registryItem(o.Path))
+		cats[fallback].Items = append(cats[fallback].Items, m.registryItem(o.Path))
 		reached[o.Path] = true
 	}
 
+	preset := ""
+	if m.UserConfig != nil {
+		preset = m.UserConfig.Keybindings.Preset
+	}
+	fks, fkItems := cachedSettingsFileKeys(preset)
 	groups := map[string][]config.FileKey{}
 	var groupOrder []string
-	for _, k := range config.FileKeys() {
+	for idx, k := range fks {
 		if k.FileOnly != "" || reached[k.Path] || m.fileKeyFolded(k.Section) {
 			continue
 		}
@@ -157,11 +204,8 @@ func (m *OS) placeGeneratedRows(cats []settingsCategory, folded []settingsRow) [
 			groups[g] = append(groups[g], k)
 			continue
 		}
-		if m.UserConfig != nil {
-			k = k.WithPreset(m.UserConfig.Keybindings.Preset)
-		}
-		item, ok := m.fileKeyItem(k, k.Path)
-		if !ok {
+		item := fkItems[idx]
+		if item.Path == "" {
 			continue
 		}
 		i := tab(fileKeyTabs[k.Section])

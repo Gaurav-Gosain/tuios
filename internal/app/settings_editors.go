@@ -75,8 +75,10 @@ func scalarType(t reflect.Type) string {
 	return config.OptionString
 }
 
+var humanKeyReplacer = strings.NewReplacer("_", " ", "-", " ")
+
 func humanKey(name string) string {
-	words := strings.NewReplacer("_", " ", "-", " ").Replace(name)
+	words := humanKeyReplacer.Replace(name)
 	if words == "" {
 		return name
 	}

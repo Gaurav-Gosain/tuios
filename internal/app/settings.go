@@ -782,22 +782,32 @@ func (m *OS) settingsCategories() []settingsCategory {
 }
 
 func (m *OS) themeItem() settingItem {
-	options := append([]string{themeNone}, theme.AvailableThemes()...)
 	desc := "Color theme. Press enter to open the picker."
 	if m.ConfigReadOnly {
 		desc = "Color theme. Press enter to open the picker. Shared with every client on this server."
 	}
-	item := enumItem("Theme", desc, options,
-		func() string {
-			if id := theme.CurrentThemeID(); id != "" {
-				return id
-			}
-			return themeNone
-		},
-		func(m *OS, v string) {
+	get := func() string {
+		if id := theme.CurrentThemeID(); id != "" {
+			return id
+		}
+		return themeNone
+	}
+	ids := theme.AvailableThemes()
+	options := make([]string, 1+len(ids))
+	options[0] = themeNone
+	copy(options[1:], ids)
+	item := settingItem{
+		Label:   "Theme",
+		Desc:    desc,
+		Options: options,
+		Control: controlEnum,
+		value:   func(_ *OS) string { return get() },
+		adjust: func(m *OS, dir int) {
+			v := cycleEnum(options, get(), dir)
 			m.applyTheme(v)
 			m.setThemeSelection(v)
-		})
+		},
+	}
 	item.activate = func(m *OS) tea.Cmd { m.OpenThemePicker(); return nil }
 	item.differs = differsFromDefault("appearance.theme", func(m *OS) string {
 		if m.UserConfig != nil {

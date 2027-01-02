@@ -17,7 +17,7 @@ func registerGiltTheme() {
 		BrightYellow: c("#E7C968"), BrightBlue: c("#8FAECC"), BrightPurple: c("#B596B8"),
 		BrightCyan: c("#91C0BD"), BrightWhite: c("#F5EBD2"),
 	}
-	tint.Register(t)
+	registerTint(t)
 	col := func(hex string) color.Color { return AsColor(c(hex)) }
 	ch := &Chrome{
 		Accent:       col("#D4AF37"),

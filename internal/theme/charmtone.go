@@ -88,7 +88,7 @@ func registerCharmToneThemes() {
 		for i, slot := range slots {
 			*slot = c(th.ansi[i])
 		}
-		tint.Register(t)
+		registerTint(t)
 		col := func(name string) color.Color { return AsColor(c(name)) }
 		registerChrome(th.id, &Chrome{
 			Accent:       col(th.accent),

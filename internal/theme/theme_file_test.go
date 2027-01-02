@@ -25,7 +25,7 @@ func writeThemeDir(t *testing.T, files map[string]string) (loaded, problems []st
 	}
 	t.Cleanup(func() {
 		for _, id := range loaded {
-			tint.UnregisterIDs(id)
+			unregisterTintIDs(id)
 			registerChrome(id, nil)
 		}
 	})

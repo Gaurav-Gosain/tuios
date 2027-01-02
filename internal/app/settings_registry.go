@@ -3,6 +3,7 @@ package app
 import (
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 )
@@ -117,7 +118,34 @@ func (m *OS) setOption(path, value string) {
 	}
 }
 
+var (
+	regItemOnce sync.Once
+	regItemOpts []config.Option
+	regItemIdx  map[string]int
+	regItemList []settingItem
+)
+
+func initRegistryItems() {
+	regItemOnce.Do(func() {
+		regItemOpts = config.Options()
+		regItemIdx = make(map[string]int, len(regItemOpts))
+		regItemList = make([]settingItem, len(regItemOpts))
+		for i, o := range regItemOpts {
+			regItemIdx[o.Path] = i
+			regItemList[i] = buildRegistryItem(o.Path)
+		}
+	})
+}
+
 func (m *OS) registryItem(path string) settingItem {
+	initRegistryItems()
+	if i, ok := regItemIdx[path]; ok {
+		return regItemList[i]
+	}
+	return buildRegistryItem(path)
+}
+
+func buildRegistryItem(path string) settingItem {
 	o, ok := config.LookupOption(path)
 	if !ok {
 		return settingItem{Path: path, Label: path, Desc: "no registry entry at this path"}

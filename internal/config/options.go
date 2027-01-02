@@ -352,12 +352,20 @@ func (o Option) WithUnit(text string) string {
 	return text + " " + unit
 }
 
+var (
+	optionsSortedOnce sync.Once
+	optionsSortedList []Option
+)
+
 // Options returns every settable option, sorted by path.
 func Options() []Option {
-	optionIndex()
-	out := slices.Clone(optionSpecsLoaded())
-	sort.Slice(out, func(i, j int) bool { return out[i].Path < out[j].Path })
-	return out
+	optionsSortedOnce.Do(func() {
+		optionIndex()
+		out := slices.Clone(optionSpecsLoaded())
+		sort.Slice(out, func(i, j int) bool { return out[i].Path < out[j].Path })
+		optionsSortedList = out
+	})
+	return slices.Clone(optionsSortedList)
 }
 
 // LookupOption returns the option a dotted path names.

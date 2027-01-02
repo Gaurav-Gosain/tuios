@@ -83,7 +83,7 @@ func WriteTheme(t *tint.Tint, confirm func() bool) (string, error) {
 		return "", errfmt.Errorf("write %s: %w", path, err)
 	}
 	EnsureRegistry()
-	tint.Register(t)
+	registerTint(t)
 	return path, nil
 }
 

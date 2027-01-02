@@ -109,7 +109,7 @@ func SetOmarchyPalette(p swatch.Palette) bool {
 		name += ": " + p.Name
 	}
 	t, c := FromPalette(OmarchyID, name, p)
-	tint.Register(t)
+	registerTint(t)
 	registerChrome(OmarchyID, c)
 	if CurrentThemeID() == OmarchyID {
 		generation.Add(1)
@@ -124,7 +124,7 @@ func registerOmarchyThemes() {
 			continue
 		}
 		t, c := FromPalette(omarchyPrefix+th.ID, "Omarchy "+th.Name(), p)
-		tint.Register(t)
+		registerTint(t)
 		registerChrome(t.ID, c)
 	}
 	if p, err := loadOmarchy(); err == nil {
@@ -136,7 +136,7 @@ func registerOmarchyThemes() {
 			name += ": " + p.Name
 		}
 		t, c := FromPalette(OmarchyID, name, p)
-		tint.Register(t)
+		registerTint(t)
 		registerChrome(OmarchyID, c)
 	}
 }

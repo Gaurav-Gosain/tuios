@@ -203,7 +203,7 @@ func registerResolved(r resolvedTheme) error {
 	if err != nil {
 		return err
 	}
-	tint.Register(r.tint)
+	registerTint(r.tint)
 	registerChrome(r.tint.ID, chrome)
 	return nil
 }
@@ -251,7 +251,7 @@ func DeleteThemeFile(id string) error {
 		return err
 	}
 	registerChrome(id, nil)
-	tint.UnregisterIDs(id)
+	unregisterTintIDs(id)
 	if isBuiltin && builtin.tint != nil {
 		return registerResolved(builtin)
 	}
