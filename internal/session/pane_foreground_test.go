@@ -51,7 +51,10 @@ func TestForegroundArgumentsNeedMoreThanRead(t *testing.T) {
 	if _, err := otherPTY.Write([]byte("sleep 4321\r")); err != nil {
 		t.Fatal(err)
 	}
-	waitPrompt(t, "sleep to take the foreground", func() bool { return !shellAtPrompt(otherPTY) })
+	waitPrompt(t, "sleep to take the foreground", func() bool {
+		pgid, ok := readForegroundPGID(otherPTY.ShellPID())
+		return ok && readProcessInfo(pgid).comm == "sleep"
+	})
 
 	d.setApprovalPeer(func(*connState) (bool, string) { return true, reader })
 	c := dialVerb(t, sp)
