@@ -63,6 +63,12 @@ var rowDocs = []string{
   <card each="state.rows" as="r" title="{r.x}"><list each="r.subs" as="u" items="u.z"><text>{u}</text></list></card>
 </col>`,
 	`<col>
+  <scroll h="5" id="s"><text>{state.y} one two three four five six seven eight nine ten eleven twelve</text><row each="state.rows" as="r"><button on-press="emit('a')">{r.x}</button></row><text>end</text></scroll>
+  <scroll h="4" follow="end"><text each="state.rows" as="r">{r.x} {r.n[0]}</text></scroll>
+  <list items="state.rows" as="r" select="single" h="4"><text>{r.x}</text><scroll h="2"><text each="r.subs" as="u">{u.t}</text></scroll></list>
+  <list items="state.cols" as="c" select="single"><text>{c.v}</text></list>
+</col>`,
+	`<col>
   <text each="state.rows" as="r">{r.x}</text>
   <modal each="state.rows" as="r" title="{r.x}" open="{r.on}"><text>{r.x}</text></modal>
 </col>`,
@@ -73,7 +79,7 @@ var rowDocs = []string{
 // of boxes must match a full redraw of the same state.
 func FuzzIncrementalRows(f *testing.F) {
 	for doc := range rowDocs {
-		for seed := range 24 {
+		for seed := range 32 {
 			data := []byte{byte(doc)}
 			x := uint32(seed*977 + 13)
 			for range 63 {
@@ -109,7 +115,7 @@ func rowStep(s *Surface, r *reader, w, h *int) {
 	op := func(op, path, value string) {
 		_ = s.Patch([]tml.Op{{Op: op, Path: path, Value: []byte(value)}})
 	}
-	switch r.pick(16) {
+	switch r.pick(20) {
 	case 0, 1, 2:
 		op("replace", at+"/x", strconv.Quote("z"+strings.Repeat("y", r.pick(9))))
 	case 3:
@@ -136,6 +142,10 @@ func rowStep(s *Surface, r *reader, w, h *int) {
 		op("replace", []string{"/y", "/pick"}[r.pick(2)], strconv.Itoa(r.pick(9)))
 	case 14:
 		_, _ = s.Key([]string{"up", "down", "enter", "tab", "d", "space", "right"}[r.pick(7)])
+	case 16, 17:
+		_, _ = s.Mouse(Mouse{X: r.pick(*w), Y: r.pick(*h), Button: []MouseButton{WheelUp, WheelDown}[r.pick(2)]})
+	case 18, 19:
+		_, _ = s.Key([]string{"tab", "down", "pgdown", "end", "home", "up", "shift+tab"}[r.pick(7)])
 	case 15:
 		if r.pick(4) == 0 {
 			*w, *h = 20+r.pick(40), 8+r.pick(40)
@@ -256,6 +266,39 @@ func TestRowsShrinkInPlace(t *testing.T) {
 		}
 	}
 }
+
+// TestScrollBuildsNothing checks that the wheel over a scroll and the cursor
+// keys of a list keep the boxes inside them.
+func TestScrollBuildsNothing(t *testing.T) {
+	text := ""
+	for i := range 300 {
+		text += fmt.Sprintf("line %d of a long log\\n", i)
+	}
+	s := mustSurface(t, `<tml version="1"><state>{"log": "`+text+`", "rows": [{"x": "a"}, {"x": "b"}, {"x": "c"}]}</state><col>
+  <scroll h="6"><text>{state.log}</text></scroll>
+  <list items="state.rows" as="r" select="single" id="l"><text>{r.x}</text></list>
+</col></tml>`)
+	s.Render(40, 20)
+	step := func(name string, f func() (Result, error)) {
+		t.Helper()
+		before := rows(s.Render(40, 20))
+		if _, err := f(); err != nil {
+			t.Fatal(err)
+		}
+		after := rows(s.Render(40, 20))
+		if s.stats.built != 0 {
+			t.Errorf("%s built %d boxes, want none", name, s.stats.built)
+		}
+		if reflect.DeepEqual(before, after) {
+			t.Errorf("%s changed nothing on the screen", name)
+		}
+		sameAsFresh(t, s, 40, 20)
+		sameTree(t, s)
+	}
+	step("the wheel", func() (Result, error) { return s.Mouse(Mouse{X: 3, Y: 3, Button: WheelDown}) })
+	step("a cursor key", func() (Result, error) { return s.Key("down") })
+}
+
 // TestDefaultFocusLeavesAField folds a card with a click. The card then takes
 // the default focus, and the field that had it must be drawn again.
 func TestDefaultFocusLeavesAField(t *testing.T) {

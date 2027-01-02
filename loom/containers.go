@@ -383,11 +383,22 @@ func (w *listWidget) place(s *Surface, b *box, in Rect) {
 	w.offset = clampInt(w.offset, 0, max(y-b.gap-in.Dy(), 0))
 	s.view.Scroll[b.key] = w.offset
 	for i, k := range b.kids {
-		k.ground = b.ground
+		ground := b.ground
 		if w.selectable && i == w.cursor && s.pal.grounded() {
-			k.ground = RoleCursor
+			ground = RoleCursor
+		}
+		if k.ground != ground {
+			forgetGround(k)
+			k.ground = ground
 		}
 		s.place(k, rect(inner.Min.X, inner.Min.Y+tops[i]-w.offset, inner.Dx(), heights[i]))
+	}
+}
+
+func forgetGround(b *box) {
+	b.ground = ""
+	for _, k := range b.kids {
+		forgetGround(k)
 	}
 }
 

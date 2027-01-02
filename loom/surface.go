@@ -558,7 +558,12 @@ func (s *Surface) rebuildDirty() bool {
 	for _, key := range s.viewDue {
 		for _, bs := range s.byPtr {
 			for _, b := range bs {
-				if b.key == key {
+				if b.key != key {
+					continue
+				}
+				if s.refreshView(b) {
+					synced = true
+				} else {
 					targets = append(targets, b)
 				}
 			}

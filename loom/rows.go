@@ -216,3 +216,19 @@ func sameValue(a, b any) bool {
 	}
 	return false
 }
+
+func (s *Surface) refreshView(b *box) bool {
+	if s.exp.Cut() {
+		return false
+	}
+	switch w := b.w.(type) {
+	case *scrollWidget:
+	case *listWidget:
+		s.listCursor(b, w)
+		w.offset, _ = lookup(s.view.Scroll, b)
+	default:
+		return false
+	}
+	b.dirty = true
+	return true
+}
