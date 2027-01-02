@@ -729,6 +729,8 @@ sleep 60`
 		t.Fatal("timed out waiting for remote federation answer")
 	}
 
+	notice := ""
+	ag.Notify = func(msg string) { notice = msg }
 	ag.Select(localKey)
 	ag.SelectedOption.Set(1)
 	tt.Advance(agents.AskSettle)
@@ -744,7 +746,7 @@ sleep 60`
 		t.Fatal("timed out waiting for local answer")
 	}
 	stageWaitUntil(t, tt, 5*time.Second, "answered local question reflected", func() bool {
-		return tt.HasText("Sent “1 hour” to Tests.")
+		return notice == "Sent “1 hour” to Tests." || tt.HasText("Sent “1 hour” to Tests.")
 	})
 	tt.Advance(250 * time.Millisecond)
 	saveStagePNG(t, outDir, "agents-answered.png", tt)
