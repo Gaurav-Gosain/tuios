@@ -1,6 +1,9 @@
 package loom
 
-import "strings"
+import (
+	"strings"
+	"unicode/utf8"
+)
 
 type span struct {
 	text string
@@ -32,7 +35,11 @@ type atom struct {
 }
 
 func atomize(spans []span) []atom {
-	var out []atom
+	n := 0
+	for _, s := range spans {
+		n += utf8.RuneCountInString(s.text)
+	}
+	out := make([]atom, 0, n)
 	for i, s := range spans {
 		t := s.text
 		for t != "" {
@@ -56,7 +63,33 @@ func atomize(spans []span) []atom {
 	return out
 }
 
+func fitsOneLine(spans []span, w int, mode wrapMode) bool {
+	n := 0
+	for _, s := range spans {
+		for i := range len(s.text) {
+			if c := s.text[i]; c < ' ' || c > '~' {
+				return false
+			}
+		}
+		n += len(s.text)
+	}
+	return mode == wrapNone || w <= 0 || n <= w
+}
+
 func wrap(spans []span, w int, mode wrapMode) []line {
+	if fitsOneLine(spans, w, mode) {
+		var l line
+		for _, s := range spans {
+			if s.text != "" {
+				l = append(l, s)
+			}
+		}
+		return []line{l}
+	}
+	return wrapAtoms(spans, w, mode)
+}
+
+func wrapAtoms(spans []span, w int, mode wrapMode) []line {
 	atoms := atomize(spans)
 	var rows [][]atom
 	var cur []atom
