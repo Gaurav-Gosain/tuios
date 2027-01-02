@@ -151,7 +151,7 @@ require (
 	honnef.co/go/tools v0.8.1 // indirect
 	tuios.dev/acp v0.0.0-20261130094043-6ac74451a826 // indirect
 	tuios.dev/cell v0.0.0-20261231181022-8d42e445d89e // indirect
-	tuios.dev/cellstr v0.0.0-20261231140216-eef684835573 // indirect
+	tuios.dev/cellstr v0.0.0-20270102065927-707bd9d7b07c // indirect
 	tuios.dev/glint v0.0.0-20261231140216-a300dcce1e41 // indirect
 	tuios.dev/harness v0.0.0-20270102034038-f0b38d025bcc // indirect
 	tuios.dev/plot v0.2.3-0.20261231181537-5634d5b05726 // indirect

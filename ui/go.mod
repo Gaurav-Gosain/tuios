@@ -6,7 +6,7 @@ require (
 	golang.org/x/image v0.48.0
 	rsc.io/qr v0.2.0
 	tuios.dev/cell v0.0.0-20261231181022-8d42e445d89e
-	tuios.dev/cellstr v0.0.0-20261231140216-eef684835573
+	tuios.dev/cellstr v0.0.0-20270102065927-707bd9d7b07c
 	tuios.dev/glint v0.0.0-20261231140216-a300dcce1e41
 	tuios.dev/shot v0.2.2-0.20261231151855-2404a8fc3ab0
 )

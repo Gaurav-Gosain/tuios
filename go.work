@@ -34,8 +34,6 @@ replace tuios.dev/progresume v0.0.0-20261209141111-0b9fab40e3c8 => ./progresume
 
 replace tuios.dev/progstatus v0.1.2-0.20261209150411-4c6e83d4d0de => ./progstatus
 
-replace tuios.dev/cellstr v0.0.0-20261231140216-eef684835573 => ./cellstr
-
 replace tuios.dev/glint v0.0.0-20261231140216-a300dcce1e41 => ./glint
 
 replace tuios.dev/swatch v0.1.2-0.20261231151855-2404a8fc3ab0 => ./swatch
@@ -63,3 +61,5 @@ replace tuios.dev/ui/chart v0.0.0-20270102035808-8b261f47db8d => ./ui/chart
 replace tuios.dev/loom v0.2.3-0.20270102035836-c8d4cbd2fc42 => ./loom
 
 replace tuios.dev/ui/cli v0.0.0-20270102035919-caaf93c34865 => ./ui/cli
+
+replace tuios.dev/cellstr v0.0.0-20270102065927-707bd9d7b07c => ./cellstr

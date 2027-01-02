@@ -16,7 +16,7 @@ require (
 	github.com/mattn/go-runewidth v0.0.30 // indirect
 	golang.org/x/image v0.48.0 // indirect
 	rsc.io/qr v0.2.0 // indirect
-	tuios.dev/cellstr v0.0.0-20261231140216-eef684835573 // indirect
+	tuios.dev/cellstr v0.0.0-20270102065927-707bd9d7b07c // indirect
 	tuios.dev/glint v0.0.0-20261231140216-a300dcce1e41 // indirect
 	tuios.dev/shot v0.2.2-0.20261231151855-2404a8fc3ab0 // indirect
 )
