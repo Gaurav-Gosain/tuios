@@ -547,6 +547,7 @@ type SearchCache struct {
 	// length.
 	CaseSensitive bool
 	Capped        bool
+	MinLine       int
 	HistoryGen    uint64
 	HistoryLen    int
 }

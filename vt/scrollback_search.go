@@ -211,6 +211,10 @@ func extractSearchLineBytes(dst, data []byte, fold, padSpaces bool) ([]byte, boo
 		}
 		switch b {
 		case sbStyle:
+			if i+5 < len(data) && (data[i+1]|data[i+2]|data[i+3]) < 0x80 {
+				i += 6
+				continue
+			}
 			j, ok := skipStyle(data, i+1)
 			if !ok {
 				i = len(data)
@@ -411,6 +415,159 @@ func (e *Emulator) SearchScrollback(from, end int, query string, caseSensitive b
 	}
 }
 
+// SearchScrollbackReverse searches main screen history lines in [from, end)
+// newest line first, emitting matches on each line left-to-right. When only is
+// non-empty it holds sorted descending candidate line indices in [from, end)
+// and only those lines are inspected. Returning false from fn stops the walk.
+func (e *Emulator) SearchScrollbackReverse(from, end int, query string, caseSensitive bool, only []int, fn func(line, startCol, endCol int) bool) {
+	sb := e.scrs[0].scrollback
+	if sb == nil || query == "" {
+		return
+	}
+	from, end = max(from, 0), min(end, sb.length)
+	if from >= end {
+		return
+	}
+	fold := !caseSensitive
+	m := newLineMatcher(query, fold)
+	q := m.query
+	filterQ := q
+	if !fold {
+		filterQ = nil
+		if utf8.Valid(q) {
+			var foldStack [128]byte
+			filterQ = AppendSearchFold(foldStack[:0], q)
+		}
+	}
+	_, qBits, nBits := queryGramMask(filterQ)
+
+	sp := sbDataPool.Get().(*[]byte)
+	decBuf := *sp
+	*sp = nil
+	sbDataPool.Put(sp)
+	defer func() {
+		if cap(decBuf) >= 4096 && cap(decBuf) <= 1<<20 {
+			p := sbDataPool.Get().(*[]byte)
+			*p = decBuf[:0]
+			sbDataPool.Put(p)
+		}
+	}()
+	decChunk := -1
+	var endsBuf [sbChunkLines]uint32
+	var raw []byte
+	var ends []uint32
+	var lineStack [512]byte
+	lineBuf := lineStack[:0]
+	var cells []TextCell
+
+	matchLine := func(i int, data []byte) bool {
+		var asciiCols bool
+		lineBuf, asciiCols = extractSearchLineBytes(lineBuf[:0], data, fold, m.pad)
+		idx := bytes.Index(lineBuf, q)
+		if idx < 0 {
+			return true
+		}
+		if asciiCols {
+			for at := idx; ; {
+				stopCol := at + len(q)
+				if !fn(i, at, stopCol) {
+					return false
+				}
+				next := bytes.Index(lineBuf[stopCol:], q)
+				if next < 0 {
+					break
+				}
+				at = stopCol + next
+			}
+			return true
+		}
+		width, n := lineWidth(data)
+		cells = appendTextCells(cells[:0], data[n:], width)
+		return m.matchText(i, width, cells, fn)
+	}
+
+	if only != nil {
+		skipChunk := -1
+		for _, i := range only {
+			if i < from || i >= end {
+				continue
+			}
+			ci, li := sb.locate(i)
+			if ci == skipChunk {
+				continue
+			}
+			if ci != decChunk {
+				c := &sb.chunks[ci]
+				if nBits > 0 {
+					sb.cacheMu.Lock()
+					skip := c.gramMask != nil && !chunkMayMatch(c.gramMask, &qBits, nBits)
+					sb.cacheMu.Unlock()
+					if skip {
+						skipChunk = ci
+						continue
+					}
+				}
+				raw, ends, decBuf = sb.chunkRaw(ci, decBuf, endsBuf[:], &decChunk)
+			}
+			var start uint32
+			if li > 0 {
+				start = ends[li-1]
+			}
+			if !matchLine(i, raw[start:ends[li]]) {
+				return
+			}
+		}
+		return
+	}
+
+	for i := end - 1; i >= from; {
+		ci, hi := sb.locate(i)
+		c := &sb.chunks[ci]
+		lo := max(0, hi-(i-from))
+		skip := false
+		needGram := false
+		if nBits > 0 {
+			sb.cacheMu.Lock()
+			if c.gramMask != nil {
+				skip = !chunkMayMatch(c.gramMask, &qBits, nBits)
+			} else if c.lineCount() == sbChunkLines {
+				needGram = true
+			}
+			sb.cacheMu.Unlock()
+		}
+		if skip {
+			i -= hi - lo + 1
+			continue
+		}
+		raw, ends, decBuf = sb.chunkRaw(ci, decBuf, endsBuf[:], &decChunk)
+		if needGram {
+			mask := buildGramMaskFrom(raw, ends)
+			sb.cacheMu.Lock()
+			if c.gramMask == nil {
+				gm := new([32]uint64)
+				*gm = mask
+				c.gramMask = gm
+			}
+			skip = !chunkMayMatch(c.gramMask, &qBits, nBits)
+			sb.cacheMu.Unlock()
+			if skip {
+				i -= hi - lo + 1
+				continue
+			}
+		}
+		for li := hi; li >= lo; li-- {
+			var start uint32
+			if li > 0 {
+				start = ends[li-1]
+			}
+			if !matchLine(i, raw[start:ends[li]]) {
+				return
+			}
+			i--
+		}
+	}
+}
+
 func appendSelectionWholeLine(out, data []byte, wraps, padded bool) []byte {
 	width, n := binary.Uvarint(data)
 	if n <= 0 {
@@ -496,6 +653,10 @@ func appendSelectionWholeLine(out, data []byte, wraps, padded bool) []byte {
 		}
 		switch b {
 		case sbStyle:
+			if i+5 < len(data) && (data[i+1]|data[i+2]|data[i+3]) < 0x80 {
+				i += 6
+				continue
+			}
 			j, ok := skipStyle(data, i+1)
 			if !ok {
 				i = len(data)

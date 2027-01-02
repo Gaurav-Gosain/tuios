@@ -183,6 +183,10 @@ func (p *paneText) SearchScrollback(from, end int, query string, caseSensitive b
 	p.w.SearchScrollback(from, end, query, caseSensitive, fn)
 }
 
+func (p *paneText) SearchScrollbackReverse(from, end int, query string, caseSensitive bool, only []int, fn func(line, startCol, endCol int) bool) bool {
+	return p.w.SearchScrollbackReverse(from, end, query, caseSensitive, only, fn)
+}
+
 func (p *paneText) AppendScrollbackSelection(buf *strings.Builder, fromLine, fromCol, endLine, endCol int) {
 	p.w.AppendScrollbackSelection(buf, fromLine, fromCol, endLine, endCol)
 }

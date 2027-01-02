@@ -12,21 +12,27 @@ import (
 
 const searchBlock = 256
 
-func narrowedLines(cm *terminal.CopyMode, gen uint64, sbLen int) ([]int, bool) {
+type reverseSearchText interface {
+	SearchScrollbackReverse(from, end int, query string, caseSensitive bool, only []int, fn func(line, startCol, endCol int) bool) bool
+}
+
+func narrowedLines(cm *terminal.CopyMode, gen uint64, sbLen int) (lines []int, minLine int, ok bool) {
 	c := &cm.SearchCache
-	if !c.Valid || c.Capped ||
+	if !c.Valid ||
 		c.HistoryGen != gen || c.HistoryLen != sbLen || c.CaseSensitive != cm.CaseSensitive ||
 		c.Query == "" || !strings.HasPrefix(cm.SearchQuery(), c.Query) {
-		return nil, false
+		return nil, 0, false
 	}
-	var lines []int
-	for _i := len(c.Matches) - 1; _i >= 0; _i-- {
-		m := c.Matches[_i]
+	for i := len(c.Matches) - 1; i >= 0; i-- {
+		m := c.Matches[i]
 		if m.Line < sbLen && (len(lines) == 0 || lines[len(lines)-1] != m.Line) {
 			lines = append(lines, m.Line)
 		}
 	}
-	return lines, true
+	if c.Capped {
+		return lines, c.MinLine, true
+	}
+	return lines, 0, true
 }
 
 func executeSearch(cm *terminal.CopyMode, grid terminal.CopyGrid, maxSearchMatches int) {
@@ -41,16 +47,16 @@ func executeSearch(cm *terminal.CopyMode, grid terminal.CopyGrid, maxSearchMatch
 	screenHeight := term.Height()
 	gen := term.ScrollbackGeneration()
 
-	var lines [][]terminal.SearchMatch
+	var rev []terminal.SearchMatch
 	total := 0
 	m := vt.NewLineMatcher(cm.SearchQuery(), cm.CaseSensitive)
 	width := term.Width()
 	rm, hasMatchRow := term.(copyRowMatcher)
 	ci, _ := term.(copyCellInto)
 	var scratch uv.Cell
-	var found []terminal.SearchMatch
-	emit := func(line, startCol, endCol int) bool {
-		found = append(found, terminal.SearchMatch{Line: line, StartX: startCol, EndX: endCol})
+	emitScreen := func(line, startCol, endCol int) bool {
+		rev = append(rev, terminal.SearchMatch{Line: line, StartX: startCol, EndX: endCol})
+		total++
 		return true
 	}
 	var rowY int
@@ -58,70 +64,123 @@ func executeSearch(cm *terminal.CopyMode, grid terminal.CopyGrid, maxSearchMatch
 		return readCopyCell(term, ci, x, rowY, &scratch)
 	}
 	for y := screenHeight - 1; y >= 0 && total < maxSearchMatches; y-- {
-		found = nil
 		if hasMatchRow {
-			rm.MatchRow(m, scrollbackLen+y, y, emit)
+			rm.MatchRow(m, scrollbackLen+y, y, emitScreen)
 		} else {
 			rowY = y
-			m.Match(scrollbackLen+y, width, width, cellAt, emit)
-		}
-		if len(found) > 0 {
-			lines = append(lines, found)
-			total += len(found)
+			m.Match(scrollbackLen+y, width, width, cellAt, emitScreen)
 		}
 	}
 
 	rawQuery := cm.SearchQuery()
-	only, narrowed := narrowedLines(cm, gen, scrollbackLen)
-	var block [][]terminal.SearchMatch
-	for end := scrollbackLen; end > 0 && total < maxSearchMatches; {
-		if narrowed {
-			if len(only) == 0 {
-				break
-			}
-			end = only[0] + 1
-		}
-		from := max(end-searchBlock, 0)
-		var candidates []int
-		if narrowed {
-			n := 1
-			for n < len(only) && only[n] >= from {
-				n++
-			}
-			candidates, only = only[:n], only[n:]
-			from = candidates[n-1]
-		}
-		block = block[:0]
-		lastLine := -1
-		candPos := len(candidates) - 1
-		term.SearchScrollback(from, end, rawQuery, cm.CaseSensitive, func(i, startCol, endCol int) bool {
-			if narrowed {
-				for candPos >= 0 && candidates[candPos] < i {
-					candPos--
-				}
-				if candPos < 0 || candidates[candPos] != i {
-					return true
-				}
-			}
-			m := terminal.SearchMatch{Line: i, StartX: startCol, EndX: endCol}
-			if i == lastLine && len(block) > 0 {
-				block[len(block)-1] = append(block[len(block)-1], m)
-			} else {
-				block = append(block, []terminal.SearchMatch{m})
-				lastLine = i
-			}
-			return true
-		})
-		for k := len(block) - 1; k >= 0 && total < maxSearchMatches; k-- {
-			lines = append(lines, block[k])
-			total += len(block[k])
-		}
-		end = from
+	screenMatches := len(rev)
+	only, prevMinLine, narrowed := narrowedLines(cm, gen, scrollbackLen)
+	minLine := 0
+	if total >= maxSearchMatches {
+		minLine = scrollbackLen
 	}
-	cm.SearchMatches = make([]terminal.SearchMatch, 0, total)
-	for _i := len(lines) - 1; _i >= 0; _i-- {
-		line := lines[_i]
-		cm.SearchMatches = append(cm.SearchMatches, line...)
+
+	usedReverse := false
+	if total < maxSearchMatches && scrollbackLen > 0 {
+		if rst, ok := term.(reverseSearchText); ok {
+			lastLine := -1
+			cappedStop := false
+			emitRev := func(line, startCol, endCol int) bool {
+				if line != lastLine && total >= maxSearchMatches {
+					cappedStop = true
+					return false
+				}
+				rev = append(rev, terminal.SearchMatch{Line: line, StartX: startCol, EndX: endCol})
+				lastLine = line
+				total++
+				return true
+			}
+			if narrowed {
+				if len(only) > 0 {
+					usedReverse = rst.SearchScrollbackReverse(0, scrollbackLen, rawQuery, cm.CaseSensitive, only, emitRev)
+				} else {
+					usedReverse = rst.SearchScrollbackReverse(0, 0, rawQuery, cm.CaseSensitive, nil, emitRev)
+				}
+				if usedReverse && !cappedStop && total < maxSearchMatches && prevMinLine > 0 {
+					usedReverse = rst.SearchScrollbackReverse(0, prevMinLine, rawQuery, cm.CaseSensitive, nil, emitRev)
+				}
+			} else {
+				usedReverse = rst.SearchScrollbackReverse(0, scrollbackLen, rawQuery, cm.CaseSensitive, nil, emitRev)
+			}
+			if usedReverse && (cappedStop || total >= maxSearchMatches) {
+				if lastLine >= 0 {
+					minLine = lastLine
+				} else {
+					minLine = scrollbackLen
+				}
+			} else if !usedReverse {
+				rev = rev[:screenMatches]
+				total = screenMatches
+			}
+		}
+	}
+
+	if !usedReverse && total < maxSearchMatches {
+		narrowedUncapped := narrowed && !cm.SearchCache.Capped
+		var block []terminal.SearchMatch
+		for end := scrollbackLen; end > 0 && total < maxSearchMatches; {
+			if narrowedUncapped {
+				if len(only) == 0 {
+					break
+				}
+				end = only[0] + 1
+			}
+			from := max(end-searchBlock, 0)
+			var candidates []int
+			if narrowedUncapped {
+				n := 1
+				for n < len(only) && only[n] >= from {
+					n++
+				}
+				candidates, only = only[:n], only[n:]
+				from = candidates[n-1]
+			}
+			block = block[:0]
+			candPos := len(candidates) - 1
+			term.SearchScrollback(from, end, rawQuery, cm.CaseSensitive, func(i, startCol, endCol int) bool {
+				if narrowedUncapped {
+					for candPos >= 0 && candidates[candPos] < i {
+						candPos--
+					}
+					if candPos < 0 || candidates[candPos] != i {
+						return true
+					}
+				}
+				block = append(block, terminal.SearchMatch{Line: i, StartX: startCol, EndX: endCol})
+				return true
+			})
+			for k := len(block); k > 0 && total < maxSearchMatches; {
+				line := block[k-1].Line
+				start := k - 1
+				for start > 0 && block[start-1].Line == line {
+					start--
+				}
+				rev = append(rev, block[start:k]...)
+				total += k - start
+				minLine = line
+				k = start
+			}
+			end = from
+		}
+		if total < maxSearchMatches {
+			minLine = 0
+		}
+	}
+
+	cm.SearchMatches = make([]terminal.SearchMatch, 0, len(rev))
+	for k := len(rev); k > 0; {
+		line := rev[k-1].Line
+		start := k - 1
+		for start > 0 && rev[start-1].Line == line {
+			start--
+		}
+		cm.SearchMatches = append(cm.SearchMatches, rev[start:k]...)
+		k = start
 	}
 
 	cm.SearchCache = terminal.SearchCache{
@@ -131,6 +190,7 @@ func executeSearch(cm *terminal.CopyMode, grid terminal.CopyGrid, maxSearchMatch
 		Valid:         true,
 		CaseSensitive: cm.CaseSensitive,
 		Capped:        total >= maxSearchMatches,
+		MinLine:       minLine,
 		HistoryGen:    gen,
 		HistoryLen:    scrollbackLen,
 	}

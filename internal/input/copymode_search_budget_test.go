@@ -71,3 +71,37 @@ func TestNarrowSearchReadsCompressedHistoryInBlocks(t *testing.T) {
 		t.Fatalf("the narrowed search found %d matches and the full search found %d", len(got), len(cm.SearchMatches))
 	}
 }
+
+func TestCopyModeSearchTypingMatchesFullSearch(t *testing.T) {
+	em := vt.NewEmulator(120, 8)
+	t.Cleanup(func() { _ = em.Close() })
+	em.SetScrollbackMaxLines(3000)
+	for i := range 3700 {
+		fmt.Fprintf(em, "\x1b[32m[%04d]\x1b[0m foo_bar_%02d 界 foo_bar_%02d baz\r\n", i, i%37, (i+1)%37)
+	}
+	w := &terminal.Window{Terminal: em, Width: 122, Height: 10, CopyMode: &terminal.CopyMode{Active: true}}
+	for _, cs := range []bool{false, true} {
+		for _, limit := range []int{50, 200, 1000} {
+			cm := &terminal.CopyMode{Active: true, CaseSensitive: cs}
+			w.CopyMode = cm
+			const query = "foo_bar_17"
+			for n := 1; n <= len(query); n++ {
+				q := query[:n]
+				cm.Search.Set(q)
+				executeSearch(cm, w, limit)
+				got := slices.Clone(cm.SearchMatches)
+				gotCapped := cm.SearchCache.Capped
+
+				fresh := &terminal.CopyMode{Active: true, CaseSensitive: cs}
+				w.CopyMode = fresh
+				fresh.Search.Set(q)
+				executeSearch(fresh, w, limit)
+				w.CopyMode = cm
+				if !slices.Equal(got, fresh.SearchMatches) || gotCapped != fresh.SearchCache.Capped {
+					t.Fatalf("cs=%v limit=%d q=%q: got (%d, capped=%v) want (%d, capped=%v)",
+						cs, limit, q, len(got), gotCapped, len(fresh.SearchMatches), fresh.SearchCache.Capped)
+				}
+			}
+		}
+	}
+}

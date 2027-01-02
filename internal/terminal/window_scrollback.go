@@ -158,6 +158,25 @@ func (w *Window) SearchScrollback(from, end int, query string, caseSensitive boo
 	})
 }
 
+// SearchScrollbackReverse searches main screen history newest line first when
+// the backing terminal supports it and no remote history lies in [from, end).
+func (w *Window) SearchScrollbackReverse(from, end int, query string, caseSensitive bool, only []int, fn func(line, startCol, endCol int) bool) bool {
+	if w.Terminal == nil || query == "" {
+		return true
+	}
+	if w.remoteLines().n > 0 {
+		return false
+	}
+	rev, ok := w.Terminal.(interface {
+		SearchScrollbackReverse(from, end int, query string, caseSensitive bool, only []int, fn func(line, startCol, endCol int) bool)
+	})
+	if !ok {
+		return false
+	}
+	rev.SearchScrollbackReverse(from, end, query, caseSensitive, only, fn)
+	return true
+}
+
 // AppendScrollbackSelection writes the selected text across history lines
 // [fromLine, endLine] inclusive into buf. It takes no lock, as ScrollbackRows.
 func (w *Window) AppendScrollbackSelection(buf *strings.Builder, fromLine, fromCol, endLine, endCol int) {
