@@ -81,7 +81,15 @@ func TestLiveClose(t *testing.T) {
 					gone <- time.Since(start)
 				}()
 				here, ok := l.seen(func() bool { return !l.on(tab(n)) })
-				there := <-gone
+				there := liveWait
+				l.seen(func() bool {
+					select {
+					case there = <-gone:
+						return true
+					default:
+						return false
+					}
+				})
 				t.Logf("closed on the device: %s left the screen after %v and list-windows after %v, a round trip takes %v", n, here, there, trip)
 				if !ok || there >= liveWait {
 					t.Fatalf("%s stays: screen %v, machine %v", n, ok, there)
