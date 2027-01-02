@@ -26,7 +26,7 @@ require (
 	go.mitchellh.com/libghostty v0.0.0-20261210190507-cb560b30038f // indirect
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/sys v0.50.0 // indirect
-	tuios.dev/progstatus v0.1.0 // indirect
+	tuios.dev/progstatus v0.1.2-0.20261209150411-4c6e83d4d0de // indirect
 )
 
 replace tuios.dev/cell => ../
