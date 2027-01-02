@@ -216,3 +216,46 @@ func TestGroupPaletteItemsDoesNotAliasInput(t *testing.T) {
 		t.Fatalf("mutating grouped output mutated source: got %q, want open", src[0].Name)
 	}
 }
+
+func TestCommandPaletteRankingOrderPreservesUngroupedTies(t *testing.T) {
+	m := newPaletteBenchOS()
+	m.UserConfig.Keybindings.Command = append(m.UserConfig.Keybindings.Command, config.CommandBinding{
+		Key:         "prefix+x",
+		Type:        config.CommandTypeShell,
+		Command:     "echo custom",
+		Description: "Run task build",
+	})
+	m.UserConfig.Tasks.Watch = append(m.UserConfig.Tasks.Watch, config.WatchTask{
+		Name: "build",
+		Cmd:  "echo watch",
+	})
+	m.OpenCommandPalette()
+	m.paletteList.Query.Set("Run task build")
+	got := m.filteredPaletteItems()
+	if len(got) < 2 {
+		t.Fatalf("expected at least 2 matches, got %d", len(got))
+	}
+	if got[0].Category == "Session" {
+		t.Fatalf("custom command lost tie to watch task: first=%+v second=%+v", got[0], got[1])
+	}
+	if got[0].Name != "Run task build" {
+		t.Fatalf("first match = %q, want Run task build", got[0].Name)
+	}
+
+	m2 := newPaletteBenchOS()
+	m2.OpenCommandPalette()
+	m2.paletteList.Query.Set("w")
+	wItems := m2.filteredPaletteItems()
+	regionIdx, recIdx := -1, -1
+	for i, it := range wItems {
+		if regionIdx == -1 && it.Bind == "capture_region" {
+			regionIdx = i
+		}
+		if recIdx == -1 && it.Bind == "toggle_recording" {
+			recIdx = i
+		}
+	}
+	if regionIdx >= 0 && recIdx >= 0 && recIdx < regionIdx {
+		t.Fatalf("query w placed toggle_recording (%d) ahead of capture_region (%d)", recIdx, regionIdx)
+	}
+}

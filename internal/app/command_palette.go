@@ -254,43 +254,6 @@ func toursLast(out []CommandPaletteItem, query string) []CommandPaletteItem {
 func paletteGrouped(query string) bool { return query == "" }
 
 func groupPaletteItems(items []CommandPaletteItem) []CommandPaletteItem {
-	var seen [32]string
-	nSeen := 0
-	prefixLen := 0
-	sawSkipped := false
-	contiguous := true
-	for i := range items {
-		it := &items[i]
-		if it.Setting || it.Keybind {
-			sawSkipped = true
-			continue
-		}
-		if sawSkipped {
-			contiguous = false
-			break
-		}
-		if nSeen == 0 || seen[nSeen-1] != it.Category {
-			dup := false
-			for j := range nSeen {
-				if seen[j] == it.Category {
-					dup = true
-					break
-				}
-			}
-			if dup || nSeen == len(seen) {
-				contiguous = false
-				break
-			}
-			seen[nSeen] = it.Category
-			nSeen++
-		}
-		prefixLen++
-	}
-	if contiguous {
-		out := make([]CommandPaletteItem, prefixLen)
-		copy(out, items[:prefixLen])
-		return out
-	}
 	kept := make([]CommandPaletteItem, 0, len(items))
 	for i := range items {
 		if !items[i].Setting && !items[i].Keybind {

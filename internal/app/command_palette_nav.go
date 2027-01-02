@@ -66,7 +66,6 @@ func (m *OS) rebuildPaletteItems() {
 	items = append(items, m.linkForwardPaletteItems()...)
 	items = append(items, m.watchTaskPaletteItems()...)
 	items = append(items, m.PaletteSessionItems...)
-	items = groupPaletteItems(items)
 	items = append(items, m.PaletteKeybindItems...)
 	items = append(items, m.PaletteSettingItems...)
 	m.PaletteItems = items
