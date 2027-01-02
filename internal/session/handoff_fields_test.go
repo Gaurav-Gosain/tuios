@@ -163,7 +163,7 @@ var handoffFields = []struct {
 		"worked out again":           "draftSince draftCount ownTries",
 	}},
 	{agentClaim{}, "source harness auto sawProcess heardAt workAt quietAt turnAt command", map[string]string{
-		"lost, and back with the next report of the agent": `identity misses blocker leftPrompt prior event herdrAt herdrAnchors screenWins promptHold holdFg finishSince subagent`,
+		"lost, and back with the next report of the agent": `identity misses blocker leftPrompt prior event herdrAt herdrAnchors screenWins followScreen promptHold holdFg finishSince subagent`,
 	}},
 	{transcriptJoin{}, "windowID harness session format leaf reader exact owner", map[string]string{
 		"a lock or a timer":                "activityMu docTimer debounce",
