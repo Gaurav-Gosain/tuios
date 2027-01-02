@@ -16,6 +16,6 @@ require (
 	github.com/lucasb-eyer/go-colorful v1.4.0 // indirect
 	github.com/mattn/go-runewidth v0.0.24 // indirect
 	golang.org/x/text v0.41.0 // indirect
-	tuios.dev/cell v0.0.0-20261231181022-8d42e445d89e // indirect
+	tuios.dev/cell v0.0.0-20270102070852-007dfef98adb // indirect
 	tuios.dev/cellstr v0.0.0-20270102065927-707bd9d7b07c // indirect
 )
