@@ -2,6 +2,7 @@ package main
 
 import (
 	"net"
+	"os"
 	"strconv"
 	"strings"
 	"testing"
@@ -20,7 +21,8 @@ func testInbox(w, h int) *rexInbox {
 	a.options([]string{"approve", "deny"}, nil, nil)
 	b := &rexQuestion{id: "two", name: "Proof", message: "Which cover?", source: "Rex / Books"}
 	b.options([]string{"text"}, nil, nil)
-	p := &rexPlugin{items: []*rexQuestion{a, b}}
+	a.state, b.state = "blocked", "blocked"
+	p := &rexPlugin{waiting: 2, items: []*rexQuestion{a, b}}
 	v := &rexInbox{rexPlugin: p, stream: rexScreen{}}
 	v.selectItem(0)
 	v.resize(w, h)
@@ -79,11 +81,17 @@ func TestRexInboxAuthority(t *testing.T) {
 		}
 	}
 	v.items[0].pane = &session.AttentionItem{}
-	v.move("answer", from)
-	if v.pending != nil || !strings.Contains(v.note, "paired") {
-		t.Fatal("A local process cannot confirm for a tuios pane")
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
 	}
-	v.pending = v.items[0]
+	defer r.Close()
+	defer w.Close()
+	v.out = w
+	v.move("answer_2", from)
+	if v.pending != v.items[0] || v.sending || v.answer.action != "deny" {
+		t.Fatal("A tuios reply must wait for confirmation in the app")
+	}
 	v.seq = 2
 	m := rexMessage{}
 	m.Event.Payload.ID = 1

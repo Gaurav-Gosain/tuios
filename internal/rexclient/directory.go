@@ -27,6 +27,7 @@ func (c *Control) AttachAllScope(scope string, wait time.Duration) ([]SessionRef
 // Placement is "placed" for a block in a window and "detached" for one in
 // none. Treat any other value as detached.
 type BlockInfo struct {
+	Host      string `json:"host"`
 	BlockID   string `json:"block_id"`
 	Label     string `json:"label"`
 	Creator   string `json:"creator_name"`

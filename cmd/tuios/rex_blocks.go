@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/rexclient"
@@ -55,30 +56,44 @@ type rexPlugin struct {
 	feed                   chan func()
 	rexItems, panes, items []*rexQuestion
 	sources                *rexSources
-	theme                  token.Fitted
+	agents                 []*rexQuestion
+	waiting                int
 	problem                string
 }
 
 type rexInbox struct {
 	bold, dim, accent, active uint16
 	*rexPlugin
-	id, selected, note         string
-	stream                     net.Conn
-	streamID                   int
-	sending                    bool
-	frame                      *ui.Frame
-	encoder                    *cell.Encoder
-	output                     []byte
-	index, choice, scroll, seq int
-	pending                    *rexQuestion
-	answer                     rexAnswer
+	theme                                                          token.Fitted
+	colors                                                         [3]token.RGB
+	line, panel, muted, selectedRow, good, bad, key, code, literal uint16
+	receipt                                                        *rexQuestion
+	sent                                                           string
+	page                                                           int
+	id, selected, note                                             string
+	stream                                                         net.Conn
+	streamID                                                       int
+	sending                                                        bool
+	frame                                                          *ui.Frame
+	encoder                                                        *cell.Encoder
+	output                                                         []byte
+	index, choice, scroll, seq                                     int
+	pending                                                        *rexQuestion
+	answer                                                         rexAnswer
 }
 
 var rexMoves = []struct{ method, title, keys string }{
 	{"next", "Next question", "j down"}, {"previous", "Previous question", "k up"},
 	{"forward", "Next answer", "right tab"}, {"back", "Previous answer", "left shift+tab"},
-	{"answer", "Review answer", "enter"}, {"refresh", "Refresh Inbox", "r"},
+	{"answer", "Send answer", "enter"}, {"refresh", "Refresh Inbox", "r"},
 	{"more", "Scroll down", "pagedown"}, {"less", "Scroll up", "pageup"},
+}
+
+func init() {
+	for i := 1; i <= 9; i++ {
+		n := strconv.Itoa(i)
+		rexMoves = append(rexMoves, struct{ method, title, keys string }{"answer_" + n, "Choose answer " + n, n})
+	}
 }
 
 func (p *rexPlugin) send(m map[string]any) error {
@@ -185,7 +200,7 @@ func (p *rexPlugin) handle(m rexMessage) error {
 			}
 		}
 	case "block.call":
-		if v != nil && (m.Method != "answer" || m.Action == "answer") {
+		if v != nil && (!strings.HasPrefix(m.Method, "answer") || m.Action == m.Method) {
 			v.move(m.Method, m.Caller)
 		}
 	case "block.close":
@@ -197,7 +212,7 @@ func (p *rexPlugin) handle(m rexMessage) error {
 		if len(p.views) == 0 && p.sources != nil {
 			close(p.sources.stop)
 			p.sources = nil
-			p.rexItems, p.panes, p.items = nil, nil, nil
+			p.rexItems, p.panes, p.items, p.agents = nil, nil, nil, nil
 		}
 	case "data.cancel":
 		if v != nil && v.stream != nil && m.Stream == v.streamID {
@@ -228,13 +243,17 @@ func (v *rexInbox) open(m rexMessage) error {
 	if _, err = c.Write(append([]byte{1}, tokenBytes...)); err != nil {
 		return err
 	}
-	v.output = append(v.output[:0], "\x1b[?1049;2004;1000;1006h\x1b[?25;7l"...)
+	v.output = append(v.output[:0], "\x1b[?1049;2004;1000;1006;2031h\x1b[?25;7l\x1b[?996n"...)
 	v.resize(m.Size.Columns, m.Size.Rows)
 	go v.read(c, m.Stream)
 	return nil
 }
 
 func (v *rexInbox) resize(w, h int) {
+	if v.colors[2] == (token.RGB{}) {
+		v.colors = [3]token.RGB{token.Hex("#e1e4ed"), token.Hex("#191c25"), token.Hex("#93baff")}
+		v.fit()
+	}
 	v.encoder = cell.NewEncoder(cell.CapSync | cell.CapBCE)
 	v.frame = ui.NewFrame(w, h, &v.theme)
 	v.draw()
@@ -290,6 +309,9 @@ func (v *rexInbox) input(kind byte, data []byte, from rexCaller) {
 			v.move(a.Actions[0].Method, from)
 		}
 	case 1:
+		if v.colorReply(data) {
+			return
+		}
 		if len(data) < 9 || data[0] != 27 || data[len(data)-1] != 'M' {
 			return
 		}
@@ -321,6 +343,23 @@ func (v *rexInbox) input(kind byte, data []byte, from rexCaller) {
 	}
 }
 
+func (v *rexInbox) showReceipt(q *rexQuestion, a rexAnswer) {
+	v.receipt = q
+	v.sent = a.label
+	if a.action == "text" {
+		v.sent = a.value
+	}
+	time.AfterFunc(1600*time.Millisecond, func() {
+		v.feed <- func() {
+			if v.receipt == q {
+				v.receipt = nil
+				v.reconcile()
+				v.draw()
+			}
+		}
+	})
+}
+
 func (v *rexInbox) selectItem(i int) {
 	v.index = i
 	v.selected = v.items[i].id
@@ -339,6 +378,20 @@ func (v *rexInbox) move(method string, from rexCaller) {
 		return
 	}
 	v.note = ""
+	if v.receipt != nil {
+		v.receipt = nil
+		v.reconcile()
+		v.draw()
+		return
+	}
+	if num, ok := strings.CutPrefix(method, "answer_"); ok {
+		i, _ := strconv.Atoi(num)
+		if i < 1 || i > len(v.items[v.index].answers) {
+			return
+		}
+		v.choice = i - 1
+		method = "answer"
+	}
 	switch method {
 	case "previous":
 		v.selectItem((v.index + n - 1) % n)
@@ -354,9 +407,9 @@ func (v *rexInbox) move(method string, from rexCaller) {
 	case "answer":
 		v.ask(from)
 	case "more":
-		v.scroll++
+		v.scroll += v.page
 	case "less":
-		v.scroll = max(0, v.scroll-1)
+		v.scroll = max(0, v.scroll-v.page)
 	}
 	v.draw()
 }

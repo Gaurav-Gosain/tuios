@@ -3,10 +3,13 @@ package main
 import (
 	"cmp"
 	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/gitstate"
 	"github.com/Gaurav-Gosain/tuios/internal/harness"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
 	"github.com/Gaurav-Gosain/tuios/internal/rexclient"
@@ -16,6 +19,8 @@ import (
 type rexAnswer struct{ label, action, value, keys string }
 type rexQuestion struct {
 	id, name, source, kind, message, detail string
+	agent, state, folder, branch            string
+	since                                   time.Time
 	answers                                 []rexAnswer
 	rx                                      *rexclient.Control
 	block                                   rexclient.Block
@@ -27,6 +32,9 @@ type rexQuestion struct {
 
 func (q *rexQuestion) clean() *rexQuestion {
 	q.name = plainLine(q.name)
+	q.agent = plainLine(q.agent)
+	q.folder = plainLine(q.folder)
+	q.branch = plainLine(q.branch)
 	q.message = plainLine(q.message)
 	q.source = plainLine(q.source)
 	q.detail = plainText(q.detail)
@@ -83,8 +91,19 @@ func (p *rexSources) publish(items []*rexQuestion, native bool, problem string) 
 		} else {
 			p.panes = items
 		}
-		p.items = append(p.items[:0], p.rexItems...)
-		p.items = append(p.items, p.panes...)
+		p.agents = append(p.agents[:0], p.rexItems...)
+		p.agents = append(p.agents, p.panes...)
+		p.items = p.items[:0]
+		for _, q := range p.agents {
+			if q.state == "blocked" {
+				p.items = append(p.items, q)
+			}
+		}
+		p.waiting = len(p.items)
+		if p.waiting == 0 {
+			p.items = append(p.items, p.agents...)
+		}
+		slices.SortStableFunc(p.items, func(a, b *rexQuestion) int { return a.since.Compare(b.since) })
 		for _, v := range p.views {
 			v.reconcile()
 			v.draw()
@@ -125,7 +144,7 @@ func (p *rexSources) listenRex(c *rexclient.Control, reg *harness.Registry) {
 				blocks, _ := c.ListBlocks(s.SessionID, 0)
 				for _, b := range blocks {
 					if b.Flavor == rexclient.ShellFlavor {
-						rows = appendRexQuestions(rows, c, reg, rexclient.Block{SessionID: s.SessionID, BlockID: b.BlockID}, s.Label, b.Label)
+						rows = appendRexQuestions(rows, c, reg, rexclient.Block{SessionID: s.SessionID, BlockID: b.BlockID}, s.Label, b.Label, b.Host)
 					}
 				}
 			}
@@ -137,7 +156,7 @@ func (p *rexSources) listenRex(c *rexclient.Control, reg *harness.Registry) {
 				}
 			}
 			rows = kept
-			rows = appendRexQuestions(rows, c, reg, target, "", "")
+			rows = appendRexQuestions(rows, c, reg, target, "", "", "")
 		}
 		p.publish(append([]*rexQuestion(nil), rows...), true, "")
 		target = rexclient.Block{}
@@ -172,7 +191,7 @@ func (p *rexSources) listenRex(c *rexclient.Control, reg *harness.Registry) {
 	}
 }
 
-func appendRexQuestions(rows []*rexQuestion, c *rexclient.Control, reg *harness.Registry, b rexclient.Block, label, name string) []*rexQuestion {
+func appendRexQuestions(rows []*rexQuestion, c *rexclient.Control, reg *harness.Registry, b rexclient.Block, label, name, host string) []*rexQuestion {
 	records, _ := c.ProgramStatus(b, 0)
 	count := 0
 	for _, r := range records {
@@ -180,7 +199,7 @@ func appendRexQuestions(rows []*rexQuestion, c *rexclient.Control, reg *harness.
 			count++
 		}
 	}
-	if count == 0 {
+	if len(records) == 0 {
 		return rows
 	}
 	if label == "" {
@@ -190,28 +209,44 @@ func appendRexQuestions(rows []*rexQuestion, c *rexclient.Control, reg *harness.
 		blocks, _ := c.ListBlocks(b.SessionID, 0)
 		for _, block := range blocks {
 			if block.BlockID == b.BlockID {
-				name = block.Label
+				name, host = block.Label, block.Host
 			}
 		}
 	}
 	for _, r := range records {
-		if r.State != "blocked" {
+		if r.State == "" || r.State == "clear" {
 			continue
 		}
-		source := "Rex  /  " + label + "  /  " + b.BlockID[max(0, len(b.BlockID)-6):]
-		if name != "" && name != "shell" {
-			source += "  /  " + name
+		agent := cmp.Or(r.Effective, r.App, r.Owner.Name, "Agent")
+		if name == "shell" {
+			name = ""
 		}
-		q := &rexQuestion{id: b.BlockID + "/" + r.ID, name: cmp.Or(r.Title, r.Effective, r.App, name, "Agent"), kind: r.Kind, source: source, message: cmp.Or(r.Msg, "Open the block to read the question."), rx: c, block: b, record: r}
-		if count == 1 && r.Owner.Name != "tuios" && (r.Kind == "permission" || r.Kind == "question") {
-			if fg, screen, ok := q.readScreen(); ok {
+		source := cmp.Or(label, "Rex")
+		if name != "" && name != r.Title && name != agent {
+			source += " / " + name
+		}
+		q := &rexQuestion{id: b.BlockID + "/" + r.ID, name: cmp.Or(r.Title, name, agent), agent: agent, kind: r.Kind, source: source, message: cmp.Or(r.Msg, r.State), rx: c, block: b, record: r, state: r.State, since: r.UpdatedAt}
+		if r.State == "blocked" {
+			fg, screen, ok := q.readScreen()
+			q.folder = fg.Cwd
+			if host == "" && filepath.IsAbs(fg.Cwd) {
+				q.branch = gitstate.Branch(fg.Cwd)
+			}
+			if ok {
 				q.screen = screen
-				id, _ := reg.Identify(fg.Name, []string{cmp.Or(fg.Script, fg.Argv0)}, fg.Path)
-				if prompt, found := reg.PanePrompt(id, strings.Split(screen, "\n")); found && prompt.Kind != "auth" {
-					q.detail = strings.Join(prompt.Detail, "\n")
-					q.options(prompt.Actions(), prompt.Options, &prompt)
-				} else if !found && r.Kind == "question" {
-					q.options([]string{"text"}, nil, nil)
+				q.detail = screen
+			}
+			if count == 1 && r.Owner.Name != "tuios" && (r.Kind == "permission" || r.Kind == "question") {
+				if ok {
+					id, _ := reg.Identify(fg.Name, []string{cmp.Or(fg.Script, fg.Argv0)}, fg.Path)
+					if prompt, found := reg.PanePrompt(id, strings.Split(screen, "\n")); found && prompt.Kind != "auth" {
+						if len(prompt.Detail) > 0 {
+							q.detail = strings.Join(prompt.Detail, "\n")
+						}
+						q.options(prompt.Actions(), prompt.Options, &prompt)
+					} else if !found && r.Kind == "question" {
+						q.options([]string{"text"}, nil, nil)
+					}
 				}
 			}
 		}
@@ -221,8 +256,8 @@ func appendRexQuestions(rows []*rexQuestion, c *rexclient.Control, reg *harness.
 }
 
 type rexProcess struct {
-	PID                       int
-	Name, Script, Argv0, Path string
+	PID                            int
+	Name, Script, Argv0, Path, Cwd string
 }
 
 func (q *rexQuestion) readScreen() (rexProcess, string, bool) {
@@ -282,7 +317,7 @@ func (p *rexSources) followPanes() {
 			p.publish(nil, false, "")
 			continue
 		}
-		_, err = sub.Call("subscribe", map[string]any{"types": []string{"attention"}})
+		_, err = sub.Call("subscribe", map[string]any{"types": []string{"attention", session.EventAgentState}})
 		done := make(chan struct{})
 		if err == nil {
 			go func() {
@@ -340,11 +375,33 @@ func rexPanes() []*rexQuestion {
 		return nil
 	}
 	var rows []*rexQuestion
+	var agents struct {
+		Agents []struct {
+			Name, Session, Cwd, Message, State string
+			Window                             string `json:"window_id"`
+			Harness                            string `json:"harness_id"`
+			Since                              int64  `json:"agent_state_at"`
+		}
+	}
+	if raw, err := c.Call("list-agents", map[string]any{"all_sessions": true}); err == nil {
+		_ = jsonx.Unmarshal(raw, &agents)
+	}
 	for _, it := range list.Items {
 		if it.Upgrade != nil || it.Plugin != nil || it.Access != nil || it.Secret != nil {
 			continue
 		}
-		q := &rexQuestion{id: it.Host + "/" + it.ID, name: cmp.Or(it.Name, it.Harness, "Agent"), source: cmp.Or(it.Host, "tuios") + "  /  " + it.Session, message: it.Summary, kind: it.Kind, pane: &it}
+		q := &rexQuestion{id: it.Host + "/" + it.ID, name: cmp.Or(it.Name, it.Harness, "Agent"), source: cmp.Or(it.Host, "tuios") + " / " + it.Session, message: it.Summary, kind: it.Kind, agent: cmp.Or(it.Harness, "tuios"), state: "blocked", since: time.Unix(0, it.Since), pane: &it}
+		if it.Host == "" {
+			for _, a := range agents.Agents {
+				if a.Window == it.Window && a.Session == it.Session {
+					q.folder = a.Cwd
+					if filepath.IsAbs(a.Cwd) {
+						q.branch = gitstate.Branch(a.Cwd)
+					}
+					break
+				}
+			}
+		}
 		if it.Kind == "ask" && it.RequestID != "" {
 			for _, o := range it.Options {
 				q.answers = append(q.answers, rexAnswer{label: o, action: "ask", value: o})
@@ -363,11 +420,24 @@ func rexPanes() []*rexQuestion {
 				if err == nil && jsonx.Unmarshal(raw, &info) == nil && info.Blocked && info.Answerable && info.PromptID != "" {
 					q.promptID = info.PromptID
 					q.detail = strings.Join(info.Detail, "\n")
+					q.screen = strings.Join(info.Lines, "\n")
+					if q.detail == "" {
+						q.detail = q.screen
+					}
 					q.options(info.Actions, info.Options, nil)
 				}
 			}
 		}
 		rows = append(rows, q.clean())
+	}
+	if len(rows) == 0 {
+		for _, a := range agents.Agents {
+			if a.State == "ended" {
+				continue
+			}
+			q := &rexQuestion{id: a.Session + "/" + a.Window, name: a.Name, agent: a.Harness, source: "tuios / " + a.Session, folder: a.Cwd, state: a.State, since: time.Unix(0, a.Since), message: cmp.Or(a.Message, a.State)}
+			rows = append(rows, q.clean())
+		}
 	}
 	return rows
 }
@@ -380,11 +450,11 @@ func (v *rexInbox) ask(from rexCaller) {
 	if v.choice >= len(q.answers) {
 		return
 	}
-	if q.pane != nil && from.Principal.Kind != "paired_device" {
-		v.note = "Use a paired Rex app for tuios."
+	a := q.answers[v.choice]
+	if q.pane == nil && a.action != "text" {
+		v.sendAnswer(q, a)
 		return
 	}
-	a := q.answers[v.choice]
 	title := q.source + "   " + q.name + "   " + q.message
 	prompt := map[string]any{"kind": "input", "title": title, "confirm": "Send"}
 	if a.action != "text" {
@@ -425,6 +495,10 @@ func (v *rexInbox) confirm(m rexMessage) {
 		v.draw()
 		return
 	}
+	v.sendAnswer(q, a)
+}
+
+func (v *rexInbox) sendAnswer(q *rexQuestion, a rexAnswer) {
 	v.sending = true
 	v.note = "Sending…"
 	v.draw()
@@ -433,12 +507,18 @@ func (v *rexInbox) confirm(m rexMessage) {
 		v.feed <- func() {
 			v.sending = false
 			if ok {
-				v.note = "Sent to " + q.name + "."
+				v.note = ""
+				v.showReceipt(q, a)
 			} else {
-				v.note = "No confirmation. Check the pane."
+				v.note = "Question changed. Check the block."
+				if q.pane != nil {
+					v.note = "Reply refused. Check respond_from_shell."
+				}
 			}
 			v.draw()
-			v.refresh()
+			if q.pane != nil {
+				v.refresh()
+			}
 		}
 	}()
 }
