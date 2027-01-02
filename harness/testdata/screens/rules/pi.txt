@@ -181,3 +181,21 @@ Only showing models from configured providers. Use /login to add providers.
 ──────────────────────────────────────────────────────────────────────────────
 ~/x
 ↑9 ↓5 0.0%/128k (auto)                                             (fake) fake
+=====
+# harness: pi
+# want: working
+# box: empty
+# how: measured on pi 0.73.1 while it waits to ask the model again.
+---
+ zebra lantern please
+
+
+ Error: 500 overloaded
+
+ ⠋ Retrying (1/3) in 2s... (escape to cancel)
+
+──────────────────────────────────────────────────────────────────────────────
+
+──────────────────────────────────────────────────────────────────────────────
+~/work
+0.0%/128k (auto)                                                      (stub) m

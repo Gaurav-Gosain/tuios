@@ -60,11 +60,25 @@ message  = "Works on a turn."
 region   = "bottom_non_empty_lines(6)"
 regex    = ['^\s*[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]\s+Working\.\.\.\s*$']
 
+# The other rows pi draws in the place of the working row: "⠋ Compacting
+# context...", "⠋ Retrying (1/3) in 2s..." and "⠋ Summarizing branch...". An
+# extension can change the words of the working row too.
+[[screen.rule]]
+state    = "working"
+priority = 80
+message  = "Works on a turn."
+region   = "bottom_non_empty_lines(8)"
+regex    = ['^\s*[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]\s+\S']
+
 [prompt_box]
 region       = "tail"
 rule_borders = true
 present      = ['(?:\A|\n)(?:[^\n]+\n){0,8}[^\n]*%/[^\n]*\z']
 empty        = ['\A─{3,}\n─{3,}\n(?:[^─→\n][^\n]*\n){0,2}[^\n]*%/[^\n]*\z']
+# Measured on pi 0.73.1 against a local model: the working row is on the screen
+# in every frame of a turn with a tool call and a streamed answer, and text
+# pasted at the first frame with a box is sent.
+rest         = true
 source       = "measured on pi 0.73.1: empty box, draft, shell mode, slash menu and model selector"
 
 # How a prompt is typed in. Not measured.

@@ -50,6 +50,11 @@ type BoxRule struct {
 	// "...". The cut row reads as an empty one when it starts like a hint, is
 	// straight under a border, and fills the box up to its last cell.
 	Hints []string `toml:"hints"`
+	// Rest marks a harness whose empty box proves that it waits, when no
+	// screen rule matches: it draws its working row for a whole turn, and it
+	// takes text from the first frame that holds the box. Set it only when
+	// both were measured.
+	Rest bool `toml:"rest"`
 	// Source says how the patterns were obtained, the way [input] does:
 	// measured on a release, or derived from a description.
 	Source string `toml:"source"`
@@ -63,8 +68,8 @@ type BoxRule struct {
 
 func (b *BoxRule) check(lines int, screenOn bool) error {
 	if len(b.Empty) == 0 {
-		if strings.TrimSpace(b.Region) != "" || len(b.Present) > 0 || len(b.Blocked) > 0 || b.RuleBorders || b.Marker != "" || b.Noise != "" || len(b.Hints) > 0 {
-			return errorf("region, present, blocked, rule_borders, marker, noise or hints without empty patterns")
+		if strings.TrimSpace(b.Region) != "" || len(b.Present) > 0 || len(b.Blocked) > 0 || b.RuleBorders || b.Marker != "" || b.Noise != "" || len(b.Hints) > 0 || b.Rest {
+			return errorf("region, present, blocked, rule_borders, marker, noise, hints or rest without empty patterns")
 		}
 		return nil
 	}
@@ -232,6 +237,18 @@ func (r *Registry) HasBoxRule(id string) bool {
 	}
 	m := r.Lookup(id)
 	return m != nil && len(m.Box.empty) > 0
+}
+
+// EmptyBoxIsRest reports whether the harness waits for a prompt when its
+// screen shows an empty input box and no screen rule matches. See BoxRule.Rest.
+// CanProveIdle does not count it: a harness can draw a box that the patterns
+// do not know, and then only silence tells that it waits.
+func (r *Registry) EmptyBoxIsRest(id string) bool {
+	if r == nil {
+		return false
+	}
+	m := r.Lookup(id)
+	return m != nil && m.Screen.Enabled && m.Box.Rest
 }
 
 // BoxDraft reads the harness's input box. tail is the pane's tail as TailText
