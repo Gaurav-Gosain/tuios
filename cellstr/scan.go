@@ -259,43 +259,107 @@ func c1Scan(s string) int {
 	return 1
 }
 
-func fastStandalone3(s string) (int, bool) {
-	if len(s) < 3 {
-		return 0, false
+const standaloneTableLen = 0x3100
+
+var standaloneTable [standaloneTableLen]uint8
+
+var standaloneRanges = [...]struct {
+	lo, hi uint16
+	width  uint8
+}{
+	{0x00A0, 0x00A8, 1}, {0x00AA, 0x00AC, 1}, {0x00AF, 0x02FF, 1},
+	{0x0370, 0x0377, 1}, {0x037A, 0x037F, 1}, {0x0384, 0x038A, 1}, {0x038C, 0x038C, 1},
+	{0x038E, 0x03A1, 1}, {0x03A3, 0x0482, 1}, {0x048A, 0x052F, 1},
+	{0x0531, 0x0556, 1}, {0x0559, 0x058A, 1}, {0x05D0, 0x05EA, 1},
+	{0x0606, 0x060F, 1}, {0x061D, 0x064A, 1}, {0x0660, 0x066F, 1}, {0x0671, 0x06D5, 1}, {0x06EE, 0x070D, 1},
+	{0x10D0, 0x10FF, 1}, {0x1E00, 0x1F15, 1},
+	{0x2010, 0x2027, 1}, {0x202F, 0x203B, 1}, {0x20A0, 0x20C0, 1},
+	{0x2190, 0x2193, 1}, {0x219A, 0x21A8, 1}, {0x21AB, 0x2319, 1},
+	{0x2500, 0x25A9, 1}, {0x25AC, 0x25B5, 1}, {0x25B7, 0x25BF, 1}, {0x25C1, 0x25FA, 1},
+	{0x2717, 0x271C, 1}, {0x2765, 0x2794, 1}, {0x2800, 0x28FF, 1},
+	{0x3000, 0x3029, 2}, {0x3041, 0x3096, 2}, {0x309B, 0x30FF, 2},
+}
+
+func init() {
+	for _, s := range standaloneRanges {
+		for r := s.lo; r <= s.hi; r++ {
+			standaloneTable[r] = s.width
+		}
 	}
-	b0, b1, b2 := s[0], s[1], s[2]
-	if b0 < 0xe2 || b0 > 0xe9 || b1&0xc0 != 0x80 || b2&0xc0 != 0x80 {
-		return 0, false
+}
+
+func standalone(s string) (size, width int) {
+	if len(s) < 2 || s[1]&0xc0 != 0x80 {
+		return 0, 0
 	}
-	r := rune(b0&0x0f)<<12 | rune(b1&0x3f)<<6 | rune(b2&0x3f)
+	b0 := s[0]
+	if b0 >= 0xc2 && b0 < 0xe0 {
+		if w := standaloneTable[rune(b0&0x1f)<<6|rune(s[1]&0x3f)]; w > 0 {
+			return 2, int(w)
+		}
+		return 0, 0
+	}
+	if b0 < 0xe0 || b0 > 0xef || len(s) < 3 || s[2]&0xc0 != 0x80 {
+		return 0, 0
+	}
+	r := rune(b0&0x0f)<<12 | rune(s[1]&0x3f)<<6 | rune(s[2]&0x3f)
 	switch {
-	case r >= 0x4E00 && r <= 0x9FFF:
-		return 2, true
-	case r >= 0x2500 && r <= 0x259F:
-		return 1, true
-	case r >= 0x3041 && r <= 0x3096, r >= 0x30A1 && r <= 0x30FA:
-		return 2, true
+	case r < 0x800:
+		return 0, 0
+	case r < standaloneTableLen:
+		if w := standaloneTable[r]; w > 0 {
+			return 3, int(w)
+		}
+	case r >= 0x3400 && r <= 0x9FFF, r >= 0xAC00 && r <= 0xD7A3, r >= 0xFF01 && r <= 0xFF60:
+		return 3, 2
+	case r >= 0xE000 && r <= 0xF8FF, r >= 0xFF61 && r <= 0xFF9D:
+		return 3, 1
 	}
-	return 0, false
+	return 0, 0
+}
+
+func standaloneRun(s string) (size, width int) {
+	n, w := standalone(s)
+	for n > 0 {
+		end := size + n
+		if end == len(s) || s[end] < 0x80 {
+			return end, width + w
+		}
+		next, nextW := standalone(s[end:])
+		if next == 0 {
+			break
+		}
+		size, width = end, width+w
+		n, w = next, nextW
+	}
+	return size, width
 }
 
 func cluster(s string) (int, int) {
-	if len(s) == 1 || s[1] < 0x80 {
-		if s[0] < 0x80 {
-			return 1, asciiWidth(s[0])
-		}
+	if s[0] < 0x80 && (len(s) == 1 || s[1] < 0x80) {
+		return 1, asciiWidth(s[0])
 	}
 	if c := s[0]; c >= 0x80 && (c < 0xc2 || c > 0xf4) {
 		return c1Len(s), 0
 	}
-	if w, ok := fastStandalone3(s); ok {
-		if len(s) == 3 || s[3] < 0x80 {
-			return 3, w
+	if c := s[0]; c != 0xe0 && c < 0xf0 {
+		n, w := 1, 1
+		if c < 0x20 || c >= 0x7f {
+			n, w = standalone(s)
 		}
-		if _, nextOK := fastStandalone3(s[3:]); nextOK {
-			return 3, w
+		if n > 0 {
+			if n == len(s) || s[n] < 0x80 {
+				return n, w
+			}
+			if next, _ := standalone(s[n:]); next > 0 {
+				return n, w
+			}
 		}
 	}
+	return segment(s)
+}
+
+func segment(s string) (int, int) {
 	g := graphemes.FromString(s).First()
 	return len(g), ClusterWidth(g)
 }
@@ -361,7 +425,13 @@ func Width(s string) int {
 		case c < 0x20 || c == 0x7f:
 			i++
 		default:
-			n, cw := cluster(s[i:])
+			n, cw := 0, 0
+			if c != 0xe0 && c < 0xf0 {
+				n, cw = standaloneRun(s[i:])
+			}
+			if n == 0 {
+				n, cw = cluster(s[i:])
+			}
 			w += cw
 			i += n
 		}
