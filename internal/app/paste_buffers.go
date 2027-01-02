@@ -256,6 +256,10 @@ func (m *OS) releasePasteHold() tea.Cmd {
 		if handler == nil {
 			continue
 		}
+		if held, late := m.holdKeyForNewPane(msg); held {
+			cmds = append(cmds, late)
+			continue
+		}
 		_, cmd := handler(msg, m)
 		cmds = append(cmds, cmd)
 	}

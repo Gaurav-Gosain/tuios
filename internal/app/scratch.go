@@ -155,6 +155,9 @@ type scratchPlan struct {
 }
 
 func (m *OS) planScratch(name string) scratchPlan {
+	if name != "" && m.scratchRepeat(name) {
+		return scratchPlan{action: scratchNothing, index: -1}
+	}
 	if i := m.scratchIndexNamed(name); i >= 0 {
 		if m.Windows[i].Workspace == m.CurrentWorkspace {
 			return scratchPlan{action: scratchHide, index: i}
@@ -394,6 +397,7 @@ func (m *OS) createScratch(spec scratchSpec) tea.Cmd {
 	}
 	m.scratchPending = spec.Name
 	m.scratchPendingAt = time.Now()
+	m.holdForNewPane(spec.Name)
 	req := scratchRequest{
 		Session:   m.SessionName,
 		Name:      spec.Name,

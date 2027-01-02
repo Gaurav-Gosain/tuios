@@ -1154,6 +1154,7 @@ type OS struct {
 	buffers               bufferChooser
 	pasteBufs             *pastebuf.Store
 	pasteHold             pasteHold
+	newPaneHold           newPaneHold
 	// Machine picker overlay: which machine a new window's process runs on.
 	//
 	// A session can hold windows from several machines, and the only way to

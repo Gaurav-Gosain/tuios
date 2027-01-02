@@ -654,6 +654,7 @@ func (m *OS) addDaemonWindowWith(dir, name, sshFrom string, command []string, ke
 		m.CancelPendingSplit()
 	} else {
 		m.daemonWindowIntent = true
+		m.holdForNewPane("")
 	}
 	return m
 }

@@ -1024,6 +1024,12 @@ func (m *OS) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if hc := m.hostProgramStatusAfter(); hc != nil {
 		cmd = tea.Batch(cmd, hc)
 	}
+	if late, ok := msg.(newPaneLateMsg); ok {
+		m.newPaneLate(late)
+	}
+	if pc := m.settleNewPaneHold(); pc != nil {
+		cmd = tea.Batch(cmd, pc)
+	}
 	if dc := m.dropTick(); dc != nil {
 		cmd = tea.Batch(cmd, dc)
 	}
@@ -2154,6 +2160,9 @@ func (m *OS) dispatchMsg(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 		input := m.fixHostKeyMods(msg)
 		if m.holdKeyForPaste(input) {
 			return m, shakeCmd
+		}
+		if held, late := m.holdKeyForNewPane(input); held {
+			return m, batchCmds(shakeCmd, late)
 		}
 
 		handler := getInputHandler()
