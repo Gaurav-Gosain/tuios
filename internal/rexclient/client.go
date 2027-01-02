@@ -298,8 +298,16 @@ func (c *Control) send(method string, payload any, wait bool) (chan reply, error
 	return ch, nil
 }
 
-// Close ends the connection.
-func (c *Control) Close() error { return c.ws.close() }
+// Close lets the reader drain pending events through the server's close
+// reply. A broken pipe while sending an event makes Rex retain this client
+// for reconnect, even when the bridge meant to leave.
+func (c *Control) Close() error {
+	_ = c.ws.c.SetDeadline(time.Now().Add(time.Second))
+	if err := c.ws.write(opClose, []byte{0x03, 0xe8}); err == nil {
+		<-c.done
+	}
+	return c.ws.c.Close()
+}
 
 // Block names a block in a session.
 type Block struct {

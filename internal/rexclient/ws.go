@@ -42,6 +42,7 @@ type conn struct {
 	r         *bufio.Reader
 	mu        sync.Mutex
 	closeCode int
+	closing   bool
 }
 
 func dialWS(e Endpoint, path, protocol string) (*conn, error) {
@@ -95,6 +96,10 @@ func (w *conn) write(op byte, payload []byte) error {
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	if w.closing {
+		return net.ErrClosed
+	}
+	w.closing = op == opClose
 	_, err := w.c.Write(frame)
 	return err
 }
