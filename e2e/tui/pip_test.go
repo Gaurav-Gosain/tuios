@@ -599,6 +599,12 @@ func TestPiPSizeInPercentAtTheEdgeCentre(t *testing.T) {
 	}
 	enterTerminalMode(t, term)
 	runInShell(t, term, "seq 1 60; echo SEQ$((6*10))DONE", "SEQ60DONE", shellTimeout)
+	if err := term.WaitFor(func(s tuitest.Screen) bool {
+		_, after, ok := strings.Cut(s.Text(), "SEQ60DONE")
+		return ok && strings.Contains(after, "$ ")
+	}, shellTimeout); err != nil {
+		t.Fatalf("the shell showed no prompt after its output: %v\n%s", err, term.Snapshot())
+	}
 	if err := term.SendKeys(strings.Repeat("x", 60)); err != nil {
 		t.Fatalf("type: %v", err)
 	}

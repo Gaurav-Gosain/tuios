@@ -569,6 +569,7 @@ jobs:
         if: env.TESTED_URL == '' && steps.plan.outputs.run == 'true'
         env:
           PKGS: ${{ steps.tools.outputs.pkgs }}
+          GH_TOKEN: ${{ github.token }}
           NEED_JJ: ${{ steps.tools.outputs.jj }}
           DEBS_HIT: ${{ steps.debs.outputs.cache-hit }}
         run: |
@@ -605,7 +606,7 @@ jobs:
             jj_sha256=d4b657f622ee50929c8916466dfa3d6a6c17a0a32b50e7b2c793707ec9ebcad7
             asset="jj-v${jj_version}-x86_64-unknown-linux-musl.tar.gz"
             mkdir -p "$RUNNER_TEMP/jjbin"
-            curl -fsSL --retry 3 -o "$RUNNER_TEMP/$asset" "https://github.com/jj-vcs/jj/releases/download/v${jj_version}/${asset}"
+            gh release download "v${jj_version}" -R jj-vcs/jj -p "$asset" -D "$RUNNER_TEMP"
             echo "${jj_sha256}  $RUNNER_TEMP/$asset" | sha256sum -c -
             tar -xzf "$RUNNER_TEMP/$asset" -C "$RUNNER_TEMP/jjbin" ./jj
             echo "$RUNNER_TEMP/jjbin" >> "$GITHUB_PATH"
