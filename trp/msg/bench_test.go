@@ -2,7 +2,9 @@ package msg
 
 import (
 	"encoding/binary"
+	"math"
 	"testing"
+	"time"
 
 	"google.golang.org/protobuf/proto"
 )
@@ -55,8 +57,17 @@ func fixPaneState() *PaneState {
 	return m
 }
 
+func nsPerCall(fn func(), calls int) float64 {
+	start := time.Now()
+	for range calls {
+		fn()
+	}
+	return float64(time.Since(start).Nanoseconds()) / float64(calls)
+}
+
 // TestEncodeBudget is the perf budget of the generated encoder: at most 2x
-// the time of the hand encoder on the same message, measured in one run.
+// the time of the hand encoder on the same message. The two take turns, so a
+// machine that gets slower for a while slows both.
 func TestEncodeBudget(t *testing.T) {
 	if testing.Short() {
 		t.Skip("timing test")
@@ -71,22 +82,12 @@ func TestEncodeBudget(t *testing.T) {
 		{"AgentState", func() { buf = ag.AppendProto(buf[:0]) }, func() { buf = handAgentState(buf[:0], ag) }},
 	}
 	for _, c := range cases {
-		run := func(fn func()) float64 {
-			best := 0.0
-			for range 5 {
-				r := testing.Benchmark(func(b *testing.B) {
-					for b.Loop() {
-						fn()
-					}
-				})
-				ns := float64(r.T.Nanoseconds()) / float64(r.N)
-				if best == 0 || ns < best {
-					best = ns
-				}
-			}
-			return best
+		g, h := math.Inf(1), math.Inf(1)
+		const calls = 200_000
+		for range 40 {
+			g = min(g, nsPerCall(c.gen, calls))
+			h = min(h, nsPerCall(c.hand, calls))
 		}
-		g, h := run(c.gen), run(c.hand)
 		t.Logf("%s: generated %.1f ns, hand %.1f ns, ratio %.2f", c.name, g, h, g/h)
 		if g > 2*h {
 			t.Errorf("%s: generated encoder %.1f ns is over 2x the hand encoder %.1f ns", c.name, g, h)
