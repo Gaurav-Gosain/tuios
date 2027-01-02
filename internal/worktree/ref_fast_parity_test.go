@@ -27,22 +27,6 @@ func refAheadByGit(path, base string) (int, error) {
 	return strconv.Atoi(strings.TrimSpace(out))
 }
 
-func refMergedTipsByGit(path, base string) (refs, tips []string, err error) {
-	refs = []string{base}
-	tips, err = revParse(path, "HEAD", base+"^{commit}", base+"@{upstream}^{commit}")
-	if err == nil {
-		up, uerr := run(path, "rev-parse", "--abbrev-ref", base+"@{upstream}")
-		if uerr == nil && strings.TrimSpace(up) != "" {
-			refs = append(refs, strings.TrimSpace(up))
-		} else {
-			tips = tips[:2]
-		}
-		return refs, tips, nil
-	}
-	tips, err = revParse(path, "HEAD", base+"^{commit}")
-	return refs, tips, err
-}
-
 func TestWorktreeRefFastPathsMatchGit(t *testing.T) {
 	repo := testutil.GitRepo(t)
 	mainSHA := testutil.Git(t, repo, "rev-parse", "HEAD")

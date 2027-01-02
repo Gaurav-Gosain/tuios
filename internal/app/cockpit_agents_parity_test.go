@@ -171,7 +171,6 @@ func TestCockpitRebuildDoesNotRetainOldRowKeySlabs(t *testing.T) {
 		m.ckHoldGroup(m.Inbox.ck.rowKeys[0][2:], 0, now)
 	}
 	m.Inbox.ck.rowKeys = nil
-	list = nil
 
 	runtime.GC()
 	runtime.GC()
