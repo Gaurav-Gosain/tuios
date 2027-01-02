@@ -33,6 +33,8 @@ type HostInput interface {
 	Source() *os.File
 }
 
+type readEnder interface{ EndRead() }
+
 type pasteTokens interface {
 	EnablePasteTokens()
 	ResolvePaste(string) string
@@ -84,6 +86,9 @@ func (m *OS) releaseScreen() {
 	}
 	if m.hostInput != nil {
 		m.hostInput.Pause()
+	}
+	if e, ok := m.hostInput.(readEnder); ok {
+		e.EndRead()
 	}
 }
 

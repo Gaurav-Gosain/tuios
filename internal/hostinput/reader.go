@@ -22,6 +22,7 @@ type Reader struct {
 	file *os.File
 
 	pr, pw *os.File
+	input  *pipeInput
 	data   chan chunk
 	quit   chan struct{}
 	done   chan struct{}
@@ -57,14 +58,14 @@ const (
 // New starts a Reader on the terminal f. It reads f through a cancelable
 // reader, so Pause can stop it while another program has the terminal.
 func New(f *os.File, l Limits) (*Reader, error) {
-	return start(func() (io.Reader, error) { return cancelreader.NewReader(f) }, f, l, false, nil)
+	return start(func() (io.Reader, error) { return openSource(f) }, f, l, false, nil)
 }
 
 // NewPaused opens the terminal without consuming any queued input. Resume
 // starts the first read. rest is what the Reader before this one held, and
 // comes ahead of what the terminal has.
 func NewPaused(f *os.File, rest []byte, l Limits) (*Reader, error) {
-	return start(func() (io.Reader, error) { return cancelreader.NewReader(f) }, f, l, true, rest)
+	return start(func() (io.Reader, error) { return openSource(f) }, f, l, true, rest)
 }
 
 // NewPipe starts a Reader on r, the input of a terminal that is not this
@@ -78,7 +79,7 @@ func start(open func() (io.Reader, error), f *os.File, l Limits, paused bool, re
 	if err != nil {
 		return nil, err
 	}
-	r := &Reader{scan: NewScanner(l), open: open, file: f, pr: pr, pw: pw,
+	r := &Reader{scan: NewScanner(l), open: open, file: f, pr: pr, pw: pw, input: newPipeInput(pr),
 		data: make(chan chunk), quit: make(chan struct{}), done: make(chan struct{})}
 	r.scan.pasteToken = r.pasteToken
 	if paused {

@@ -375,7 +375,11 @@ func createTUIOSProgram(sess sip.Session) *tea.Program {
 	in, restore := webInput(sess, slave, ownScreen)
 	if in != nil {
 		model.UseHostInput(in)
-		opts = append(opts, tea.WithInput(in.File()))
+		if ownScreen {
+			opts = append(opts, tea.WithInput(in.Input()))
+		} else {
+			opts = append(opts, tea.WithInput(in.File()))
+		}
 	}
 	program := tea.NewProgram(started, opts...)
 	model.BindProgram(program)

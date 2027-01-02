@@ -89,7 +89,7 @@ func (*stdio) attach(m *app.OS, prw *app.PostRenderWriter) ([]app.ProgramOption,
 	drawn = true
 	if err == nil {
 		m.StartWindowInput(in)
-		topts = append(topts, tea.WithInput(in.File()))
+		topts = append(topts, tea.WithInput(in.Input()))
 	}
 	stop := func() {}
 	return []app.ProgramOption{app.WithOwnScreen(own), app.WithStartSize(w, h)}, topts,
