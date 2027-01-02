@@ -1,0 +1,83 @@
+package main
+
+import (
+	"bytes"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"strings"
+	"testing"
+)
+
+func TestRewriteAppend(t *testing.T) {
+	const prefix = "package p\nfunc f() {\n"
+	const rel = "internal/session/x.go"
+	cache := map[string]*pkgAppendInfo{
+		"internal/session": {
+			structs: map[string]bool{"item": true},
+			counts:  map[string]int{"struct:item:1": 4},
+		},
+	}
+	for _, tt := range []struct{ in, want string }{
+		{`var s []string; s = append(s, "a")`, `var s []string; s = slicex.AppendString(s, "a")`},
+		{`s := []string{}; s = append(s, "a", "b")`, `s := []string{}; s = slicex.AppendString2(s, "a", "b")`},
+		{`s := make([]string, 0, 4); s = append(s, other...)`, `s := make([]string, 0, 4); s = slicex.AppendStrings(s, other)`},
+		{`var b []byte; b = append(b, 'x')`, `var b []byte; b = slicex.AppendByte(b, 'x')`},
+		{`var b []byte; b = append(b, "xy"...)`, ""},
+		{`var xs []int; xs = append(xs, 1, 2)`, `var xs []int; xs = slicex.AppendInt2(xs, 1, 2)`},
+		{`var xs []any; xs = append(xs, 1)`, `var xs []any; xs = slicex.AppendAny(xs, 1)`},
+		{`var ps []*item; ps = append(ps, nil)`, `var ps []*item; ps = slicex.Append(ps, nil)`},
+		{`var xs []item; xs = append(xs, item{})`, `var xs []item; xs = slicex.Append(xs, item{})`},
+		{`var xs []item; xs = append(xs, item{}, item{})`, ""},
+		{`append := 1; _ = append`, ""},
+		{`slicex := 1; var s []string; s = append(s, "a"); _ = slicex`, ""},
+	} {
+		src := []byte(prefix + tt.in + "\n}")
+		want := string(src)
+		if tt.want != "" {
+			want = strings.Replace(prefix, "package p", "package p"+slicexImport, 1) + tt.want + "\n}"
+		}
+		got, err := rewriteAppend(".", rel, src, cache)
+		if err != nil || string(got) != want {
+			t.Errorf("rewriteAppend %q got %q, %v, want %q", tt.in, got, err, want)
+		}
+		other, err := rewriteAppend(".", "internal/input/x.go", src, cache)
+		if err != nil || !bytes.Equal(src, other) {
+			t.Errorf("changed excluded package for %q", tt.in)
+		}
+	}
+}
+
+func undoAppend(t *testing.T, path string, src []byte) []byte {
+	t.Helper()
+	if !bytes.Contains(src, []byte("slicex.Append")) {
+		return src
+	}
+	fs := token.NewFileSet()
+	file, err := parser.ParseFile(fs, path, src, parser.SkipObjectResolution)
+	if err != nil {
+		t.Fatal(err)
+	}
+	offset := fs.File(file.Pos()).Offset
+	var edits []edit
+	for node := range ast.Preorder(file) {
+		call, ok := node.(*ast.CallExpr)
+		if !ok {
+			continue
+		}
+		start, lparen := offset(call.Pos()), offset(call.Lparen)
+		name := string(src[start:lparen])
+		switch name {
+		case "slicex.Append", "slicex.Append2", "slicex.Append3",
+			"slicex.AppendString", "slicex.AppendString2", "slicex.AppendString3",
+			"slicex.AppendByte", "slicex.AppendByte2", "slicex.AppendByte3",
+			"slicex.AppendInt", "slicex.AppendInt2",
+			"slicex.AppendAny", "slicex.AppendAny2":
+			edits = append(edits, edit{start, lparen, "append"})
+		case "slicex.AppendStrings", "slicex.AppendSlice":
+			argEnd := offset(call.Args[1].End())
+			edits = append(edits, edit{start, lparen, "append"}, edit{argEnd, argEnd, "..."})
+		}
+	}
+	return bytes.Replace(applyEdits(src, edits), []byte(slicexImport), nil, 1)
+}

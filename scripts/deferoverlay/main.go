@@ -28,6 +28,7 @@ func main() {
 
 func generate(root, out string) (string, error) {
 	replace := make(map[string]string)
+	structCache := make(map[string]*pkgAppendInfo)
 	visit := func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -55,6 +56,9 @@ func generate(root, out string) (string, error) {
 		}
 		if err == nil {
 			dst, err = rewriteObjects(rel, dst)
+		}
+		if err == nil {
+			dst, err = rewriteAppend(root, rel, dst, structCache)
 		}
 		if err != nil || bytes.Equal(dst, src) {
 			return err
