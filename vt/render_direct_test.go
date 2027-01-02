@@ -142,7 +142,7 @@ func TestPackedFastDiffMatchesReference(t *testing.T) {
 	g := newGrid(64, 16)
 	glyphs := []string{"a", "Z", "█", "▓", " ", "界"}
 	for y := range 16 {
-		for x := range 64 {
+		for x := 0; x < 64; x++ {
 			var st uv.Style
 			if rng.Intn(5) != 0 {
 				st.Fg = colors[rng.Intn(len(colors))]
