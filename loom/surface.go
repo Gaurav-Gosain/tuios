@@ -520,7 +520,15 @@ func (s *Surface) rebuildDirty() bool {
 		targets = append(targets, s.replaceDirty...)
 		s.replaceDirty = nil
 	}
-	ptrs := s.deps.Affected(s.pending)
+	ptrs, rows := s.deps.affectedRows(s.pending)
+	synced := false
+	for _, ptr := range rows {
+		if len(targets) == 0 && s.syncRows(ptr) {
+			synced = true
+		} else {
+			ptrs = append(ptrs, ptr)
+		}
+	}
 	if s.clock {
 		ptrs = append(ptrs, s.deps.Clock()...)
 		s.clock = false
@@ -558,7 +566,7 @@ func (s *Surface) rebuildDirty() bool {
 	}
 	s.pending, s.viewDue = nil, nil
 	if len(targets) == 0 {
-		return false
+		return synced
 	}
 	if s.exp.Cut() {
 		s.rebuildAll()

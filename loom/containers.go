@@ -341,14 +341,9 @@ func (s *Surface) buildList(b *box, vars map[string]any) widget {
 			w.items = w.items[:i]
 			break
 		}
-		g := &box{kind: listItem, src: n, ptr: b.ptr, key: b.key + "#" + strconv.Itoa(i), base: b.base, parent: b, scope: b.scope.row(alias, it, i, rows), dirty: true}
-		g.kids = s.buildChildren(n, b.ptr, g.scope, g)
-		b.kids = append(b.kids, g)
+		b.kids = append(b.kids, s.listRow(b, alias, it, i, rows))
 	}
-	if cur, ok := lookup(s.view.Cursor, b); ok {
-		w.cursor, _ = strconv.Atoi(cur)
-	}
-	w.cursor = clampInt(w.cursor, 0, max(len(w.items)-1, 0))
+	s.listCursor(b, w)
 	w.offset, _ = lookup(s.view.Scroll, b)
 	return w
 }
