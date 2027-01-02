@@ -377,7 +377,7 @@ tuios.dev/swatch v0.1.2-0.20261231151855-2404a8fc3ab0 h1:N/wNchSXulczorsCBGTKMnP
 tuios.dev/swatch v0.1.2-0.20261231151855-2404a8fc3ab0/go.mod h1:+ugij9/if5+9Gn+LQWgYwkr+KJgEKacdCGVGV+d5gzw=
 tuios.dev/tml v0.1.2-0.20261231053052-a73cb7edb7db h1:WtRR3xlll+PH2DjPdbLbHwapl7zufz95kHp+0gl8Cuo=
 tuios.dev/tml v0.1.2-0.20261231053052-a73cb7edb7db/go.mod h1:8F9rKdZTa4zslNLjGxEMDA+UUw3RODNSU/tbYDcSMdc=
-tuios.dev/ui v0.0.0-20270102071034-922c9759a1b1 h1:oYMDGFbZlQNgBiQzu+THTck5N5AaE9kieyvf4hXuwhg=
-tuios.dev/ui v0.0.0-20270102071034-922c9759a1b1/go.mod h1:/LdaTtvZjGM99H6SrNxxibDu0QETuddYBMfyOj+N0S0=
+tuios.dev/ui v0.0.0-20270102071941-4d2ed9e46a5d h1:4QLLS0yszLQPTovlZcOmaMSHPA3PXwxI024iicnGoBc=
+tuios.dev/ui v0.0.0-20270102071941-4d2ed9e46a5d/go.mod h1:6bAysBDNH7Ln3INjGFkYE8jwEPuRMVIYh1beNZz+yQ4=
 tuios.dev/vt v0.3.4-0.20270102071719-98b201090c9a h1:BaDJOeCs4NijpJ+ZOzKsnvKCg3xP7xodRWOvmpGQtto=
 tuios.dev/vt v0.3.4-0.20270102071719-98b201090c9a/go.mod h1:OMvZdlppp+a7STkVuRH8AXkjx/4V6XfwtxN6fVRXGFo=
