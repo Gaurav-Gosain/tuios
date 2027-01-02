@@ -291,6 +291,9 @@ func matchWordsInDir(relPrefix, name string, words []string, asciiWords, prefixA
 }
 
 func findFiles(ctx context.Context, root string, words []string, recent, hidden bool, limit int, denied func(string) bool) ([]FoundFile, bool) {
+	if fi, err := os.Lstat(root); err != nil || !fi.IsDir() {
+		return nil, false
+	}
 	asciiWords := allWordsASCII(words)
 	const sep = string(os.PathSeparator)
 	rootPrefix := root

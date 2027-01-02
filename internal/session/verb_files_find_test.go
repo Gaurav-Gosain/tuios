@@ -1,6 +1,7 @@
 package session
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -205,5 +206,38 @@ func TestFileFindKeepsToTheLinkPolicy(t *testing.T) {
 	git("status", "--porcelain")
 	if _, err := os.Stat(ran); err != nil {
 		t.Error("ASSERTION: the program of the repository never runs, so this test shows nothing")
+	}
+}
+
+func TestFindFilesDoesNotFollowSymlinkRoot(t *testing.T) {
+	base := t.TempDir()
+	realDir := filepath.Join(base, "real")
+	if err := os.MkdirAll(realDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	at := time.Now().Add(-time.Hour).Truncate(time.Second)
+	for i := range 10 {
+		p := filepath.Join(realDir, fmt.Sprintf("f%02d.txt", i))
+		if err := os.WriteFile(p, []byte("x\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(p, at, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	linkDir := filepath.Join(base, "link")
+	if err := os.Symlink(realDir, linkDir); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	for _, recent := range []bool{false, true} {
+		gotReal, _ := findFiles(ctx, realDir, nil, recent, false, 4, nil)
+		if len(gotReal) != 4 {
+			t.Fatalf("recent=%t real dir: got %d entries, want 4", recent, len(gotReal))
+		}
+		gotLink, capped := findFiles(ctx, linkDir, nil, recent, false, 4, nil)
+		if len(gotLink) != 0 || capped {
+			t.Fatalf("recent=%t symlink root: got (%d entries, capped=%t), want (0, false)", recent, len(gotLink), capped)
+		}
 	}
 }
