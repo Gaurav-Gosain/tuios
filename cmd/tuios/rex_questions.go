@@ -106,7 +106,9 @@ func (p *rexSources) publish(items []*rexQuestion, native bool, problem string) 
 		slices.SortStableFunc(p.items, func(a, b *rexQuestion) int { return a.since.Compare(b.since) })
 		for _, v := range p.views {
 			if v.doc != nil {
-				if v.doc.Agent != "" {
+				if v.doc.panel != nil {
+					v.doc.panel.changed(v)
+				} else if v.doc.Agent != "" {
 					v.draw()
 				}
 				continue

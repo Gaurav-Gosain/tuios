@@ -25,7 +25,7 @@ func (v *rexBlockView) isTML() bool { return v.doc != nil && v.doc.tml != nil }
 
 func (p *rexPlugin) needsAgents() bool {
 	for _, v := range p.views {
-		if !v.isTML() {
+		if !v.isTML() && (v.doc == nil || v.doc.panel == nil || v.doc.panel.agents()) {
 			return true
 		}
 	}

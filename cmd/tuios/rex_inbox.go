@@ -46,7 +46,11 @@ func (v *rexBlockView) draw() {
 	} else if w < 28 || h < 14 {
 		v.text(1, 0, w-1, "Enlarge the block.", v.bold)
 	} else if v.doc != nil {
-		v.drawDocument(w, h)
+		if v.doc.panel != nil {
+			v.doc.panel.draw(v, w, h)
+		} else {
+			v.drawDocument(w, h)
+		}
 	} else {
 		v.layout(w, h)
 	}

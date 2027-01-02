@@ -216,8 +216,19 @@ func (v *rexBlockView) comment(from rexCaller) {
 		target = q.label()
 	}
 	n := d.Line
-	d.draft = review.Note{Path: filepath.Base(d.File), Line: n, Side: review.SideNew, Quote: review.CleanQuote(d.lines[n-1]), By: review.ByShell}
-	title := "Send to " + plainLine(target) + "   " + plainLine(d.draft.Path) + ":" + strconv.Itoa(n) + "   " + d.draft.Quote
+	if c, ok := d.panel.(*rexChanges); ok {
+		if n < 1 || n > len(c.lines) {
+			return
+		}
+		d.draft = c.lines[n-1].note()
+		if d.draft.Line <= 0 {
+			v.note = "Select a line of text."
+			return
+		}
+	} else {
+		d.draft = review.Note{Path: filepath.Base(d.File), Line: n, Side: review.SideNew, Quote: review.CleanQuote(d.lines[n-1]), By: review.ByShell}
+	}
+	title := "Send to " + plainLine(target) + "   " + plainLine(d.draft.Path) + ":" + strconv.Itoa(d.draft.Line) + "   " + d.draft.Quote
 	if v.prompt(from, map[string]any{"kind": "input", "title": title, "confirm": "Send"}) {
 		d.asking = "comment"
 	}
@@ -231,6 +242,16 @@ func (v *rexBlockView) documentReply(m rexMessage) {
 	request := d.asking
 	d.asking = ""
 	r := m.Event.Payload.Result
+	if reply := d.reply; reply != nil {
+		d.reply = nil
+		if r.Reason == "" {
+			reply(r.IDs, r.Text)
+		} else {
+			v.note = "Canceled."
+		}
+		v.draw()
+		return
+	}
 	if r.Reason != "" {
 		v.note = "No comment sent."
 		v.draw()
@@ -258,7 +279,13 @@ func (v *rexBlockView) documentReply(m rexMessage) {
 		v.draw()
 		return
 	}
-	if line, ok := review.Anchor(d.lines, n.Line, n.Quote); ok && d.problem == "" {
+	if c, ok := d.panel.(*rexChanges); ok {
+		if c.find(n) == 0 || d.problem != "" {
+			v.note = "The change moved. Check it again."
+			v.draw()
+			return
+		}
+	} else if line, ok := review.Anchor(d.lines, n.Line, n.Quote); ok && d.problem == "" {
 		n.Line = line
 	} else {
 		v.note = "The line changed. Review it again."
@@ -291,21 +318,25 @@ func (c *rexComment) deliver(block string, opts rexFileOptions, q *rexQuestion) 
 	receipt, _ := jsonx.Marshal(map[string]any{"receipt": c.Receipt})
 	ack := "After reading, run rex block call -b " + shquote.Word(block) + " read_note " + shquote.Quote(string(receipt))
 	if opts.Window != "" {
-		_, _, root, ok := gitstate.Locate(filepath.Dir(opts.File))
-		if !ok {
-			return false
+		rel := n.Path
+		if opts.File != "" {
+			_, _, root, ok := gitstate.Locate(filepath.Dir(opts.File))
+			if !ok {
+				return false
+			}
+			var err error
+			rel, err = filepath.Rel(root, opts.File)
+			if err != nil {
+				return false
+			}
+			n.Path = rel
 		}
-		rel, err := filepath.Rel(root, opts.File)
-		if err != nil {
-			return false
-		}
-		n.Path = rel
 		client, err := rexPaneClient(opts.Host)
 		if err != nil {
 			return false
 		}
 		defer client.Close()
-		raw, err := client.Call("review-note", map[string]any{"session": opts.Session, "window": opts.Window, "action": "add", "path": rel, "line": n.Line, "quote": n.Quote, "text": n.Text + "\n" + ack})
+		raw, err := client.Call("review-note", map[string]any{"session": opts.Session, "window": opts.Window, "action": "add", "path": rel, "side": n.Side, "line": n.Line, "quote": n.Quote, "text": n.Text + "\n" + ack})
 		var added struct{ ID string }
 		if err != nil || jsonx.Unmarshal(raw, &added) != nil || added.ID == "" {
 			return false

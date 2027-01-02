@@ -85,7 +85,9 @@ type rexBlockView struct {
 	answer                                                         rexAnswer
 }
 
-var rexMoves = []struct{ method, title, keys string }{
+type rexMove struct{ method, title, keys string }
+
+var rexMoves = []rexMove{
 	{"next", "Next question", "j down"}, {"previous", "Previous question", "k up"},
 	{"forward", "Next answer", "right tab"}, {"back", "Previous answer", "left shift+tab"},
 	{"answer", "Send answer", "enter"}, {"refresh", "Refresh Inbox", "r"},
@@ -96,7 +98,7 @@ var rexMoves = []struct{ method, title, keys string }{
 func init() {
 	for i := 1; i <= 9; i++ {
 		n := strconv.Itoa(i)
-		rexMoves = append(rexMoves, struct{ method, title, keys string }{"answer_" + n, "Choose answer " + n, n})
+		rexMoves = append(rexMoves, rexMove{"answer_" + n, "Choose answer " + n, n})
 	}
 }
 
@@ -121,7 +123,11 @@ func (p *rexPlugin) welcome() error {
 	methods["read_note"] = map[string]any{"description": "Acknowledge a review note."}
 	plan := rexFileFlavor("plan", "Plan", "Read a plan and comment on a line.")
 	tml := rexFileFlavor("tml", "TML", "Run a TML file.")
-	creator := map[string]any{"name": "dev.tuios", "title": "tuios", "description": "tuios blocks", "flavors": []map[string]any{flavor, plan, tml}, "api": map[string]any{"methods": methods, "keys": keys}}
+	flavors := []map[string]any{flavor, plan, tml}
+	for _, panel := range rexPanels {
+		flavors = append(flavors, panel.flavor())
+	}
+	creator := map[string]any{"name": "dev.tuios", "title": "tuios", "description": "tuios blocks", "flavors": flavors, "api": map[string]any{"methods": methods, "keys": keys}}
 	return p.send(map[string]any{"type": "welcome", "api_revision": 77, "version": version, "creators": []map[string]any{creator}})
 }
 
@@ -184,7 +190,7 @@ func (p *rexPlugin) handle(m rexMessage) error {
 	case "block.restore", "block.create":
 		v = &rexBlockView{rexPlugin: p, id: m.Block}
 		p.views[m.Block] = v
-		if m.Flavor == "plan" || m.Flavor == "tml" {
+		if m.Flavor != "inbox" {
 			v.openDocument(m)
 		}
 		if m.Type == "block.restore" {
@@ -192,7 +198,7 @@ func (p *rexPlugin) handle(m rexMessage) error {
 			v.selected = string(s)
 		}
 		v.reconcile()
-		if p.sources == nil && m.Flavor != "tml" {
+		if p.sources == nil && p.needsAgents() {
 			p.refresh()
 		}
 	case "block.event":
@@ -224,7 +230,7 @@ func (p *rexPlugin) handle(m rexMessage) error {
 		if m.Method == "read_note" && v != nil && v.doc != nil {
 			v.ackNote(m.Args.Receipt)
 		}
-		if v != nil && (!strings.HasPrefix(m.Method, "answer") || m.Action == m.Method) {
+		if m.Method != "read_note" && v != nil && (!strings.HasPrefix(m.Method, "answer") || m.Action == m.Method) {
 			v.move(m.Method, m.Caller)
 		}
 	case "block.close":
@@ -368,6 +374,10 @@ func (v *rexBlockView) input(kind byte, data []byte, from rexCaller) {
 			switch r.Kind {
 			case hit.Row:
 				if v.doc != nil {
+					if v.doc.asking != "" || v.sending {
+						return
+					}
+					v.note = ""
 					v.doc.Line = r.Index
 					v.scroll = 0
 				} else {
@@ -416,6 +426,14 @@ func (v *rexBlockView) move(method string, from rexCaller) {
 		return
 	}
 	if v.doc != nil {
+		if v.doc.panel != nil {
+			if !v.sending && v.doc.asking == "" {
+				v.note = ""
+				v.doc.panel.move(v, method, from)
+				v.draw()
+			}
+			return
+		}
 		v.documentMove(method, from)
 		return
 	}

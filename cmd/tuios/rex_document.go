@@ -12,24 +12,27 @@ import (
 )
 
 type rexFileOptions struct {
-	File, Agent, Window, Session, Host string
+	File, Agent, Window, Session, Host, Dir, Base string
 }
 type rexDocument struct {
 	rexFileOptions
-	Line    int
-	Notes   []rexComment
-	source  []byte
-	lines   []string
-	blocks  []rexSection
-	heads   []int
-	problem string
-	asking  string
-	draft   review.Note
-	choices map[string]*rexQuestion
-	author  *rexQuestion
-	caller  rexCaller
-	stop    chan struct{}
-	tml     *rexTML
+	Line     int
+	Notes    []rexComment
+	source   []byte
+	lines    []string
+	blocks   []rexSection
+	heads    []int
+	problem  string
+	asking   string
+	draft    review.Note
+	choices  map[string]*rexQuestion
+	author   *rexQuestion
+	caller   rexCaller
+	stop     chan struct{}
+	tml      *rexTML
+	panel    rexPanel
+	reload   chan struct{}
+	reply    func([]string, string)
 }
 
 func rexFileFlavor(name, title, desc string) map[string]any {
@@ -54,6 +57,13 @@ func (v *rexBlockView) openDocument(m rexMessage) {
 		raw, err := os.ReadFile(filepath.Join(m.Dir, "document"))
 		if err != nil || jsonx.Unmarshal(raw, d) != nil {
 			d.problem = "Cannot restore this file. Open it again."
+			return
+		}
+	}
+	for _, p := range rexPanels {
+		if p.name == m.Flavor {
+			d.reload = make(chan struct{}, 1)
+			d.panel = p.open(v)
 			return
 		}
 	}
