@@ -130,6 +130,7 @@ func retainDaemonExclusive(incoming, canonical *SessionState) {
 
 func carryDaemonOwned(w, cw *WindowState, held, sessionHasWindows bool) {
 	w.OpenRequest = cw.OpenRequest
+	w.minimizeChange, w.workspaceChange = cw.minimizeChange, cw.workspaceChange
 	if sessionHasWindows {
 		w.MinimizedAt = cw.MinimizedAt
 	}
@@ -223,6 +224,37 @@ func keepDaemonStacks(incoming, canonical *SessionState) {
 	}
 }
 
+type paneChange struct {
+	version int
+	origin  string
+}
+
+func (c paneChange) missedBy(push *SessionState) bool {
+	if push.BaseVersion == 0 {
+		return true
+	}
+	if c.origin == "" {
+		return c.version > push.BaseVersion
+	}
+	return c.origin != push.PushOrigin && c.version >= push.BaseVersion
+}
+
+func (s *Session) notePaneChangesLocked(before lifecycleSnapshot, origin string) {
+	change := paneChange{version: s.state.Version, origin: origin}
+	for i := range s.state.Windows {
+		w := &s.state.Windows[i]
+		j, ok := before.find(i, w.ID)
+		if !ok || before.windows[j].minimized != w.Minimized {
+			w.minimizeChange = change
+		}
+		if s.renumberedAt == s.state.Version && s.renumberedAt != 0 {
+			w.workspaceChange = paneChange{version: s.renumberedAt}
+		} else if !ok || before.windows[j].workspace != w.Workspace {
+			w.workspaceChange = change
+		}
+	}
+}
+
 func reconcileStale(incoming, canonical *SessionState, hasLivePTY func(ptyID string) bool) {
 	canonicalByID := make(map[string]*WindowState, len(canonical.Windows))
 	for i := range canonical.Windows {
@@ -238,12 +270,16 @@ func reconcileStale(incoming, canonical *SessionState, hasLivePTY func(ptyID str
 			continue
 		}
 		win.CustomName = cw.CustomName
-		win.Workspace = cw.Workspace
+		if cw.workspaceChange.missedBy(incoming) {
+			win.Workspace = cw.Workspace
+		}
 		if canonical.AutoTiling && cw.Workspace != canonical.CurrentWorkspace && incoming.BaseVersion < canonical.DaemonLayout && tiledPane(cw) {
 			win.X, win.Y, win.Width, win.Height = cw.X, cw.Y, cw.Width, cw.Height
 		}
-		if win.Stack == "" && cw.Stack == "" {
+		if win.Stack == "" && cw.Stack == "" && cw.minimizeChange.missedBy(incoming) {
 			win.Minimized = cw.Minimized
+			win.PreMinimizeX, win.PreMinimizeY = cw.PreMinimizeX, cw.PreMinimizeY
+			win.PreMinimizeW, win.PreMinimizeH = cw.PreMinimizeW, cw.PreMinimizeH
 		}
 		seen[win.ID] = true
 		kept = append(kept, win)

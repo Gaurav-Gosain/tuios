@@ -324,3 +324,89 @@ func TestStaleClientSyncCannotResurrectAClosedWindow(t *testing.T) {
 		t.Errorf("state holds %d windows, want 1", len(got.Windows))
 	}
 }
+
+func TestPaneEditsAcrossForegroundScan(t *testing.T) {
+	for _, edit := range []string{"minimize", "minimize before scan", "restore", "move", "zoom", "float", "switch"} {
+		t.Run(edit, func(t *testing.T) {
+			sess, a, b := twoPanes(t, "scan")
+			if edit == "restore" {
+				if err := sess.SetDaemonWindowMinimized(b, true); err != nil {
+					t.Fatal(err)
+				}
+			}
+			push := clientSnapshot(sess)
+			w := windowByID(t, push, b)
+			push.PushOrigin, push.PushSeq = "terminal", 8
+			removePane := func() {
+				t.Helper()
+				if !applyTree(t, sess, &LayoutTreePayload{
+					PushOrigin: push.PushOrigin, PushSeq: 7, Workspace: 1,
+					Tree: bspTree(bspLeaf(1)), Leaves: map[int]string{1: a},
+				}) {
+					t.Fatal("The tree did not change.")
+				}
+			}
+			if edit == "minimize before scan" {
+				removePane()
+			}
+			before := sess.GetState().Version
+			sess.applyAgentDetection(fakeResolver(map[string]fakeProc{
+				w.PTYID: {foregroundInfo{comm: "cat", pid: 101, shellPID: 100}, true},
+			}), newAgentMatcher(nil).identifyDetail)
+			if sess.GetState().Version != before+1 {
+				t.Fatal("The scan did not advance the session version.")
+			}
+			if edit == "minimize" {
+				removePane()
+			}
+
+			switch edit {
+			case "minimize", "minimize before scan":
+				w.Minimized, push.FocusedWindowID = true, a
+			case "restore":
+				w.Minimized, push.FocusedWindowID = false, b
+			case "move":
+				w.Workspace, push.FocusedWindowID = 2, a
+			case "zoom":
+				w.Zoomed = true
+			case "float":
+				w.IsFloating = true
+			case "switch":
+				push.CurrentWorkspace, push.FocusedWindowID = 2, ""
+			}
+			want, focus, workspace := *w, push.FocusedWindowID, push.CurrentWorkspace
+			if sess.UpdateState(push) {
+				t.Fatal("The daemon did not reconcile the stale push.")
+			}
+			reply := sess.GetState()
+			got := windowByID(t, reply, b)
+			if reply.PushSeen["terminal"] != 8 || got == nil || got.ForegroundCmd != "cat" {
+				t.Fatal("The reply must include both the push and the scan.")
+			}
+			if reply.FocusedWindowID != focus || reply.CurrentWorkspace != workspace {
+				t.Errorf("Got focus %q on workspace %d. Want %q on %d.", reply.FocusedWindowID, reply.CurrentWorkspace, focus, workspace)
+			}
+			if got.Minimized != want.Minimized || (got.MinimizedAt != 0) != want.Minimized ||
+				got.Workspace != want.Workspace || got.Zoomed != want.Zoomed || got.IsFloating != want.IsFloating {
+				t.Errorf("After %s, minimized=%t, stamp=%d, workspace=%d, zoomed=%t, floating=%t", edit, got.Minimized, got.MinimizedAt, got.Workspace, got.Zoomed, got.IsFloating)
+			}
+		})
+	}
+}
+
+func TestStalePushKeepsIndependentPaneEdits(t *testing.T) {
+	sess, a, b := twoPanes(t, "edits")
+	first, second := clientSnapshot(sess), clientSnapshot(sess)
+	first.PushOrigin, second.PushOrigin = "one", "two"
+	windowByID(t, first, a).Minimized = true
+	windowByID(t, second, b).Workspace = 2
+	if err := sess.RenameDaemonWindow(b, "build"); err != nil {
+		t.Fatal(err)
+	}
+	sess.UpdateState(first)
+	sess.UpdateState(second)
+	got := sess.GetState()
+	if !windowByID(t, got, a).Minimized || windowByID(t, got, b).Workspace != 2 || windowByID(t, got, b).CustomName != "build" {
+		t.Fatal("The merge lost a minimize, a workspace move or a rename.")
+	}
+}

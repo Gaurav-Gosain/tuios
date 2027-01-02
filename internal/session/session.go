@@ -83,6 +83,9 @@ type KeptFlags struct {
 
 // WindowState represents the serializable state of a window.
 type WindowState struct {
+	minimizeChange  paneChange
+	workspaceChange paneChange
+
 	// OpenRequest binds a preview to this daemon-created window across attaches.
 	OpenRequest string `json:"open_request,omitempty"`
 
@@ -3442,7 +3445,7 @@ func (s *Session) updateStateFrom(state *SessionState, seen bool) (accepted, beh
 
 	origin := state.PushOrigin
 	s.notePushLocked(origin, state.PushSeq)
-	state.PushOrigin, state.PushSeq, state.PushSeen, state.PushTable, state.SnapshotSeq = "", 0, nil, false, 0
+	state.PushSeq, state.PushSeen, state.PushTable, state.SnapshotSeq = 0, nil, false, 0
 
 	accepted = true
 	look := lookOf(state)
@@ -3504,7 +3507,7 @@ func (s *Session) updateStateFrom(state *SessionState, seen bool) (accepted, beh
 			delete(s.askedFocusMoved, origin)
 		}
 	}
-	state.BaseVersion = 0
+	state.BaseVersion, state.PushOrigin = 0, ""
 
 	before := snapshotLifecycle(prev)
 	if prev != nil && !focusViewOf(prev).sameFocus(focusViewOf(state)) {
@@ -3533,6 +3536,7 @@ func (s *Session) updateStateFrom(state *SessionState, seen bool) (accepted, beh
 	}
 	s.noteStateChangeLocked()
 	s.transientSave = false
+	s.notePaneChangesLocked(before, origin)
 	s.emitLifecycleLocked(before)
 	return accepted, behind, s.changeSeq
 }
@@ -3692,6 +3696,7 @@ func (s *Session) mutateStateLocked(fn func(state *SessionState) error) (*Sessio
 	}
 	s.noteStateChangeLocked()
 	s.transientSave = false
+	s.notePaneChangesLocked(before, "")
 	s.emitLifecycleLocked(before)
 	snap := s.snapshotStateLocked()
 	s.showPaneWaitsLocked(snap)
