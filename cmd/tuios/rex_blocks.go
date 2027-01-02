@@ -230,7 +230,7 @@ func (p *rexPlugin) handle(m rexMessage) error {
 		if m.Method == "read_note" && v != nil && v.doc != nil {
 			v.ackNote(m.Args.Receipt)
 		}
-		if m.Method != "read_note" && v != nil && (!strings.HasPrefix(m.Method, "answer") || m.Action == m.Method) {
+		if m.Method != "read_note" && v != nil && (m.Action == m.Method || v.doc == nil && !strings.HasPrefix(m.Method, "answer")) {
 			v.move(m.Method, m.Caller)
 		}
 	case "block.close":

@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/Gaurav-Gosain/tuios/internal/atomicfile"
+	"tuios.dev/cellstr"
 )
 
 func init() {
@@ -17,11 +18,13 @@ func init() {
 }
 
 type rexAssignment struct{ ID, Label string }
+
 type rexIdea struct {
 	key, text string
 	at        int
 	tick      bool
 }
+
 type rexIdeas struct {
 	rexRoster
 	rows []rexIdea
@@ -41,6 +44,7 @@ func openIdeas(v *rexBlockView) rexPanel {
 	a.start(v)
 	return a
 }
+
 func (a *rexIdeas) load(d *rexDocument) {
 	a.rows = nil
 	counts := map[string]int{}
@@ -57,6 +61,7 @@ func (a *rexIdeas) load(d *rexDocument) {
 	}
 	d.Line = max(1, min(len(a.rows), d.Line))
 }
+
 func ideaFile(path string, src []byte, dst []byte) bool {
 	fi, err := os.Lstat(path)
 	if err != nil || !fi.Mode().IsRegular() {
@@ -68,15 +73,18 @@ func ideaFile(path string, src []byte, dst []byte) bool {
 	}
 	return dst == nil || atomicfile.Write(path, dst, fi.Mode().Perm(), false) == nil
 }
+
 func (a *rexIdeas) write(v *rexBlockView, src, dst []byte) {
 	d := v.doc
 	if !ideaFile(d.File, src, dst) {
 		v.note = "Cannot save. Check the file for edits."
 		return
 	}
+	d.edits.Add(1)
 	d.source = dst
 	a.load(d)
 }
+
 func (v *rexBlockView) inputText(from rexCaller, title, button string, fn func(string)) {
 	d := v.doc
 	if from.Client != "" && v.prompt(from, map[string]any{"kind": "input", "title": plainLine(title), "confirm": button}) {
@@ -88,9 +96,13 @@ func (v *rexBlockView) inputText(from rexCaller, title, button string, fn func(s
 		}
 	}
 }
+
 func (a *rexIdeas) move(v *rexBlockView, m string, from rexCaller) {
 	d := v.doc
 	v.navigate(m, len(a.rows))
+	if m == "refresh" {
+		v.refresh()
+	}
 	src := d.source
 	if d.problem != "" || src == nil {
 		return
@@ -116,6 +128,9 @@ func (a *rexIdeas) move(v *rexBlockView, m string, from rexCaller) {
 	row := a.rows[d.Line-1]
 	switch m {
 	case "tick":
+		if from.Client == "" {
+			return
+		}
 		dst := bytes.Clone(src)
 		dst[row.at] = 'x'
 		if row.tick {
@@ -163,6 +178,7 @@ func (a *rexIdeas) move(v *rexBlockView, m string, from rexCaller) {
 		})
 	}
 }
+
 func (v *rexBlockView) sendTarget(t rexTarget, text string, sent func()) {
 	v.sending = true
 	go func() {
@@ -184,6 +200,7 @@ func (v *rexBlockView) sendTarget(t rexTarget, text string, sent func()) {
 		}
 	}()
 }
+
 func (a *rexIdeas) draw(v *rexBlockView, w, h int) {
 	d := v.doc
 	checked := 0
@@ -197,6 +214,11 @@ func (a *rexIdeas) draw(v *rexBlockView, w, h int) {
 	if len(a.rows) == 0 {
 		v.text(2, 6, w-4, cmp.Or(d.problem, "Add an idea to start the list."), v.dim)
 	}
+	split := 0
+	if w >= 110 {
+		split = w / 2
+		v.text(split, 4, w-split-2, "Current step", v.bold)
+	}
 	v.page = max(1, (h-10)/3)
 	start := max(0, min(len(a.rows)-v.page, d.Line-1-v.page/2))
 	for i := start; i < min(len(a.rows), start+v.page); i++ {
@@ -208,7 +230,11 @@ func (a *rexIdeas) draw(v *rexBlockView, w, h int) {
 			mark = "[x]"
 		}
 		v.text(2, y, 3, mark, st)
-		v.text(7, y, w-9, r.text, st)
+		room := w - 9
+		if split > 0 {
+			room = split - 9
+		}
+		v.text(7, y, room, r.text, st)
 		info := "Unassigned"
 		delta := ""
 		if dest, ok := d.Assigned[r.key]; ok {
@@ -216,15 +242,22 @@ func (a *rexIdeas) draw(v *rexBlockView, w, h int) {
 			for _, t := range a.targets {
 				if t.id == dest.ID {
 					info = t.label() + " · " + t.state
+					if w < 54 {
+						info = t.name + " · " + t.state
+					}
+					if split > 0 {
+						v.text(split, y, w-split-3, t.task, dim)
+						v.text(split, y+1, w-split-20, t.source, dim)
+					}
 					delta = t.delta
 					break
 				}
 			}
 		}
-		v.text(7, y+1, w-9-len(delta), info, dim)
-		v.text(w-2-len(delta), y+1, len(delta), delta, dim)
+		v.text(7, y+1, room-cellstr.Width(delta)-1, info, dim)
+		v.text(w-2-cellstr.Width(delta), y+1, cellstr.Width(delta), delta, dim)
 	}
-	v.status(w, h, "Counts show the agent’s worktree.")
+	v.status(w, h, "Counts show the agent's worktree.")
 	x := v.action(2, "x", "Tick", "tick")
 	x = v.action(x, "i", "Add", "add")
 	x = v.action(x, "Enter", "Send", "answer")

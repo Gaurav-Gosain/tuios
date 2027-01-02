@@ -123,7 +123,7 @@ func (o rexFileOptions) readDiff(e *review.Engine) (*review.Diff, string) {
 		return nil, ""
 	}
 	ctx := context.Background()
-	if !filepath.IsAbs(o.Dir) {
+	if o.Host != "" || !filepath.IsAbs(o.Dir) {
 		return nil, ""
 	}
 	_, _, root, ok := gitstate.Locate(o.Dir)
@@ -175,6 +175,7 @@ func openChanges(v *rexBlockView) rexPanel {
 }
 
 func (*rexChanges) agents() bool { return true }
+
 func (*rexChanges) changed(v *rexBlockView) {
 	if v.doc.Window != "" {
 		v.doc.request()
@@ -222,16 +223,24 @@ func (c *rexChanges) move(v *rexBlockView, m string, from rexCaller) {
 				}
 			}()
 		})
+	case "author":
+		if d.Window == "" {
+			v.documentMove(m, from)
+		} else {
+			v.note = "The pane owns this review."
+		}
 	case "notes":
-		for i := 1; i <= len(c.lines); i++ {
-			next := (d.Line-1+i)%len(c.lines) + 1
-			for _, n := range d.Notes {
-				if c.find(n.Note) == next {
-					d.Line = next
-					return
-				}
+		next, first := 0, 0
+		for _, note := range d.Notes {
+			n := c.find(note.Note)
+			if n > 0 && (first == 0 || n < first) {
+				first = n
+			}
+			if n > d.Line && (next == 0 || n < next) {
+				next = n
 			}
 		}
+		d.Line = cmp.Or(next, first, d.Line)
 	default:
 		v.documentMove(m, from)
 	}
@@ -302,7 +311,7 @@ func (c *rexChanges) draw(v *rexBlockView, w, h int) {
 	}
 	v.chrome("Changes", count, split)
 	if d.Line <= 0 || d.Line > len(c.lines) {
-		v.text(2, 4, w-4, cmp.Or(d.problem, "No changes to review."), v.dim)
+		v.text(2, 4, w-4, cmp.Or(v.note, d.problem, "No changes to review."), v.dim)
 		v.action(2, "r", "Refresh", "refresh")
 		return
 	}
@@ -329,13 +338,17 @@ func (c *rexChanges) draw(v *rexBlockView, w, h int) {
 				v.fill(1, y, split-2, 2, v.panel)
 			}
 			v.text(2, y, split-4, plainLine(f.Path), top)
-			v.text(2, y+1, split-4, rexDelta(f.Added, f.Removed), bottom)
+			v.fileDelta(split-2, y+1, f.Added, f.Removed, c.diff.Totals.Removed, bottom)
 			v.region(1, y, split-2, 2, hit.Row, d.heads[i])
 		}
 	}
 	v.text(x, 4, width, plainLine(l.file.Path), v.bold)
 	if l.hunk != nil {
-		v.text(x, 5, width, plainLine(l.hunk.Header), v.dim)
+		space := width
+		if split == 0 {
+			space -= 9
+		}
+		v.text(x, 5, space, plainLine(l.hunk.Header), v.dim)
 	}
 	byLine := map[int][]string{}
 	for _, n := range d.Notes {
@@ -362,7 +375,7 @@ func (c *rexChanges) draw(v *rexBlockView, w, h int) {
 			continue
 		}
 		n := i + 1
-		if i > 0 && c.lines[i-1].file == r.file && r.hunk != c.lines[i-1].hunk {
+		if i > 0 && r.hunk != nil && c.lines[i-1].file == r.file && r.hunk != c.lines[i-1].hunk {
 			rows = append(rows, row{n, "", plainLine(r.hunk.Header), v.dim})
 		}
 		if n == d.Line {
@@ -379,7 +392,7 @@ func (c *rexChanges) draw(v *rexBlockView, w, h int) {
 		if r.hunk == nil {
 			s = cmp.Or(r.file.WhySkipped(), "No text difference.")
 		}
-		for j, part := range cellstr.Wrap(s, width-7, cellstr.WrapOptions{Hard: true}) {
+		for j, part := range cellstr.Wrap(s, width-7, cellstr.WrapOptions{}) {
 			label := ""
 			if j == 0 && num > 0 {
 				label = strconv.Itoa(num) + " " + sign
@@ -405,7 +418,7 @@ func (c *rexChanges) draw(v *rexBlockView, w, h int) {
 		}
 		if r.num == d.Line {
 			v.text(x, y, 1, "▎", v.accent)
-			label = v.accent
+			label = v.key
 		}
 		v.text(x+1, y, 5, r.sign, label)
 		v.text(x+7, y, width-7, r.text, r.st)
@@ -422,13 +435,14 @@ func (c *rexChanges) draw(v *rexBlockView, w, h int) {
 	z := v.action(2, "c", "Note", "comment")
 	z = v.action(z, "s", "Stage", "stage")
 	z = v.action(z, "u", "Discard", "restore")
-	if w >= 62 {
+	if w >= 62 && d.Window == "" {
 		z = v.action(z, "a", "Author", "author")
 		z = v.action(z, "n", "Next note", "notes")
 	}
 	if w >= 78 {
 		v.action(z, "r", "Refresh", "refresh")
-	} else if split == 0 {
+	}
+	if split == 0 {
 		v.hint(w-9, 5, 3, "←", "")
 		v.hint(w-6, 5, 2, "→", "")
 	}

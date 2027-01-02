@@ -73,12 +73,15 @@ func openTurns(v *rexBlockView) rexPanel {
 	})
 	return t
 }
-func (*rexTurns) agents() bool            { return true }
+
+func (*rexTurns) agents() bool { return true }
+
 func (*rexTurns) changed(v *rexBlockView) { v.doc.request() }
 
 func (o rexFileOptions) turnPrefix() string {
 	return "refs/tuios/rex/" + cmp.Or(hex.EncodeToString([]byte(o.Agent)), "local") + "/"
 }
+
 func (o rexFileOptions) turnList() ([]worktree.Checkpoint, string, bool) {
 	if o.Window != "" {
 		var resp struct {
@@ -116,11 +119,13 @@ func (o rexFileOptions) turnList() ([]worktree.Checkpoint, string, bool) {
 	}
 	return list, root, true
 }
+
 func (o rexFileOptions) keepTree(root, tree, label string) bool {
 	ref := o.turnPrefix() + strconv.FormatInt(time.Now().UnixNano(), 10) + "-" + hex.EncodeToString([]byte(label))
 	_, err := review.Git(context.Background(), root, nil, "update-ref", ref, tree, "")
 	return err == nil
 }
+
 func (o rexFileOptions) restoreTurn(root string, cp worktree.Checkpoint, expected string) bool {
 	list, dir, ok := o.turnList()
 	if !ok || dir != root || !slices.ContainsFunc(list, func(c worktree.Checkpoint) bool { return cp.N == c.N && cp.Tree == c.Tree && cp.Ref == c.Ref }) {
@@ -137,6 +142,7 @@ func (o rexFileOptions) restoreTurn(root string, cp worktree.Checkpoint, expecte
 	res, err := worktree.RestoreTree(ctx, root, tree, cp.Tree)
 	return err == nil && len(res.Skipped) == 0
 }
+
 func (t *rexTurns) move(v *rexBlockView, m string, from rexCaller) {
 	d := v.doc
 	o, root := d.rexFileOptions, t.root
@@ -241,6 +247,7 @@ func (t *rexTurns) move(v *rexBlockView, m string, from rexCaller) {
 		}
 	}()
 }
+
 func (t *rexTurns) draw(v *rexBlockView, w, h int) {
 	d := v.doc
 	split := 0
@@ -269,19 +276,26 @@ func (t *rexTurns) draw(v *rexBlockView, w, h int) {
 	info := ""
 	if t.diff != nil {
 		totals := t.diff.Totals
-		info = strconv.Itoa(len(t.diff.Files)) + " files   " + rexDelta(totals.Added, totals.Removed)
+		unit := " files"
+		if len(t.diff.Files) == 1 {
+			unit = " file"
+		}
+		info = strconv.Itoa(len(t.diff.Files)) + unit
 		if split > 0 {
 			x := split + 3
-			v.text(x, 4, w-x-2, "Changes   "+info, v.bold)
+			end := v.fileDelta(w-2, 4, totals.Added, totals.Removed, totals.Removed, v.bold)
+			v.text(x, 4, end-x-1, "Changes   "+info, v.bold)
 			for i, f := range t.diff.Files {
 				y := 6 + i*2
 				if y >= h-5 {
 					break
 				}
-				v.text(x, y, w-x-15, plainLine(f.Path), v.dim)
-				v.text(w-14, y, 12, rexDelta(f.Added, f.Removed), v.accent)
+				v.fileDelta(w-2, y, f.Added, f.Removed, totals.Removed, v.accent)
+				v.text(x, y, end-x-1, plainLine(f.Path), v.dim)
 			}
 			info = ""
+		} else {
+			info += "   " + rexDelta(totals.Added, totals.Removed)
 		}
 	}
 	v.text(2, h-4, width, cmp.Or(v.note, d.problem, info), v.dim)

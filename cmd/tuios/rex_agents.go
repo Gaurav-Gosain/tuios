@@ -23,6 +23,7 @@ func openAgents(v *rexBlockView) rexPanel {
 	a.start(v)
 	return a
 }
+
 func (a *rexAgents) move(v *rexBlockView, m string, from rexCaller) {
 	d := v.doc
 	switch m {
@@ -48,6 +49,7 @@ func (a *rexAgents) move(v *rexBlockView, m string, from rexCaller) {
 	}
 	v.inputText(from, "Message for "+t.label()+" / "+t.source, "Send", func(text string) { v.sendTarget(t, text, nil) })
 }
+
 func (a *rexAgents) draw(v *rexBlockView, w, h int) {
 	d := v.doc
 	count := strconv.Itoa(len(a.targets)) + " agents"
@@ -87,14 +89,14 @@ func (a *rexAgents) draw(v *rexBlockView, w, h int) {
 		if t.state == "error" || t.state == "errored" {
 			st = v.bad
 		}
-		title := v.key
-		if i+1 != d.Line {
-			title = v.bold
+		title := v.code
+		if i+1 == d.Line {
+			title = v.key
 		}
 		v.text(x+2, y+1, width-5-len(age), t.label(), title)
 		v.text(x+width-2-len(age), y+1, len(age), age, v.muted)
 		v.text(x+2, y+2, width-4, "● "+state+"  ·  "+t.source, st)
-		lines := cellstr.Wrap(t.task, width-4, cellstr.WrapOptions{Hard: true})
+		lines := cellstr.Wrap(t.task, width-4, cellstr.WrapOptions{})
 		for j := 0; j < min(len(lines), step-6); j++ {
 			line := lines[j]
 			if j == step-7 && j+1 < len(lines) {
@@ -115,7 +117,7 @@ func (a *rexAgents) draw(v *rexBlockView, w, h int) {
 	}
 	if d.Line > 0 && d.Line <= len(a.targets) {
 		t := a.targets[d.Line-1]
-		v.status(w, h, cmp.Or(t.task, t.label()))
+		v.status(w, h, t.name+"  ·  "+cmp.Or(t.branch, t.source)+"  ·  "+strconv.Itoa(d.Line)+" of "+strconv.Itoa(len(a.targets)))
 	}
 	z := v.action(2, "Enter", "Message", "answer")
 	z = v.action(z, "r", "Refresh", "refresh")

@@ -68,7 +68,7 @@ nothing. The local app uses the same daemon permissions as
 [Answer an agent](#answer-an-agent). A linked host must also allow replies.
 If you start the daemon after you open Inbox, press `r`.
 
-To disable all three blocks, set `blocks = false` in `require("tuios").setup{}`.
+To disable the blocks, set `blocks = false` in `require("tuios").setup{}`.
 Reload the Rex config.
 
 ## Review a plan in Rex
@@ -94,6 +94,76 @@ the tuios agent. Sent means the destination accepted the note. Read means
 the recipient returned the receipt in the note. An agent can skip that step.
 When the original text disappears, Changed shows the original and current
 text. Check the file if a line moved or disappeared.
+
+## Review changes in Rex
+
+```sh
+rex block new dev.tuios.changes '{"dir":"/project","agent":"block:ID"}'
+rex block new dev.tuios.changes '{"session":"Studio","window":"Routes","host":"pier"}'
+```
+
+Use an absolute Git directory on the Rex server or name a tuios pane.
+Omit `host` for a local pane. Set `base` to a Git reference to choose a comparison.
+For a directory, use `"base":"index"` to see unstaged edits.
+
+Select a line with Up, Down, the wheel or a click. Use Left or Right to change files.
+Press `c` to send a note to the author. Press `n` for the next note.
+Set `agent` to the Rex block ID or press `a` to choose the author.
+A pane receives its own review notes.
+
+Press `s` to stage the selected change. Press `u` to discard it.
+Confirm in the Rex app. A local change must match the unstaged lines.
+Refresh with `r` after a conflict or to check a linked machine.
+
+## Assign ideas in Rex
+
+```sh
+rex block new dev.tuios.ideas '{"file":"/project/ideas.md"}'
+```
+
+Use an existing Markdown file with a task such as `- [ ] Check the tide tables`.
+Press `i` to add an idea. Press `x` to tick or clear it.
+Press Enter to send the ticked ideas. If no idea has a tick, Enter sends the selected idea.
+Choose a running agent in the Rex app. The file keeps the ticks.
+Rex saves assignments with the block. Each count covers the agent's entire worktree.
+
+## Check usage in Rex
+
+```sh
+rex block new dev.tuios.usage
+rex block new dev.tuios.usage '{"host":"pier"}'
+```
+
+Usage shows the remaining allowance, the reset time and a forecast at the current rate.
+It uses the local quota readers or the linked daemon.
+Press `r` for a new reading. The block does not refresh on a timer.
+
+## Restore a turn in Rex
+
+```sh
+rex block new dev.tuios.turns '{"dir":"/project"}'
+rex block new dev.tuios.turns '{"session":"Studio","window":"Routes"}'
+```
+
+For a local Git directory, press `w` to save the current files.
+Set `agent` to a Rex block ID to keep a separate history for that agent.
+Git keeps the trees under `refs/tuios/rex/` until you remove those references.
+For a tuios pane, Turns uses the daemon's checkpoints. Add `host` for a linked machine.
+
+Select a turn. Press Enter to list its files.
+Press `u` to restore the turn. Check the directory in the confirmation.
+A restore saves the current files first. It can remove newer files, including untracked files.
+Git keeps the index and branch unchanged. Ignored files stay in place.
+
+## Follow agents in Rex
+
+```sh
+rex block new dev.tuios.agents
+```
+
+Each card shows the current step, time in that state and available Git counts.
+Use the arrows or click a card. Press Enter to send a message.
+Use Inbox for questions. Press `r` to refresh.
 
 ## Run a TML file in Rex
 

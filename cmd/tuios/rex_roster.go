@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/federation"
@@ -24,6 +25,7 @@ func (t rexTarget) label() string {
 	}
 	return t.name + " · " + t.kind
 }
+
 func (t rexTarget) send(text string) bool {
 	if t.rex != nil {
 		return t.rex.sendText(text)
@@ -33,7 +35,8 @@ func (t rexTarget) send(text string) bool {
 
 type rexRoster struct{ targets []rexTarget }
 
-func (*rexRoster) agents() bool            { return true }
+func (*rexRoster) agents() bool { return true }
+
 func (*rexRoster) changed(v *rexBlockView) { v.doc.request() }
 
 func (a *rexRoster) start(v *rexBlockView) {
@@ -116,6 +119,14 @@ func (a *rexRoster) start(v *rexBlockView) {
 				}
 			}
 			r.folder = plainLine(r.folder)
+		}
+		width := 0
+		for _, r := range rows {
+			_, removed, _ := strings.Cut(r.delta, "  ")
+			width = max(width, len(removed))
+		}
+		for i := range rows {
+			rows[i].delta = rexAlignedDelta(rows[i].delta, width)
 		}
 		slices.SortStableFunc(rows, func(x, y rexTarget) int { return cmp.Compare(x.name, y.name) })
 		return func() { a.targets = rows }

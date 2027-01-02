@@ -53,11 +53,26 @@ func openUsage(v *rexBlockView) rexPanel {
 	})
 	return u
 }
-func (*rexUsage) agents() bool                                  { return false }
-func (*rexUsage) changed(*rexBlockView)                         {}
+
+func (*rexUsage) agents() bool { return false }
+
+func (*rexUsage) changed(*rexBlockView) {}
+
 func (u *rexUsage) move(v *rexBlockView, m string, _ rexCaller) { v.navigate(m, len(u.list)) }
 
-func rexForecast(r quota.Reading, q *quota.Window) string {
+func rexReset(r quota.Reading, q *quota.Window) (string, time.Time) {
+	reset := quota.LimitResetAt(q.Reset, r.At)
+	if reset.IsZero() {
+		return cmp.Or(plainLine(q.Reset), "Unknown"), reset
+	}
+	layout := "Jan 2 15:04"
+	if reset.Local().Format("2006-01-02") == r.At.Local().Format("2006-01-02") {
+		layout = "15:04"
+	}
+	return reset.Local().Format(layout), reset
+}
+
+func rexForecast(r quota.Reading, q *quota.Window, reset time.Time) string {
 	if r.Stale {
 		return "Old reading"
 	}
@@ -71,12 +86,12 @@ func rexForecast(r quota.Reading, q *quota.Window) string {
 	if err != nil {
 		return "Pace unknown"
 	}
-	reset := quota.LimitResetAt(q.Reset, r.At)
 	if !reset.IsZero() && !until.Before(reset) {
 		return "Lasts to reset"
 	}
 	return "Until " + until.Local().Format("Jan 2 15:04")
 }
+
 func (u *rexUsage) draw(v *rexBlockView, w, h int) {
 	d := v.doc
 	count := strconv.Itoa(len(u.list)) + " plans"
@@ -102,7 +117,21 @@ func (u *rexUsage) draw(v *rexBlockView, w, h int) {
 		r := u.list[i].Current(now)
 		y := 4 + (i-start)*height
 		title, sub := v.row(1, y, w-2, height-1, i+1)
-		v.text(3, y, w-6, strings.TrimSpace(quota.Name(r.Harness)+"  "+plainLine(r.Model)), title)
+		barStyle, track := v.accent, v.line
+		if i+1 == d.Line {
+			barStyle = v.key
+			tab := v.frame.Buf.Tab
+			style := tab.StyleOf(v.line)
+			style.Bg = tab.StyleOf(v.panel).Bg
+			track = tab.Style(style)
+		}
+		nameWidth := w - 6
+		if w >= 72 {
+			nameWidth = w - 40
+			v.text(w-35, y, 13, "Resets", sub)
+			v.text(w-20, y, 18, "At this pace", sub)
+		}
+		v.text(3, y, nameWidth, strings.TrimSpace(quota.Name(r.Harness)+"  "+plainLine(r.Model)), title)
 		if r.Top() == nil {
 			v.text(3, y+2, w-6, "No current reading. Refresh.", sub)
 			continue
@@ -117,31 +146,36 @@ func (u *rexUsage) draw(v *rexBlockView, w, h int) {
 				period = "Week"
 			}
 			left := max(0, min(100, int(100-q.Used+0.5)))
-			bar := w - 55
+			bar := w - 56
 			if w < 72 {
-				bar = w - 20
+				bar = w - 21
 			}
 			filled := bar * left / 100
 			v.text(3, y, 5, period, sub)
-			v.text(9, y, filled, strings.Repeat("━", max(0, filled)), v.accent)
-			v.text(9+filled, y, bar-filled, strings.Repeat("━", max(0, bar-filled)), v.line)
+			v.text(9, y, filled, strings.Repeat("━", max(0, filled)), barStyle)
+			v.text(9+filled, y, bar-filled, strings.Repeat("━", max(0, bar-filled)), track)
 			v.text(10+bar, y, 9, strconv.Itoa(left)+"% left", title)
 			x := 21 + bar
 			if w < 72 {
 				x = 3
 				y++
 			}
-			reset := plainLine(q.Resets())
-			if reset == "" {
-				reset = "Unknown"
+			reset, at := rexReset(r, q)
+			gap, end := 15, w-2
+			if w < 72 && w >= 40 {
+				reset = "Reset " + reset
+				gap = 19
+				if w < 42 {
+					x, end = 2, w-1
+				}
 			}
-			v.text(x, y, 13, reset, sub)
-			v.text(x+15, y, w-x-17, rexForecast(r, q), sub)
+			v.text(x, y, gap-1, reset, sub)
+			v.text(x+gap, y, end-x-gap, rexForecast(r, q, at), sub)
 			y += 2
 		}
 	}
 	if !u.at.IsZero() && len(u.list) > 0 {
-		v.status(w, h, "Reset and forecast  ·  "+u.at.Format("15:04"))
+		v.status(w, h, cmp.Or(plainLine(d.Host), "Local")+"  ·  Updated "+u.at.Format("15:04"))
 	}
 	x := v.action(2, "r", "Refresh", "refresh")
 	if len(u.list) > v.page {

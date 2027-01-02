@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 
 	"github.com/Gaurav-Gosain/tuios/internal/dirwatch"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
@@ -20,6 +21,7 @@ type rexDocument struct {
 	Notes    []rexComment
 	Assigned map[string]rexAssignment
 	source   []byte
+	edits    atomic.Uint64
 	lines    []string
 	blocks   []rexSection
 	heads    []int
@@ -113,6 +115,7 @@ func (v *rexBlockView) watchDocument(d *rexDocument) {
 	}()
 	var prev os.FileInfo
 	for {
+		version := d.edits.Load()
 		info, statErr := os.Stat(d.File)
 		if statErr == nil && info.Mode().IsRegular() {
 			if prev == nil || !os.SameFile(prev, info) {
@@ -139,7 +142,7 @@ func (v *rexBlockView) watchDocument(d *rexDocument) {
 		case <-d.stop:
 			return
 		case v.feed <- func() {
-			if v.views[v.id] != v || d.problem == problem && d.source != nil && bytes.Equal(raw, d.source) {
+			if v.views[v.id] != v || version != d.edits.Load() || d.problem == problem && d.source != nil && bytes.Equal(raw, d.source) {
 				return
 			}
 			d.problem = problem

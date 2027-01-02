@@ -7,6 +7,7 @@ import (
 
 	"github.com/Gaurav-Gosain/tuios/internal/dirwatch"
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
+	"tuios.dev/cellstr"
 	"tuios.dev/ui/hit"
 )
 
@@ -147,6 +148,21 @@ func (v *rexBlockView) row(x, y, w, h, n int) (uint16, uint16) {
 		return v.key, v.muted
 	}
 	return v.bold, v.dim
+}
+
+func rexAlignedDelta(delta string, width int) string {
+	added, removed, ok := strings.Cut(delta, "  ")
+	if !ok {
+		return delta
+	}
+	return added + "  " + strings.Repeat(" ", max(0, width-len(removed))) + removed
+}
+
+func (v *rexBlockView) fileDelta(end, y int, added, removed, total int, style uint16) int {
+	delta := rexAlignedDelta(rexDelta(added, removed), len("−")+len(strconv.Itoa(total)))
+	width := cellstr.Width(delta)
+	v.text(end-width, y, width, delta, style)
+	return end - width
 }
 
 func rexDelta(added, removed int) string {
