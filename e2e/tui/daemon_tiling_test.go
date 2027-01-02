@@ -7,10 +7,12 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
 	"github.com/Gaurav-Gosain/tuitest"
+	"golang.org/x/term"
 )
 
 // TestDaemonCreatedWindowsTile drives the exact scenario the owner reported:
@@ -151,6 +153,25 @@ func parseWindows(jsonOut string) ([]winRect, bool) {
 	return rects, true
 }
 
+func ttySize(events [][]string, pid string) string {
+	for _, f := range events {
+		if f[0] != pid || len(f) < 6 {
+			continue
+		}
+		tty, err := os.OpenFile(f[5], os.O_RDWR|syscall.O_NOCTTY, 0)
+		if err != nil {
+			return err.Error()
+		}
+		defer func() { _ = tty.Close() }()
+		cols, rows, err := term.GetSize(int(tty.Fd()))
+		if err != nil {
+			return err.Error()
+		}
+		return fmt.Sprintf("%dx%d", rows, cols)
+	}
+	return "no log of the shell"
+}
+
 // TestNewPaneShellStartsAtItsSize opens panes into a tiled layout and checks
 // that each new pane's shell starts at the size its tile gives it and takes no
 // SIGWINCH while it starts (#1205). In a daemon session only shells that are
@@ -210,7 +231,7 @@ func TestNewPaneShellStartsAtItsSize(t *testing.T) {
 			base := t.TempDir()
 			writeConfig(t, base, fmt.Sprintf("[startup]\ntiled = true\nlayout = %q\n[workspaces]\nnew_window_when_empty = true\n[keybindings.global]\nscroll_focus_right = ['f6']\n", tc.layout))
 			logPath := filepath.Join(base, "size.log")
-			rc := "_log() { echo \"$$ $1 $(stty size) $EPOCHREALTIME\" >> " + logPath + "; }\n" +
+			rc := "_tty=$(tty)\n_log() { echo \"$$ $1 $(stty size) $EPOCHREALTIME $_tty\" >> " + logPath + "; }\n" +
 				"trap '_log WINCH' WINCH\n_log start\nPROMPT_COMMAND='_log precmd'\nsleep 0.1\nPS1='p$$ $ '\n"
 			if err := os.WriteFile(filepath.Join(xdgDir(base, "HOME"), ".bashrc"), []byte(rc), 0o600); err != nil {
 				t.Fatal(err)
@@ -274,24 +295,18 @@ func TestNewPaneShellStartsAtItsSize(t *testing.T) {
 					sendKeys(t, term, tuitest.F6)
 				}
 				var size string
-				err := term.WaitForDesc(pane+"'s frame holds the size its shell logged", func(s tuitest.Screen) bool {
+				err := term.WaitForDesc(pane+"'s frame holds the size of its terminal", func(s tuitest.Screen) bool {
 					cols, rows, ok := frameAround(s, "p"+pid+" $")
 					if !ok {
 						return false
 					}
-					last := ""
-					for _, f := range events() {
-						if f[0] == pid {
-							last = f[2] + "x" + f[3]
-						}
-					}
 					size = fmt.Sprintf("%dx%d", rows, cols)
-					return last == size
+					return ttySize(events(), pid) == size
 				}, uiTimeout)
 				if err != nil {
 					t.Fatalf("%s: %v\nlog:\n%s", pane, err, func() string {
 						data, _ := os.ReadFile(logPath)
-						return string(data)
+						return string(data) + "terminal: " + ttySize(events(), pid)
 					}())
 				}
 				return size
