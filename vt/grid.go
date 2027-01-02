@@ -29,6 +29,7 @@ type grid struct {
 	epoch      uint64
 	tab        cellTables
 	tabGen     uint32
+	renderHint int32
 	styleCap   int
 	clusterCap int
 	pens       *[penCacheLen]penCache
@@ -1284,17 +1285,188 @@ func (g *grid) releaseMirrors() {
 	g.readMu.Unlock()
 }
 
-type renderDiffEntry struct {
-	key  uint32
-	n    uint8
-	used bool
-	diff [48]byte
+var (
+	packedRGBOnce sync.Once
+	packedRGBTab  [256]uint32
+)
+
+func packedRGBTable() *[256]uint32 {
+	packedRGBOnce.Do(func() {
+		for i := range 256 {
+			r, g, b, _ := ansi.IndexedColor(i).RGBA()
+			packedRGBTab[i] = 1<<24 | (r>>8)<<16 | (g>>8)<<8 | (b >> 8)
+		}
+	})
+	return &packedRGBTab
+}
+
+func packedColorRGB(v uint32, rgb *[256]uint32) (uint32, bool) {
+	p := v >> colorTagBits
+	switch v & colorTagMask {
+	case colorNil:
+		return 0, true
+	case colorBasic:
+		if p < 16 {
+			return rgb[p], true
+		}
+	case colorIndexed:
+		if p < 256 {
+			return rgb[p], true
+		}
+	case colorTrue, colorRGB:
+		return 1<<24 | p, true
+	}
+	return 0, false
+}
+
+func packedColorEqual(a, b uint32, rgb *[256]uint32) (equal, ok bool) {
+	if a == b {
+		return true, true
+	}
+	if a == 0 || b == 0 {
+		return false, true
+	}
+	ra, oka := packedColorRGB(a, rgb)
+	rb, okb := packedColorRGB(b, rgb)
+	if !oka || !okb {
+		return false, false
+	}
+	return ra == rb, true
+}
+
+func appendPackedSingleColor(dst []byte, v uint32, reset string, table *[16 + 256]string, rgbPrefix string) ([]byte, bool) {
+	p := v >> colorTagBits
+	switch v & colorTagMask {
+	case colorNil:
+		return append(dst, reset...), true
+	case colorBasic:
+		if p < 16 {
+			return append(dst, table[p]...), true
+		}
+	case colorIndexed:
+		if p < 256 {
+			return append(dst, table[16+p]...), true
+		}
+	case colorTrue, colorRGB:
+		dst = append(dst, rgbPrefix...)
+		dst = appendU8Dec(dst, uint8(p>>16))
+		dst = append(dst, ';')
+		dst = appendU8Dec(dst, uint8(p>>8))
+		dst = append(dst, ';')
+		dst = appendU8Dec(dst, uint8(p))
+		return append(dst, 'm'), true
+	}
+	return dst, false
+}
+
+func appendPackedColorParam(dst []byte, v uint32, base, bright, ext int) ([]byte, bool) {
+	p := v >> colorTagBits
+	switch v & colorTagMask {
+	case colorBasic:
+		if p < 8 {
+			return appendU8Dec(dst, uint8(base+int(p))), true
+		}
+		if p < 16 {
+			return appendU8Dec(dst, uint8(bright+int(p)-8)), true
+		}
+	case colorIndexed:
+		if p < 256 {
+			dst = appendU8Dec(dst, uint8(ext))
+			dst = append(dst, ';', '5', ';')
+			return appendU8Dec(dst, uint8(p)), true
+		}
+	case colorTrue, colorRGB:
+		dst = appendU8Dec(dst, uint8(ext))
+		dst = append(dst, ';', '2', ';')
+		dst = appendU8Dec(dst, uint8(p>>16))
+		dst = append(dst, ';')
+		dst = appendU8Dec(dst, uint8(p>>8))
+		dst = append(dst, ';')
+		return appendU8Dec(dst, uint8(p)), true
+	}
+	return dst, false
+}
+
+func appendPackedFastDiff(dst []byte, from, to packedStyle, fromZero bool, fgTab, bgTab *[16 + 256]string, rgb *[256]uint32) ([]byte, bool) {
+	if to == (packedStyle{}) {
+		if fromZero {
+			return dst, true
+		}
+		return append(dst, ansi.ResetStyle...), true
+	}
+	if fromZero {
+		if to.ul == 0 && to.attrs == 0 && to.underline == 0 {
+			switch {
+			case to.bg == 0 && to.fg != 0:
+				return appendPackedSingleColor(dst, to.fg, "\x1b[39m", fgTab, "\x1b[38;2;")
+			case to.fg == 0 && to.bg != 0:
+				return appendPackedSingleColor(dst, to.bg, "\x1b[49m", bgTab, "\x1b[48;2;")
+			case to.fg != 0 && to.bg != 0:
+				mark := len(dst)
+				dst = append(dst, "\x1b["...)
+				var ok bool
+				if dst, ok = appendPackedColorParam(dst, to.fg, 30, 90, 38); !ok {
+					return dst[:mark], false
+				}
+				dst = append(dst, ';')
+				if dst, ok = appendPackedColorParam(dst, to.bg, 40, 100, 48); !ok {
+					return dst[:mark], false
+				}
+				return append(dst, 'm'), true
+			}
+		}
+		return dst, false
+	}
+	if from.attrs != to.attrs || from.underline != to.underline {
+		return dst, false
+	}
+	ulSame, ok := packedColorEqual(from.ul, to.ul, rgb)
+	if !ok || !ulSame {
+		return dst, false
+	}
+	fgSame, ok := packedColorEqual(from.fg, to.fg, rgb)
+	if !ok {
+		return dst, false
+	}
+	bgSame, ok := packedColorEqual(from.bg, to.bg, rgb)
+	if !ok {
+		return dst, false
+	}
+	switch {
+	case fgSame && bgSame:
+		return dst, true
+	case bgSame:
+		return appendPackedSingleColor(dst, to.fg, "\x1b[39m", fgTab, "\x1b[38;2;")
+	case fgSame:
+		return appendPackedSingleColor(dst, to.bg, "\x1b[49m", bgTab, "\x1b[48;2;")
+	default:
+		mark := len(dst)
+		dst = append(dst, "\x1b["...)
+		if to.fg == 0 {
+			dst = append(dst, '3', '9')
+		} else if dst, ok = appendPackedColorParam(dst, to.fg, 30, 90, 38); !ok {
+			return dst[:mark], false
+		}
+		dst = append(dst, ';')
+		if to.bg == 0 {
+			dst = append(dst, '4', '9')
+		} else if dst, ok = appendPackedColorParam(dst, to.bg, 40, 100, 48); !ok {
+			return dst[:mark], false
+		}
+		return append(dst, 'm'), true
+	}
 }
 
 func (g *grid) Render() string {
 	h := len(g.rows)
-	out := make([]byte, 0, h*(g.width+128))
-	var diffCache [64]renderDiffEntry
+	baseCap := h * (g.width + 16)
+	capHint := max(baseCap, int(atomic.LoadInt32(&g.renderHint)))
+	out := make([]byte, 0, capHint)
+	var fgTab, bgTab *[16 + 256]string
+	var rgbTab *[256]uint32
+	if len(g.tab.styles) > 1 {
+		fgTab, bgTab, rgbTab = fgSGR(), bgSGR(), packedRGBTable()
+	}
 	for y := range h {
 		if y > 0 {
 			out = append(out, '\n')
@@ -1303,7 +1475,10 @@ func (g *grid) Render() string {
 			out = appendSpaces(out, g.width)
 			continue
 		}
-		out = g.renderRowCompact(out, y, &diffCache)
+		out = g.renderRowCompact(out, y, fgTab, bgTab, rgbTab)
+	}
+	if n := len(out); n > capHint || (n*2 < capHint && capHint > h*(g.width+128)) {
+		atomic.StoreInt32(&g.renderHint, int32(min(n, h*(g.width*24+128))))
 	}
 	if len(out) == 0 {
 		return ""
@@ -1311,13 +1486,17 @@ func (g *grid) Render() string {
 	return unsafe.String(unsafe.SliceData(out), len(out))
 }
 
-func (g *grid) renderRowCompact(out []byte, y int, diffCache *[64]renderDiffEntry) []byte {
+func (g *grid) renderRowCompact(out []byte, y int, fgTab, bgTab *[16 + 256]string, rgbTab *[256]uint32) []byte {
 	cells := g.rows[y].cells
 	ext := min(g.ext[y], len(cells))
+	styles := g.tab.styles
 	var pen uv.Style
 	var link uv.Link
+	var penPacked packedStyle
 	penID := uint16(0)
 	penZero := true
+	penExtra := false
+	penValid := true
 	blanks := 0
 	prevSafe := true
 	prevStr := ""
@@ -1333,13 +1512,17 @@ func (g *grid) renderRowCompact(out []byte, y int, diffCache *[64]renderDiffEntr
 			if !penZero {
 				out = append(out, ansi.ResetStyle...)
 				pen = uv.Style{}
+				penPacked = packedStyle{}
 				penZero = true
+				penExtra = false
 				penID = 0
+				penValid = true
 			}
 			if link.URL != "" {
 				out = append(out, ansi.ResetHyperlink()...)
 				link = uv.Link{}
 				penID = 0
+				penValid = true
 			}
 			blanks++
 			prevSafe = true
@@ -1382,13 +1565,17 @@ func (g *grid) renderRowCompact(out []byte, y int, diffCache *[64]renderDiffEntr
 				if !penZero {
 					out = append(out, ansi.ResetStyle...)
 					pen = uv.Style{}
+					penPacked = packedStyle{}
 					penZero = true
+					penExtra = false
 					penID = 0
+					penValid = true
 				}
 				if link.URL != "" {
 					out = append(out, ansi.ResetHyperlink()...)
 					link = uv.Link{}
 					penID = 0
+					penValid = true
 				}
 				blanks++
 				prevSafe = true
@@ -1448,36 +1635,40 @@ func (g *grid) renderRowCompact(out []byte, y int, diffCache *[64]renderDiffEntr
 				if !penZero {
 					out = append(out, ansi.ResetStyle...)
 					pen = uv.Style{}
+					penPacked = packedStyle{}
 					penZero = true
+					penExtra = false
 				}
 				if link.URL != "" {
 					out = append(out, ansi.ResetHyperlink()...)
 					link = uv.Link{}
 				}
 				penID = 0
+				penValid = true
 			} else {
+				cs := styles[c.style]
+				if cs.extra == 0 && cs.link == 0 && !penExtra && link.URL == "" {
+					if next, ok := appendPackedFastDiff(out, penPacked, cs.packed, penZero, fgTab, bgTab, rgbTab); ok {
+						out = next
+						penPacked = cs.packed
+						penZero = cs.packed == (packedStyle{})
+						penID = c.style
+						penValid = false
+						goto writeCell
+					}
+				}
+				if !penValid {
+					pen, link = g.tab.decodeStyle(penID)
+					penValid = true
+				}
 				st, slink := g.tab.decodeStyle(c.style)
 				if st.IsZero() && !penZero {
 					out = append(out, ansi.ResetStyle...)
 					pen = uv.Style{}
 					penZero = true
-					penID = 0
 				}
 				if !penStyleEqual(&st, &pen) {
-					key := uint32(penID)<<16 | uint32(c.style)
-					slot := &diffCache[(key*2654435761)>>26]
-					if slot.used && slot.key == key {
-						out = append(out, slot.diff[:slot.n]...)
-					} else {
-						before := len(out)
-						out = appendPenDiff(out, &pen, &st)
-						if n := len(out) - before; n <= len(slot.diff) {
-							slot.key = key
-							slot.n = uint8(n)
-							slot.used = true
-							copy(slot.diff[:n], out[before:])
-						}
-					}
+					out = appendPenDiff(out, &pen, &st)
 					pen = st
 					penZero = pen.IsZero()
 				}
@@ -1490,8 +1681,11 @@ func (g *grid) renderRowCompact(out []byte, y int, diffCache *[64]renderDiffEntr
 					link = slink
 				}
 				penID = c.style
+				penPacked = cs.packed
+				penExtra = cs.extra != 0
 			}
 		}
+	writeCell:
 
 		switch {
 		case c.flags&cellNoText != 0:

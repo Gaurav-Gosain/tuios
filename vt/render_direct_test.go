@@ -1,6 +1,8 @@
 package vt
 
 import (
+	"image/color"
+	"math/rand"
 	"strings"
 	"testing"
 
@@ -101,5 +103,85 @@ func renderRowBreakingClusters(b *strings.Builder, line uv.Line) {
 	}
 	if !pen.IsZero() {
 		b.WriteString(ansi.ResetStyle)
+	}
+}
+
+func TestPackedFastDiffMatchesReference(t *testing.T) {
+	rgb := packedRGBTable()
+	colors := []color.Color{
+		nil,
+		ansi.BasicColor(0), ansi.BasicColor(1), ansi.BasicColor(7), ansi.BasicColor(15),
+		ansi.IndexedColor(0), ansi.IndexedColor(1), ansi.IndexedColor(7), ansi.IndexedColor(15),
+		ansi.IndexedColor(16), ansi.IndexedColor(52), ansi.IndexedColor(208), ansi.IndexedColor(231), ansi.IndexedColor(255),
+		ansi.RGBColor{R: 0, G: 0, B: 0},
+		ansi.RGBColor{R: 255, G: 255, B: 255},
+		ansi.RGBColor{R: 12, G: 34, B: 56},
+		color.RGBA{R: 12, G: 34, B: 56, A: 0xff},
+	}
+	for i, ca := range colors {
+		pa, oka := packFixedColor(ca)
+		if !oka {
+			t.Fatalf("color %d failed to pack", i)
+		}
+		for j, cb := range colors {
+			pb, okb := packFixedColor(cb)
+			if !okb {
+				t.Fatalf("color %d failed to pack", j)
+			}
+			got, ok := packedColorEqual(pa, pb, rgb)
+			if !ok {
+				t.Fatalf("packedColorEqual(%d, %d) returned ok=false", i, j)
+			}
+			if want := penColorEqual(ca, cb); got != want {
+				t.Fatalf("packedColorEqual(%T(%v), %T(%v)) = %v, want %v", ca, ca, cb, cb, got, want)
+			}
+		}
+	}
+
+	rng := rand.New(rand.NewSource(99))
+	g := newGrid(64, 16)
+	glyphs := []string{"a", "Z", "█", "▓", " ", "界"}
+	for y := range 16 {
+		for x := range 64 {
+			var st uv.Style
+			if rng.Intn(5) != 0 {
+				st.Fg = colors[rng.Intn(len(colors))]
+			}
+			if rng.Intn(3) == 0 {
+				st.Bg = colors[rng.Intn(len(colors))]
+			}
+			if rng.Intn(8) == 0 {
+				st.Attrs = uint8(rng.Intn(4))
+			}
+			var lk uv.Link
+			if rng.Intn(20) == 0 {
+				lk = uv.Link{URL: "https://example.com"}
+			}
+			ch := glyphs[rng.Intn(len(glyphs))]
+			w := 1
+			if ch == "界" {
+				if x+1 >= 64 {
+					ch = "a"
+				} else {
+					w = 2
+				}
+			}
+			g.SetCell(x, y, &uv.Cell{Content: ch, Width: w, Style: st, Link: lk})
+			if w == 2 {
+				x++
+			}
+		}
+	}
+	var ref strings.Builder
+	for y := range g.rows {
+		if y > 0 {
+			ref.WriteByte('\n')
+		}
+		renderRowBreakingClusters(&ref, g.readLine(y, g.width))
+	}
+	for pass := range 2 {
+		if got := g.Render(); got != ref.String() {
+			t.Fatalf("pass %d: Render mismatch:\ngot:  %q\nwant: %q", pass, got, ref.String())
+		}
 	}
 }
