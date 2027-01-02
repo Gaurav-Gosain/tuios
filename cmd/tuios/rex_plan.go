@@ -343,11 +343,11 @@ func (c *rexComment) deliver(block string, opts rexFileOptions, q *rexQuestion) 
 		}
 		n.ID = added.ID
 		raw, err = client.Call("send-review", map[string]any{"session": opts.Session, "window": opts.Window, "ids": []string{n.ID}})
-		var res struct{ Queued bool }
+		var res struct{ Delivering bool }
 		if err != nil || jsonx.Unmarshal(raw, &res) != nil {
 			return false
 		}
-		c.Queued = res.Queued
+		c.Queued = !res.Delivering
 	} else {
 		text := review.Compose(review.Message{From: "Rex", SenderBy: review.ByShell, Notes: []review.Note{*n}}) + "\n" + ack
 		if !q.sendText(text) {

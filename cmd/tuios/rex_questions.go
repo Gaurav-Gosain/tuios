@@ -395,7 +395,23 @@ func rexPanes() []*rexQuestion {
 	if raw, err := c.Call("list-agents", map[string]any{"all_sessions": true}); err == nil {
 		_ = jsonx.Unmarshal(raw, &agents)
 	}
+	asks := map[string][]session.AttentionItem{}
 	for _, it := range list.Items {
+		if it.Host != "" && it.Kind == "ask" && it.RequestID == "" && !it.Stale {
+			if _, read := asks[it.Host]; !read {
+				var direct struct{ Items []session.AttentionItem }
+				(rexFileOptions{Host: it.Host}).call("list-attention", map[string]any{"kinds": []string{"ask"}, "host": "local"}, &direct)
+				asks[it.Host] = direct.Items
+			}
+			for _, q := range asks[it.Host] {
+				if q.Host == "" && it.ID == it.Host+":"+q.ID && q.Session == it.Session && q.Summary == it.Summary && q.Since == it.Since && slices.Equal(it.Options, q.Options) {
+					q.Host = it.Host
+					q.ID = it.ID
+					it = q
+					break
+				}
+			}
+		}
 		if it.Upgrade != nil || it.Plugin != nil || it.Access != nil || it.Secret != nil {
 			continue
 		}
