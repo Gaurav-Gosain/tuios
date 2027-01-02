@@ -51,7 +51,7 @@ var handoffFields = []struct {
 			onRemotePane hostShown taskAuto taskOutcome exitWork`,
 		"belongs to a client, which attaches again": `exclusiveSeq optionsWaiting reportsHeld reportHeld tuiClients viewers pushSeen refusedOrigin
 			focusMovedVersion clientFocusMoved askedFocusMoved tabListed treeOps zoomOpAt stackOpAt focusIntent
-			focusNeutral focusAskedBy movingWindow reserve layoutGen sizePolicy sizedBy kittyGraphics sixelGraphics
+			focusNeutral focusAskedBy movingWindow reserve layoutGen rectGen sizePolicy sizedBy kittyGraphics sixelGraphics
 			graphicsKnown linkedViewer kittyAnimation sixelAdvertised kittyAdvertised broadcastFP broadcastFPSet
 			deliveredSeq changeSeq snapSeq paneWaits signalHold`,
 		"counts or paces the saves of this process": `savedVersion saveFailed noSync syncOwed again history discardHistory transientSave mustSave didSave

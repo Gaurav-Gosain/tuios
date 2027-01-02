@@ -1582,7 +1582,7 @@ type Session struct {
 	height     int
 	reserve    LayoutReserve
 	layoutGen  uint64
-	rectGen    uint64 // First generation with the current size and reserve.
+	rectGen    uint64
 	sizePolicy string
 	sizedBy    SizeOwner
 	sizeMu     sync.RWMutex
