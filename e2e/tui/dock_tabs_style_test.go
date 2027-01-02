@@ -133,7 +133,7 @@ activity_marker = "#"
 
 	twoWorkspaces(t, term)
 	if err := term.WaitFor(func(s tuitest.Screen) bool {
-		return strings.Contains(dockRow(s), " 1~A  |  2~2 ")
+		return strings.Contains(dockRow(s), " 1~A  |  2~2")
 	}, uiTimeout); err != nil {
 		t.Fatalf("the strip never joined the tabs with the separator: %v\n%s", err, term.Snapshot())
 	}

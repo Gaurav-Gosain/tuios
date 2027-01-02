@@ -106,7 +106,7 @@ func TestStreamPaneBatchesABurst(t *testing.T) {
 			}
 		}
 	}
-	if err := stream.Input([]byte("PS1='ready> '\n")); err != nil {
+	if err := stream.Input([]byte("bind 'set enable-bracketed-paste off' 2>/dev/null; PS1='ready> '\n")); err != nil {
 		t.Fatalf("type: %v", err)
 	}
 	until("ready> ", 10*time.Second)
