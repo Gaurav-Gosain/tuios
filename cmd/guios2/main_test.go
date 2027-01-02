@@ -9,6 +9,7 @@ import (
 	"github.com/Gaurav-Gosain/mygo/v2/plugins/terminal"
 	"github.com/Gaurav-Gosain/mygo/v2/ui"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/prefs"
+	"github.com/Gaurav-Gosain/tuios/cmd/guios2/slot"
 	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/guios/settings"
 	"github.com/Gaurav-Gosain/tuios/internal/testutil"
@@ -54,4 +55,21 @@ func testPrefs() *prefs.Prefs {
 		TuiosTheme: ui.NewSignal([2]string{"", ""}),
 		Dock:       ui.NewSignalFunc(config.DockConfig{}, func(a, b config.DockConfig) bool { return false }),
 	}
+}
+
+func newCommandTestApp(t *testing.T, localName string) *app {
+	t.Helper()
+	a := newApp(appOptions{
+		Prefs:     testPrefs(),
+		Config:    config.DefaultConfig(),
+		LocalName: localName,
+		Quit:      func() {},
+	})
+	t.Cleanup(func() {
+		a.Detach()
+		slot.Register(slot.Terminal, nil)
+		slot.Register(slot.Browser, nil)
+		slot.Register(slot.TML, nil)
+	})
+	return a
 }

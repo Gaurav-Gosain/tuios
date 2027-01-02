@@ -7,14 +7,12 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/actions"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/palette"
 	"github.com/Gaurav-Gosain/tuios/internal/commands"
-	"github.com/Gaurav-Gosain/tuios/internal/config"
 )
 
 // Each command of the terminal's palette runs in guios or stands in
 // actions.Left, which keeps it out of the palette.
 func TestEveryTerminalCommandRunsOrIsLeft(t *testing.T) {
-	a := newApp(appOptions{Prefs: testPrefs(), Config: config.DefaultConfig(), LocalName: "This Mac", Quit: func() {}})
-	t.Cleanup(a.Detach)
+	a := newCommandTestApp(t, "This Mac")
 	for _, e := range actions.Catalog() {
 		if e.Desktop {
 			continue
@@ -37,8 +35,7 @@ func TestEveryTerminalCommandRunsOrIsLeft(t *testing.T) {
 
 // The same words give the same first command in the terminal and in guios.
 func TestPaletteFirstResultMatchesTheTerminal(t *testing.T) {
-	a := newApp(appOptions{Prefs: testPrefs(), Config: config.DefaultConfig(), LocalName: "This Mac", Quit: func() {}})
-	t.Cleanup(a.Detach)
+	a := newCommandTestApp(t, "This Mac")
 	facts := commands.Facts{Agents: true, Local: true, LocalDaemon: true, Multifocus: true}
 	a.ch.palette.Facts = func() commands.Facts { return facts }
 	var names, also, groups []string

@@ -16,7 +16,6 @@ import (
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/actions"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/agents"
 	"github.com/Gaurav-Gosain/tuios/cmd/guios2/desktop"
-	"github.com/Gaurav-Gosain/tuios/internal/config"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 )
 
@@ -398,13 +397,7 @@ func TestStage5Scrollback5000Rows40HitsAndNavigatorPreview(t *testing.T) {
 }
 
 func TestStage5DesktopMenuItemsAllWired(t *testing.T) {
-	a := newApp(appOptions{
-		Prefs:     testPrefs(),
-		Config:    config.DefaultConfig(),
-		LocalName: "This Mac",
-		Quit:      func() {},
-	})
-	t.Cleanup(a.Detach)
+	a := newCommandTestApp(t, "This Mac")
 
 	menu := desktop.BuildMenu(a.ch.reg)
 	menu.Walk(func(sec string, it desktop.MenuItem) {

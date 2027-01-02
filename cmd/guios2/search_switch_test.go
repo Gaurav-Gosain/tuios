@@ -2,13 +2,10 @@ package main
 
 import (
 	"testing"
-
-	"github.com/Gaurav-Gosain/tuios/internal/config"
 )
 
 func TestSearchThenAgents(t *testing.T) {
-	a := newApp(appOptions{Prefs: testPrefs(), Config: config.DefaultConfig(), LocalName: "Studio", Quit: func() {}})
-	defer a.Detach()
+	a := newCommandTestApp(t, "Studio")
 	a.ch.palette.ShowWith("Worker")
 	a.openMode("agents")
 	if a.ch.palette.Open.Peek() || !a.ag.Open.Peek() {
