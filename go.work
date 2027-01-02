@@ -58,8 +58,8 @@ replace tuios.dev/ui v0.0.0-20270102104306-ccf4faf2e207 => ./ui
 
 replace tuios.dev/ui/chart v0.0.0-20270102110410-8d766a31775a => ./ui/chart
 
-replace tuios.dev/vt v0.3.4-0.20270102121706-4b8b0e9a3498 => ./vt
-
 replace tuios.dev/loom v0.2.3-0.20270102131323-431ca630ab4a => ./loom
 
 replace tuios.dev/ui/cli v0.0.0-20270102134836-d39e4162539d => ./ui/cli
+
+replace tuios.dev/vt v0.3.4-0.20270102154041-435e3bc9280f => ./vt
