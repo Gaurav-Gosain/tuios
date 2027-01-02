@@ -247,7 +247,8 @@ func clustersJoin(a, b string) bool {
 }
 
 func neverJoins(r rune) bool {
-	return r >= 0x20 && r <= 0x2FF ||
+	return fastStandaloneWidth(r) > 0 ||
+		r >= 0x20 && r <= 0x2FF ||
 		r >= 0x2100 && r <= 0x2BFF ||
 		r >= 0x3041 && r <= 0x3096 ||
 		r >= 0x30A1 && r <= 0x30FA ||
