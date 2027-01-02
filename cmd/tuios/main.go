@@ -74,6 +74,13 @@ func main() {
 	}
 
 	daemonclient.HostCallGuard = refuseAgentCallHere
+	if len(os.Args) == 2 && os.Args[1] == "rex-blocks" {
+		if err := runRexBlocks(); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 
 	deferLongRun = true
 	pendingLongRun = nil

@@ -36,6 +36,38 @@ tuios integration status rex      # the files, whether Rex loaded them, what tui
 tuios integration uninstall rex   # removes the marked line and tuios.lua, then reloads
 ```
 
+## Open Inbox in a Rex block
+
+Rex Server 1.1.0-preview.5 supports the tuios Inbox block. After you install the
+integration, open the block in a Rex session.
+
+```sh
+rex block new dev.tuios.inbox
+```
+
+Inbox shows questions from programs that report a blocked status to this Rex
+server. You can use it without a tuios session. If a tuios daemon runs, Inbox
+also reads its questions, including questions from linked hosts.
+
+| Action | Key | Mouse |
+| --- | --- | --- |
+| Select a question | Up or Down, or `k` or `j` | Click a row or turn the wheel. |
+| Select an answer | Left or Right, or Shift+Tab or Tab | Click an arrow in the footer. |
+| Scroll through a long question | Page Up or Page Down | Click PgUp or PgDn. |
+| Review an answer | Enter | Click the answer. |
+| Refresh or reconnect | `r` | Click Refresh. |
+
+Confirm the answer in the Rex app. Cancel to send nothing. If Inbox cannot
+identify a safe answer, open the original pane. For example, sign in there.
+
+To answer a tuios question, use a paired Rex app. The daemon must also
+allow the plugin to answer from a shell. A linked host must allow replies.
+Inbox does not change these permissions. If you start the daemon after you
+open Inbox, press `r`.
+
+To disable the block, set `blocks = false` in `require("tuios").setup{}`.
+Reload the Rex config.
+
 ## The actions
 
 The actions are tuios's own: every row of the tuios command palette that
@@ -1070,8 +1102,9 @@ reports from Rex:
   pane shows in the Inbox and in the agents view like any other agent.
 - Answer the agent in that pane. The text goes to the program in the block.
 
-A block that no pane shows is not in the Inbox. Click its row to open it,
-and the Inbox lists it.
+The Inbox inside tuios lists a block only when a pane shows it. Click the
+block's row to open it. The [Inbox block in Rex](#open-inbox-in-a-rex-block)
+also lists questions from blocks that have no tuios pane.
 
 ### Minimized blocks
 

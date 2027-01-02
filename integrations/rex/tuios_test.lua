@@ -314,7 +314,11 @@ clients = {
 }
 
 -- The actions come from tuios actions --json.
+local plugin
+rex.plugin = setmetatable({}, { __call = function(_, spec) plugin = spec end })
 tuios.setup{ bin = "/opt/bin/tuios", keys = { tuios_prefix_inbox = "cmd+shift+a", tuios_mail = "cmd+shift+m" } }
+check(plugin and plugin.name == "tuios", "setup registers the plugin")
+argv_is(plugin.command, { "/opt/bin/tuios", "rex-blocks" }, "the plugin runs the configured tuios")
 argv_is(execs[1], { "/opt/bin/tuios", "actions", "--json" }, "setup asks tuios for its actions")
 argv_is(order, { "tuios_new_window", "tuios_prefix_inbox", "tuios_prefix_mail", "tuios_prefix_next_attention", "tuios_goto_picker",
   "tuios_prefix_selection", "tuios_start_agent", "tuios_switch_session", "tuios_open_pane", "tuios_mirror_session", "tuios_answer", "tuios_inbox", "tuios_next", "tuios_mail", "tuios_task", "tuios_checkpoint", "tuios_review", "tuios_rail", "tuios_rail_view", "tuios_paste_buffer", "tuios_theme", "tuios_key", "tuios_check", "tuios_host_open", "tuios_fan", "tuios_layout_load", "tuios_pip", "tuios_cp" }, "one action per entry, in its order, once, without new_agent or a bad name")
@@ -329,7 +333,10 @@ check(tuios.title_case("Open the tuios menu: the tuios keys") == "Open the tuios
 -- A new entry shows with no Lua change.
 list_tbl.actions[#list_tbl.actions + 1] = row("layout_scrolling", "Layout: scrolling", "Layout")
 reset_rex()
-tuios.setup{ bin = "/opt/bin/tuios" }
+plugin = nil
+tuios.setup{ bin = "/opt/bin/tuios", blocks = false }
+check(plugin == nil, "blocks = false skips the plugin")
+rex.plugin = nil
 check(actions.tuios_layout_scrolling ~= nil and actions.tuios_layout_scrolling.title == "tuios: Layout: Scrolling", "a new tuios action shows in Rex")
 
 -- The session of the focused block's client.

@@ -91,6 +91,10 @@ func (c *Control) Foreground(b Block, wait time.Duration) (string, error) {
 // StatusRecord is one Program Status (OSC 7501) record of a terminal block.
 // Title and Msg are the decoded texts.
 type StatusRecord struct {
+	Owner struct {
+		PID  int
+		Name string
+	} `json:"owner"`
 	ID        string    `json:"id,omitempty"`
 	State     string    `json:"state"`
 	Kind      string    `json:"kind,omitempty"`

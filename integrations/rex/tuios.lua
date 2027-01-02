@@ -15,7 +15,7 @@ local M = {}
 
 -- M.version is the version of this file. tuios integration status compares it
 -- with the one the installed tuios ships.
-M.version = 16
+M.version = 17
 
 -- The Rex block kind that runs a terminal.
 local TERMINAL = "com.superlogical.terminal"
@@ -4199,6 +4199,9 @@ function M.setup(o)
   end
   loaded = {}
   local list, why = M.list()
+  if rex.plugin ~= nil and list ~= nil and opts.blocks ~= false then
+    rex.plugin{ name = "tuios", command = { M.program(), "rex-blocks" } }
+  end
   if list == nil then
     loaded.note = why
   else
