@@ -425,7 +425,7 @@ func tryHistorySample(t *testing.T, w *terminal.Window) (sbLen int, oldest, newe
 	hrNew := w.ReadHistory(sbLen-1, sbLen)
 	w.RUnlockIO()
 	if sbLen < 5000 {
-		t.Fatalf("pane %s scrollback len = %d, want >= 5000", w.ID, sbLen)
+		return sbLen, "", "", fmt.Errorf("%w: %d lines, want >= 5000", terminal.ErrHistoryGone, sbLen)
 	}
 	readOne := func(hr *terminal.HistoryRead, idx int) (string, error) {
 		if hr == nil {
