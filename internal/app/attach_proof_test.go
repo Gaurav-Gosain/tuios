@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -405,6 +406,19 @@ func readRemoteRowText(w *terminal.Window, row int) (string, bool) {
 
 func readFullHistorySample(t *testing.T, w *terminal.Window) (sbLen int, oldest, newest string) {
 	t.Helper()
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		var err error
+		if sbLen, oldest, newest, err = tryHistorySample(t, w); err == nil {
+			return sbLen, oldest, newest
+		}
+		if !errors.Is(err, terminal.ErrHistoryGone) || time.Now().After(deadline) {
+			t.Fatalf("pane %s ReadHistory failed: %v", w.ID, err)
+		}
+	}
+}
+
+func tryHistorySample(t *testing.T, w *terminal.Window) (sbLen int, oldest, newest string, err error) {
+	t.Helper()
 	w.RLockIO()
 	sbLen = w.ScrollbackLen()
 	hrOld := w.ReadHistory(0, 1)
@@ -413,27 +427,28 @@ func readFullHistorySample(t *testing.T, w *terminal.Window) (sbLen int, oldest,
 	if sbLen < 5000 {
 		t.Fatalf("pane %s scrollback len = %d, want >= 5000", w.ID, sbLen)
 	}
-	readOne := func(hr *terminal.HistoryRead, idx int) string {
+	readOne := func(hr *terminal.HistoryRead, idx int) (string, error) {
 		if hr == nil {
 			txt, ok := readRemoteRowText(w, idx)
 			if !ok {
 				t.Fatalf("pane %s local row %d missing", w.ID, idx)
 			}
-			return txt
+			return txt, nil
 		}
 		var out string
-		if err := hr.Rows(context.Background(), func(_ int, line uv.Line, _, _ bool) {
+		err := hr.Rows(context.Background(), func(_ int, line uv.Line, _, _ bool) {
 			var sb strings.Builder
 			for _, c := range line {
 				sb.WriteString(c.Content)
 			}
 			out = strings.TrimSpace(sb.String())
-		}); err != nil {
-			t.Fatalf("pane %s ReadHistory(%d) failed: %v", w.ID, idx, err)
-		}
-		return out
+		})
+		return out, err
 	}
-	return sbLen, readOne(hrOld, 0), readOne(hrNew, sbLen-1)
+	if oldest, err = readOne(hrOld, 0); err == nil {
+		newest, err = readOne(hrNew, sbLen-1)
+	}
+	return sbLen, oldest, newest, err
 }
 
 func TestAttachHiddenPaneReadersNeverEmpty(t *testing.T) {
