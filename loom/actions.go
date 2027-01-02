@@ -1,6 +1,7 @@
 package loom
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -387,31 +388,61 @@ func nodeKey(n *tml.Node, ptr string) string {
 	return ptr
 }
 
+type sortKey struct {
+	num    float64
+	text   string
+	none   bool
+	number bool
+}
+
 func sortRows(rows []any, spec SortSpec) []any {
-	out := append([]any(nil), rows...)
-	fieldOf := func(r any) any {
-		if m, ok := r.(map[string]any); ok {
-			return m[spec.Field]
-		}
-		return nil
+	keys := make([]sortKey, len(rows))
+	order := make([]int32, len(rows))
+	numbers := true
+	field := func(i int) any {
+		m, _ := rows[i].(map[string]any)
+		return m[spec.Field]
 	}
-	sort.SliceStable(out, func(i, j int) bool {
-		a, b := fieldOf(out[i]), fieldOf(out[j])
-		if a == nil || b == nil {
-			return a != nil && b == nil
+	for i := range rows {
+		order[i] = int32(i)
+		switch x := field(i).(type) {
+		case nil:
+			keys[i].none = true
+		case float64:
+			keys[i].num, keys[i].number = x, true
+		default:
+			numbers = false
 		}
-		if as, ok := a.(string); ok {
-			a = strings.ToLower(as)
+	}
+	if !numbers {
+		for i := range rows {
+			v := field(i)
+			if str, ok := v.(string); ok {
+				v = strings.ToLower(str)
+			}
+			keys[i].text = tml.Stringify(v)
 		}
-		if bs, ok := b.(string); ok {
-			b = strings.ToLower(bs)
+	}
+	sort.SliceStable(order, func(i, j int) bool {
+		a, b := &keys[order[i]], &keys[order[j]]
+		if a.none || b.none {
+			return !a.none && b.none
 		}
-		c := compare(a, b)
+		c := 0
+		if a.number && b.number {
+			c = cmp.Compare(a.num, b.num)
+		} else {
+			c = strings.Compare(a.text, b.text)
+		}
 		if spec.Desc {
 			return c > 0
 		}
 		return c < 0
 	})
+	out := append([]any(nil), rows...)
+	for i, at := range order {
+		out[i] = rows[at]
+	}
 	return out
 }
 
@@ -447,19 +478,4 @@ func rowContains(v any, text string) bool {
 		return false
 	}
 	return strings.Contains(strings.ToLower(tml.Stringify(v)), text)
-}
-
-func compare(a, b any) int {
-	x, xok := a.(float64)
-	y, yok := b.(float64)
-	if xok && yok {
-		switch {
-		case x < y:
-			return -1
-		case x > y:
-			return 1
-		}
-		return 0
-	}
-	return strings.Compare(tml.Stringify(a), tml.Stringify(b))
 }
