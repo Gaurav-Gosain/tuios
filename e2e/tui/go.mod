@@ -23,7 +23,7 @@ require (
 	golang.org/x/term v0.49.0
 	tuios.dev/shot v0.2.2-0.20261231151855-2404a8fc3ab0
 	tuios.dev/trp v0.0.0-20270102091540-c077b5937bdd
-	tuios.dev/vt v0.3.4-0.20270102110325-4f311c397861
+	tuios.dev/vt v0.3.4-0.20270102121706-4b8b0e9a3498
 )
 
 require (
