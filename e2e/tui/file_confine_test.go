@@ -387,7 +387,7 @@ func TestALinkCopyStopsWhenItsFilesCapabilityGoes(t *testing.T) {
 		far.must("transfer-pause", map[string]any{"id": row.ID}, nil)
 		state := ""
 		for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
-			if state = farTransfer(t, dialFileVerbs(t, remote), row.ID, 0).State; state != "running" {
+			if state = farTransfer(t, dialFileVerbs(t, remote), row.ID, 0).State; state == "paused" {
 				break
 			}
 		}
