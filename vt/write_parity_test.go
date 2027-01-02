@@ -297,3 +297,34 @@ func TestWideCharacterAtTheEdgeWithoutAutowrap(t *testing.T) {
 		compare(t, 4+rng.Intn(5), parts)
 	}
 }
+
+// TestTextWithoutSpacesAfterASplitCharacter compares text that arrives in
+// pieces, cut inside characters, with the same text read rune by rune.
+func TestTextWithoutSpacesAfterASplitCharacter(t *testing.T) {
+	rng := rand.New(rand.NewSource(11))
+	tokens := []string{
+		"─", "│", "┌", "═", "日", "本", "語", "한", "é", "ж", "✓", "🔥", "👩", "💻", "🏽", "\u200d", "\ufe0f", "\u0301",
+		"🇯", "🇵", "क", "\u094d", "ष", "\u0600", "ก", "\u0e33", "ᄀ", "ᅡ", "☀", "a", "\x1b[1m", "\r\n", "\x1b[?7l", "\x1b[?7h", "\x1b(0q\x1b(B",
+	}
+	for range 30000 {
+		var b strings.Builder
+		for range 3 + rng.Intn(14) {
+			b.WriteString(tokens[rng.Intn(len(tokens))])
+		}
+		text, cols := b.String(), 4+rng.Intn(6)
+		got, want := NewEmulator(cols, 3), NewEmulator(cols, 3)
+		want.refMode = true
+		var cuts []int
+		for rest := []byte(text); len(rest) > 0; {
+			n := 1 + rng.Intn(len(rest))
+			_, _ = got.Write(rest[:n])
+			_, _ = want.Write(rest[:n])
+			cuts, rest = append(cuts, n), rest[n:]
+		}
+		assertEmulatorsIdentical(t, fmt.Sprintf("%q in pieces of %v", text, cuts), got, want)
+		_, _ = got.Close(), want.Close()
+		if t.Failed() {
+			return
+		}
+	}
+}

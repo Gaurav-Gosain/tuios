@@ -1727,6 +1727,9 @@ func (e *Emulator) Write(p []byte) (n int, err error) {
 						continue
 					}
 				} else if b >= 0xc2 && b <= 0xf4 {
+					if len(e.grapheme) > 0 && e.startsCluster(p[i:]) {
+						e.flushGrapheme()
+					}
 					if len(e.grapheme) == 0 {
 						if k := e.printUTF8Run(p[i:]); k > 0 {
 							e.lastState = parser.GroundState

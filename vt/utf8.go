@@ -610,6 +610,15 @@ func (e *Emulator) flushGrapheme() {
 	e.grapheme = e.grapheme[:0]
 }
 
+func (e *Emulator) startsCluster(p []byte) bool {
+	r, size := decodeFastUTF8(p)
+	if size == 0 || fastWidthAfterNoJoin(r) == 0 {
+		return false
+	}
+	last, _ := utf8.DecodeLastRune(e.grapheme)
+	return fastWidthAfterNoJoin(last) > 0
+}
+
 func (e *Emulator) renderGraphemeBuffer() {
 	buf := e.grapheme
 	var run clusterRun
