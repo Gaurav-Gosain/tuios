@@ -153,6 +153,7 @@ func FuzzPatch(f *testing.F) {
 	f.Add([]byte(`{"foo":["bar","baz"],"n":1}`), []byte(`[{"op":"add","path":"/foo/1","value":"qux"}]`))
 	f.Add([]byte(`{"a":{"b":1}}`), []byte(`[{"op":"move","from":"/a","path":"/c"},{"op":"test","path":"/c/b","value":1}]`))
 	f.Add([]byte(`{"a":[1,2,3]}`), []byte(`[{"op":"remove","path":"/a/0"},{"op":"copy","from":"/a","path":"/a/-"}]`))
+	f.Add([]byte(`{"a":1}`), []byte(`[{"op":"remove","path":""},{"op":"replace","path":"","value":{"b":[1]}},{"op":"move","from":"","path":""}]`))
 	f.Add([]byte(`{"~":1}`), []byte(`[{"op":"replace","path":"/~0","value":{"x":[]}}]`))
 	f.Fuzz(func(t *testing.T, state, patch []byte) {
 		var doc map[string]any
@@ -176,6 +177,9 @@ func FuzzPatch(f *testing.F) {
 		}
 		if s.Size() > DefaultLimits().StateBytes {
 			t.Fatalf("the state grew to %d bytes", s.Size())
+		}
+		if want := cappedSize(s.State(), DefaultLimits().StateBytes); s.Size() != want {
+			t.Fatalf("the size is %d, a count of the state gives %d", s.Size(), want)
 		}
 	})
 }

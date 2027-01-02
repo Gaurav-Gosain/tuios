@@ -85,13 +85,13 @@ func (s *Store) Get(pointer string) any {
 // JSON Pointers the patch changed.
 func (s *Store) Apply(ops []Op) ([]string, error) {
 	if s.root == nil {
-		s.root, s.lim = map[string]any{}, (*Limits)(nil).resolve()
+		s.root, s.size, s.lim = map[string]any{}, 1, (*Limits)(nil).resolve()
 	}
 	root := any(s.root)
 	if !s.patched {
 		root = deepCopy(s.root)
 	}
-	next, _, err := applyPatch(root, s.size, ops, s.lim)
+	next, size, err := applyPatch(root, s.size, ops, s.lim)
 	if err != nil {
 		return nil, err
 	}
@@ -99,7 +99,6 @@ func (s *Store) Apply(ops []Op) ([]string, error) {
 	if !ok {
 		return nil, &PatchError{0, CodeBadValue, "the state must stay a JSON object"}
 	}
-	size := cappedSize(m, s.lim.StateBytes)
 	if size > s.lim.StateBytes {
 		return nil, &PatchError{-1, CodeLimit, fmt.Sprintf("the state would pass %d bytes, the limit", s.lim.StateBytes)}
 	}

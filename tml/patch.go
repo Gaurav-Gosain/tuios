@@ -182,12 +182,28 @@ func overLimit(size int, lim Limits) error {
 	return nil
 }
 
-func entrySize(path []string, v any, limit int) int {
-	n := cappedSize(v, limit) + 1
-	if len(path) > 0 {
-		n += len(path[len(path)-1]) + 3
+func entrySize(doc any, path []string, v any, limit int) int {
+	n := cappedSize(v, limit)
+	switch {
+	case len(path) == 0:
+		return n
+	case isObjectMember(doc, path):
+		return n + 1 + len(path[len(path)-1]) + 3
 	}
-	return n
+	return n + 1
+}
+
+func sizeWith(doc any, size int, path []string, v any, limit int) int {
+	if len(path) == 0 {
+		return cappedSize(v, limit)
+	}
+	size += entrySize(doc, path, v, limit)
+	if isObjectMember(doc, path) {
+		if old, err := get(doc, path); err == nil {
+			size -= entrySize(doc, path, old, limit)
+		}
+	}
+	return size
 }
 
 func applyOp(doc any, size int, op Op, lim Limits) (any, int, error) {
@@ -201,19 +217,19 @@ func applyOp(doc any, size int, op Op, lim Limits) (any, int, error) {
 		if err != nil {
 			return nil, 0, err
 		}
-		old, getErr := get(doc, path)
-		switch {
-		case len(path) == 0:
-			size = cappedSize(v, lim.StateBytes)
-		case op.Op == "replace":
-			if getErr != nil {
-				return nil, 0, getErr
+		if op.Op == "replace" {
+			old, err := get(doc, path)
+			if err != nil {
+				return nil, 0, err
 			}
-			size += entrySize(path, v, lim.StateBytes) - entrySize(path, old, lim.StateBytes)
-		case getErr == nil && isObjectMember(doc, path):
-			size += entrySize(path, v, lim.StateBytes) - entrySize(path, old, lim.StateBytes)
-		default:
-			size += entrySize(path, v, lim.StateBytes)
+			if len(path) == 0 {
+				size = 0
+			} else {
+				size -= cappedSize(old, lim.StateBytes)
+			}
+			size += cappedSize(v, lim.StateBytes)
+		} else {
+			size = sizeWith(doc, size, path, v, lim.StateBytes)
 		}
 		if err := overLimit(size, lim); err != nil {
 			return nil, 0, err
@@ -233,7 +249,10 @@ func applyOp(doc any, size int, op Op, lim Limits) (any, int, error) {
 		if err != nil {
 			return nil, 0, err
 		}
-		return d, size - entrySize(path, v, lim.StateBytes), nil
+		if len(path) == 0 {
+			return d, cappedSize(d, lim.StateBytes), nil
+		}
+		return d, size - entrySize(d, path, v, lim.StateBytes), nil
 	case "move":
 		from, _ := splitPointer(op.From)
 		if isPrefix(from, path) && len(from) < len(path) {
@@ -243,6 +262,8 @@ func applyOp(doc any, size int, op Op, lim Limits) (any, int, error) {
 		if err != nil {
 			return nil, 0, err
 		}
+		size -= entrySize(d, from, v, lim.StateBytes)
+		size = sizeWith(d, size, path, v, lim.StateBytes)
 		d, err = add(d, path, v)
 		return d, size, err
 	case "copy":
@@ -251,7 +272,7 @@ func applyOp(doc any, size int, op Op, lim Limits) (any, int, error) {
 		if err != nil {
 			return nil, 0, err
 		}
-		size += entrySize(path, v, lim.StateBytes)
+		size = sizeWith(doc, size, path, v, lim.StateBytes)
 		if err := overLimit(size, lim); err != nil {
 			return nil, 0, err
 		}

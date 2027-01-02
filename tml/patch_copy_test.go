@@ -86,6 +86,8 @@ func TestApplyPatchMatchesTheFullCopy(t *testing.T) {
 			return fmt.Sprintf("result %s\nwant   %s", jsonOf(gotDoc), jsonOf(wantDoc)), nil, nil
 		case gotSize != wantSize:
 			return fmt.Sprintf("size %d, want %d (result %s)", gotSize, wantSize, jsonOf(gotDoc)), nil, nil
+		case gotSize != cappedSize(gotDoc, lim.StateBytes):
+			return fmt.Sprintf("size %d, a count of the result gives %d (result %s)", gotSize, cappedSize(gotDoc, lim.StateBytes), jsonOf(gotDoc)), nil, nil
 		}
 		return "", gotDoc, nil
 	}
@@ -458,5 +460,35 @@ func TestStoreSetBudget(t *testing.T) {
 	t.Logf("one set on a 200-row state: %.0f allocations", allocs)
 	if allocs > 80 {
 		t.Errorf("one set on a 200-row state made %.0f allocations; the budget is 80", allocs)
+	}
+}
+
+// TestZeroStoreSize checks the size of a store that NewStore did not make.
+func TestZeroStoreSize(t *testing.T) {
+	var s Store
+	if _, err := s.Set("a", "x"); err != nil {
+		t.Fatal(err)
+	}
+	if want := cappedSize(s.State(), 1<<20); s.Size() != want {
+		t.Errorf("size %d, want %d", s.Size(), want)
+	}
+}
+
+// BenchmarkPatchLargeState times one small change to a state with 1,600 rows.
+func BenchmarkPatchLargeState(b *testing.B) {
+	rows := make([]any, 1600)
+	for i := range rows {
+		rows[i] = map[string]any{"pkg": "pkg", "test": fmt.Sprintf("TestCase%04d", i), "ms": float64(i)}
+	}
+	s, err := NewStore(map[string]any{"passed": 1.0, "rows": rows}, nil)
+	if err != nil {
+		b.Fatal(err)
+	}
+	ops := []Op{{Op: "replace", Path: "/passed", Value: json.RawMessage("2")}}
+	b.ReportAllocs()
+	for b.Loop() {
+		if _, err := s.Apply(ops); err != nil {
+			b.Fatal(err)
+		}
 	}
 }
