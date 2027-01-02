@@ -234,6 +234,10 @@ type cockpitState struct {
 	sideRoom, focusShown         bool
 	layoutRefused                string
 	mp                           ckMap
+	rowsPrev                     []ckRow
+	groupBuf                     [][]ckRow
+	byKey                        map[string]int
+	rowKeys                      []string
 }
 
 type ckBack struct {
@@ -311,6 +315,46 @@ func (m *OS) cockpitList() []sidebarAgentEntry {
 	return m.inboxAgentsList()
 }
 
+func buildAgentRowKeys(dst []string, list []sidebarAgentEntry) []string {
+	n := len(list)
+	if cap(dst) < n {
+		dst = make([]string, n)
+	} else {
+		if len(dst) > n {
+			clear(dst[n:])
+		}
+		dst = dst[:n]
+	}
+	if n == 0 {
+		return dst
+	}
+	total := 0
+	for i := range list {
+		e := &list[i]
+		total += 4 + len(e.Host) + len(e.SessionID) + len(e.WindowID)
+	}
+	var b strings.Builder
+	b.Grow(total)
+	for i := range list {
+		e := &list[i]
+		b.WriteString("a:")
+		b.WriteString(e.Host)
+		b.WriteByte(0)
+		b.WriteString(e.SessionID)
+		b.WriteByte(0)
+		b.WriteString(e.WindowID)
+	}
+	slab := b.String()
+	off := 0
+	for i := range list {
+		e := &list[i]
+		end := off + 4 + len(e.Host) + len(e.SessionID) + len(e.WindowID)
+		dst[i] = slab[off:end]
+		off = end
+	}
+	return dst
+}
+
 func (m *OS) cockpitRows() []ckRow {
 	ck := &m.Inbox.ck
 	list := m.cockpitList()
@@ -326,15 +370,30 @@ func (m *OS) cockpitRows() []ckRow {
 		return ck.rows
 	}
 	ck.agents = list
-	m.ckSeeAgents(list)
-	ck.folders = ckActiveFolders(list)
+	ck.rowKeys = buildAgentRowKeys(ck.rowKeys, list)
+	m.ckSeeAgents(list, ck.rowKeys)
+	if ck.folders == nil {
+		ck.folders = make(map[string]int)
+	} else {
+		clear(ck.folders)
+	}
+	for i := range list {
+		e := &list[i]
+		if e.Cwd != "" && ckActive(e.State) {
+			ck.folders[ckFolderKey(e.Host, e.Cwd)]++
+		}
+	}
 	if sig := m.Inbox.agents.listAt.sig; ck.branches == nil || ck.branchesAt != sig {
 		ck.branches, ck.branchesAt = m.ckBranches(), sig
 	}
 	if m.Inbox.Select == "" && m.Inbox.agents.query == "" {
-		ck.machines = map[string]int{}
-		for _, e := range list {
-			ck.machines[e.Host]++
+		if ck.machines == nil {
+			ck.machines = make(map[string]int)
+		} else {
+			clear(ck.machines)
+		}
+		for i := range list {
+			ck.machines[list[i].Host]++
 		}
 	}
 	ck.ended = ck.ended[:0]
@@ -347,7 +406,12 @@ func (m *OS) cockpitRows() []ckRow {
 	case ck.board:
 		ck.rows = m.buildBoardRows(list)
 	default:
-		ck.rows = m.buildCockpitRows(list, now)
+		prev := ck.rowsPrev
+		built := m.buildCockpitRows(prev[:0], list, now)
+		if len(prev) > len(built) {
+			clear(prev[len(built):])
+		}
+		ck.rows, ck.rowsPrev = built, before
 	}
 	ck.rowsAt = key
 	if narrow := m.ckNarrowNow(); ck.narrow != narrow {
@@ -440,16 +504,6 @@ func ckFolderKey(host, cwd string) string { return host + "\x00" + cwd }
 
 func ckActive(state string) bool { return state == "working" || state == "needs_input" }
 
-func ckActiveFolders(list []sidebarAgentEntry) map[string]int {
-	out := map[string]int{}
-	for _, e := range list {
-		if e.Cwd != "" && ckActive(e.State) {
-			out[ckFolderKey(e.Host, e.Cwd)]++
-		}
-	}
-	return out
-}
-
 func (m *OS) ckSharesFolder(e sidebarAgentEntry) bool {
 	return e.Cwd != "" && ckActive(e.State) && m.Inbox.ck.folders[ckFolderKey(e.Host, e.Cwd)] > 1
 }
@@ -471,18 +525,42 @@ func ckItemAgentKey(it session.AttentionItem) string {
 	return it.Host + "\x00" + it.Session + "\x00" + it.Window
 }
 
-func (m *OS) buildCockpitRows(list []sidebarAgentEntry, now time.Time) []ckRow {
+//go:noinline
+func (m *OS) buildCockpitRows(dst []ckRow, list []sidebarAgentEntry, now time.Time) []ckRow {
 	ck := &m.Inbox.ck
 	st := &m.Inbox
-	var groups [ckGroups][]ckRow
-	byKey := make(map[string]int, len(list))
-	for i, e := range list {
-		byKey[agentKey(e)] = i
+	if len(ck.groupBuf) < ckGroups {
+		ck.groupBuf = make([][]ckRow, ckGroups)
 	}
-	used := make(map[int]bool)
-	for _, it := range st.life.Snoozed {
-		if i, ok := byKey[ckItemAgentKey(it)]; ok && it.Window != "" {
-			used[i] = true
+	groups := ck.groupBuf
+	for g := range groups {
+		groups[g] = groups[g][:0]
+	}
+	defer func() {
+		for g := range groups {
+			clear(groups[g])
+			groups[g] = groups[g][:0]
+		}
+	}()
+	rowKeys := ck.rowKeys
+	if len(rowKeys) != len(list) {
+		rowKeys = buildAgentRowKeys(rowKeys, list)
+		ck.rowKeys = rowKeys
+	}
+	if ck.byKey == nil {
+		ck.byKey = make(map[string]int, len(list))
+	} else {
+		clear(ck.byKey)
+	}
+	byKey := ck.byKey
+	for i := range list {
+		byKey[rowKeys[i][2:]] = i
+	}
+	used := make([]bool, len(list))
+	for i := range st.life.Snoozed {
+		it := &st.life.Snoozed[i]
+		if idx, ok := byKey[ckItemAgentKey(*it)]; ok && it.Window != "" {
+			used[idx] = true
 		}
 	}
 	searching := st.agents.query != "" || st.Select != ""
@@ -495,7 +573,7 @@ func (m *OS) buildCockpitRows(list []sidebarAgentEntry, now time.Time) []ckRow {
 			continue
 		}
 		it := *r.item
-		if it.Kind == session.AttentionFinished && judges[it.Host+"\x00"+it.Window] {
+		if it.Kind == session.AttentionFinished && len(judges) > 0 && judges[it.Host+"\x00"+it.Window] {
 			continue
 		}
 		g := ckNeeds
@@ -542,7 +620,7 @@ func (m *OS) buildCockpitRows(list []sidebarAgentEntry, now time.Time) []ckRow {
 		kind := ckRowItem
 		if idx >= 0 {
 			kind = ckRowAgent
-			g = m.ckHoldGroup(agentKey(list[idx]), g, now)
+			g = m.ckHoldGroup(rowKeys[idx][2:], g, now)
 		}
 		groups[g] = append(groups[g], ckRow{kind: kind, group: g, agent: idx, item: it, hasItem: true, key: "i:" + it.ID})
 	}
@@ -553,8 +631,9 @@ func (m *OS) buildCockpitRows(list []sidebarAgentEntry, now time.Time) []ckRow {
 		groups[ckNeeds] = groupEnded(groups[ckNeeds])
 	}
 	kindFilter := st.Filter != ""
-	for i, e := range list {
-		if used[i] || kindFilter || judges[e.Host+"\x00"+e.WindowID] {
+	for i := range list {
+		e := &list[i]
+		if used[i] || kindFilter || (len(judges) > 0 && judges[e.Host+"\x00"+e.WindowID]) {
 			continue
 		}
 		g := ckIdle
@@ -575,17 +654,25 @@ func (m *OS) buildCockpitRows(list []sidebarAgentEntry, now time.Time) []ckRow {
 		if e.Settled && g != ckNeeds {
 			g = ckSettled
 		}
-		if g != ckNeeds && m.ckArtifactNew(e, true) {
+		if g != ckNeeds && m.ckArtifactNew(*e, true) {
 			g = ckNeeds
 		}
-		g = m.ckHoldGroup(agentKey(e), g, now)
-		groups[g] = append(groups[g], ckRow{kind: ckRowAgent, group: g, agent: i, key: "a:" + agentKey(e)})
+		g = m.ckHoldGroup(rowKeys[i][2:], g, now)
+		groups[g] = append(groups[g], ckRow{kind: ckRowAgent, group: g, agent: i, key: rowKeys[i]})
 	}
 
-	var rows []ckRow
+	childWait := m.childrenWaitingCounts()
+	totalCap := ckGroups * 3
+	for g := range groups {
+		totalCap += len(groups[g])
+	}
+	rows := dst[:0]
+	if cap(rows) < totalCap {
+		rows = make([]ckRow, 0, totalCap)
+	}
 	ck.tall = 0
 	itemsOnly := ck.needsOnly || kindFilter
-	full := func(g int, r ckRow) int {
+	full := func(g int, r *ckRow) int {
 		if r.kind == ckRowFan {
 			if m.ckWorktreeOf(list[r.agent]).prompt != "" {
 				return 2
@@ -596,29 +683,34 @@ func (m *OS) buildCockpitRows(list []sidebarAgentEntry, now time.Time) []ckRow {
 		if r.agent >= 0 {
 			e = list[r.agent]
 		}
-		chainWaits := r.agent >= 0 && (m.childrenWaiting(e) > 0 || e.State == "limit_reached" || e.DraftHeld || e.waitsOnJob())
-		if (g == ckIdle || g == ckSettled) && !chainWaits || g == ckSnoozed || g == ckEnded || r.kind == ckRowNote || r.attempt || !m.ckHasLine2(r, e) {
+		waitKids := false
+		if r.agent >= 0 && childWait != nil {
+			waitKids = childWait[e.Host+"\x00"+e.WindowID] > 0
+		}
+		chainWaits := r.agent >= 0 && (waitKids || e.State == "limit_reached" || e.DraftHeld || e.waitsOnJob())
+		if (g == ckIdle || g == ckSettled) && !chainWaits || g == ckSnoozed || g == ckEnded || r.kind == ckRowNote || r.attempt || !m.ckHasLine2(*r, e) {
 			return 1
 		}
 		return 2
 	}
-	add := func(g int, r ckRow) {
-		r.lines = full(g, r)
-		ck.tall += r.lines
-		if r.kind == ckRowFan {
+	add := func(g int, r *ckRow) {
+		row := *r
+		row.lines = full(g, &row)
+		ck.tall += row.lines
+		if row.kind == ckRowFan {
 			if ck.oneLine {
-				r.lines = 1
+				row.lines = 1
 			}
-			rows = append(rows, r)
+			rows = append(rows, row)
 			return
 		}
-		r.inline = false
-		if ck.oneLine && r.lines == 2 && g != ckNeeds {
-			r.lines, r.inline = 1, true
+		row.inline = false
+		if ck.oneLine && row.lines == 2 && g != ckNeeds {
+			row.lines, row.inline = 1, true
 		}
-		rows = append(rows, r)
-		if r.kind == ckRowAgent && !r.hasItem && !r.attempt && !ck.oneLine {
-			rows = append(rows, ckChildRows(list[r.agent], g)...)
+		rows = append(rows, row)
+		if row.kind == ckRowAgent && !row.hasItem && !row.attempt && !ck.oneLine {
+			rows = append(rows, ckChildRows(list[row.agent], g)...)
 		}
 	}
 	by := m.ckGroupBy()
@@ -630,8 +722,8 @@ func (m *OS) buildCockpitRows(list []sidebarAgentEntry, now time.Time) []ckRow {
 			continue
 		}
 		n := 0
-		for _, r := range items {
-			if r.selectable() && (r.hasItem || !itemsOnly) {
+		for i := range items {
+			if r := &items[i]; r.selectable() && (r.hasItem || !itemsOnly) {
 				n++
 			}
 		}
@@ -649,9 +741,9 @@ func (m *OS) buildCockpitRows(list []sidebarAgentEntry, now time.Time) []ckRow {
 		head := ckRow{kind: ckRowHead, group: g, agent: -1, count: n, lines: 1, key: "h:" + strconv.Itoa(g)}
 		if m.ckGroupFolded(g) {
 			head.folded = true
-			for _, r := range items {
-				if r.selectable() && (r.hasItem || !itemsOnly) {
-					head.hidden = append(head.hidden, r)
+			for i := range items {
+				if r := &items[i]; r.selectable() && (r.hasItem || !itemsOnly) {
+					head.hidden = append(head.hidden, *r)
 				}
 			}
 			rows = append(rows, head)
@@ -659,11 +751,12 @@ func (m *OS) buildCockpitRows(list []sidebarAgentEntry, now time.Time) []ckRow {
 		}
 		rows = append(rows, head)
 		shown := 0
-		for _, r := range items {
+		for i := range items {
+			r := &items[i]
 			if itemsOnly && !r.itemOrBatch() && r.kind != ckRowNote {
 				continue
 			}
-			if r.selectable() && g != ckNeeds && ck.oneLine && !ck.opened[g] && shown >= ckFoldAt && !ck.cursorOn(r, list) {
+			if r.selectable() && g != ckNeeds && ck.oneLine && !ck.opened[g] && shown >= ckFoldAt && !ck.cursorOn(*r, list) {
 				ck.tall += full(g, r)
 				continue
 			}
@@ -676,13 +769,14 @@ func (m *OS) buildCockpitRows(list []sidebarAgentEntry, now time.Time) []ckRow {
 			rows = append(rows, ckRow{kind: ckRowMore, group: g, count: hidden, lines: 1, agent: -1, key: "m:" + strconv.Itoa(g)})
 		}
 	}
-	for _, b := range bands {
+	for i := range bands {
+		b := &bands[i]
 		if len(rows) > 0 {
 			rows = append(rows, ckRow{kind: ckRowGap, group: ckIdle, lines: 1, agent: -1, key: "bg:" + b.key})
 		}
 		rows = append(rows, ckRow{kind: ckRowBand, group: ckIdle, agent: -1, count: b.count, title: b.title, lines: 1, key: "b:" + b.key})
-		for _, br := range b.rows {
-			add(br.group, br.row)
+		for j := range b.rows {
+			add(b.rows[j].group, &b.rows[j].row)
 		}
 	}
 	return rows
@@ -696,6 +790,7 @@ func (m *OS) ckHoldGroup(key string, want int, now time.Time) int {
 	p, ok := ck.placed[key]
 	switch {
 	case !ok:
+		key = strings.Clone(key)
 		p = ckPlaced{shown: want, want: want, since: now}
 	case p.want != want:
 		p.want, p.since = want, now
@@ -756,23 +851,24 @@ func (m *OS) ckItemMatches(it session.AttentionItem) bool {
 }
 
 func (m *OS) ckGatherFans(items []ckRow, list []sidebarAgentEntry) []ckRow {
-	fanOf := func(r ckRow) string {
+	fanOf := func(r *ckRow) string {
 		if r.kind != ckRowAgent || r.agent < 0 || r.hasItem && r.item.Kind != session.AttentionFinished {
 			return ""
 		}
 		e := list[r.agent]
 		return ckFanKey(e.Host, m.ckWorktreeOf(e))
 	}
-	count := map[string]int{}
-	for _, r := range items {
-		if f := fanOf(r); f != "" {
-			count[f]++
-		}
-	}
+	var count map[string]int
 	gathered := false
-	for _, n := range count {
-		if n > 1 {
-			gathered = true
+	for i := range items {
+		if f := fanOf(&items[i]); f != "" {
+			if count == nil {
+				count = make(map[string]int)
+			}
+			count[f]++
+			if count[f] > 1 {
+				gathered = true
+			}
 		}
 	}
 	if !gathered {
@@ -780,10 +876,11 @@ func (m *OS) ckGatherFans(items []ckRow, list []sidebarAgentEntry) []ckRow {
 	}
 	out := make([]ckRow, 0, len(items)+len(count))
 	done := map[string]bool{}
-	for _, r := range items {
+	for i := range items {
+		r := &items[i]
 		f := fanOf(r)
 		if f == "" || count[f] < 2 {
-			out = append(out, r)
+			out = append(out, *r)
 			continue
 		}
 		if done[f] {
@@ -791,8 +888,9 @@ func (m *OS) ckGatherFans(items []ckRow, list []sidebarAgentEntry) []ckRow {
 		}
 		done[f] = true
 		var tries []ckRow
-		for _, a := range items {
-			if fanOf(a) == f {
+		for j := range items {
+			if fanOf(&items[j]) == f {
+				a := items[j]
 				a.attempt = true
 				tries = append(tries, a)
 			}
@@ -927,8 +1025,11 @@ func (m *OS) cockpitSetCursor(i int) {
 		return
 	}
 	r := ck.rows[i]
-	ck.follow = ck.follow || ck.key != r.key
-	ck.idx, ck.key, ck.akey = i, r.key, ""
+	if ck.key != r.key {
+		ck.follow = true
+		ck.key = strings.Clone(r.key)
+	}
+	ck.idx, ck.akey = i, ""
 	if r.agent >= 0 {
 		ck.akey = agentKey(ck.agents[r.agent])
 	}
@@ -1186,18 +1287,24 @@ func (ck *cockpitState) ckPinFirst(items []ckRow, list []sidebarAgentEntry) []ck
 	if len(ck.pins) == 0 {
 		return items
 	}
-	out := make([]ckRow, 0, len(items))
-	for _, r := range items {
-		if ck.ckPinned(r, list) {
-			out = append(out, r)
+	pinned := 0
+	for i := range items {
+		if ck.ckPinned(items[i], list) {
+			pinned++
 		}
 	}
-	if len(out) == 0 {
+	if pinned == 0 {
 		return items
 	}
-	for _, r := range items {
-		if !ck.ckPinned(r, list) {
-			out = append(out, r)
+	out := make([]ckRow, 0, len(items))
+	for i := range items {
+		if ck.ckPinned(items[i], list) {
+			out = append(out, items[i])
+		}
+	}
+	for i := range items {
+		if !ck.ckPinned(items[i], list) {
+			out = append(out, items[i])
 		}
 	}
 	return out

@@ -1566,8 +1566,13 @@ func ckDiffSegs(l ckLook, e sidebarAgentEntry) []ckSeg {
 }
 
 func ckContextSegs(l ckLook, e sidebarAgentEntry, short bool) []ckSeg {
-	tokens, _ := strconv.ParseInt(ckMeta(e, "context_tokens"), 10, 64)
-	window, _ := strconv.ParseInt(ckMeta(e, "context_window"), 10, 64)
+	var tokens, window int64
+	if s := ckMeta(e, "context_tokens"); s != "" {
+		tokens, _ = strconv.ParseInt(s, 10, 64)
+	}
+	if s := ckMeta(e, "context_window"); s != "" {
+		window, _ = strconv.ParseInt(s, 10, 64)
+	}
 	pct, havePct := sidebarContextPercent(ckMeta(e, "context"))
 	text := ""
 	switch {

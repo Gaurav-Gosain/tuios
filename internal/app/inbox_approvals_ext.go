@@ -879,7 +879,8 @@ func (m *OS) paneApprovalWord(windowID, kind string) string {
 	if len(m.Inbox.Items) == 0 || windowID == "" {
 		return kind
 	}
-	for _, it := range m.Inbox.Items {
+	for i := range m.Inbox.Items {
+		it := &m.Inbox.Items[i]
 		if it.Window != windowID || it.Host != "" {
 			continue
 		}

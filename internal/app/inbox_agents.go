@@ -250,6 +250,9 @@ func (m *OS) inboxAgentsBest() (sidebarAgentEntry, bool) {
 }
 
 func (m *OS) agentsSort(rows []sidebarAgentEntry) []sidebarAgentEntry {
+	if len(rows) <= 1 {
+		return rows
+	}
 	by := m.Inbox.agents.sort
 	idx := make([]int, len(rows))
 	for i := range idx {
@@ -277,11 +280,26 @@ func (m *OS) agentsSort(rows []sidebarAgentEntry) []sidebarAgentEntry {
 		}
 		return x.StateAt < y.StateAt
 	})
-	out := make([]sidebarAgentEntry, len(rows))
-	for i, j := range idx {
-		out[i] = rows[j]
+	done := make([]bool, len(rows))
+	for i := range rows {
+		if done[i] || idx[i] == i {
+			done[i] = true
+			continue
+		}
+		tmp := rows[i]
+		cur := i
+		for {
+			next := idx[cur]
+			done[cur] = true
+			if next == i {
+				rows[cur] = tmp
+				break
+			}
+			rows[cur] = rows[next]
+			cur = next
+		}
 	}
-	return out
+	return rows
 }
 
 func agentSessionWords(e sidebarAgentEntry) string {

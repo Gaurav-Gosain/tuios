@@ -39,16 +39,26 @@ var (
 	ckGlyphStart = ckGlyph{"", "+", "+"}
 )
 
-func (m *OS) ckSeeAgents(list []sidebarAgentEntry) {
+func (m *OS) ckSeeAgents(list []sidebarAgentEntry, keys []string) {
 	ck := &m.Inbox.ck
 	if ck.seen == nil {
 		ck.seen = map[string]ckSeenAgent{}
 	}
-	for _, e := range list {
+	for i := range list {
+		e := &list[i]
 		if e.Fold > 0 || e.Child != nil || e.More > 0 || e.Head {
 			continue
 		}
-		ck.seen[agentKey(e)] = ckSeenAgent{name: sidebarAgentName(e), harness: e.Harness}
+		var k string
+		if i < len(keys) {
+			k = keys[i][2:]
+		} else {
+			k = agentKey(*e)
+		}
+		if _, ok := ck.seen[k]; !ok {
+			k = strings.Clone(k)
+		}
+		ck.seen[k] = ckSeenAgent{name: sidebarAgentName(*e), harness: e.Harness}
 	}
 }
 

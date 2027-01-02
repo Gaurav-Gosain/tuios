@@ -2076,19 +2076,52 @@ func (m *OS) agentEntries(sessions []sessiontree.Node) []sidebarAgentEntry {
 	if !m.agentsOn() {
 		return nil
 	}
-	var agents []sidebarAgentEntry
-	for _, s := range sessions {
+	total := 0
+	hasCurrent := false
+	for i := range sessions {
+		s := &sessions[i]
+		if s.IsCurrent {
+			hasCurrent = true
+		}
+		for j := range s.Children {
+			if s.Children[j].AgentState != "" {
+				total++
+			}
+		}
+	}
+	if total == 0 {
+		return nil
+	}
+	var winIdx map[string]int
+	if hasCurrent && len(m.Windows) > 8 {
+		winIdx = make(map[string]int, len(m.Windows))
+		for i, w := range m.Windows {
+			if w != nil {
+				winIdx[w.ID] = i
+			}
+		}
+	}
+	agents := make([]sidebarAgentEntry, 0, total)
+	for i := range sessions {
+		s := &sessions[i]
 		pr := ""
 		if s.Worktree != nil {
 			pr = s.Worktree.PR
 		}
-		for _, win := range s.Children {
+		for j := range s.Children {
+			win := &s.Children[j]
 			if win.AgentState == "" {
 				continue
 			}
 			idx := -1
 			if s.IsCurrent {
-				idx = m.windowIndexByID(win.ID)
+				if winIdx != nil {
+					if v, ok := winIdx[win.ID]; ok {
+						idx = v
+					}
+				} else {
+					idx = m.windowIndexByID(win.ID)
+				}
 			}
 			agents = append(agents, sidebarAgentEntry{
 				SessionID:    s.ID,

@@ -1377,6 +1377,10 @@ func (m *OS) CloseInbox() {
 	m.Inbox.life.pickFor, m.Inbox.life.closeAfterPick = "", false
 	m.Inbox.reply.editor = nil
 	m.Inbox.ck.img = nil
+	m.Inbox.ck.rowsPrev = nil
+	m.Inbox.ck.groupBuf = nil
+	m.Inbox.ck.byKey = nil
+	m.Inbox.ck.rowKeys = nil
 	m.spawnClose()
 	m.Inbox.ck.spawnBg = nil
 	m.Inbox.agents.sheet = nil

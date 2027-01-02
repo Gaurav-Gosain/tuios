@@ -68,12 +68,22 @@ func shellTitleLabel(title string) string {
 
 func (m *OS) currentSessionInput() sessiontree.SessionInput {
 	windows := make([]sessiontree.WindowInput, 0, len(m.Windows))
+	var askMap, wordMap map[string]string
+	useIdx := len(m.Inbox.Items) > 0 && len(m.Windows) > 2
+	if useIdx {
+		askMap, wordMap = m.paneInboxMaps()
+	}
 	for i, w := range m.Windows {
 		if w == nil || hiddenFromLists(w) {
 			continue
 		}
 		state, seen := m.railAgentState(w.ID, w.AgentState, w.AgentCompletionSeq)
-		message, kind := m.paneAskNote(w.ID, w.AgentMessage, w.AgentKind)
+		var message, kind string
+		if useIdx {
+			message, kind = paneAskNoteFrom(askMap, wordMap, w.ID, w.AgentMessage, w.AgentKind)
+		} else {
+			message, kind = m.paneAskNote(w.ID, w.AgentMessage, w.AgentKind)
+		}
 		title := m.railTitleShown(w)
 		windows = append(windows, sessiontree.WindowInput{
 			ID:            w.ID,
@@ -133,13 +143,23 @@ func (m *OS) currentSessionInput() sessiontree.SessionInput {
 func (m *OS) foreignSessionInput(client *session.TUIClient, name string) sessiontree.SessionInput {
 	summaries := client.SessionWindows(name)
 	windows := make([]sessiontree.WindowInput, 0, len(summaries))
+	var askMap, wordMap map[string]string
+	useIdx := len(m.Inbox.Items) > 0 && len(summaries) > 2
+	if useIdx {
+		askMap, wordMap = m.paneInboxMaps()
+	}
 	for _, w := range summaries {
 		if w.Scratch {
 			continue
 		}
 		state, seen := m.railAgentState(w.ID, w.AgentState, w.CompletionSeq)
 		seen = seen || w.DoneSeen
-		message, kind := m.paneAskNote(w.ID, w.AgentMessage, w.AgentKind)
+		var message, kind string
+		if useIdx {
+			message, kind = paneAskNoteFrom(askMap, wordMap, w.ID, w.AgentMessage, w.AgentKind)
+		} else {
+			message, kind = m.paneAskNote(w.ID, w.AgentMessage, w.AgentKind)
+		}
 		title := railWindowLabel("", w.AgentHarness, w.ForegroundCmd, w.Title)
 		windows = append(windows, sessiontree.WindowInput{
 			ID:           w.ID,

@@ -193,9 +193,10 @@ func (m *OS) paneAsk(windowID string) (session.AttentionItem, bool) {
 	if windowID == "" {
 		return session.AttentionItem{}, false
 	}
-	for _, it := range m.Inbox.Items {
+	for i := range m.Inbox.Items {
+		it := &m.Inbox.Items[i]
 		if it.Kind == session.AttentionAsk && it.Host == "" && !it.Stale && it.Window == windowID {
-			return it, true
+			return *it, true
 		}
 	}
 	return session.AttentionItem{}, false
@@ -207,4 +208,50 @@ func (m *OS) paneAskNote(windowID, message, kind string) (string, string) {
 		return message, m.paneApprovalWord(windowID, kind)
 	}
 	return it.Summary, harness.PromptKindQuestion
+}
+
+func (m *OS) paneInboxMaps() (ask, word map[string]string) {
+	for i := range m.Inbox.Items {
+		it := &m.Inbox.Items[i]
+		if it.Host != "" || it.Window == "" {
+			continue
+		}
+		if it.Kind == session.AttentionAsk && !it.Stale {
+			if ask == nil {
+				ask = make(map[string]string)
+			}
+			if _, exists := ask[it.Window]; !exists {
+				ask[it.Window] = it.Summary
+			}
+		}
+		switch {
+		case it.Kind == session.AttentionPlan:
+			if word == nil {
+				word = make(map[string]string)
+			}
+			if _, exists := word[it.Window]; !exists {
+				word[it.Window] = inboxWordPlan
+			}
+		case it.Kind == session.AttentionApproval && len(it.Risk) > 0:
+			if word == nil {
+				word = make(map[string]string)
+			}
+			if _, exists := word[it.Window]; !exists {
+				word[it.Window] = inboxWordRisky
+			}
+		}
+	}
+	return ask, word
+}
+
+func paneAskNoteFrom(ask, word map[string]string, windowID, message, kind string) (string, string) {
+	if windowID != "" {
+		if summary, ok := ask[windowID]; ok && message == "" {
+			return summary, harness.PromptKindQuestion
+		}
+		if w, ok := word[windowID]; ok {
+			return message, w
+		}
+	}
+	return message, kind
 }

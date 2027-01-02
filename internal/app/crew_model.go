@@ -93,7 +93,7 @@ func (m *OS) crewRows(list []sidebarAgentEntry, now time.Time) []ckRow {
 	ck := &m.Inbox.ck
 	oneLine := ck.oneLine
 	ck.oneLine = false
-	rows := m.buildCockpitRows(list, now)
+	rows := m.buildCockpitRows(nil, list, now)
 	ck.oneLine = oneLine
 	seen := map[int]bool{}
 	var agents []ckRow
