@@ -103,34 +103,20 @@ func runDoc(fs *flags, file string, src []byte, noCmd, allow, events, mine, own 
 	if !ok {
 		return code
 	}
-	s, err := loom.New(doc, &loom.Options{Palette: paletteOf(doc.ID() == loom.AppID, host.Frame.Theme), Limits: &limits, Placement: "popup"})
+	app, err := newApp(file, doc, &limits, host.Frame.Theme, host.Wake, noCmd, allow, mine, own)
 	if err != nil {
 		host.Close()
 		fmt.Fprintf(sio.Err, "%s run: %v\n", sio.prog, err)
 		return Usage
 	}
-	ctx, cancel := context.WithCancel(context.Background())
-	saved := &appFile{path: file}
-	app := &tmlApp{s: s, doc: doc, file: whoIs(file), list: saved.list, wake: host.Wake, quiet: noCmd, all: allow, ctx: ctx, clock: time.Now, theme: host.Frame.Theme, open: openPage, known: map[string]bool{}}
-	if mine {
-		app.known = knownOf(doc)
-	}
-	if own {
-		app.keep = func(was, name string) error { return rememberMove(app.file, was, name) }
-	}
 	if events {
 		app.events = sio.Out
 	}
-	if doc.ID() == loom.AppID {
-		app.marks = &editor.Marks{Pick: true}
-	}
-	app.startKept(newKeeper(file, doc, s.State()))
-	app.startData(doc)
 	_ = host.Run(app.Draw, func(ev ui.Event) bool {
 		app.Update(ev)
 		return app.done
 	})
-	cancel()
+	app.Close()
 	host.Close()
 	if app.eventErr != nil {
 		fmt.Fprintln(sio.Err, "Could not write the event. Check the output file.", app.eventErr)
@@ -140,6 +126,55 @@ func runDoc(fs *flags, file string, src []byte, noCmd, allow, events, mine, own 
 		return No
 	}
 	return sio.writeStatus(json.NewEncoder(sio.Out).Encode(app.value))
+}
+
+// App runs a TML file in an existing frame.
+type App struct {
+	*tmlApp
+	cancel context.CancelFunc
+}
+
+// OpenApp uses the same limits and permissions as tml run. Wake requests an
+// empty Update on the host loop when a data source has new values.
+func OpenApp(file string, src []byte, theme *token.Fitted, wake func()) (*App, error) {
+	limits := tml.PersonLimits()
+	doc, problems, err := tml.Check(src, &tml.ValidateOptions{Limits: &limits})
+	if err != nil {
+		if len(problems) > 0 {
+			p := problems[0]
+			return nil, fmt.Errorf("Line %d. %s", p.Line, p.Message)
+		}
+		return nil, err
+	}
+	return newApp(file, doc, &limits, theme, wake, false, false, isMine(file, src), false)
+}
+
+// Close stops the data sources and any running commands.
+func (a *App) Close() { a.cancel() }
+
+// Done reports whether the app closed and the optional result of close.
+func (a *App) Done() (bool, any, bool) { return a.done, a.value, a.closed }
+
+func newApp(file string, doc *tml.Node, limits *tml.Limits, theme *token.Fitted, wake func(), noCmd, allow, mine, own bool) (*App, error) {
+	s, err := loom.New(doc, &loom.Options{Palette: paletteOf(doc.ID() == loom.AppID, theme), Limits: limits, Placement: "popup"})
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	saved := &appFile{path: file}
+	app := &tmlApp{s: s, doc: doc, file: whoIs(file), list: saved.list, wake: wake, quiet: noCmd, all: allow, ctx: ctx, clock: time.Now, theme: theme, open: openPage, known: map[string]bool{}}
+	if mine {
+		app.known = knownOf(doc)
+	}
+	if own {
+		app.keep = func(was, name string) error { return rememberMove(app.file, was, name) }
+	}
+	if doc.ID() == loom.AppID {
+		app.marks = &editor.Marks{Pick: true}
+	}
+	app.startKept(newKeeper(file, doc, s.State()))
+	app.startData(doc)
+	return &App{app, cancel}, nil
 }
 
 func openPage(address string) error {

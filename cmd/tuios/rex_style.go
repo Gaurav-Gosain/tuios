@@ -35,7 +35,7 @@ func (v *rexBlockView) colorReply(data []byte) bool {
 
 func (v *rexBlockView) fit() {
 	t, _ := token.Derive(token.Seeds{Ground: v.colors[1], Ink: v.colors[0], Accent: v.colors[2]})
-	v.theme = *t.Fit(token.TrueColor)
+	v.theme = t.Fit(token.TrueColor)
 }
 
 func rexColor(c token.RGB) cell.Color { return cell.RGB(c.R, c.G, c.B) }

@@ -323,6 +323,15 @@ func (h *Host) event(raw uv.Event) (ui.Event, bool) {
 	case uv.BackgroundColorEvent:
 		f.Theme = h.opt.Theme(e.Color)
 		f.Buf.TouchAll()
+	default:
+		return h.Input(raw)
+	}
+	return ui.Event{}, false
+}
+
+// Input translates terminal input without applying terminal replies.
+func (h *Host) Input(raw uv.Event) (ui.Event, bool) {
+	switch e := raw.(type) {
 	case uv.KeyPressEvent:
 		k := uv.Key(e)
 		return ui.Event{Kind: ui.KeyEvent, Key: k.String(), Text: k.Text}, true

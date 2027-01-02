@@ -67,7 +67,7 @@ type rexBlockView struct {
 	doc                       *rexDocument
 	bold, dim, accent, active uint16
 	*rexPlugin
-	theme                                                          token.Fitted
+	theme                                                          *token.Fitted
 	colors                                                         [3]token.RGB
 	line, panel, muted, selectedRow, good, bad, key, code, literal uint16
 	receipt                                                        *rexQuestion
@@ -120,7 +120,8 @@ func (p *rexPlugin) welcome() error {
 	flavor := map[string]any{"name": "inbox", "title": "tuios Inbox", "description": "Read and answer questions from agents.", "ui": []string{"terminal"}, "bound_actions": true}
 	methods["read_note"] = map[string]any{"description": "Acknowledge a review note."}
 	plan := rexFileFlavor("plan", "Plan", "Read a plan and comment on a line.")
-	creator := map[string]any{"name": "dev.tuios", "title": "tuios", "description": "tuios blocks", "flavors": []map[string]any{flavor, plan}, "api": map[string]any{"methods": methods, "keys": keys}}
+	tml := rexFileFlavor("tml", "TML", "Run a TML file.")
+	creator := map[string]any{"name": "dev.tuios", "title": "tuios", "description": "tuios blocks", "flavors": []map[string]any{flavor, plan, tml}, "api": map[string]any{"methods": methods, "keys": keys}}
 	return p.send(map[string]any{"type": "welcome", "api_revision": 77, "version": version, "creators": []map[string]any{creator}})
 }
 
@@ -131,6 +132,7 @@ func runRexBlocks() error {
 	if i < 3 || o < 3 || i == o {
 		return errors.New("Open Inbox in Rex.")
 	}
+	protectRexPipes(i, o)
 	input := bufio.NewReader(os.NewFile(uintptr(i), "Rex input"))
 	p := &rexPlugin{out: os.NewFile(uintptr(o), "Rex output"), views: map[string]*rexBlockView{}, feed: make(chan func())}
 	messages := make(chan rexMessage)
@@ -143,6 +145,13 @@ func runRexBlocks() error {
 				return
 			}
 			messages <- m
+		}
+	}()
+	defer func() {
+		for _, v := range p.views {
+			if v.doc != nil {
+				v.closeDocument()
+			}
 		}
 	}()
 	for {
@@ -175,7 +184,7 @@ func (p *rexPlugin) handle(m rexMessage) error {
 	case "block.restore", "block.create":
 		v = &rexBlockView{rexPlugin: p, id: m.Block}
 		p.views[m.Block] = v
-		if m.Flavor == "plan" {
+		if m.Flavor == "plan" || m.Flavor == "tml" {
 			v.openDocument(m)
 		}
 		if m.Type == "block.restore" {
@@ -183,7 +192,7 @@ func (p *rexPlugin) handle(m rexMessage) error {
 			v.selected = string(s)
 		}
 		v.reconcile()
-		if len(p.views) == 1 {
+		if p.sources == nil && m.Flavor != "tml" {
 			p.refresh()
 		}
 	case "block.event":
@@ -227,7 +236,7 @@ func (p *rexPlugin) handle(m rexMessage) error {
 			v.stream = nil
 		}
 		delete(p.views, m.Block)
-		if len(p.views) == 0 && p.sources != nil {
+		if p.sources != nil && !p.needsAgents() {
 			close(p.sources.stop)
 			p.sources = nil
 			p.rexItems, p.panes, p.items, p.agents = nil, nil, nil, nil
@@ -273,7 +282,7 @@ func (v *rexBlockView) resize(w, h int) {
 		v.fit()
 	}
 	v.encoder = cell.NewEncoder(cell.CapSync | cell.CapBCE)
-	v.frame = ui.NewFrame(w, h, &v.theme)
+	v.frame = ui.NewFrame(w, h, v.theme)
 	v.draw()
 }
 
@@ -322,12 +331,21 @@ func (v *rexBlockView) input(kind byte, data []byte, from rexCaller) {
 			v.resize(int(binary.BigEndian.Uint32(data)), int(binary.BigEndian.Uint32(data[4:])))
 		}
 	case 5:
+		if v.isTML() {
+			return
+		}
 		var a struct{ Actions []struct{ Method string } }
 		if jsonx.Unmarshal(data, &a) == nil && len(a.Actions) > 0 {
 			v.move(a.Actions[0].Method, from)
 		}
 	case 1:
 		if v.colorReply(data) {
+			return
+		}
+		if v.isTML() {
+			if from.Client != "" {
+				v.tmlInput(data)
+			}
 			return
 		}
 		if len(data) < 9 || data[0] != 27 || data[len(data)-1] != 'M' {
@@ -394,6 +412,9 @@ func (v *rexBlockView) selectItem(i int) {
 }
 
 func (v *rexBlockView) move(method string, from rexCaller) {
+	if v.isTML() {
+		return
+	}
 	if v.doc != nil {
 		v.documentMove(method, from)
 		return

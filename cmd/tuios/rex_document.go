@@ -29,6 +29,7 @@ type rexDocument struct {
 	author  *rexQuestion
 	caller  rexCaller
 	stop    chan struct{}
+	tml     *rexTML
 }
 
 func rexFileFlavor(name, title, desc string) map[string]any {
@@ -39,12 +40,16 @@ func rexFileFlavor(name, title, desc string) map[string]any {
 		}
 	}
 	schema := map[string]any{"type": "object", "properties": props, "required": []string{"file"}, "additionalProperties": false}
-	return map[string]any{"name": name, "title": title, "description": desc, "ui": []string{"terminal"}, "bound_actions": true, "options_schema": schema}
+	return map[string]any{"name": name, "title": title, "description": desc, "ui": []string{"terminal"}, "bound_actions": name != "tml", "options_schema": schema}
 }
 
 func (v *rexBlockView) openDocument(m rexMessage) {
 	d := &rexDocument{rexFileOptions: m.Options, Line: 1, stop: make(chan struct{})}
 	v.doc = d
+	if m.Flavor == "tml" {
+		d.tml = &rexTML{wake: make(chan struct{}, 1)}
+		go v.followTML(d)
+	}
 	if m.Type == "block.restore" {
 		raw, err := os.ReadFile(filepath.Join(m.Dir, "document"))
 		if err != nil || jsonx.Unmarshal(raw, d) != nil {
@@ -61,6 +66,9 @@ func (v *rexBlockView) openDocument(m rexMessage) {
 
 func (v *rexBlockView) closeDocument() {
 	close(v.doc.stop)
+	if v.isTML() {
+		v.doc.tml.reset()
+	}
 }
 
 func (v *rexBlockView) snapshot(m rexMessage) error {
@@ -124,8 +132,10 @@ func (v *rexBlockView) watchDocument(d *rexDocument) {
 				return
 			}
 			d.problem = problem
-			if problem == "" {
-				d.source = raw
+			d.source = raw
+			if d.tml != nil {
+				d.tml.reset()
+			} else if problem == "" {
 				d.loadPlan(strings.TrimSuffix(plainText(string(raw)), "\n"))
 			}
 			v.draw()

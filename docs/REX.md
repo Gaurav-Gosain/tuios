@@ -54,19 +54,64 @@ also reads its questions, including questions from linked hosts.
 | Select a question | Up or Down, or `k` or `j` | Click a row or turn the wheel. |
 | Select an answer | Left or Right, or Shift+Tab or Tab | Click an arrow in the footer. |
 | Scroll through a long question | Page Up or Page Down | Click PgUp or PgDn. |
-| Review an answer | Enter | Click the answer. |
+| Send a Rex choice | Press the number or Enter. | Click the answer. |
+| Enter text or review a tuios answer | Press the number or Enter. | Click the answer. |
 | Refresh or reconnect | `r` | Click Refresh. |
 
-Confirm the answer in the Rex app. Cancel to send nothing. If Inbox cannot
-identify a safe answer, open the original pane. For example, sign in there.
+Rex sends a numbered choice immediately to the program in the Rex block.
+Inbox checks the owner, the terminal text and the question before it sends
+the choice. For sign-in and unrecognized questions, open the original block.
+When no question waits, Inbox shows what each agent does.
 
-To answer a tuios question, use a paired Rex app. The daemon must also
-allow the plugin to answer from a shell. A linked host must allow replies.
-Inbox does not change these permissions. If you start the daemon after you
-open Inbox, press `r`.
+For a tuios question, confirm the answer in the Rex app. Cancel to send
+nothing. The local app uses the same daemon permissions as
+[Answer an agent](#answer-an-agent). A linked host must also allow replies.
+If you start the daemon after you open Inbox, press `r`.
 
-To disable the block, set `blocks = false` in `require("tuios").setup{}`.
+To disable all three blocks, set `blocks = false` in `require("tuios").setup{}`.
 Reload the Rex config.
+
+## Review a plan in Rex
+
+Open a Markdown file on the Rex server. Give its absolute path in the JSON
+object after the block name.
+
+```sh
+rex block new dev.tuios.plan '{"file":"/project/plan.md"}'
+```
+
+Select a line with Up or Down, the wheel or a click. Use Left or Right
+to select a heading. On a wide block, click a heading in the outline.
+Press `c` or click Comment. Choose the author and enter the comment.
+Press `a` to change the author. Press `n` to go to the next comment.
+
+You can also set the author when you open the plan. Set `agent` to the
+Rex block ID. For a tuios pane, set `window` and `session`. Add `host`
+for a linked machine. The plan must be in the Git repository for that pane.
+
+Plan sends the line, its text and your comment. A queued note waits for
+the tuios agent. Sent means the destination accepted the note. Read means
+the recipient returned the receipt in the note. An agent can skip that step.
+When the original text disappears, Changed shows the original and current
+text. Check the file if a line moved or disappeared.
+
+## Run a TML file in Rex
+
+Give the absolute path of the file on the Rex server.
+
+```sh
+rex block new dev.tuios.tml '{"file":"/project/board.tml"}'
+```
+
+Use the keys, controls and forms in the app. Save the file to reload it.
+Each reload starts the app again. Only state that the app saves persists.
+Press Enter to open a closed app again.
+
+The block uses the permissions of `tuios tml run`. The editor can recognize
+an unchanged file that you made on this machine. Other apps ask before
+they run a program, read a data file or open a link. Check the full request
+before you allow it. An edit ends that permission. Commands run on the
+Rex server. Use absolute paths for data files.
 
 ## The actions
 

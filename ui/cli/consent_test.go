@@ -60,6 +60,7 @@ func TestAskShowsEachLetter(t *testing.T) {
 				r.wait(500 * time.Millisecond)
 				for _, l := range strings.Split(r.Text(), "\n") {
 					if _, after, ok := strings.Cut(l, "▎"); ok {
+						after, _, _ = strings.Cut(after, "│")
 						seen[strings.TrimSpace(after)] = true
 					}
 				}

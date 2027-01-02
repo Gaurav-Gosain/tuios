@@ -37,11 +37,13 @@ func (v *rexBlockView) draw() {
 		return
 	}
 	f := v.frame
-	f.Begin(time.Time{})
+	f.Begin(time.Now())
 	f.Buf.Clear()
 	w, h := f.Buf.W, f.Buf.H
 	v.styles()
-	if w < 28 || h < 14 {
+	if v.isTML() {
+		v.drawTML()
+	} else if w < 28 || h < 14 {
 		v.text(1, 0, w-1, "Enlarge the block.", v.bold)
 	} else if v.doc != nil {
 		v.drawDocument(w, h)
