@@ -22,17 +22,17 @@ const (
 )
 
 type fileRowSpec struct {
-	Kind  sidebarRowKind
-	Index int
 	Key   string
 	Name  string
-	Dir   bool
+	Guide string
 	Icon  fileIcon
+	Index int
+	Depth int
+	Kind  sidebarRowKind
+	Dir   bool
 	Note  bool
 	Warn  bool
 	Tree  bool
-	Depth int
-	Guide string
 	Open  bool
 }
 
@@ -101,7 +101,14 @@ func (m *OS) buildFileRows() []fileRowSpec {
 			n += len(d.Entries) + 1
 		}
 	}
-	rows := make([]fileRowSpec, 0, n)
+	oldLen := len(m.filesRows.rows)
+	var rows []fileRowSpec
+	if cap(m.filesRows.rows) >= n && (cap(m.filesRows.rows) <= n*2 || cap(m.filesRows.rows) <= 256) {
+		rows = m.filesRows.rows[:0]
+	} else {
+		rows = make([]fileRowSpec, 0, n)
+		oldLen = 0
+	}
 	if m.FileViewSpoofed() {
 		rows = append(rows, fileRowSpec{Note: true, Warn: true, Name: fileSpoofRow})
 	}
@@ -135,6 +142,9 @@ func (m *OS) buildFileRows() []fileRowSpec {
 		})
 	case len(m.filesView.Entries) == 0:
 		rows = append(rows, fileRowSpec{Note: true, Name: "empty"})
+	}
+	if len(rows) < oldLen {
+		clear(rows[len(rows):oldLen])
 	}
 	return rows
 }

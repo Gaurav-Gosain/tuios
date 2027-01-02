@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"slices"
+	"strings"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/Gaurav-Gosain/tuios/internal/terminal"
@@ -182,6 +183,9 @@ func (m *OS) SidebarCursorLast() {
 
 func (m *OS) sidebarWantCursor(row sidebarNavRow) {
 	m.sidebarClearPeek()
+	if row.Kind == sidebarRowFileEntry && row.WindowIndex < 0 {
+		row.WindowID = strings.Clone(row.WindowID)
+	}
 	m.sidebarCursorWant, m.sidebarCursorWantSet = row, true
 }
 

@@ -2,7 +2,6 @@ package app
 
 import (
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -416,37 +415,75 @@ func (m *OS) fileTreeCursorCollapse() bool {
 }
 
 func (m *OS) fileTreeRows(rows []fileRowSpec, dir, key string, entries []fileEntry, cont []bool, more bool) []fileRowSpec {
+	if len(entries) == 0 {
+		return rows
+	}
 	depth := 0
 	if key != "" {
 		depth = len(cont) + 1
 	}
+	guideMid, guideLast := "", ""
+	if depth > 0 {
+		if len(entries) > 1 || more {
+			guideMid = m.fileTreeGuide(cont, depth, false)
+		}
+		if !more {
+			guideLast = m.fileTreeGuide(cont, depth, true)
+		}
+	}
+	var slab string
+	slabOff := 0
+	if key != "" {
+		total := len(entries) * (len(key) + 1)
+		for _, e := range entries {
+			total += len(e.Name)
+		}
+		var sb strings.Builder
+		sb.Grow(total)
+		for _, e := range entries {
+			sb.WriteString(key)
+			sb.WriteByte('/')
+			sb.WriteString(e.Name)
+		}
+		slab = sb.String()
+	}
+	hasOpen := len(m.filesTree.dirs) > 0
+	lastIdx := len(entries) - 1
 	for i, e := range entries {
-		last := i == len(entries)-1 && !more
+		last := i == lastIdx && !more
 		k := e.Name
 		if key != "" {
-			k = key + "/" + e.Name
+			kn := len(key) + 1 + len(e.Name)
+			k = slab[slabOff : slabOff+kn]
+			slabOff += kn
 		}
 		var sub *fileTreeDir
-		if e.Dir {
-			sub = m.filesTree.dirs[filepath.Join(dir, e.Name)]
+		var full string
+		if e.Dir && hasOpen {
+			full = filepath.Join(dir, e.Name)
+			sub = m.filesTree.dirs[full]
 		}
 		idx := -1
 		if key == "" {
 			idx = i
 		}
+		guide := guideMid
+		if last {
+			guide = guideLast
+		}
 		rows = append(rows, fileRowSpec{
 			Kind: sidebarRowFileEntry, Index: idx, Key: k, Name: e.Name, Dir: e.Dir, Icon: e.Icon,
-			Tree: true, Depth: depth, Guide: m.fileTreeGuide(cont, depth, last), Open: sub != nil,
+			Tree: true, Depth: depth, Guide: guide, Open: sub != nil,
 		})
 		if sub == nil {
 			continue
 		}
 		childCont := cont
 		if depth > 0 {
-			childCont = append(slices.Clone(cont), !last)
+			childCont = append(cont, !last)
 		}
 		note := fileTreeNote(sub)
-		rows = m.fileTreeRows(rows, filepath.Join(dir, e.Name), k, sub.Entries, childCont, note.Name != "")
+		rows = m.fileTreeRows(rows, full, k, sub.Entries, childCont, note.Name != "")
 		if note.Name != "" {
 			note.Tree, note.Depth = true, len(childCont)+1
 			note.Guide = m.fileTreeGuide(childCont, note.Depth, true)
