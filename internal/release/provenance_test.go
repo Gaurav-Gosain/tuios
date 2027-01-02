@@ -31,6 +31,17 @@ func TestDetect(t *testing.T) {
 			want:  OriginSystemPackage,
 		},
 		{
+			name:  "FreeBSD package in /usr/local/bin",
+			facts: Facts{Path: "/usr/local/bin/tuios", BuiltBy: "freebsd", Version: "0.14.0", GOOS: "freebsd"},
+			want:  OriginSystemPackage,
+		},
+		{
+			name:        "curl script into /usr/local/bin on FreeBSD",
+			facts:       Facts{Path: "/usr/local/bin/tuios", BuiltBy: "goreleaser", Version: "v0.14.0", GOOS: "freebsd"},
+			want:        OriginRelease,
+			replaceable: true,
+		},
+		{
 			name:  "nix store",
 			facts: Facts{Path: "/nix/store/abc123-tuios-0.7.0/bin/tuios", BuiltBy: "unknown", Version: "v0.7.0"},
 			want:  OriginNixStore,
@@ -106,6 +117,7 @@ func TestDetect(t *testing.T) {
 func TestOnlyAReleaseBuildIsReplaceable(t *testing.T) {
 	for _, f := range []Facts{
 		{Path: "/usr/local/bin/tuios", BuiltBy: "goreleaser"},
+		{Path: "/usr/local/bin/tuios", BuiltBy: "freebsd"},
 		{Path: "/usr/bin/tuios", BuiltBy: "goreleaser"},
 		{Path: "/nix/store/x/bin/tuios", BuiltBy: "goreleaser"},
 		{Path: "/home/x/.local/bin/tuios", BuiltBy: "install.sh"},
@@ -115,6 +127,15 @@ func TestOnlyAReleaseBuildIsReplaceable(t *testing.T) {
 		if p.Replaceable != (p.Origin == OriginRelease) {
 			t.Errorf("%s: Origin=%v but Replaceable=%v", f.Path, p.Origin, p.Replaceable)
 		}
+	}
+}
+
+// TestFreeBSDPackageFixNamesPkg. The system package rule for /usr/bin names an
+// AUR helper, which does not exist on FreeBSD.
+func TestFreeBSDPackageFixNamesPkg(t *testing.T) {
+	p := Detect(Facts{Path: "/usr/local/bin/tuios", BuiltBy: "freebsd", GOOS: "freebsd"})
+	if want := "pkg upgrade tuios"; p.Fix != want {
+		t.Errorf("Fix = %q, want %q", p.Fix, want)
 	}
 }
 

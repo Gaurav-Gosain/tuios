@@ -22,8 +22,8 @@ const (
 	OriginNixStore
 	// OriginHomebrew is a Homebrew cask or formula.
 	OriginHomebrew
-	// OriginSystemPackage is a distribution package: the AUR build, or anything
-	// else that owns /usr/bin.
+	// OriginSystemPackage is a distribution package: the AUR build, the FreeBSD
+	// package, or anything else that owns /usr/bin.
 	OriginSystemPackage
 	// OriginUnknown is everything else, including a container image. Refused,
 	// because an update that cannot say what it is about to overwrite should
@@ -39,8 +39,8 @@ type Facts struct {
 	// Homebrew puts a symlink in bin and the real file in the Cellar, and only
 	// the resolved path says so.
 	Path string
-	// BuiltBy is the main.builtBy ldflag: "goreleaser", "install.sh", or
-	// "unknown".
+	// BuiltBy is the main.builtBy ldflag: "goreleaser", "install.sh",
+	// "freebsd" for the FreeBSD port, or "unknown".
 	BuiltBy string
 	// Version is the main.version ldflag: a tag for a release build, "dev" or
 	// "dev+<sha>" otherwise.
@@ -105,6 +105,12 @@ func Detect(f Facts) Provenance {
 			Origin: OriginSystemPackage,
 			What:   "a system package",
 			Fix:    "use your package manager, for example: yay -S tuios-bin",
+		}
+	case f.BuiltBy == "freebsd":
+		return Provenance{
+			Origin: OriginSystemPackage,
+			What:   "the FreeBSD package",
+			Fix:    "pkg upgrade tuios",
 		}
 	case f.BuiltBy == "install.sh":
 		return Provenance{
