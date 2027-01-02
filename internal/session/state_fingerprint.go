@@ -2,7 +2,7 @@ package session
 
 import (
 	"math"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -114,93 +114,104 @@ func StateFingerprint(s *SessionState) uint64 {
 		h.num(w.PreZoomY)
 		h.num(w.PreZoomW)
 		h.num(w.PreZoomH)
-		h.str(w.Cwd)
-		h.flag(w.Unplaced)
-		h.str(string(w.AgentState))
-		h.str(w.AgentMessage)
-		h.str(w.AgentLastActivity)
-		h.i64(w.AgentActivityAt)
-		h.num(int(w.AgentStateAt))
-		h.str(w.AgentHarness)
-		h.num(int(w.CompletionSeq))
-		h.str(w.AgentKind)
-		h.str(w.AgentSessionID)
-		h.str(w.AgentSessionHarness)
-		if k := w.AgentFlags; k != nil {
-			h.str(k.Harness)
-			h.str(k.SessionID)
-			h.num(k.PID)
-			h.num(int(k.Start))
-			h.num(len(k.Left))
-			for _, f := range k.Left {
-				h.str(f)
+		hasAgent := w.Cwd != "" || w.Unplaced || w.AgentState != "" || w.AgentMessage != "" ||
+			w.AgentLastActivity != "" || w.AgentActivityAt != 0 || w.AgentStateAt != 0 ||
+			w.AgentHarness != "" || w.CompletionSeq != 0 || w.AgentKind != "" ||
+			w.AgentSessionID != "" || w.AgentSessionHarness != "" || w.AgentFlags != nil ||
+			w.AgentLaunch != nil || w.AgentStart != nil || w.OpenerLimit != nil ||
+			len(w.AgentMeta) > 0 || w.AgentQueued != 0 || w.AgentWaitsOn != "" ||
+			w.AgentDraftHeld || w.AgentSettled || w.AgentTalked || w.AgentSubagents != 0 ||
+			len(w.AgentSubagentList) > 0 || len(w.ProgramStatus) > 0
+		h.flag(hasAgent)
+		if hasAgent {
+			h.str(w.Cwd)
+			h.flag(w.Unplaced)
+			h.str(string(w.AgentState))
+			h.str(w.AgentMessage)
+			h.str(w.AgentLastActivity)
+			h.i64(w.AgentActivityAt)
+			h.num(int(w.AgentStateAt))
+			h.str(w.AgentHarness)
+			h.num(int(w.CompletionSeq))
+			h.str(w.AgentKind)
+			h.str(w.AgentSessionID)
+			h.str(w.AgentSessionHarness)
+			if k := w.AgentFlags; k != nil {
+				h.str(k.Harness)
+				h.str(k.SessionID)
+				h.num(k.PID)
+				h.num(int(k.Start))
+				h.num(len(k.Left))
+				for _, f := range k.Left {
+					h.str(f)
+				}
+				h.num(len(k.Flags))
+				for _, f := range k.Flags {
+					h.str(f)
+				}
 			}
-			h.num(len(k.Flags))
-			for _, f := range k.Flags {
-				h.str(f)
+			if l := w.AgentLaunch; l != nil {
+				h.str(l.Harness)
+				h.str(l.SessionID)
+				h.num(len(l.Options))
+				for _, o := range l.Options {
+					h.str(o)
+				}
+				h.num(len(l.Left))
+				h.flag(l.Led)
+				h.flag(l.Typed)
+				h.flag(l.Markers)
+				h.str(l.Protocol)
+				h.num(l.ServerAt)
 			}
-		}
-		if l := w.AgentLaunch; l != nil {
-			h.str(l.Harness)
-			h.str(l.SessionID)
-			h.num(len(l.Options))
-			for _, o := range l.Options {
-				h.str(o)
+			for _, s := range []*AgentStart{w.AgentStart, w.OpenerLimit} {
+				h.flag(s != nil)
+				if s != nil {
+					h.str(s.Harness)
+					h.str(s.Mode)
+					h.num(int(s.Level))
+					h.flag(s.Idle)
+				}
 			}
-			h.num(len(l.Left))
-			h.flag(l.Led)
-			h.flag(l.Typed)
-			h.flag(l.Markers)
-			h.str(l.Protocol)
-			h.num(l.ServerAt)
-		}
-		for _, s := range []*AgentStart{w.AgentStart, w.OpenerLimit} {
-			h.flag(s != nil)
-			if s != nil {
-				h.str(s.Harness)
-				h.str(s.Mode)
-				h.num(int(s.Level))
-				h.flag(s.Idle)
+			h.num(len(w.AgentMeta))
+			for _, t := range w.AgentMeta {
+				h.str(t.Key)
+				h.str(t.Value)
 			}
-		}
-		h.num(len(w.AgentMeta))
-		for _, t := range w.AgentMeta {
-			h.str(t.Key)
-			h.str(t.Value)
-		}
-		h.num(w.AgentQueued)
-		h.str(w.AgentWaitsOn)
-		if w.AgentDraftHeld {
-			h.num(1)
-		} else {
-			h.num(0)
-		}
-		h.flag(w.AgentSettled)
-		h.flag(w.AgentTalked)
-		h.num(w.AgentSubagents)
-		h.num(len(w.AgentSubagentList))
-		for _, sa := range w.AgentSubagentList {
-			h.str(sa.ID)
-			h.str(sa.Type)
-			h.str(sa.Description)
-			h.str(sa.State)
-			h.num(int(sa.StartedAt))
-			h.num(int(sa.EndedAt))
-			h.str(sa.Now)
-			h.str(sa.Last)
-			h.num(sa.Tools)
-			h.str(sa.Result)
-		}
-		h.num(len(w.ProgramStatus))
-		for _, r := range w.ProgramStatus {
-			h.str(r.ID)
-			h.str(r.State)
-			h.str(r.Kind)
-			h.num(r.Progress)
-			h.str(r.App)
-			h.str(r.Title)
-			h.str(r.Msg)
-			h.num(int(r.At))
+			h.num(w.AgentQueued)
+			h.str(w.AgentWaitsOn)
+			if w.AgentDraftHeld {
+				h.num(1)
+			} else {
+				h.num(0)
+			}
+			h.flag(w.AgentSettled)
+			h.flag(w.AgentTalked)
+			h.num(w.AgentSubagents)
+			h.num(len(w.AgentSubagentList))
+			for _, sa := range w.AgentSubagentList {
+				h.str(sa.ID)
+				h.str(sa.Type)
+				h.str(sa.Description)
+				h.str(sa.State)
+				h.num(int(sa.StartedAt))
+				h.num(int(sa.EndedAt))
+				h.str(sa.Now)
+				h.str(sa.Last)
+				h.num(sa.Tools)
+				h.str(sa.Result)
+			}
+			h.num(len(w.ProgramStatus))
+			for _, r := range w.ProgramStatus {
+				h.str(r.ID)
+				h.str(r.State)
+				h.str(r.Kind)
+				h.num(r.Progress)
+				h.str(r.App)
+				h.str(r.Title)
+				h.str(r.Msg)
+				h.num(int(r.At))
+			}
 		}
 		h.flag(w.Popup)
 		h.str(w.PopupWidth)
@@ -211,103 +222,113 @@ func StateFingerprint(s *SessionState) uint64 {
 		}
 		h.flag(w.Scratch)
 		h.str(w.ScratchName)
-		h.str(w.ForegroundCmd)
-		if o := w.SSHOffer; o != nil {
-			h.str(o.Dest)
-			h.str(o.Machine)
-			h.str(o.Target)
-		} else {
-			h.str("")
-			h.str("")
-			h.str("")
-		}
-		h.num(w.ShellPID)
-		if w.StartedBy != nil {
-			h.str(w.StartedBy.Session)
-			h.str(w.StartedBy.Window)
-		} else {
-			h.str("")
-			h.str("")
-		}
-		h.flag(w.AgentLink != nil)
-		if l := w.AgentLink; l != nil {
-			h.str(l.Harness)
-			h.str(l.AgentSessionID)
-			h.str(l.Root.Session)
-			h.str(l.Root.Window)
-			h.num(l.Depth)
-			h.str(l.News)
-		}
-		h.str(w.OpenedBy)
-		h.flag(w.Under != nil)
-		if u := w.Under; u != nil {
-			h.str(strings.Join(u.Panes, " "))
-			h.str(strings.Join(u.Most, " "))
-			for _, l := range u.Links {
-				h.str(l.Machine)
-				h.str(l.Pair)
-				h.str(strings.Join(l.Gives, " "))
+		hasMeta := w.ForegroundCmd != "" || w.SSHOffer != nil || w.ShellPID != 0 ||
+			w.StartedBy != nil || w.AgentLink != nil || w.OpenedBy != "" || w.Under != nil ||
+			w.LinkLead != nil || w.ChainDepth != 0 || w.Delegation != nil ||
+			len(w.Grants) > 0 || len(w.LeadAnswers) > 0
+		h.flag(hasMeta)
+		if hasMeta {
+			h.str(w.ForegroundCmd)
+			if o := w.SSHOffer; o != nil {
+				h.str(o.Dest)
+				h.str(o.Machine)
+				h.str(o.Target)
+			} else {
+				h.str("")
+				h.str("")
+				h.str("")
 			}
-		}
-		h.flag(w.LinkLead != nil)
-		if l := w.LinkLead; l != nil {
-			h.str(l.Machine)
-			h.str(l.Session)
-			h.str(l.Window)
-			h.flag(l.Pinned)
-			h.str(l.As)
-			h.str(l.Run)
-			h.str(l.News)
-			h.flag(l.Stated)
-			h.str(l.Pair)
-			h.str(l.Key)
-		}
-		h.num(w.ChainDepth)
-		h.flag(w.Delegation != nil)
-		if dl := w.Delegation; dl != nil {
-			h.str(dl.Role)
-			h.str(dl.Isolation)
-			h.str(dl.Mode)
-			h.str(dl.State)
-			h.num(int(dl.StartedAt))
-			h.num(int(dl.FinishedAt))
-			h.num(int(dl.AskedAt))
-			h.num(int(dl.QuestionMail))
-			h.num(int(dl.ResultMail))
-		}
-		h.num(len(w.Grants))
-		for _, g := range w.Grants {
-			h.str(g)
-		}
-		h.num(len(w.LeadAnswers))
-		for _, k := range w.LeadAnswers {
-			h.str(k)
+			h.num(w.ShellPID)
+			if w.StartedBy != nil {
+				h.str(w.StartedBy.Session)
+				h.str(w.StartedBy.Window)
+			} else {
+				h.str("")
+				h.str("")
+			}
+			h.flag(w.AgentLink != nil)
+			if l := w.AgentLink; l != nil {
+				h.str(l.Harness)
+				h.str(l.AgentSessionID)
+				h.str(l.Root.Session)
+				h.str(l.Root.Window)
+				h.num(l.Depth)
+				h.str(l.News)
+			}
+			h.str(w.OpenedBy)
+			h.flag(w.Under != nil)
+			if u := w.Under; u != nil {
+				h.str(strings.Join(u.Panes, " "))
+				h.str(strings.Join(u.Most, " "))
+				for _, l := range u.Links {
+					h.str(l.Machine)
+					h.str(l.Pair)
+					h.str(strings.Join(l.Gives, " "))
+				}
+			}
+			h.flag(w.LinkLead != nil)
+			if l := w.LinkLead; l != nil {
+				h.str(l.Machine)
+				h.str(l.Session)
+				h.str(l.Window)
+				h.flag(l.Pinned)
+				h.str(l.As)
+				h.str(l.Run)
+				h.str(l.News)
+				h.flag(l.Stated)
+				h.str(l.Pair)
+				h.str(l.Key)
+			}
+			h.num(w.ChainDepth)
+			h.flag(w.Delegation != nil)
+			if dl := w.Delegation; dl != nil {
+				h.str(dl.Role)
+				h.str(dl.Isolation)
+				h.str(dl.Mode)
+				h.str(dl.State)
+				h.num(int(dl.StartedAt))
+				h.num(int(dl.FinishedAt))
+				h.num(int(dl.AskedAt))
+				h.num(int(dl.QuestionMail))
+				h.num(int(dl.ResultMail))
+			}
+			h.num(len(w.Grants))
+			for _, g := range w.Grants {
+				h.str(g)
+			}
+			h.num(len(w.LeadAnswers))
+			for _, k := range w.LeadAnswers {
+				h.str(k)
+			}
 		}
 	}
 
-	h.intStrMap(s.WorkspaceFocus)
+	var intBuf [16]int
+	var strBuf [16]string
+
+	h.intStrMap(s.WorkspaceFocus, intBuf[:0])
 	h.num(len(s.FocusHistory))
-	for _, workspace := range sortedIntKeys(s.FocusHistory) {
+	for _, workspace := range sortedIntKeys(intBuf[:0], s.FocusHistory) {
 		h.num(workspace)
 		for _, id := range s.FocusHistory[workspace] {
 			h.str(id)
 		}
 	}
-	h.intStrMap(s.WorkspaceNames)
-	h.intStrMap(s.WorkspaceAccents)
+	h.intStrMap(s.WorkspaceNames, intBuf[:0])
+	h.intStrMap(s.WorkspaceAccents, intBuf[:0])
 
 	h.num(len(s.WorkspaceMasterRatio))
-	for _, k := range sortedIntKeys(s.WorkspaceMasterRatio) {
+	for _, k := range sortedIntKeys(intBuf[:0], s.WorkspaceMasterRatio) {
 		h.num(k)
 		h.f64(s.WorkspaceMasterRatio[k])
 	}
 	h.num(len(s.WorkspaceStackRatio))
-	for _, k := range sortedIntKeys(s.WorkspaceStackRatio) {
+	for _, k := range sortedIntKeys(intBuf[:0], s.WorkspaceStackRatio) {
 		h.num(k)
 		h.f64(s.WorkspaceStackRatio[k])
 	}
 	h.num(len(s.WorkspaceMasterSplits))
-	for _, k := range sortedIntKeys(s.WorkspaceMasterSplits) {
+	for _, k := range sortedIntKeys(intBuf[:0], s.WorkspaceMasterSplits) {
 		h.num(k)
 		sp := s.WorkspaceMasterSplits[k]
 		for _, list := range [][]float64{sp.Masters, sp.Stack, sp.Rows, sp.Cells} {
@@ -318,7 +339,7 @@ func StateFingerprint(s *SessionState) uint64 {
 		}
 	}
 	h.num(len(s.WorkspaceMasterLayout))
-	for _, k := range sortedIntKeys(s.WorkspaceMasterLayout) {
+	for _, k := range sortedIntKeys(intBuf[:0], s.WorkspaceMasterLayout) {
 		h.num(k)
 		ml := s.WorkspaceMasterLayout[k]
 		h.str(ml.Position)
@@ -327,12 +348,12 @@ func StateFingerprint(s *SessionState) uint64 {
 	}
 
 	h.num(len(s.WorkspaceHasCustom))
-	for _, k := range sortedIntKeys(s.WorkspaceHasCustom) {
+	for _, k := range sortedIntKeys(intBuf[:0], s.WorkspaceHasCustom) {
 		h.num(k)
 		h.flag(s.WorkspaceHasCustom[k])
 	}
 
-	h.intStrMap(s.WorkspaceLayoutModes)
+	h.intStrMap(s.WorkspaceLayoutModes, intBuf[:0])
 
 	h.num(len(s.WorkspaceOrder))
 	for _, v := range s.WorkspaceOrder {
@@ -340,19 +361,19 @@ func StateFingerprint(s *SessionState) uint64 {
 	}
 
 	h.num(len(s.WorkspaceTrees))
-	for _, k := range sortedIntKeys(s.WorkspaceTrees) {
+	for _, k := range sortedIntKeys(intBuf[:0], s.WorkspaceTrees) {
 		h.num(k)
 		hashBSPNode(&h, s.WorkspaceTrees[k])
 	}
 
 	h.num(len(s.WindowToBSPID))
-	for _, k := range sortedStringKeys(s.WindowToBSPID) {
+	for _, k := range sortedStringKeys(strBuf[:0], s.WindowToBSPID) {
 		h.str(k)
 		h.num(s.WindowToBSPID[k])
 	}
 
 	h.num(len(s.Options))
-	for _, k := range sortedStringKeys(s.Options) {
+	for _, k := range sortedStringKeys(strBuf[:0], s.Options) {
 		h.str(k)
 		h.str(s.Options[k])
 	}
@@ -365,7 +386,7 @@ func StateFingerprint(s *SessionState) uint64 {
 	}
 
 	h.num(len(s.WorkspaceScrollColumns))
-	for _, k := range sortedIntKeys(s.WorkspaceScrollColumns) {
+	for _, k := range sortedIntKeys(intBuf[:0], s.WorkspaceScrollColumns) {
 		h.num(k)
 		cols := s.WorkspaceScrollColumns[k]
 		h.num(len(cols))
@@ -420,27 +441,47 @@ func (h *fpHash) str(v string) {
 
 //go:noinline
 func (h *fpHash) num(v int) {
+	if uint(v) < 10 {
+		x := uint64(*h)
+		x ^= uint64('0' + v)
+		x *= 1099511628211
+		x *= 1099511628211
+		*h = fpHash(x)
+		return
+	}
 	var buf [24]byte
 	h.bytes(strconv.AppendInt(buf[:0], int64(v), 10))
 }
 
 func (h *fpHash) i64(v int64) {
+	if uint64(v) < 10 {
+		h.num(int(v))
+		return
+	}
 	var buf [24]byte
 	h.bytes(strconv.AppendInt(buf[:0], v, 10))
 }
 
 func (h *fpHash) u64(v uint64) {
+	if v < 10 {
+		h.num(int(v))
+		return
+	}
 	var buf [24]byte
 	h.bytes(strconv.AppendUint(buf[:0], v, 10))
 }
 
 //go:noinline
 func (h *fpHash) flag(v bool) {
+	x := uint64(*h)
 	if v {
-		h.str("1")
+		x ^= '1'
 	} else {
-		h.str("0")
+		x ^= '0'
 	}
+	x *= 1099511628211
+	x *= 1099511628211
+	*h = fpHash(x)
 }
 
 //go:noinline
@@ -449,9 +490,9 @@ func (h *fpHash) f64(v float64) {
 	h.bytes(strconv.AppendUint(buf[:0], math.Float64bits(v), 16))
 }
 
-func (h *fpHash) intStrMap(m map[int]string) {
+func (h *fpHash) intStrMap(m map[int]string, buf []int) {
 	h.num(len(m))
-	for _, k := range sortedIntKeys(m) {
+	for _, k := range sortedIntKeys(buf, m) {
 		h.num(k)
 		h.str(m[k])
 	}
@@ -481,20 +522,46 @@ func hashBSPSubtree(h *fpHash, n *SerializedBSPNode) {
 	hashBSPSubtree(h, n.Right)
 }
 
-func sortedIntKeys[V any](m map[int]V) []int {
-	keys := make([]int, 0, len(m))
+//go:noinline
+func sortIntSlice(keys []int) {
+	if len(keys) > 1 {
+		slices.Sort(keys)
+	}
+}
+
+//go:noinline
+func sortStringSlice(keys []string) {
+	if len(keys) > 1 {
+		slices.Sort(keys)
+	}
+}
+
+func sortedIntKeys[V any](buf []int, m map[int]V) []int {
+	if len(m) == 0 {
+		return nil
+	}
+	keys := buf[:0]
+	if cap(keys) < len(m) {
+		keys = make([]int, 0, len(m))
+	}
 	for k := range m {
 		keys = append(keys, k)
 	}
-	sort.Ints(keys)
+	sortIntSlice(keys)
 	return keys
 }
 
-func sortedStringKeys[V any](m map[string]V) []string {
-	keys := make([]string, 0, len(m))
+func sortedStringKeys[V any](buf []string, m map[string]V) []string {
+	if len(m) == 0 {
+		return nil
+	}
+	keys := buf[:0]
+	if cap(keys) < len(m) {
+		keys = make([]string, 0, len(m))
+	}
 	for k := range m {
 		keys = append(keys, k)
 	}
-	sort.Strings(keys)
+	sortStringSlice(keys)
 	return keys
 }

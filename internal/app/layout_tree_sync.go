@@ -1,6 +1,7 @@
 package app
 
 import (
+	"math"
 	"slices"
 
 	"github.com/Gaurav-Gosain/tuios/internal/layout"
@@ -87,12 +88,97 @@ func (m *OS) treeKeysWithEmpty() map[int]string {
 	return keys
 }
 
+func (m *OS) bspLeafIDFast(n int) string {
+	if id, ok := m.BSPIDToWindowID[n]; ok && m.WindowToBSPID[id] == n {
+		return id
+	}
+	for id, v := range m.WindowToBSPID {
+		if v == n {
+			return id
+		}
+	}
+	return ""
+}
+
+func (h *treeHash128) mixU64(v uint64) {
+	h.a = (h.a ^ v) * 1099511628211
+	h.b = (h.b ^ (v*0x9e3779b97f4a7c15 + 0x517cc1b727220a95)) * 1099511628211
+}
+
+func (h *treeHash128) mixStr(s string) {
+	a, b := h.a, h.b
+	for i := 0; i < len(s); i++ {
+		c := uint64(s[i])
+		a = (a ^ c) * 1099511628211
+		b = (b ^ (c + uint64(i)*31)) * 1099511628211
+	}
+	h.a = a * 1099511628211
+	h.b = b * 1099511628211
+}
+
+func bspTreeHash(tree *layout.BSPTree, m *OS) treeHash128 {
+	if tree == nil || tree.Root == nil {
+		return treeHash128{}
+	}
+	h := treeHash128{a: 14695981039346656037, b: 0x6a09e667f3bcc908}
+	h.mixU64(uint64(tree.AutoScheme) + 1)
+	h.mixU64(math.Float64bits(tree.DefaultRatio))
+	hashBSPNodeFast(&h, tree.Root, m)
+	return h
+}
+
+func hashBSPNodeFast(h *treeHash128, n *layout.TileNode, m *OS) {
+	if n == nil {
+		h.mixU64(1)
+		return
+	}
+	if n.Left == nil && n.Right == nil {
+		h.mixU64(2)
+		if m != nil {
+			if id := m.bspLeafIDFast(n.WindowID); id != "" {
+				h.mixStr(id)
+				return
+			}
+		}
+		h.mixU64(3)
+		h.mixU64(uint64(n.WindowID))
+		return
+	}
+	h.mixU64(4)
+	h.mixU64(uint64(n.SplitType))
+	h.mixU64(math.Float64bits(n.SplitRatio))
+	hashBSPNodeFast(h, n.Left, m)
+	hashBSPNodeFast(h, n.Right, m)
+}
+
 func (m *OS) sendTreeOps() bool {
 	if !m.AutoTiling {
 		return true
 	}
 	if m.treeSeen == nil {
 		m.treeSeen = make(map[int]string)
+	}
+	dirty := false
+	for ws, tree := range m.WorkspaceTrees {
+		h := bspTreeHash(tree, m)
+		seen := m.treeSeen[ws]
+		derived := m.treeDerived[ws]
+		memo := findWSMemo(m.syncScratch.treeMemo, ws)
+		if memo == nil || memo.hash != h || memo.seen != seen || memo.derived != derived {
+			dirty = true
+			break
+		}
+	}
+	if !dirty {
+		for ws, seen := range m.treeSeen {
+			if seen != "" && m.WorkspaceTrees[ws] == nil && m.unsentTree(ws, "") {
+				dirty = true
+				break
+			}
+		}
+	}
+	if !dirty {
+		return true
 	}
 	name := m.localLeafNames()
 	workspaces := make([]int, 0, len(m.WorkspaceTrees))
@@ -106,9 +192,13 @@ func (m *OS) sendTreeOps() bool {
 		}
 	}
 	for _, ws := range workspaces {
-		tree := wireTree(m.WorkspaceTrees[ws])
+		raw := m.WorkspaceTrees[ws]
+		tree := wireTree(raw)
 		key := session.TreeKey(tree, name)
 		if !m.unsentTree(ws, key) {
+			if raw != nil {
+				m.syncScratch.treeMemo = setWSMemo(m.syncScratch.treeMemo, wsHashMemo{ws: ws, hash: bspTreeHash(raw, m), seen: m.treeSeen[ws], derived: m.treeDerived[ws]})
+			}
 			continue
 		}
 		var leaves map[int]string
@@ -126,8 +216,10 @@ func (m *OS) sendTreeOps() bool {
 		}
 		if key == "" {
 			delete(m.treeSeen, ws)
+			m.syncScratch.treeMemo = deleteWSMemo(m.syncScratch.treeMemo, ws)
 		} else {
 			m.treeSeen[ws] = key
+			m.syncScratch.treeMemo = setWSMemo(m.syncScratch.treeMemo, wsHashMemo{ws: ws, hash: bspTreeHash(raw, m), seen: key})
 		}
 		delete(m.treeDerived, ws)
 	}

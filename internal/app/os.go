@@ -822,10 +822,12 @@ type OS struct {
 	EffectiveWidth  int // Effective width for rendering (min of all clients, 0 = use terminal size)
 	EffectiveHeight int // Effective height for rendering (min of all clients, 0 = use terminal size)
 
-	syncedFP    uint64
-	syncedFPSet bool
-	treeSeen    map[int]string
-	treeDerived map[int]string
+	syncedFP     uint64
+	syncedFPSet  bool
+	treeSeen     map[int]string
+	treeDerived  map[int]string
+	syncScratch  syncStateScratch
+	nextPaneMemo nextPaneBoxMemo
 
 	daemonLayoutSeen int
 

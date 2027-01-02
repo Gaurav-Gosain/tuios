@@ -294,6 +294,11 @@ func (s *ScrollingLayout) Ceiling() float64 {
 	return p
 }
 
+// DefaultColumnWidth returns the width of a new default column in cells.
+func (s *ScrollingLayout) DefaultColumnWidth(screenWidth int) int {
+	return s.resolveWidth(ScrollColumn{}, screenWidth)
+}
+
 func (s *ScrollingLayout) resolveWidth(col ScrollColumn, screenWidth int) int {
 	maxWidth := s.MaxColumnWidth(screenWidth)
 	if col.FixedWidth > 0 {

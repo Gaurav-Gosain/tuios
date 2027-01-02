@@ -17,87 +17,186 @@ import (
 	"tuios.dev/vt/snapshot"
 )
 
+type treeHash128 struct {
+	a, b uint64
+}
+
+type wsHashMemo struct {
+	ws      int
+	hash    treeHash128
+	seen    string
+	derived string
+	extra   int
+}
+
+func findWSMemo(list []wsHashMemo, ws int) *wsHashMemo {
+	for i := range list {
+		if list[i].ws == ws {
+			return &list[i]
+		}
+	}
+	return nil
+}
+
+func setWSMemo(list []wsHashMemo, entry wsHashMemo) []wsHashMemo {
+	for i := range list {
+		if list[i].ws == entry.ws {
+			list[i] = entry
+			return list
+		}
+	}
+	return append(list, entry)
+}
+
+func deleteWSMemo(list []wsHashMemo, ws int) []wsHashMemo {
+	for i := range list {
+		if list[i].ws == ws {
+			list[i] = list[len(list)-1]
+			list[len(list)-1] = wsHashMemo{}
+			return list[:len(list)-1]
+		}
+	}
+	return list
+}
+
+type syncStateScratch struct {
+	state         session.SessionState
+	windows       []session.WindowState
+	wsFocus       map[int]string
+	wsMasterRatio map[int]float64
+	paneGeom      session.PaneGeometryState
+	scrollStrip   session.ScrollStripState
+	treeMemo      []wsHashMemo
+	scrollMemo    []wsHashMemo
+}
+
+type nextPaneBoxMemo struct {
+	bounds layout.Rect
+	gap    int
+	target int
+	dir    layout.PreselectionDir
+	hash   treeHash128
+	w, h   int
+	ok     bool
+	valid  bool
+}
+
 // BuildSessionState creates a serializable SessionState from the current OS state.
 // This is called progressively during Update() to sync state to the daemon.
 // For windows with active animations, it uses the final (target) positions
 // so other clients see the end state immediately without animation jitter.
 func (m *OS) BuildSessionState() *session.SessionState {
+	return m.fillSessionState(&session.SessionState{}, nil, true, true, true)
+}
+
+//go:noinline
+func (m *OS) fillSessionState(state *session.SessionState, scratch *syncStateScratch, includeTrees, includeScroll, cloneMaps bool) *session.SessionState {
 	currentWorkspace, autoTiling := m.CurrentWorkspace, m.AutoTiling
 	if m.InScratchView() {
 		currentWorkspace, autoTiling = max(m.scratchBase, 1), m.scratchBaseTiling
 	}
-	state := &session.SessionState{
+	*state = session.SessionState{
 		Name:             m.SessionName,
 		CurrentWorkspace: currentWorkspace,
 		MasterRatio:      m.MasterRatio,
 		AutoTiling:       autoTiling,
 		Width:            m.GetLayoutWidth(),
 		Height:           m.GetLayoutHeight(),
-		WorkspaceFocus:   make(map[int]string),
-		FocusHistory:     make(map[int][]string),
 		BaseVersion:      m.DaemonStateVersion,
 	}
 	state.PaneReportBg, state.PaneReportFg, state.PaneReportPalette = m.paneReportHex()
 	state.NextPaneCols, state.NextPaneRows, _ = m.newPaneContentSize()
 
-	windowAnimations := make(map[*terminal.Window]*ui.Animation)
-	for _, anim := range m.Animations {
-		if anim != nil && anim.Window != nil && !anim.Complete {
-			windowAnimations[anim.Window] = anim
+	var windowAnimations map[*terminal.Window]*ui.Animation
+	if len(m.Animations) > 0 {
+		for _, anim := range m.Animations {
+			if anim != nil && anim.Window != nil && !anim.Complete {
+				if windowAnimations == nil {
+					windowAnimations = make(map[*terminal.Window]*ui.Animation, len(m.Animations))
+				}
+				windowAnimations[anim.Window] = anim
+			}
 		}
 	}
 
-	state.Windows = make([]session.WindowState, len(m.Windows))
+	var windows []session.WindowState
+	if scratch != nil {
+		old := scratch.windows
+		if cap(old) < len(m.Windows) {
+			windows = make([]session.WindowState, len(m.Windows))
+		} else {
+			windows = old[:len(m.Windows)]
+			if len(old) > len(m.Windows) {
+				clear(old[len(m.Windows):])
+			}
+		}
+		scratch.windows = windows
+	} else {
+		windows = make([]session.WindowState, len(m.Windows))
+	}
+	state.Windows = windows
 	for i, w := range m.Windows {
 		x, y, width, height := w.X, w.Y, w.Width, w.Height
 
-		if anim, hasAnim := windowAnimations[w]; hasAnim {
-			x = anim.EndX
-			y = anim.EndY
-			width = anim.EndWidth
-			height = anim.EndHeight
+		if windowAnimations != nil {
+			if anim, hasAnim := windowAnimations[w]; hasAnim {
+				x = anim.EndX
+				y = anim.EndY
+				width = anim.EndWidth
+				height = anim.EndHeight
+			}
 		}
 
-		state.Windows[i] = session.WindowState{
-			ID:           w.ID,
-			Title:        session.ClampDisplayText(w.Title()),
-			CustomName:   session.ClampDisplayText(w.CustomName),
-			X:            x,
-			Y:            y,
-			Width:        width,
-			Height:       height,
-			Z:            w.Z,
-			Workspace:    w.Workspace,
-			Minimized:    w.Minimized,
-			MinimizedAt:  w.MinimizedAt,
-			PreMinimizeX: w.PreMinimizeX,
-			PreMinimizeY: w.PreMinimizeY,
-			PreMinimizeW: w.PreMinimizeWidth,
-			PreMinimizeH: w.PreMinimizeHeight,
-			PTYID:        w.PTYID,
-			IsAltScreen:  w.IsAltScreen(),
-			IsFloating:   w.IsFloating,
-			Zoomed:       w.Zoomed,
-			PreZoomX:     w.PreZoomX,
-			PreZoomY:     w.PreZoomY,
-			PreZoomW:     w.PreZoomWidth,
-			PreZoomH:     w.PreZoomHeight,
-			Popup:        w.IsPopup,
-			PopupWidth:   w.PopupWidth,
-			PopupHeight:  w.PopupHeight,
-			PopupDim:     w.PopupDim,
-			Scratch:      w.IsScratch,
-			ScratchName:  w.ScratchName,
-			Rail:         w.Rail,
-			Stack:        w.Stack,
-			StackIndex:   w.StackIndex,
-			Kind:         w.Kind,
-			URI:          w.URI,
-		}
+		ws := &windows[i]
+		ws.ID = w.ID
+		ws.Title = session.ClampDisplayText(w.Title())
+		ws.CustomName = session.ClampDisplayText(w.CustomName)
+		ws.X = x
+		ws.Y = y
+		ws.Width = width
+		ws.Height = height
+		ws.Z = w.Z
+		ws.Workspace = w.Workspace
+		ws.Minimized = w.Minimized
+		ws.MinimizedAt = w.MinimizedAt
+		ws.PreMinimizeX = w.PreMinimizeX
+		ws.PreMinimizeY = w.PreMinimizeY
+		ws.PreMinimizeW = w.PreMinimizeWidth
+		ws.PreMinimizeH = w.PreMinimizeHeight
+		ws.PTYID = w.PTYID
+		ws.IsAltScreen = w.IsAltScreen()
+		ws.IsFloating = w.IsFloating
+		ws.Zoomed = w.Zoomed
+		ws.PreZoomX = w.PreZoomX
+		ws.PreZoomY = w.PreZoomY
+		ws.PreZoomW = w.PreZoomWidth
+		ws.PreZoomH = w.PreZoomHeight
+		ws.Popup = w.IsPopup
+		ws.PopupWidth = w.PopupWidth
+		ws.PopupHeight = w.PopupHeight
+		ws.PopupDim = w.PopupDim
+		ws.Scratch = w.IsScratch
+		ws.ScratchName = w.ScratchName
+		ws.Rail = w.Rail
+		ws.Stack = w.Stack
+		ws.StackIndex = w.StackIndex
+		ws.Kind = w.Kind
+		ws.URI = w.URI
 	}
 
 	if m.FocusedWindow >= 0 && m.FocusedWindow < len(m.Windows) {
 		state.FocusedWindowID = m.Windows[m.FocusedWindow].ID
+	}
+
+	if scratch != nil {
+		if scratch.wsFocus == nil {
+			scratch.wsFocus = make(map[int]string, len(m.WorkspaceFocus))
+		} else {
+			clear(scratch.wsFocus)
+		}
+		state.WorkspaceFocus = scratch.wsFocus
+	} else {
+		state.WorkspaceFocus = make(map[int]string, len(m.WorkspaceFocus))
 	}
 
 	for workspace, windowIdx := range m.WorkspaceFocus {
@@ -105,64 +204,101 @@ func (m *OS) BuildSessionState() *session.SessionState {
 			state.WorkspaceFocus[workspace] = m.Windows[windowIdx].ID
 		}
 	}
-	for workspace, history := range m.FocusHistory {
-		state.FocusHistory[workspace] = slices.Clone(history)
+	if cloneMaps {
+		state.FocusHistory = make(map[int][]string, len(m.FocusHistory))
+		for workspace, history := range m.FocusHistory {
+			state.FocusHistory[workspace] = slices.Clone(history)
+		}
+	} else {
+		state.FocusHistory = m.FocusHistory
 	}
 
-	if m.WorkspaceTrees != nil && m.AutoTiling {
-		state.WorkspaceTrees = make(map[int]*session.SerializedBSPTree)
-		for ws, tree := range m.WorkspaceTrees {
-			if tree != nil {
-				serialized := tree.Serialize()
-				if serialized != nil {
-					state.WorkspaceTrees[ws] = &session.SerializedBSPTree{
-						Root:         convertBSPNode(serialized.Root),
-						AutoScheme:   serialized.AutoScheme,
-						DefaultRatio: serialized.DefaultRatio,
+	if includeTrees {
+		if m.WorkspaceTrees != nil && m.AutoTiling {
+			state.WorkspaceTrees = make(map[int]*session.SerializedBSPTree)
+			for ws, tree := range m.WorkspaceTrees {
+				if tree != nil {
+					serialized := tree.Serialize()
+					if serialized != nil {
+						state.WorkspaceTrees[ws] = &session.SerializedBSPTree{
+							Root:         convertBSPNode(serialized.Root),
+							AutoScheme:   serialized.AutoScheme,
+							DefaultRatio: serialized.DefaultRatio,
+						}
 					}
 				}
 			}
 		}
+		if m.WindowToBSPID != nil {
+			state.WindowToBSPID = make(map[string]int, len(m.WindowToBSPID))
+			maps.Copy(state.WindowToBSPID, m.WindowToBSPID)
+		}
+		state.NextBSPWindowID = m.NextBSPWindowID
 	}
-	if m.AutoTiling {
+	if includeScroll && m.AutoTiling {
 		state.WorkspaceScrollColumns = m.scrollColumnsState()
 	}
 
-	if m.WindowToBSPID != nil {
-		state.WindowToBSPID = make(map[string]int)
-		maps.Copy(state.WindowToBSPID, m.WindowToBSPID)
-	}
-	state.NextBSPWindowID = m.NextBSPWindowID
 	state.TilingScheme = int(m.TilingScheme)
 	state.LayoutMode = m.LayoutModeName()
 	state.NumWorkspaces = m.NumWorkspaces
-	state.WorkspaceMasterRatio = make(map[int]float64, len(m.WorkspaceMasterRatio)+1)
-	maps.Copy(state.WorkspaceMasterRatio, m.WorkspaceMasterRatio)
-	if m.AutoTiling {
-		state.WorkspaceMasterRatio[m.CurrentWorkspace] = m.MasterRatio
-	}
-	if len(state.WorkspaceMasterRatio) == 0 {
-		state.WorkspaceMasterRatio = nil
+	if len(m.WorkspaceMasterRatio) > 0 || m.AutoTiling {
+		var dst map[int]float64
+		if scratch != nil {
+			if scratch.wsMasterRatio == nil {
+				scratch.wsMasterRatio = make(map[int]float64, len(m.WorkspaceMasterRatio)+1)
+			} else {
+				clear(scratch.wsMasterRatio)
+			}
+			dst = scratch.wsMasterRatio
+		} else {
+			dst = make(map[int]float64, len(m.WorkspaceMasterRatio)+1)
+		}
+		maps.Copy(dst, m.WorkspaceMasterRatio)
+		if m.AutoTiling {
+			dst[m.CurrentWorkspace] = m.MasterRatio
+		}
+		if len(dst) > 0 {
+			state.WorkspaceMasterRatio = dst
+		}
 	}
 	if len(m.WorkspaceStackRatio) > 0 {
-		state.WorkspaceStackRatio = maps.Clone(m.WorkspaceStackRatio)
+		if cloneMaps {
+			state.WorkspaceStackRatio = maps.Clone(m.WorkspaceStackRatio)
+		} else {
+			state.WorkspaceStackRatio = m.WorkspaceStackRatio
+		}
 	}
 	if len(m.WorkspaceMasterSplits) > 0 {
-		state.WorkspaceMasterSplits = make(map[int]layout.MasterSplits, len(m.WorkspaceMasterSplits))
-		for ws, sp := range m.WorkspaceMasterSplits {
-			state.WorkspaceMasterSplits[ws] = sp.Clone()
+		if cloneMaps {
+			state.WorkspaceMasterSplits = make(map[int]layout.MasterSplits, len(m.WorkspaceMasterSplits))
+			for ws, sp := range m.WorkspaceMasterSplits {
+				state.WorkspaceMasterSplits[ws] = sp.Clone()
+			}
+		} else {
+			state.WorkspaceMasterSplits = m.WorkspaceMasterSplits
 		}
 	}
 	if len(m.WorkspaceLayoutMode) > 0 {
-		state.WorkspaceLayoutModes = maps.Clone(m.WorkspaceLayoutMode)
+		if cloneMaps {
+			state.WorkspaceLayoutModes = maps.Clone(m.WorkspaceLayoutMode)
+		} else {
+			state.WorkspaceLayoutModes = m.WorkspaceLayoutMode
+		}
 	}
 	if len(m.WorkspaceMasterLayout) > 0 {
-		state.WorkspaceMasterLayout = maps.Clone(m.WorkspaceMasterLayout)
+		if cloneMaps {
+			state.WorkspaceMasterLayout = maps.Clone(m.WorkspaceMasterLayout)
+		} else {
+			state.WorkspaceMasterLayout = m.WorkspaceMasterLayout
+		}
 	}
-	state.WorkspaceHasCustom = make(map[int]bool, len(m.WorkspaceHasCustom))
-	maps.Copy(state.WorkspaceHasCustom, m.WorkspaceHasCustom)
-	if len(state.WorkspaceHasCustom) == 0 {
-		state.WorkspaceHasCustom = nil
+	if len(m.WorkspaceHasCustom) > 0 {
+		if cloneMaps {
+			state.WorkspaceHasCustom = maps.Clone(m.WorkspaceHasCustom)
+		} else {
+			state.WorkspaceHasCustom = m.WorkspaceHasCustom
+		}
 	}
 	state.SidebarWidth = m.SidebarWidthPref
 	state.SidebarCollapsed = m.SidebarCollapsed
@@ -170,12 +306,30 @@ func (m *OS) BuildSessionState() *session.SessionState {
 	if m.OwnPaneBorders {
 		sharedBorders = m.SessionSharedBorders
 	}
-	state.PaneGeometry = &session.PaneGeometryState{
-		SharedBorders:     sharedBorders,
-		PaneGap:           m.PaneGap,
-		ScrollColumnWidth: m.ScrollColumnWidth,
+	if scratch != nil {
+		scratch.paneGeom = session.PaneGeometryState{
+			SharedBorders:     sharedBorders,
+			PaneGap:           m.PaneGap,
+			ScrollColumnWidth: m.ScrollColumnWidth,
+		}
+		state.PaneGeometry = &scratch.paneGeom
+	} else {
+		state.PaneGeometry = &session.PaneGeometryState{
+			SharedBorders:     sharedBorders,
+			PaneGap:           m.PaneGap,
+			ScrollColumnWidth: m.ScrollColumnWidth,
+		}
 	}
-	state.ScrollStrip = m.ScrollStripState()
+	if m.UseScrollingLayout {
+		if sl := m.WorkspaceScrollingLayouts[m.CurrentWorkspace]; sl != nil {
+			if scratch != nil {
+				scratch.scrollStrip = session.ScrollStripState{ViewportX: sl.ViewportX}
+				state.ScrollStrip = &scratch.scrollStrip
+			} else {
+				state.ScrollStrip = &session.ScrollStripState{ViewportX: sl.ViewportX}
+			}
+		}
+	}
 	state.LayoutGen = m.layoutGenApplied
 
 	return state
@@ -314,9 +468,11 @@ func (m *OS) RestoreFromState(state *session.SessionState) error {
 	m.FocusHistory = session.CloneFocusHistory(state.FocusHistory)
 
 	if state.WindowToBSPID != nil {
-		m.WindowToBSPID = make(map[string]int)
+		m.WindowToBSPID = make(map[string]int, len(state.WindowToBSPID))
+		m.BSPIDToWindowID = make(map[int]string, len(state.WindowToBSPID))
 		for k, v := range state.WindowToBSPID {
 			m.WindowToBSPID[k] = v
+			m.BSPIDToWindowID[v] = k
 			m.LogInfo("[RESTORE] WindowToBSPID: %s -> %d", shortID(k), v)
 		}
 	}
@@ -1671,21 +1827,16 @@ func (m *OS) SyncStateToDaemon() {
 	m.seedMasterLayout()
 	m.seedSidebar()
 
-	state := m.BuildSessionState()
-	if m.treeOpsOn() {
-		if !m.sendTreeOps() {
-			return
-		}
-		state.WorkspaceTrees = nil
-		state.WindowToBSPID = nil
-		state.NextBSPWindowID = 0
+	treeOps := m.treeOpsOn()
+	if treeOps && !m.sendTreeOps() {
+		return
 	}
-	if m.scrollOpsOn() {
-		if !m.sendScrollColumnOps() {
-			return
-		}
-		state.WorkspaceScrollColumns = nil
+	scrollOps := m.scrollOpsOn()
+	if scrollOps && !m.sendScrollColumnOps() {
+		return
 	}
+
+	state := m.fillSessionState(&m.syncScratch.state, &m.syncScratch, !treeOps, !scrollOps, false)
 	fp := session.StateFingerprint(state)
 	if m.syncedFPSet && m.syncedFP == fp {
 		return

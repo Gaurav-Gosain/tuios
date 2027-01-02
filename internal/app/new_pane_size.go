@@ -36,11 +36,12 @@ func (m *OS) newPaneBox(placing *terminal.Window) (w, h int, tiled, ok bool) {
 				return 0, 0, false, false
 			}
 		}
-		sl := layout.NewScrollingLayout()
-		m.applyScrollingGeometry(sl)
-		sl.AddColumn(-1)
-		r := sl.ComputePositions(m.ScrollingViewWidth(), m.PaneHeight(), m.PaneTop())[-1]
-		return r.W, r.H, tiled, r.W > 0 && r.H > 0
+		var sl layout.ScrollingLayout
+		sl.ZoomedCol = -1
+		m.applyScrollingGeometry(&sl)
+		w = sl.DefaultColumnWidth(m.ScrollingViewWidth())
+		h = max(m.PaneHeight(), 1)
+		return w, h, tiled, w > 0 && h > 0
 	}
 	if !m.UseBSPLayout {
 		panes := m.tilablePanes(m.CurrentWorkspace)
@@ -71,11 +72,21 @@ func (m *OS) newPaneBox(placing *terminal.Window) (w, h int, tiled, ok bool) {
 			targetID = fw.ID
 		}
 	}
+	target := m.bspSplitTarget(tree, targetID)
+	hash := bspTreeHash(tree, nil)
+	memo := &m.nextPaneMemo
+	if memo.valid && memo.bounds == bounds && memo.gap == gap && memo.target == target && memo.dir == dir && memo.hash == hash {
+		return memo.w, memo.h, tiled, memo.ok
+	}
 	trial := tree.Serialize().Deserialize()
 	const probe = math.MaxInt32
-	trial.AddWindow(probe, m.bspSplitTarget(trial, targetID), dir, bounds, gap)
+	trial.AddWindow(probe, target, dir, bounds, gap)
 	rect, found := trial.ApplyLayout(bounds, gap)[probe]
-	if !found || rect.W <= 0 || rect.H <= 0 {
+	ok = found && rect.W > 0 && rect.H > 0
+	memo.bounds, memo.gap, memo.target, memo.dir = bounds, gap, target, dir
+	memo.hash = hash
+	memo.w, memo.h, memo.ok, memo.valid = rect.W, rect.H, ok, true
+	if !ok {
 		return 0, 0, false, false
 	}
 	return rect.W, rect.H, tiled, true

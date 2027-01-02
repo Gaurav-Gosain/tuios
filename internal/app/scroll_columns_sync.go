@@ -2,9 +2,11 @@ package app
 
 import (
 	"maps"
+	"math"
 	"slices"
 
 	"github.com/Gaurav-Gosain/tuios/internal/jsonx"
+	"github.com/Gaurav-Gosain/tuios/internal/layout"
 	"github.com/Gaurav-Gosain/tuios/internal/session"
 )
 
@@ -34,12 +36,82 @@ func (m *OS) noteSessionColumns(cols map[int][]session.SerializedScrollColumn) {
 	}
 }
 
+func (m *OS) liveScrollColsHash(cols []layout.ScrollColumn) (treeHash128, bool) {
+	h := treeHash128{a: 14695981039346656037, b: 0x6a09e667f3bcc908}
+	nCols := 0
+	for _, c := range cols {
+		nWin := 0
+		for _, intID := range c.WindowIDs {
+			id := m.bspLeafIDFast(intID)
+			if id == "" {
+				return treeHash128{}, false
+			}
+			if nWin == 0 {
+				h.mixU64(1)
+			}
+			h.mixStr(id)
+			nWin++
+		}
+		if nWin == 0 {
+			continue
+		}
+		h.mixU64(uint64(nWin))
+		h.mixU64(math.Float64bits(c.Proportion))
+		h.mixU64(uint64(c.FixedWidth))
+		nCols++
+	}
+	if nCols == 0 {
+		return treeHash128{}, false
+	}
+	h.mixU64(uint64(nCols))
+	return h, true
+}
+
+func (m *OS) scrollColumnsUnchanged() bool {
+	if len(m.pendingScrollColumns) > 0 {
+		return false
+	}
+	if len(m.WorkspaceScrollingLayouts) == 0 {
+		for _, seen := range m.colsSeen {
+			if seen != "" {
+				return false
+			}
+		}
+		return true
+	}
+	for ws, sl := range m.WorkspaceScrollingLayouts {
+		if sl == nil {
+			continue
+		}
+		h, ok := m.liveScrollColsHash(sl.Columns)
+		if !ok {
+			return false
+		}
+		memo := findWSMemo(m.syncScratch.scrollMemo, ws)
+		if memo == nil || memo.hash != h || memo.seen != m.colsSeen[ws] || memo.extra != len(m.Windows) {
+			return false
+		}
+	}
+	for ws, seen := range m.colsSeen {
+		if seen != "" && m.WorkspaceScrollingLayouts[ws] == nil {
+			return false
+		}
+	}
+	return true
+}
+
 func (m *OS) sendScrollColumnOps() bool {
 	if !m.AutoTiling {
 		return true
 	}
 	if m.colsSeen == nil {
+		if len(m.WorkspaceScrollingLayouts) == 0 && len(m.pendingScrollColumns) == 0 {
+			return true
+		}
 		m.colsSeen = make(map[int]string)
+	}
+	if m.scrollColumnsUnchanged() {
+		return true
 	}
 	cur := m.scrollColumnsState()
 	workspaces := make([]int, 0, len(cur))
@@ -54,14 +126,22 @@ func (m *OS) sendScrollColumnOps() bool {
 	}
 	for _, ws := range workspaces {
 		key := colsKey(cur[ws])
-		if key == m.colsSeen[ws] {
-			continue
+		if key != m.colsSeen[ws] {
+			if err := m.DaemonClient.SendScrollColumns(ws, cur[ws]); err != nil {
+				m.LogError("Failed to send the scrolling columns to the daemon: %v", err)
+				return false
+			}
+			m.colsSeen[ws] = key
 		}
-		if err := m.DaemonClient.SendScrollColumns(ws, cur[ws]); err != nil {
-			m.LogError("Failed to send the scrolling columns to the daemon: %v", err)
-			return false
+		if sl := m.WorkspaceScrollingLayouts[ws]; sl != nil {
+			if h, ok := m.liveScrollColsHash(sl.Columns); ok {
+				m.syncScratch.scrollMemo = setWSMemo(m.syncScratch.scrollMemo, wsHashMemo{ws: ws, hash: h, seen: key, extra: len(m.Windows)})
+			} else {
+				m.syncScratch.scrollMemo = deleteWSMemo(m.syncScratch.scrollMemo, ws)
+			}
+		} else {
+			m.syncScratch.scrollMemo = deleteWSMemo(m.syncScratch.scrollMemo, ws)
 		}
-		m.colsSeen[ws] = key
 	}
 	return true
 }
