@@ -2,11 +2,92 @@ package session
 
 import (
 	"bytes"
+	"fmt"
+	"net"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/ring"
+	"tuios.dev/vt"
 )
+
+// TestStreamRestoresScreenAfterSubscriberGap reproduces the cut in
+// TestTRPImageAfterFarHistory. The queue ends after ESC [ of tick 90458.
+// After tick 98805 the 64 KiB ring starts at the 3 of tick 95165.
+// The resize after the catch-up marks the return to live output.
+func TestStreamRestoresScreenAfterSubscriberGap(t *testing.T) {
+	p := newEmulatedPTY(t, 58, 17)
+	defer close(p.vtWriteChan)
+	sub := p.subscribeSub("host", 0, false)
+	dropQueued(sub)
+	sub.frames.Store(true)
+	sub.noPace.Store(true)
+	p.feed([]byte("\x1b[9;1HIMG-C-2\x1b["))
+	for i := 90458 - ring.QueueSlots + 1; i < 98805; i++ {
+		p.feed(fmt.Appendf(nil, "30;1HTICK-%06d\x1b[", i))
+	}
+	p.feed([]byte("30;1HTICK-098805"))
+	if err := p.flushVT(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if !sub.gapped.Load() || p.ringHolds(sub.sent.Load()) {
+		t.Fatal("The queue did not fill and overrun the ring.")
+	}
+	p.graphicsAt.Store(time.Now().UnixNano())
+
+	d := NewDaemon(&DaemonConfig{})
+	server, client := net.Pipe()
+	cs := &connState{
+		conn:             server,
+		clientID:         "host",
+		done:             make(chan struct{}),
+		ptySubscriptions: map[string]*ptySubscriber{p.ID: sub},
+	}
+	stopped := make(chan struct{})
+	go func() {
+		defer close(stopped)
+		d.streamPTYOutput(cs, p, sub)
+	}()
+	defer func() {
+		cs.drop()
+		_ = client.Close()
+		d.cancel()
+		<-stopped
+	}()
+	view := vt.NewEmulator(58, 17)
+	defer view.Close()
+	_ = client.SetReadDeadline(time.Now().Add(5 * time.Second))
+	for {
+		m, err := ReadMessage(client)
+		if err != nil {
+			t.Fatal(err)
+		}
+		switch m.Type {
+		case MsgPTYOutput:
+			_, data, err := ParseBinaryPTYMessage(m.Payload)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, _ = view.Write(data)
+		case MsgPTYFrame:
+			var frame PTYFramePayload
+			if err := m.ParsePayload(&frame); err != nil {
+				t.Fatal(err)
+			}
+			ApplyTerminalState(view, frame.State)
+		case MsgPTYResized:
+			got, want := emulatorText(view), p.daemonText()
+			if got != want {
+				t.Fatalf("The screen after the gap differs from the daemon.\nGot:\n%sWant:\n%s", got, want)
+			}
+			if !strings.Contains(got, "IMG-C-2") || !strings.Contains(got, "TICK-098805") {
+				t.Fatal("The screen lost the image label or the last tick.")
+			}
+			return
+		}
+	}
+}
 
 func queuePTY() *PTY {
 	return &PTY{
@@ -67,13 +148,14 @@ func TestSubscriberQueueIsBoundedByBytes(t *testing.T) {
 		t.Fatal("a gapped stream was handed another chunk, which would paint past the hole")
 	}
 
-	nch, nsub := p.resumeAfterGap("client-1", p.subscriberFor("client-1"))
-	if nch == nil || nsub == nil {
+	nsub, needFrame := p.resumeAfterGap("client-1", p.subscriberFor("client-1"))
+	if needFrame || nsub == nil {
 		t.Fatal("a drained gapped stream was not rebuilt")
 	}
 	if nsub.gapped.Load() {
 		t.Fatal("the rebuilt stream is still gapped")
 	}
+	nch := &nsub.out
 	first, ok := nch.next()
 	if !ok || !bytes.HasPrefix(first.data, resyncPrefix) {
 		t.Fatalf("the rebuilt stream did not start with a clear, the ring rolled past where it stopped: %q", head(first.data))
@@ -103,19 +185,25 @@ func TestResumeAfterGapWaitsForTheDrain(t *testing.T) {
 	t.Cleanup(func() { maxSubscriberQueue = prev })
 
 	p := queuePTY()
-	p.Subscribe("client-1", 0)
+	sub := p.subscribeSub("client-1", 0, false)
+	sub.frames.Store(true)
 	chunk := bytes.Repeat([]byte("o"), 16<<10)
 	for range 4 {
 		p.feedRing(chunk)
 	}
-	if !p.subscriberFor("client-1").gapped.Load() {
+	if !sub.gapped.Load() {
 		t.Fatal("the stream is not gapped")
 	}
-	if ch, _ := p.resumeAfterGap("client-1", p.subscriberFor("client-1")); ch != nil {
+	if next, frame := p.resumeAfterGap("client-1", sub); next != nil || frame {
 		t.Fatal("a gapped stream that still holds chunks was rebuilt over them")
 	}
-	if ch, _ := p.resumeAfterGap("nobody", p.subscriberFor("client-1")); ch != nil {
+	dropQueued(sub)
+	if next, frame := p.resumeAfterGap("nobody", sub); next != nil || frame {
 		t.Fatal("a client with no stream was given one")
+	}
+	next, frame := p.resumeAfterGap("client-1", sub)
+	if frame || next == nil || !bytes.Equal(drain(&next.out), bytes.Repeat(chunk, 2)) {
+		t.Fatal("The ring still holds the missing bytes. The stream must send them in order.")
 	}
 }
 

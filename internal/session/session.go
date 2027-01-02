@@ -4226,21 +4226,26 @@ func (p *PTY) subscriberFor(clientID string) *ptySubscriber {
 	return p.subscribers[clientID]
 }
 
-func (p *PTY) resumeAfterGap(clientID string, cur *ptySubscriber) (*ptyQueue, *ptySubscriber) {
-	if !cur.gapped.Load() {
-		return nil, nil
+func (p *PTY) resumeAfterGap(clientID string, cur *ptySubscriber) (next *ptySubscriber, needFrame bool) {
+	if !cur.gapped.Load() || cur.out.Len() > 0 {
+		return nil, false
 	}
+	p.streamMu.Lock()
+	defer p.streamMu.Unlock()
 	p.subscribersMu.Lock()
 	defer p.subscribersMu.Unlock()
 	sub, ok := p.subscribers[clientID]
 	if !ok || sub != cur || !sub.gapped.Load() || sub.out.Len() > 0 {
-		return nil, nil
+		return nil, false
+	}
+	if sub.frames.Load() && !p.ringHolds(sub.sent.Load()) {
+		return nil, true
 	}
 	sub.out.Close()
 	delete(p.subscribers, clientID)
 	debugLog("[DEBUG] PTY %s: client %s fell behind at %d, resuming from the ring", p.ID[:8], clientID, sub.sent.Load())
-	q := p.subscribeLocked(clientID, sub.sent.Load(), false)
-	next := p.subscribers[clientID]
+	p.subscribeLocked(clientID, sub.sent.Load(), false)
+	next = p.subscribers[clientID]
 	next.noPace.Store(sub.noPace.Load())
 	next.frames.Store(sub.frames.Load())
 	next.acks.Store(sub.acks.Load())
@@ -4250,7 +4255,7 @@ func (p *PTY) resumeAfterGap(clientID string, cur *ptySubscriber) (*ptyQueue, *p
 	next.mediaReader.Store(sub.mediaReader.Load())
 	next.pictureCheck.Store(sub.pictureCheck.Load())
 	p.wakePacer()
-	return q, next
+	return next, false
 }
 
 func (p *PTY) subscribeLocked(clientID string, fromSeq int64, fromSnapshot bool) *ptyQueue {

@@ -267,36 +267,32 @@ func (d *Daemon) streamPTYOutput(cs *connState, pty *PTY, sub *ptySubscriber) {
 				return
 			}
 		}
-		if sub.frames.Load() && pty.framesWanted(sub, flooding, resize.isResize()) {
-			detachDirectSend(sub)
-			sub.directState.Store(0)
-			next := d.streamFrames(cs, pty, sub)
+		needFrame := sub.frames.Load() && pty.framesWanted(sub, flooding, resize.isResize())
+		var next *ptySubscriber
+		if !needFrame {
+			next, needFrame = pty.resumeAfterGap(cs.clientID, sub)
+			if next == nil && !needFrame {
+				continue
+			}
+		}
+		detachDirectSend(sub)
+		sub.directState.Store(0)
+		if needFrame {
+			next = d.streamFrames(cs, pty, sub)
 			if next == nil {
 				return
 			}
-			if next != sub {
-				cs.mu.Lock()
-				if cs.ptySubscriptions[pty.ID] == sub {
-					cs.ptySubscriptions[pty.ID] = next
-				}
-				cs.mu.Unlock()
-				queue, sub = &next.out, next
-			}
-			installDirectSend(cs, sub)
 			flood = floodMeter{}
-			continue
 		}
-		if q, next := pty.resumeAfterGap(cs.clientID, sub); q != nil {
-			detachDirectSend(sub)
-			sub.directState.Store(0)
+		if next != sub {
 			cs.mu.Lock()
 			if cs.ptySubscriptions[pty.ID] == sub {
 				cs.ptySubscriptions[pty.ID] = next
 			}
 			cs.mu.Unlock()
-			queue, sub = q, next
-			installDirectSend(cs, sub)
+			queue, sub = &next.out, next
 		}
+		installDirectSend(cs, sub)
 	}
 }
 
