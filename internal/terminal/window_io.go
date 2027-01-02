@@ -860,14 +860,7 @@ func (w *Window) SendInput(input []byte) error {
 		return errfmt.Errorf("no PTY available")
 	}
 
-	if err := w.input.send(pty, input); err != nil {
-		return err
-	}
-
-	w.Dirty = true
-	w.ContentDirty = true
-
-	return nil
+	return w.input.send(pty, input)
 }
 
 func (w *Window) waitForCmd() {
