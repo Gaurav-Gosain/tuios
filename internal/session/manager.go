@@ -49,6 +49,7 @@ type Manager struct {
 	history             *HistoryPolicy
 	inheritCwd          bool
 	preferredShell      atomic.Pointer[string]
+	rexNewPane          atomic.Pointer[string]
 	shellIntegrationOff atomic.Bool
 	shellLogin          atomic.Bool
 	stayOnEmpty         atomic.Bool
@@ -243,6 +244,20 @@ func (m *Manager) DragAndDrop() bool { return m.dragAndDrop.Load() }
 // PreferredShell is what SetPreferredShell last set, or "".
 func (m *Manager) PreferredShell() string {
 	if p := m.preferredShell.Load(); p != nil {
+		return *p
+	}
+	return ""
+}
+
+// SetRexNewPane sets [rex] new_pane: the Rex server a new pane runs a shell of
+// in place of its own shell. Empty starts the shell. See rex_new_pane.go.
+func (m *Manager) SetRexNewPane(target string) {
+	m.rexNewPane.Store(&target)
+}
+
+// RexNewPane is what SetRexNewPane last set, or "".
+func (m *Manager) RexNewPane() string {
+	if p := m.rexNewPane.Load(); p != nil {
 		return *p
 	}
 	return ""

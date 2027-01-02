@@ -323,6 +323,7 @@ The defaults are the ones on Linux. Some defaults are different on macOS.
 | <a id="daemon.window_size"></a>`daemon.window_size` | string | `latest` | The size of a session with more than one client: the client that last had input, the smallest client, or the largest client Values: `smallest`, `largest`, `latest`. |
 | <a id="rex.bridge"></a>`rex.bridge` | bool | `false` | Keep the Rex blocks that show tuios panes in step with the panes: focus, zoom, and labels with the agent state |
 | <a id="rex.list"></a>`rex.list` | bool | `true` | List the sessions and blocks of the Rex servers that tuios can reach |
+| <a id="rex.new_pane"></a>`rex.new_pane` | string | empty | Start every new pane as a shell of this Rex server, as tuios new-window --rex does: local, a tailnet host, host:port or unix:///path. Empty starts the pane's shell |
 | <a id="rex.server"></a>`rex.server` | string | empty | The Rex server for rex.bridge: local, unix:///path, http://host:port or host:port. Empty uses local |
 
 ## debug

@@ -16,6 +16,12 @@ type RexConfig struct {
 	// host:port, http://host:port or unix:///path. This machine's server and
 	// the hosts in its own host list are listed without it.
 	Servers []string `toml:"servers"`
+	// NewPane runs every new pane as a shell of this Rex server, as
+	// `tuios new-window --rex` does: "local", a tailnet host, host:port or
+	// unix:///path. Empty starts the pane's shell. A pane that names its own
+	// program keeps it, and so do a popup, a scratch terminal, a rail pane
+	// and a pane on another machine.
+	NewPane string `toml:"new_pane"`
 }
 
 // ListOn reports whether the daemon lists the Rex servers' sessions.

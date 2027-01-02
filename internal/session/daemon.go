@@ -763,6 +763,10 @@ type DaemonConfig struct {
 	// rex_bridge.go.
 	RexBridge bool
 	RexServer string
+	// RexNewPane is [rex] new_pane: the Rex server each new pane runs a shell
+	// of, as new-window --rex does. Empty starts the pane's shell. See
+	// rex_new_pane.go.
+	RexNewPane string
 	// RexListOff and RexServers are [rex] list = false and [rex] servers:
 	// the Rex servers whose sessions the daemon lists. See rex_directory.go.
 	RexListOff bool
@@ -892,6 +896,7 @@ func NewDaemon(cfg *DaemonConfig) *Daemon {
 	d.portWatch.publish = d.broadcastPortSeen
 	d.awake.setMode(cfg.KeepAwake)
 	d.rex.on, d.rex.target = cfg.RexBridge, cfg.RexServer
+	d.manager.SetRexNewPane(cfg.RexNewPane)
 	d.rexDir.d, d.rexDir.on, d.rexDir.extra = d, !cfg.RexListOff, cfg.RexServers
 	d.SetApprovalPolicy(cfg.Approvals)
 	d.activity = newActivityStore(d.events.publish)

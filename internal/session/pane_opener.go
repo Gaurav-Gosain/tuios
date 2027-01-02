@@ -241,6 +241,15 @@ func (d *Daemon) bearPane(o *paneOpener, sess *Session, opts *NewWindowOptions, 
 
 func (d *Daemon) startWindow(o *paneOpener, sess *Session, opts NewWindowOptions, onExit func(ptyID string)) (WindowState, error) {
 	opts.opener, opts.id, opts.verb = o, cmp.Or(opts.id, uuid.NewString()), cmp.Or(opts.verb, "new-window")
+	if d.rexPaneDefault(&opts) {
+		prev := onExit
+		onExit = func(ptyID string) {
+			if prev != nil {
+				prev(ptyID)
+			}
+			d.closeWindowOfPTY(sess, ptyID, false)
+		}
+	}
 	opts.startsAgent = opts.startsAgent || d.childHarness(opts.Command) != ""
 	placed := opts.Host == "" && !opts.madeFolder && o.auth != nil
 	if placed {

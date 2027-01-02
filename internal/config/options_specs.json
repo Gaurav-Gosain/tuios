@@ -3788,6 +3788,13 @@
     "default": "true"
   },
   {
+    "path": "rex.new_pane",
+    "type": "string",
+    "section": "daemon",
+    "description": "Start every new pane as a shell of this Rex server, as tuios new-window --rex does: local, a tailnet host, host:port or unix:///path. Empty starts the pane's shell",
+    "default": ""
+  },
+  {
     "path": "workspaces.new_window_when_empty",
     "type": "bool",
     "section": "workspaces",
