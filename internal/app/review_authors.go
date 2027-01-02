@@ -53,12 +53,29 @@ func reviewFileOrigin(f *review.File) int {
 	return main
 }
 
+type hunkOriginKey struct {
+	file *review.File
+	hunk int
+}
+
+type hunkOriginInfo struct {
+	main, second int
+	unsure       bool
+}
+
+func (r *reviewState) syncOrigins() {
+	if r.originsOf != r.diff {
+		r.origins, r.hunkOrigins, r.originsOf = nil, nil, r.diff
+	}
+}
+
 func (r *reviewState) fileOrigin(f *review.File) int {
 	if f == nil {
 		return 0
 	}
-	if r.origins == nil || r.originsOf != r.diff {
-		r.origins, r.originsOf = map[*review.File]int{}, r.diff
+	r.syncOrigins()
+	if r.origins == nil {
+		r.origins = map[*review.File]int{}
 	}
 	o, ok := r.origins[f]
 	if !ok {
@@ -66,6 +83,27 @@ func (r *reviewState) fileOrigin(f *review.File) int {
 		r.origins[f] = o
 	}
 	return o
+}
+
+func (r *reviewState) hunkOrigin(f *review.File, h int) hunkOriginInfo {
+	if f == nil || h < 0 || h >= len(f.Hunks) {
+		return hunkOriginInfo{}
+	}
+	r.syncOrigins()
+	if r.hunkOrigins == nil {
+		r.hunkOrigins = map[hunkOriginKey]hunkOriginInfo{}
+	}
+	k := hunkOriginKey{file: f, hunk: h}
+	info, ok := r.hunkOrigins[k]
+	if !ok {
+		hk := f.Hunks[h]
+		info.main, info.second = reviewMainOrigin(hk.Lines)
+		if info.main != 0 {
+			info.unsure = reviewHunkUnsure(hk, info.main)
+		}
+		r.hunkOrigins[k] = info
+	}
+	return info
 }
 
 func (r *reviewState) reviewAuthorWords(origin int, now time.Time, unsure bool) (name, rest string) {
@@ -105,8 +143,15 @@ func (m *OS) reviewUnsureUnderCursor() bool {
 			return l.Unsure
 		}
 	}
-	main, _ := reviewMainOrigin(h.Lines)
-	return reviewHunkUnsure(h, main)
+	return m.review.hunkOrigin(e.file, row.hunk).unsure
+}
+
+func (r *reviewState) reviewHunkChipAt(f *review.File, h int, pal *chromekit.Palette, bg color.Color, now time.Time) []reviewSeg {
+	info := r.hunkOrigin(f, h)
+	if info.main == 0 {
+		return nil
+	}
+	return r.formatHunkChip(info.main, info.second, info.unsure, pal, bg, now)
 }
 
 func (r *reviewState) reviewHunkChip(h review.Hunk, pal *chromekit.Palette, bg color.Color, now time.Time) []reviewSeg {
@@ -114,7 +159,11 @@ func (r *reviewState) reviewHunkChip(h review.Hunk, pal *chromekit.Palette, bg c
 	if main == 0 {
 		return nil
 	}
-	name, rest := r.reviewAuthorWords(main, now, reviewHunkUnsure(h, main))
+	return r.formatHunkChip(main, second, reviewHunkUnsure(h, main), pal, bg, now)
+}
+
+func (r *reviewState) formatHunkChip(main, second int, unsure bool, pal *chromekit.Palette, bg color.Color, now time.Time) []reviewSeg {
+	name, rest := r.reviewAuthorWords(main, now, unsure)
 	segs := []reviewSeg{{chromekit.Readable(r.reviewAuthorInk(main, pal), bg), name, true}, {chromekit.Readable(pal.FgDim, bg), rest, false}}
 	if second != 0 {
 		n2, _ := r.reviewAuthorWords(second, now, false)

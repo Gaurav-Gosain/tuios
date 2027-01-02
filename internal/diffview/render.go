@@ -30,6 +30,10 @@ func (t *Theme) CodeRanges(text string, spans []Span, changed []Range, kind Kind
 	}
 	c := b2i(cursor)
 	codes := &t.code[kind][c]
+	plain := codes[0][Plain]
+	if xOff >= 0 && printableASCII(text) {
+		return renderASCIICodeRanges(text, spans, changed, codes, plain, xOff, width)
+	}
 	var b strings.Builder
 	b.Grow(len(text) + 32*(len(spans)+2))
 	si, ri := 0, 0
@@ -62,7 +66,6 @@ func (t *Theme) CodeRanges(text string, spans []Span, changed []Range, kind Kind
 		b.WriteString(text[i:next])
 		i = next
 	}
-	plain := codes[0][Plain]
 	styled := b.String()
 	ascii := xOff >= 0 && printableASCII(text)
 	textW := len(text)
@@ -100,6 +103,77 @@ func (t *Theme) CodeRanges(text string, spans []Span, changed []Range, kind Kind
 		styled += plain + strings.Repeat(" ", width-w)
 	}
 	return styled + reset
+}
+
+func renderASCIICodeRanges(text string, spans []Span, changed []Range, codes *[2][NumClasses]string, plain string, xOff, width int) string {
+	visStart := min(xOff, len(text))
+	left := len(text) - visStart
+	ell := chromekit.Ellipsis()
+	ellW := 1
+	if ell == "..." {
+		ellW = 3
+	} else if ell != "…" {
+		ellW = ansi.StringWidth(ell)
+	}
+	visEnd := len(text)
+	needEll := false
+	pad := 0
+	switch {
+	case left <= 0:
+		visEnd = visStart
+		pad = width
+	case left > width && width > ellW:
+		visEnd = visStart + width - ellW
+		needEll = true
+	case left > width:
+		visEnd = visStart + width
+	default:
+		pad = width - left
+	}
+	var b strings.Builder
+	b.Grow(visEnd - visStart + pad + 32*(len(spans)+2))
+	si, ri := 0, 0
+	for i := visStart; i < visEnd; {
+		for si < len(spans) && spans[si].End <= i {
+			si++
+		}
+		class, next := Plain, visEnd
+		if si < len(spans) {
+			if spans[si].Start <= i {
+				class, next = spans[si].Class, min(spans[si].End, visEnd)
+			} else {
+				next = min(spans[si].Start, visEnd)
+			}
+		}
+		word := false
+		for ri < len(changed) && (changed[ri].End <= i || changed[ri].Empty()) {
+			ri++
+		}
+		if ri < len(changed) {
+			if i < changed[ri].Start {
+				next = min(next, changed[ri].Start)
+			} else {
+				word = true
+				next = min(next, changed[ri].End)
+			}
+		}
+		next = max(min(next, visEnd), i+1)
+		b.WriteString(codes[b2i(word)][class])
+		b.WriteString(text[i:next])
+		i = next
+	}
+	if needEll {
+		b.WriteString(plain)
+		b.WriteString(ell)
+	}
+	if pad > 0 {
+		b.WriteString(plain)
+		for range pad {
+			b.WriteByte(' ')
+		}
+	}
+	b.WriteString(reset)
+	return b.String()
 }
 
 func printableASCII(s string) bool {

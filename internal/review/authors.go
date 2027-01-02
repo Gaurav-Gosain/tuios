@@ -31,18 +31,32 @@ func MainOrigin(lines []Line) (main, second int) {
 
 // FileMainOrigin is MainOrigin over the lines of every hunk, in order.
 func FileMainOrigin(hunks []Hunk) (main, second int) {
-	count := map[int]int{}
-	for _, op := range []string{OpAdd, OpDelete} {
-		for _, h := range hunks {
-			for _, l := range h.Lines {
-				if l.Op == op && l.Origin > 0 {
-					count[l.Origin]++
+	var add, del map[int]int
+	for _, h := range hunks {
+		for i := range h.Lines {
+			l := &h.Lines[i]
+			if l.Origin <= 0 {
+				continue
+			}
+			if l.Op == OpAdd {
+				if add == nil {
+					add = map[int]int{}
 				}
+				add[l.Origin]++
+			} else if add == nil && l.Op == OpDelete {
+				if del == nil {
+					del = map[int]int{}
+				}
+				del[l.Origin]++
 			}
 		}
-		if len(count) > 0 {
-			break
-		}
+	}
+	count := add
+	if len(count) == 0 {
+		count = del
+	}
+	if len(count) == 0 {
+		return 0, 0
 	}
 	for o, n := range count {
 		if main == 0 || n > count[main] || n == count[main] && o < main {

@@ -129,27 +129,49 @@ func NewTheme(p Palette) *Theme {
 	} else {
 		g = groundsTrueColor(p)
 	}
+	type readableKey struct {
+		fg, bg color.Color
+		floor  float64
+	}
+	readMemo := make(map[readableKey]color.Color, 64)
+	readableAt := func(fg, bg color.Color, floor float64) color.Color {
+		k := readableKey{fg: fg, bg: bg, floor: floor}
+		if c, ok := readMemo[k]; ok {
+			return c
+		}
+		c := chromekit.ReadableAt(fg, bg, floor)
+		readMemo[k] = c
+		return c
+	}
 	for k := range numKinds {
 		for c := range 2 {
 			l, w, gut := g[k][c].line, g[k][c].word, g[k][c].gutter
 			t.gutterBg[k][c] = gut
 			for wi, bg := range []color.Color{l, w} {
 				for class := range NumClasses {
-					t.code[k][c][wi][class] = t.classSeq(Class(class), bg, attrs(wi)*attrBold)
+					fg := t.pal.Syntax[class]
+					if fg == nil {
+						fg = t.pal.Fg
+					}
+					floor := floorCode
+					if Class(class) == Comment || Class(class) == Meta {
+						floor = floorQuiet
+					}
+					t.code[k][c][wi][class] = seq(readableAt(solid(fg), bg, floor), bg, classAttrs(Class(class))|attrs(wi)*attrBold)
 				}
 			}
-			numFg := chromekit.ReadableAt(chromekit.MixColors(p.Fg, gut, 0.45), gut, floorQuiet)
+			numFg := readableAt(chromekit.MixColors(p.Fg, gut, 0.45), gut, floorQuiet)
 			signFg := p.Fg
 			switch Kind(k) {
 			case Add:
-				numFg = chromekit.ReadableAt(p.Add, gut, floorQuiet)
-				signFg = chromekit.ReadableAt(p.Add, l, floorQuiet)
+				numFg = readableAt(p.Add, gut, floorQuiet)
+				signFg = readableAt(p.Add, l, floorQuiet)
 			case Delete:
-				numFg = chromekit.ReadableAt(p.Delete, gut, floorQuiet)
-				signFg = chromekit.ReadableAt(p.Delete, l, floorQuiet)
+				numFg = readableAt(p.Delete, gut, floorQuiet)
+				signFg = readableAt(p.Delete, l, floorQuiet)
 			case MovedFrom, MovedTo:
-				numFg = chromekit.ReadableAt(p.Move, gut, floorQuiet)
-				signFg = chromekit.ReadableAt(p.Move, l, floorQuiet)
+				numFg = readableAt(p.Move, gut, floorQuiet)
+				signFg = readableAt(p.Move, l, floorQuiet)
 			}
 			t.gutter[k][c] = seq(numFg, gut, 0)
 			t.sign[k][c] = seq(signFg, l, attrBold)
@@ -276,18 +298,6 @@ func classAttrs(class Class) attrs {
 		return attrBold
 	}
 	return 0
-}
-
-func (t *Theme) classSeq(class Class, bg color.Color, extra attrs) string {
-	fg := t.pal.Syntax[class]
-	if fg == nil {
-		fg = t.pal.Fg
-	}
-	floor := floorCode
-	if class == Comment || class == Meta {
-		floor = floorQuiet
-	}
-	return seq(chromekit.ReadableAt(solid(fg), bg, floor), bg, classAttrs(class)|extra)
 }
 
 // MoveInk is the colour that marks a moved line.

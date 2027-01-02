@@ -198,6 +198,8 @@ func (m *OS) applyReviewPage(msg ReviewPageMsg) {
 	n := copy(h.Lines[from:], msg.Lines)
 	r.pages[k] = reviewPageLoaded
 	r.pageSeen = reviewPageSeen{}
+	delete(r.origins, f)
+	delete(r.hunkOrigins, hunkOriginKey{file: f, hunk: msg.Hunk})
 	if looks := r.hunks[f]; msg.Hunk < len(looks) && looks[msg.Hunk] != nil {
 		if hl := looks[msg.Hunk]; len(hl.text) == len(h.Lines) {
 			hl.pairs = nil

@@ -116,11 +116,45 @@ func reviewInk(text string, fg, bg color.Color) string {
 }
 
 func reviewText(s string) string {
-	s = strings.ReplaceAll(s, "\t", "    ")
+	tabs := 0
+	nonASCII := false
+	for i := range len(s) {
+		b := s[i]
+		if b >= 0x20 && b <= 0x7e {
+			continue
+		}
+		if b == '\t' {
+			tabs++
+			continue
+		}
+		nonASCII = true
+		break
+	}
+	if !nonASCII {
+		if tabs == 0 {
+			return s
+		}
+		var b strings.Builder
+		b.Grow(len(s) + tabs*3)
+		start := 0
+		for i := range len(s) {
+			if s[i] == '\t' {
+				b.WriteString(s[start:i])
+				b.WriteString("    ")
+				start = i + 1
+			}
+		}
+		b.WriteString(s[start:])
+		return b.String()
+	}
 	ascii := chromekit.UseASCII()
 	var b strings.Builder
 	b.Grow(len(s))
 	for _, r := range s {
+		if r == '\t' {
+			b.WriteString("    ")
+			continue
+		}
 		if printableRune(r, ascii) {
 			b.WriteRune(r)
 		}
@@ -140,7 +174,7 @@ func (m *OS) reviewLayout() (w, h, listW, diffW, paneH int) {
 	inner := w - 2
 	widest := 0
 	for _, e := range m.review.files {
-		if n := len(e.path) + 4 + len(reviewFileCounts(m.review, e)); n > widest {
+		if n := len(e.path) + 4 + reviewFileCountsLen(m.review, e); n > widest {
 			widest = n
 		}
 	}
@@ -175,6 +209,35 @@ func reviewFileCounts(r reviewState, e reviewFileEntry) string {
 		return "binary"
 	}
 	return "+" + strconv.Itoa(e.file.Added) + " -" + strconv.Itoa(e.file.Removed)
+}
+
+func intDigits(n int) int {
+	if n == 0 {
+		return 1
+	}
+	d := 0
+	if n < 0 {
+		d = 1
+		n = -n
+	}
+	for n > 0 {
+		d++
+		n /= 10
+	}
+	return d
+}
+
+func reviewFileCountsLen(r reviewState, e reviewFileEntry) int {
+	if e.file == nil {
+		return len(reviewFileCounts(r, e))
+	}
+	if e.file.Skipped {
+		return len("not read")
+	}
+	if e.file.Binary {
+		return len("binary")
+	}
+	return 3 + intDigits(e.file.Added) + intDigits(e.file.Removed)
 }
 
 func reviewAuthor(by string) string {
@@ -288,9 +351,9 @@ func (m *OS) reviewRows(width int) []reviewRow {
 
 	reverted := r.reviewLastRevert(e.path)
 	var shape []int
-	if ed == nil && reverted == nil && !split && len(atLine)+len(atHunk)+len(loose) == 0 {
+	if ed == nil && reverted == nil && len(atLine)+len(atHunk)+len(loose) == 0 {
 		shape = r.reviewShape(e)
-		if len(shape) > 0 && slices.Equal(shape, r.plainShape) {
+		if len(shape) > 0 && r.plainFile == e.file && r.plainSplit == split && (!split || r.hunks != nil) && slices.Equal(shape, r.plainShape) {
 			return r.plainRows
 		}
 	}
@@ -385,7 +448,7 @@ func (m *OS) reviewRows(width int) []reviewRow {
 		rows = append(rows, reviewRow{kind: reviewRowReverted, hunk: -1, line: -1, other: -1, note: -1, text: m.reviewRevertedWords(reverted)})
 	}
 	if len(shape) > 0 {
-		r.plainShape, r.plainRows = shape, rows
+		r.plainShape, r.plainRows, r.plainFile, r.plainSplit = shape, rows, e.file, split
 	}
 	return rows
 }
@@ -463,7 +526,8 @@ func reviewFrame(w, h int, title string, body []string, border, bg color.Color) 
 		lj, rj = "+", "+"
 	}
 	inner := w - 2
-	top := strings.Repeat(hz, inner)
+	rulePlain := strings.Repeat(hz, inner)
+	top := rulePlain
 	if title != "" {
 		t := " " + ansi.Truncate(title, max(inner-3, 0), "") + " "
 		top = t + strings.Repeat(hz, max(inner-ansi.StringWidth(t), 0))
@@ -474,19 +538,52 @@ func reviewFrame(w, h int, title string, body []string, border, bg color.Color) 
 	lines := make([]string, 0, h)
 	lines = append(lines, top)
 	blank := reviewSpaces(inner, bg)
+	leftPipe := overlay.Text(bg, border, vt)
+	rightPipe := leftPipe
+	leftJoin := overlay.Text(bg, border, lj)
+	rightJoin := overlay.Text(bg, border, rj)
 	for i := 0; i < h-2; i++ {
 		row := blank
 		if i < len(body) {
 			row = body[i]
 		}
-		l, r := vt, vt
-		if inner > 0 && ansi.Strip(row) == strings.Repeat(hz, inner) {
-			l, r = lj, rj
+		l, r := leftPipe, rightPipe
+		if inner > 0 && isReviewRuleRow(row, hz, inner, rulePlain) {
+			l, r = leftJoin, rightJoin
 		}
-		lines = append(lines, overlay.Text(bg, border, l)+row+overlay.Text(bg, border, r))
+		lines = append(lines, l+row+r)
 	}
-	lines = append(lines, overlay.Text(bg, border, bl+strings.Repeat(hz, inner)+br))
+	lines = append(lines, overlay.Text(bg, border, bl+rulePlain+br))
 	return strings.Join(lines, "\n")
+}
+
+func isReviewRuleRow(row, hz string, inner int, rulePlain string) bool {
+	hzLen := len(hz)
+	matched := 0
+	for i := 0; i < len(row); {
+		if row[i] == 0x1b {
+			if i+1 >= len(row) || row[i+1] != '[' {
+				return ansi.Strip(row) == rulePlain
+			}
+			i += 2
+			for i < len(row) && (row[i] < 0x40 || row[i] > 0x7e) {
+				i++
+			}
+			if i < len(row) {
+				i++
+			}
+			continue
+		}
+		if i+hzLen > len(row) || row[i:i+hzLen] != hz {
+			return false
+		}
+		i += hzLen
+		matched++
+		if matched > inner {
+			return false
+		}
+	}
+	return matched == inner
 }
 
 func reviewHintParts(hints []overlay.Hint, pal *chromekit.Palette) []string {
@@ -942,6 +1039,9 @@ func (d reviewDraw) rowBody(row reviewRow, st chromekit.RowState) string {
 		}
 	}
 	markCell := func(bg color.Color) string {
+		if mark == " " {
+			return reviewSpaces(1, bg)
+		}
 		return reviewInk(mark, chromekit.Readable(markInk, bg), bg)
 	}
 	rowBg := func(bg color.Color) color.Color {
@@ -982,7 +1082,7 @@ func (d reviewDraw) rowBody(row reviewRow, st chromekit.RowState) string {
 			right = append(right, reviewSeg{chromekit.Readable(pal.AccentBright, bg), "  new", true})
 		}
 		chipAt, chipW := 0, 0
-		if chip := d.m.review.reviewHunkChip(d.file.Hunks[row.hunk], pal, bg, time.Now()); chip != nil {
+		if chip := d.m.review.reviewHunkChipAt(d.file, row.hunk, pal, bg, time.Now()); chip != nil {
 			right = append(right, reviewSeg{nil, "  ", false})
 			for _, s := range right {
 				chipAt += ansi.StringWidth(s.text)
