@@ -82,6 +82,56 @@ func (e *Emulator) AppendScrollbackTextFrom(buf *strings.Builder, from int) {
 	}
 }
 
+// ScrollbackTextRows calls fn with each main screen history line from index
+// from to end-1, oldest first, as plain text bytes along with the line's
+// column width. text is valid only until fn returns. Returning false stops the
+// walk.
+func (e *Emulator) ScrollbackTextRows(from, end int, fn func(index, width int, text []byte) bool) {
+	sb := e.scrs[0].scrollback
+	if sb == nil {
+		return
+	}
+	from, end = max(from, 0), min(end, sb.length)
+	if from >= end {
+		return
+	}
+	sp := sbDataPool.Get().(*[]byte)
+	decBuf := *sp
+	*sp = nil
+	sbDataPool.Put(sp)
+	defer func() {
+		if cap(decBuf) >= 4096 && cap(decBuf) <= 1<<20 {
+			p := sbDataPool.Get().(*[]byte)
+			*p = decBuf[:0]
+			sbDataPool.Put(p)
+		}
+	}()
+	var stackBuf [512]byte
+	var endsBuf [sbChunkLines]uint32
+	decChunk := -1
+	for i := from; i < end; {
+		ci, li := sb.locate(i)
+		c := &sb.chunks[ci]
+		var raw []byte
+		var ends []uint32
+		raw, ends, decBuf = sb.chunkRaw(ci, decBuf, endsBuf[:], &decChunk)
+		limit := min(c.lineCount(), li+(end-i))
+		var start uint32
+		if li > 0 {
+			start = ends[li-1]
+		}
+		for ; li < limit; li++ {
+			stop := ends[li]
+			data := raw[start:stop]
+			start = stop
+			if width, n := lineWidth(data); n > 0 && !fn(i, width, appendLineTextBytes(stackBuf[:0], data)) {
+				return
+			}
+			i++
+		}
+	}
+}
+
 func lowASCII7Len(p []byte) int {
 	const hi80 = 0x8080808080808080
 	n := 0

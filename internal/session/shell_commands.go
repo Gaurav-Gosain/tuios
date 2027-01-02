@@ -1,6 +1,7 @@
 package session
 
 import (
+	"bytes"
 	"slices"
 	"strings"
 	"sync"
@@ -383,6 +384,14 @@ func (p *PTY) LastCommandOutput(unwrap bool) (output string, truncated, ok bool)
 	return LastCommandText(p.terminal, unwrap)
 }
 
+const lastCommandChunkRows = 2048
+
+var sixelMarkerLeadBytes = []byte(vt.SixelMarkerLead)
+
+type scrollbackTextRowsTerminal interface {
+	ScrollbackTextRows(from, end int, fn func(index, width int, text []byte) bool)
+}
+
 // LastCommandText is LastCommandOutput for an emulator the caller holds,
 // such as a standalone client's pane. The caller keeps term from changing
 // while it reads.
@@ -398,19 +407,139 @@ func LastCommandText(term vt.Terminal, unwrap bool) (output string, truncated, o
 	if !found {
 		return "", false, false
 	}
-	lines, cut := readTerminalLines(term, c, d)
-	if unwrap {
-		lines = unwrapRows(term, lines, max(c.AbsLine, 0), true)
+	from, to := c.AbsLine, d.AbsLine
+	if d.Col == 0 {
+		to--
 	}
-	out := strings.Join(lines, "\n")
-	if len(out) > shellCommandOutputMax {
-		out = out[len(out)-shellCommandOutputMax:]
-		if i := strings.IndexByte(out, '\n'); i >= 0 {
+	cut := false
+	if from < 0 {
+		from, cut = 0, true
+	}
+	sbLen := term.ScrollbackLen()
+	width, height := term.Width(), term.Height()
+	if last := sbLen + height - 1; to > last {
+		to = last
+	}
+	if to < from {
+		return "", cut, true
+	}
+	alt := unwrap && term.ActiveScreenIsAlt()
+	textRows, _ := term.(scrollbackTextRowsTerminal)
+	appender, _ := term.(mainRowTextAppender)
+	mci, _ := term.(mainCellIntoTerminal)
+	rowBuf := make([]byte, 0, max(width, 64))
+
+	appendRange := func(dst []byte, start, end int) []byte {
+		emit := func(abs, cols int, line []byte) {
+			if abs == d.AbsLine && d.Col > 0 {
+				s := cellstr.Runes(string(line), d.Col)
+				line = append(rowBuf[:0], s...)
+			}
+			for len(line) > 0 && line[len(line)-1] == ' ' {
+				line = line[:len(line)-1]
+			}
+			dst = append(dst, line...)
+			if abs >= to {
+				return
+			}
+			if unwrap {
+				var wraps, padded bool
+				if abs < sbLen {
+					w, known := term.ScrollbackSoftWrapped(abs)
+					wraps, padded = known && w, term.ScrollbackPadded(abs)
+				} else if !alt {
+					w, known := term.RowSoftWrapped(abs - sbLen)
+					wraps, padded = known && w, term.RowPadded(abs-sbLen)
+				}
+				if wraps {
+					fill := cols - plainBytesWidth(line)
+					if padded {
+						fill--
+					}
+					for range fill {
+						dst = append(dst, ' ')
+					}
+					return
+				}
+			}
+			dst = append(dst, '\n')
+		}
+		if start < sbLen {
+			sbEnd := min(end, sbLen)
+			if textRows != nil {
+				textRows.ScrollbackTextRows(start, sbEnd, func(abs, rowWidth int, line []byte) bool {
+					if bytes.Contains(line, sixelMarkerLeadBytes) {
+						s := vt.StripSixelMarkers(string(line))
+						line = append(rowBuf[:0], s...)
+					}
+					emit(abs, rowWidth, line)
+					return true
+				})
+			} else {
+				term.ScrollbackText(start, sbEnd, func(abs, rowWidth int, cells []vt.TextCell) bool {
+					rowBuf = rowBuf[:0]
+					for _, cell := range cells {
+						rowBuf = append(rowBuf, cell.Content...)
+					}
+					if bytes.Contains(rowBuf, sixelMarkerLeadBytes) {
+						s := vt.StripSixelMarkers(string(rowBuf))
+						rowBuf = append(rowBuf[:0], s...)
+					}
+					emit(abs, rowWidth, rowBuf)
+					return true
+				})
+			}
+		}
+		for abs := max(start, sbLen); abs < end; abs++ {
+			rowBuf = appendMainScreenRow(term, appender, mci, rowBuf, abs-sbLen)
+			emit(abs, width, rowBuf)
+		}
+		return dst
+	}
+
+	slab := make([]byte, 0, min((to-from+1)*40, shellCommandOutputMax+64*1024))
+	var spans [16][2]int
+	chunkSpans := spans[:0]
+	for chunkEnd := to + 1; chunkEnd > from; {
+		chunkStart := max(from, chunkEnd-lastCommandChunkRows)
+		lo := len(slab)
+		slab = appendRange(slab, chunkStart, chunkEnd)
+		chunkSpans = append(chunkSpans, [2]int{lo, len(slab)})
+		chunkEnd = chunkStart
+		if len(slab) > shellCommandOutputMax {
+			break
+		}
+	}
+
+	var out []byte
+	if len(chunkSpans) == 1 {
+		out = slab
+	} else {
+		skip := max(len(slab)-shellCommandOutputMax, 0)
+		out = make([]byte, 0, min(len(slab), shellCommandOutputMax))
+		for i := len(chunkSpans) - 1; i >= 0; i-- {
+			c := slab[chunkSpans[i][0]:chunkSpans[i][1]]
+			if skip > 0 {
+				if skip >= len(c) {
+					skip -= len(c)
+					continue
+				}
+				c = c[skip:]
+				skip = 0
+			}
+			out = append(out, c...)
+		}
+	}
+	if len(slab) > shellCommandOutputMax {
+		if len(out) > shellCommandOutputMax {
+			out = out[len(out)-shellCommandOutputMax:]
+		}
+		if i := bytes.IndexByte(out, '\n'); i >= 0 {
 			out = out[i+1:]
 		}
 		cut = true
 	}
-	return out, cut, true
+	return string(out), cut, true
 }
 
 func lastFinishedCommand(marks []vt.SemanticMarker) (c, d vt.SemanticMarker, ok bool) {

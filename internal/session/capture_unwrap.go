@@ -45,7 +45,7 @@ func unwrapRows(term vt.Terminal, lines []string, first int, main bool) []string
 					}
 					cols = savedWidths[i]
 				}
-				fill := cols - ansi.StringWidth(line)
+				fill := cols - plainStringWidth(line)
 				if padded {
 					fill--
 				}
@@ -59,6 +59,24 @@ func unwrapRows(term vt.Terminal, lines []string, first int, main bool) []string
 		cur.Reset()
 	}
 	return out
+}
+
+func plainStringWidth(s string) int {
+	for i := range len(s) {
+		if s[i] < 0x20 || s[i] > 0x7e {
+			return ansi.StringWidth(s)
+		}
+	}
+	return len(s)
+}
+
+func plainBytesWidth(b []byte) int {
+	for _, c := range b {
+		if c < 0x20 || c > 0x7e {
+			return ansi.StringWidth(string(b))
+		}
+	}
+	return len(b)
 }
 
 func unwrapCapture(term vt.Terminal, content string, first int) string {

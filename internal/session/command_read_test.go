@@ -99,3 +99,60 @@ func TestLastCommandOutputKeepsWholeLinesAtLimit(t *testing.T) {
 		t.Fatalf("got %d bytes, cut=%v ok=%v, want %d", len(out), cut, ok, len(want))
 	}
 }
+
+func TestLastCommandTextMatchesReference(t *testing.T) {
+	ref := func(term vt.Terminal, unwrap bool) (string, bool, bool) {
+		marks := term.SemanticMarkers()
+		if marks == nil {
+			return "", false, false
+		}
+		c, d, found := lastFinishedCommand(marks.Markers())
+		if !found {
+			return "", false, false
+		}
+		lines, cut := readTerminalLines(term, c, d)
+		if unwrap {
+			lines = unwrapRows(term, lines, max(c.AbsLine, 0), true)
+		}
+		out := strings.Join(lines, "\n")
+		if len(out) > shellCommandOutputMax {
+			out = out[len(out)-shellCommandOutputMax:]
+			if i := strings.IndexByte(out, '\n'); i >= 0 {
+				out = out[i+1:]
+			}
+			cut = true
+		}
+		return out, cut, true
+	}
+	cases := []struct {
+		name  string
+		cols  int
+		rows  int
+		sbMax int
+		body  string
+	}{
+		{"small_wrap", 20, 4, 200, strings.Repeat("abcdefghij0123456789xyz\r\n", 15)},
+		{"unicode_padded", 11, 4, 500, strings.Repeat("abcdefghi界z\r\n", 40)},
+		{"large_plain", 80, 10, 10000, strings.Repeat("plain line 0123456789 abcdefghij\r\n", 9000)},
+		{"large_wrap", 40, 10, 10000, strings.Repeat(strings.Repeat("wrapword ", 12)+"\r\n", 3500)},
+		{"single_huge_line", 80, 10, 10000, strings.Repeat("X", shellCommandOutputMax+4096)},
+		{"partial_last_col", 40, 6, 500, strings.Repeat("row text 1234567890\r\n", 300) + "tail_part"},
+		{"scrolled_past_c", 40, 4, 30, strings.Repeat("overflow line 12345\r\n", 100)},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			e := vt.NewEmulator(tc.cols, tc.rows)
+			defer func() { _ = e.Close() }()
+			e.SetScrollbackMaxLines(tc.sbMax)
+			_, _ = e.WriteString("\x1b]133;C\x07" + tc.body + "\x1b]133;D;0\x07")
+			for _, unwrap := range []bool{false, true} {
+				got, gotCut, gotOK := LastCommandText(e, unwrap)
+				want, wantCut, wantOK := ref(e, unwrap)
+				if got != want || gotCut != wantCut || gotOK != wantOK {
+					t.Fatalf("unwrap=%v mismatch: got=(len=%d cut=%v ok=%v) want=(len=%d cut=%v ok=%v)",
+						unwrap, len(got), gotCut, gotOK, len(want), wantCut, wantOK)
+				}
+			}
+		})
+	}
+}
