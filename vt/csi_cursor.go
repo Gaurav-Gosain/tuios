@@ -1,6 +1,10 @@
 package vt
 
-import "github.com/charmbracelet/x/ansi"
+import (
+	"unicode/utf8"
+
+	"github.com/charmbracelet/x/ansi"
+)
 
 func (e *Emulator) reportedCursorPosition() (line, col int) {
 	x, y := e.scr.CursorPosition()
@@ -125,9 +129,42 @@ func (e *Emulator) repeatPreviousCharacter(n int) {
 	if maxN := e.Width() * e.Height(); maxN > 0 && n > maxN {
 		n = maxN
 	}
+	if !e.refMode {
+		n -= e.repeatRun(cluster, n)
+	}
 	for range n {
 		for _, r := range cluster {
 			e.handlePrint(r)
 		}
 	}
+}
+
+func (e *Emulator) repeatRun(cluster string, n int) int {
+	_, size := utf8.DecodeRuneInString(cluster)
+	if size != len(cluster) {
+		return 0
+	}
+	if len(e.grapheme) > 0 {
+		e.flushGrapheme()
+	}
+	var chunk [240]byte
+	fill := min(n*size, len(chunk)/size*size)
+	for i := 0; i < fill; i += size {
+		copy(chunk[i:], cluster)
+	}
+	done := 0
+	for done < n {
+		p := chunk[:min((n-done)*size, fill)]
+		if size == 1 {
+			e.printASCIIRun(p)
+			done += len(p)
+			continue
+		}
+		k := e.printUTF8Run(p)
+		if k == 0 {
+			break
+		}
+		done += k / size
+	}
+	return done
 }
