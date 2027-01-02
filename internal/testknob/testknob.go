@@ -111,11 +111,13 @@ var written atomic.Int64
 var (
 	countingOnce sync.Once
 	countingVal  bool
+	writeTimes   string
 )
 
 func counting() bool {
 	countingOnce.Do(func() {
 		countingVal = String("settle_marks") != ""
+		writeTimes = String("write_times")
 	})
 	return countingVal
 }
@@ -125,7 +127,16 @@ func counting() bool {
 // client's writer, and the few lines a client writes before it starts.
 func Wrote(n int) {
 	if counting() {
-		written.Add(int64(n))
+		end := written.Add(int64(n))
+		if writeTimes != "" {
+			at := time.Now().UnixNano()
+			if f, err := os.OpenFile(writeTimes, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600); err == nil {
+				line := strconv.AppendInt(nil, at, 10)
+				line = strconv.AppendInt(append(line, ' '), end, 10)
+				_, _ = f.Write(append(line, '\n'))
+				_ = f.Close()
+			}
+		}
 	}
 }
 

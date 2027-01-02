@@ -2,22 +2,80 @@ package tuie2e
 
 import (
 	"fmt"
+	"io"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/Gaurav-Gosain/tuios/internal/testknob"
 	"github.com/Gaurav-Gosain/tuitest"
 )
 
 const flashTestMs = 1000
 
-const samplerPause = 20 * time.Millisecond
+type flashWrite struct {
+	at  int64
+	end int
+}
+
+type flashWire struct {
+	mu     sync.Mutex
+	data   []byte
+	path   string
+	writes []flashWrite
+}
+
+func (w *flashWire) Write(p []byte) (int, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.data = append(w.data, p...)
+	if w.path == "" {
+		w.writes = append(w.writes, flashWrite{time.Now().UnixNano(), len(w.data)})
+	}
+	return len(p), nil
+}
+
+func recordFlash(t *testing.T, o *startOpts) {
+	w := &flashWire{}
+	if !simOn {
+		w.path = filepath.Join(t.TempDir(), "times")
+		o.env = append(o.env, testknob.Env+"=write_times="+w.path)
+	}
+	o.out = w
+}
+
+func (w *flashWire) recording(t *testing.T) ([]byte, []flashWrite) {
+	t.Helper()
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.path == "" {
+		return w.data, w.writes
+	}
+	b, err := os.ReadFile(w.path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var frames []flashWrite
+	for line := range strings.Lines(string(b)) {
+		var f flashWrite
+		if _, err := fmt.Sscan(line, &f.at, &f.end); err != nil {
+			t.Fatal(err)
+		}
+		if f.end > len(w.data) {
+			t.Fatalf("The client wrote %d bytes. The terminal received %d.", f.end, len(w.data))
+		}
+		frames = append(frames, f)
+	}
+	return w.data, frames
+}
 
 type flashFrame struct {
 	at           time.Duration
-	paused       time.Duration
 	peak         int
 	lit          int
 	refLo, refHi int
@@ -40,6 +98,7 @@ func startFlashClientWith(t *testing.T, motion string, daemon bool, extra string
 		animations: true,
 		env:        []string{"TERM=xterm-256color", "COLORTERM=truecolor"},
 	}
+	recordFlash(t, &opts)
 	if !daemon {
 		term := startIn(t, base, opts)
 		waitBoot(t, term)
@@ -76,12 +135,11 @@ func sampleFlash(t *testing.T, term *tuitest.Terminal, r0, r1, ref int, release 
 
 func sampleFlashMid(t *testing.T, term *tuitest.Terminal, r0, r1, ref int, release func()) ([]flashFrame, tuitest.Screen) {
 	t.Helper()
-	cols, _ := term.Screen().Size()
+	cols, rows := term.Screen().Size()
 	var mid tuitest.Screen
 	type raw struct {
-		at     time.Duration
-		paused time.Duration
-		cells  [][]tuitest.Color
+		at    time.Duration
+		cells [][]tuitest.Color
 	}
 	var frames []raw
 	grounds := func(s tuitest.Screen) [][]tuitest.Color {
@@ -105,48 +163,65 @@ func sampleFlashMid(t *testing.T, term *tuitest.Terminal, r0, r1, ref int, relea
 		}
 		return true
 	}
-	pre := grounds(term.Screen())
-	release()
-	start := time.Now()
-	lastChange, lastLook := start, start
-	var paused time.Duration
-	for time.Since(start) < 3*flashTestMs*time.Millisecond {
-		if gap := time.Since(lastLook); gap > samplerPause {
-			paused += gap
+	var wire *flashWire
+	for _, c := range castsOf(t) {
+		if c.term == term {
+			wire, _ = c.tee.out.(*flashWire)
 		}
-		lastLook = time.Now()
-		s := term.Screen()
-		if mid == nil && time.Since(start) >= flashTestMs*time.Millisecond/2 {
+	}
+	if wire == nil {
+		t.Fatal("The client has no output recording.")
+	}
+	before := grounds(term.Screen())
+	previous := before
+	start := time.Now()
+	release()
+	if err := settleScreen(term, 3*flashTestMs*time.Millisecond); err != nil {
+		t.Fatal(err)
+	}
+	data, writes := wire.recording(t)
+	p := castWriter{make(chan io.Writer, 1), make(chan struct{})}
+	replay := tuitest.StartProgramT(t, p, tuitest.WithSize(cols, rows))
+	play := <-p.out
+	offset := 0
+	for _, w := range writes {
+		at := time.Duration(w.at - start.UnixNano())
+		if at < 0 {
+			continue
+		}
+		if _, err := play.Write(data[offset:w.end]); err != nil {
+			t.Fatal(err)
+		}
+		offset = w.end
+		s := replay.Screen()
+		if mid == nil || at <= flashTestMs*time.Millisecond/2 {
 			mid = s
 		}
 		cells := grounds(s)
-		waiting := len(frames) == 0 && same(cells, pre) && time.Since(start) < flashTestMs*time.Millisecond
-		if !waiting && (len(frames) == 0 || !same(cells, frames[len(frames)-1].cells)) {
-			frames = append(frames, raw{at: time.Since(start), paused: paused, cells: cells})
-			lastChange = time.Now()
-		}
-		if time.Since(start) > flashTestMs*time.Millisecond && time.Since(lastChange) > 400*time.Millisecond {
-			break
-		}
-		time.Sleep(time.Millisecond)
-	}
-	settled := 0
-	for _, row := range frames[len(frames)-1].cells {
-		for _, bg := range row {
-			settled = max(settled, luminance(bg))
+		if !same(cells, previous) {
+			frames = append(frames, raw{at: at, cells: cells})
+			previous = cells
 		}
 	}
+	if mid == nil {
+		mid = term.Screen()
+	}
+	if len(frames) == 0 {
+		frames = append(frames, raw{cells: previous})
+	}
+	settled := frames[len(frames)-1].cells
 	out := make([]flashFrame, 0, len(frames))
 	for _, f := range frames {
-		ff := flashFrame{at: f.at, paused: f.paused, peak: -1, refLo: -1, refHi: -1}
-		best := settled
+		ff := flashFrame{at: f.at, peak: -1, refLo: -1, refHi: -1}
+		best := 0
 		var art strings.Builder
 		ff.mask = make([][]bool, len(f.cells))
 		for ri, row := range f.cells {
 			ff.mask[ri] = make([]bool, len(row))
 			for c, bg := range row {
 				l := luminance(bg)
-				lit := l > settled
+				rise := l - luminance(settled[ri][c])
+				lit := rise > 0 && l > luminance(before[ri][c])
 				if lit {
 					ff.lit++
 					ff.mask[ri][c] = true
@@ -168,8 +243,8 @@ func sampleFlashMid(t *testing.T, term *tuitest.Terminal, r0, r1, ref int, relea
 					}
 					ff.refHi = c
 				}
-				if lit && l > best {
-					best, ff.peak = l, c
+				if lit && rise > best {
+					best, ff.peak = rise, c
 				}
 			}
 		}
@@ -208,20 +283,19 @@ func checkSmoothSweep(t *testing.T, frames []flashFrame, textStart, textEnd int)
 	if first < 0 {
 		t.Fatalf("no frame showed the sweep")
 	}
+	if last == len(frames)-1 {
+		t.Fatal("The sweep did not end.")
+	}
 	lit := frames[first : last+1]
 	if len(lit) < 20 {
 		t.Errorf("the sweep reached the screen as %d frames over %dms; an animation needs at least 20",
 			len(lit), flashTestMs)
 	}
-	var worst time.Duration
-	for i := 1; i < len(lit); i++ {
-		worst = max(worst, lit[i].at-lit[i-1].at-(lit[i].paused-lit[i-1].paused))
-	}
-	if worst > 120*time.Millisecond {
-		t.Errorf("the sweep stalled for %v between two frames", worst)
-	}
-	var onFrom, onTo time.Duration = -1, -1
-	for _, f := range lit {
+	var on, worst time.Duration
+	for i := first; i <= last; i++ {
+		f := frames[i]
+		duration := frames[i+1].at - f.at
+		worst = max(worst, duration)
 		if f.refLo < 0 {
 			continue
 		}
@@ -230,13 +304,14 @@ func checkSmoothSweep(t *testing.T, frames []flashFrame, textStart, textEnd int)
 				f.at, f.refLo, f.refHi, textStart, textEnd)
 			break
 		}
-		if onFrom < 0 {
-			onFrom = f.at
-		}
-		onTo = f.at
+		on += duration
 	}
-	if on := onTo - onFrom; onFrom < 0 || on < flashTestMs*time.Millisecond/2 {
-		t.Errorf("the light was on the text for %v of a %dms sweep", max(on, 0), flashTestMs)
+	t.Logf("%d frames, light on the text for %v, longest frame %v", len(lit), on, worst)
+	if worst > 120*time.Millisecond {
+		t.Errorf("the sweep stalled for %v between two frames", worst)
+	}
+	if on < flashTestMs*time.Millisecond/2 {
+		t.Errorf("the light was on the text for %v of a %dms sweep", on, flashTestMs)
 	}
 	prev, lo, hi := -1, -1, -1
 	for _, f := range lit {
@@ -415,7 +490,7 @@ func startFlashThread(t *testing.T, flash bool) (string, *tuitest.Terminal) {
 	t.Helper()
 	extra := fmt.Sprintf("\n[appearance]\nmotion = \"full\"\n\n[appearance.selection]\nflash = %t\nflash_ms = %d\nflash_style = \"horizontal\"\nflash_color = \"#ffffff\"\n",
 		flash, flashTestMs)
-	return openTextThreadTuned(t, flashThreadText, extra, func(o *startOpts) { o.animations = true },
+	return openTextThreadTuned(t, flashThreadText, extra, func(o *startOpts) { o.animations = true; recordFlash(t, o) },
 		"gave up after the third", "func retry(", "Fixed: the backoff")
 }
 
@@ -432,9 +507,9 @@ func startFlashThread(t *testing.T, flash bool) (string, *tuitest.Terminal) {
 // before each copy and the frame half way through its sweep.
 //
 // How this could pass wrongly, written down first:
-//   - The lit cells could be the selection. The light is white, and a cell
-//     counts as lit only when its ground is brighter than any ground of the
-//     settled frame (sampleFlash).
+//   - A selection or a search hit could look like the sweep. A cell must
+//     be brighter than it was both before the copy and after the sweep.
+//     A search hit in another row cannot hide the light on this row.
 //   - The light could land somewhere other than the copied text, such as
 //     the rows copy mode had on screen before it ended. checkSmoothSweep
 //     holds the light on the reference row to the text's columns.
