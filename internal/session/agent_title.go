@@ -66,6 +66,9 @@ func (s *Session) lookAtPane(ptyID string, reg *harness.Registry, look paneLook)
 		return false
 	}
 	s.idle.noteHarnessSeen(winID, hid, pty.typedSeq.Load(), time.Now())
+	if hid == "crush" && look.screen {
+		s.followCrush(winID, pty, reg)
+	}
 
 	var title, screen agentVerdict
 	if look.title {

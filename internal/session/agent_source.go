@@ -61,6 +61,7 @@ type agentClaim struct {
 	herdrAt      int64
 	herdrAnchors []herdrAnchor
 	screenWins   bool
+	followScreen bool
 	promptHold   int64
 	holdFg       int
 	heardAt      int64

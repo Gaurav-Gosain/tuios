@@ -423,6 +423,9 @@ func (d *Daemon) herdrCall(cs *connState, req herdrRequest) (any, string, string
 			if wins && (p.State == "working" || p.State == "blocked") {
 				d.lookAtScreenNow(window)
 			}
+			if wins && p.State == "working" {
+				d.checkCrushWork(window, crushChecks)
+			}
 		}
 		return out, code, msg
 	case "pane.report_agent_session":
