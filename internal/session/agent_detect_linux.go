@@ -101,7 +101,7 @@ func readProcessInfo(pid int) foregroundInfo {
 }
 
 func readComm(pid int) string {
-	data, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/comm")
+	data, err := procinfo.File(pid, "comm")
 	if err != nil {
 		return ""
 	}
@@ -109,7 +109,7 @@ func readComm(pid int) string {
 }
 
 func readCmdline(pid int) []string {
-	data, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/cmdline")
+	data, err := procinfo.File(pid, "cmdline")
 	if err != nil || len(data) == 0 {
 		return nil
 	}

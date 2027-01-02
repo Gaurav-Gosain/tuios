@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/Gaurav-Gosain/tuios/internal/panescope"
+	"github.com/Gaurav-Gosain/tuios/internal/procinfo"
 )
 
 const usageSupported = true
@@ -23,7 +24,7 @@ func procUsage(roots map[int]paneProc) (map[int]paneProc, map[int]*procStat) {
 func readProcStats(owner map[int]paneProc, stats map[int]*procStat) {
 	page := int64(os.Getpagesize())
 	for pid := range owner {
-		b, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/stat")
+		b, err := procinfo.File(pid, "stat")
 		if err != nil {
 			continue
 		}
@@ -54,7 +55,7 @@ func crewProcUsage(roots map[int]paneProc) (map[int]paneProc, map[int]*procStat)
 	}
 	for pid, pane := range owner {
 		if scope := scopes[pane]; scope != "" {
-			group, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/cgroup")
+			group, err := procinfo.File(pid, "cgroup")
 			if err != nil || inCrewScope(string(group), scope) {
 				delete(owner, pid)
 			}

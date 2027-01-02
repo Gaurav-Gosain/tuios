@@ -119,7 +119,7 @@ func ParentPID(pid int) (int, bool) {
 // /proc/<pid>/environ is readable only for a process of the same user, and a
 // refusal reads as absent.
 func EnvVar(pid int, name string) (string, bool) {
-	data, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/environ")
+	data, err := File(pid, "environ")
 	if err != nil {
 		return "", false
 	}
@@ -129,7 +129,7 @@ func EnvVar(pid int, name string) (string, bool) {
 // Environ reads the environment process pid was started with, once, and
 // false when it cannot be read.
 func Environ(pid int) (Env, bool) {
-	data, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/environ")
+	data, err := File(pid, "environ")
 	if err != nil {
 		return Env{}, false
 	}
@@ -141,7 +141,7 @@ func Stat(pid int) (string, bool) {
 	if pid <= 0 {
 		return "", false
 	}
-	data, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/stat")
+	data, err := File(pid, "stat")
 	if err != nil {
 		return "", false
 	}
@@ -200,7 +200,7 @@ func SessionID(pid int) (int, bool) {
 
 // RSS is the resident memory of pid in bytes, from /proc/PID/statm.
 func RSS(pid int) (int64, bool) {
-	data, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/statm")
+	data, err := File(pid, "statm")
 	if err != nil {
 		return 0, false
 	}
