@@ -1,0 +1,107 @@
+# harness: crush
+# want: none
+# box: draft
+# how: measured on Crush 1.1.0. It works: the box shows a working text, and the key hints start with esc cancel.
+---
+
+   Charm™ CRUSH ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱ ~/work • 0% • ctrl+d open
+
+ │ zebra lantern please
+
+   +$&#9@986*f4c*@ 19s
+
+
+
+
+
+
+
+
+
+
+   > Working...
+ :::
+ :::
+
+  ▼ NORMAL   esc cancel • tab focus chat • shift+tab mode …
+=====
+# harness: crush
+# want: none
+# box: empty
+# how: measured on Crush 1.1.0. The turn ended with an error, and the box waits.
+---
+
+   Charm™ CRUSH ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱ ~/work • 0% • ctrl+d open
+
+ │ zebra lantern please
+
+    ERROR  Internal Server Error
+
+   overloaded
+
+
+
+
+
+
+
+
+   > Ready...
+ :::
+ :::
+
+  ▼ NORMAL   tab focus chat • shift+tab mode • / or ctrl+p commands …
+=====
+# harness: crush
+# want: none
+# box: empty
+# how: measured on Crush 1.1.0. The same turn in the first five seconds. The error covers the key hints.
+---
+
+   Charm™ CRUSH ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱ ~/work • 0% • ctrl+d open
+
+ │ zebra lantern please
+
+    ERROR  Internal Server Error
+
+   overloaded
+
+
+
+
+
+
+
+
+   > Ready...
+ :::
+ :::
+
+ ERROR  retry error: internal server error: overloaded
+=====
+# harness: crush
+# want: none
+# box: draft
+# how: derived from the screen above, with a draft in the box.
+---
+
+   Charm™ CRUSH ╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱╱ ~/work • 0% • ctrl+d open
+
+ │ zebra lantern please
+
+    ERROR  Internal Server Error
+
+   overloaded
+
+
+
+
+
+
+
+
+   > Ready to merge
+ :::
+ :::
+
+ ERROR  retry error: internal server error: overloaded
