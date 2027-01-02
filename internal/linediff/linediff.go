@@ -12,9 +12,11 @@
 package linediff
 
 import (
-	"sort"
+	"hash/maphash"
 	"strings"
 )
+
+var lineHashSeed = maphash.MakeSeed()
 
 // Op is one line of an edit script: Op is ' ' for a kept line, '-' for a line
 // removed from a, '+' for a line added from b.
@@ -125,16 +127,21 @@ func diffMarks(a, b []string, removed, added []bool, stop func() bool) bool {
 }
 
 func diffTrimmed(a, b []string, totalN int, ra, rb []bool, stop func() bool) bool {
-	ids := make(map[string]int32, max(len(a), len(b)))
-	ha, hb := number(ids, a), number(ids, b)
-	d := &differ{a: ha, b: hb, ra: ra, rb: rb, numIDs: len(ids), totalN: totalN, stop: stop}
+	ha, hb, numIDs := numberLines(a, b)
+	d := &differ{a: ha, b: hb, ra: ra, rb: rb, numIDs: numIDs, totalN: totalN, stop: stop}
 	d.compare(0, len(ha), 0, len(hb), false)
 	return !d.stopped
 }
 
 // Script turns the marks of Changes into an edit script.
 func Script(a, b []string, removed, added []bool) []Op {
-	ops := make([]Op, 0, max(len(a), len(b)))
+	n := len(a)
+	for _, x := range added {
+		if x {
+			n++
+		}
+	}
+	ops := make([]Op, 0, n)
 	i, j := 0, 0
 	for i < len(a) || j < len(b) {
 		switch {
@@ -153,17 +160,52 @@ func Script(a, b []string, removed, added []bool) []Op {
 	return ops
 }
 
-func number(ids map[string]int32, lines []string) []int32 {
-	out := make([]int32, len(lines))
-	for i, l := range lines {
-		id, ok := ids[l]
-		if !ok {
-			id = int32(len(ids))
-			ids[l] = id
-		}
-		out[i] = id
+func numberLines(a, b []string) (ha, hb []int32, numIDs int) {
+	size := 16
+	need := len(a) * 2
+	for size < need {
+		size <<= 1
 	}
-	return out
+	mask := uint(size - 1)
+	slots := make([]int32, size)
+	ha = make([]int32, len(a))
+	hb = make([]int32, len(b))
+	seed := lineHashSeed
+	var nextID int32
+	for i, l := range a {
+		h := uint(maphash.String(seed, l)) & mask
+		for {
+			v := slots[h]
+			if v == 0 {
+				slots[h] = int32(i + 1)
+				ha[i] = nextID
+				nextID++
+				break
+			}
+			if a[v-1] == l {
+				ha[i] = ha[v-1]
+				break
+			}
+			h = (h + 1) & mask
+		}
+	}
+	for j, l := range b {
+		h := uint(maphash.String(seed, l)) & mask
+		id := int32(-1)
+		for {
+			v := slots[h]
+			if v == 0 {
+				break
+			}
+			if a[v-1] == l {
+				id = ha[v-1]
+				break
+			}
+			h = (h + 1) & mask
+		}
+		hb[j] = id
+	}
+	return ha, hb, int(nextID)
 }
 
 const patienceMin = 1024
@@ -177,12 +219,14 @@ type differ struct {
 	a, b       []int32
 	ra, rb     []bool
 	kvdf, kvdb []int
-	off        int
 	maxCost    int
 	totalN     int
 	numIDs     int
 	seenBuf    []anchorSeen
 	seenGen    uint32
+	pairsBuf   [][2]int32
+	tailsBuf   []int32
+	prevBuf    []int32
 	stop       func() bool
 	stopped    bool
 }
@@ -251,62 +295,101 @@ func (d *differ) anchored(aLo, aHi, bLo, bHi int) bool {
 		}
 	}
 	for j := bLo; j < bHi; j++ {
-		s := &buf[d.b[j]]
+		id := d.b[j]
+		if id < 0 {
+			continue
+		}
+		s := &buf[id]
 		if s.gen == gen {
 			s.nb++
 			s.ib = int32(j)
 		}
 	}
-	var pairs [][2]int
+	nPairs := 0
 	for i := aLo; i < aHi; i++ {
 		if s := &buf[d.a[i]]; s.gen == gen && s.na == 1 && s.nb == 1 {
-			pairs = append(pairs, [2]int{i, int(s.ib)})
+			nPairs++
 		}
 	}
-	if len(pairs) == 0 {
+	if nPairs == 0 {
 		return false
 	}
-	run := longestRun(pairs)
+	if cap(d.pairsBuf) < nPairs {
+		d.pairsBuf = make([][2]int32, 0, nPairs)
+	}
+	pairs := d.pairsBuf[:0]
+	for i := aLo; i < aHi; i++ {
+		if s := &buf[d.a[i]]; s.gen == gen && s.na == 1 && s.nb == 1 {
+			pairs = append(pairs, [2]int32{int32(i), s.ib})
+		}
+	}
+	d.pairsBuf = pairs
+	run := d.longestRun(pairs)
 	pa, pb := aLo, bLo
 	for _, p := range run {
-		d.compare(pa, p[0], pb, p[1], false)
-		pa, pb = p[0]+1, p[1]+1
+		p0, p1 := int(p[0]), int(p[1])
+		d.compare(pa, p0, pb, p1, false)
+		pa, pb = p0+1, p1+1
 	}
 	d.compare(pa, aHi, pb, bHi, false)
 	return true
 }
 
-func longestRun(pairs [][2]int) [][2]int {
-	tails := []int{}
-	prev := make([]int, len(pairs))
+func (d *differ) longestRun(pairs [][2]int32) [][2]int32 {
+	if cap(d.tailsBuf) < len(pairs) {
+		d.tailsBuf = make([]int32, 0, len(pairs))
+	}
+	tails := d.tailsBuf[:0]
+	if cap(d.prevBuf) < len(pairs) {
+		d.prevBuf = make([]int32, len(pairs))
+	}
+	prev := d.prevBuf[:len(pairs)]
 	for i, p := range pairs {
-		k := sort.Search(len(tails), func(j int) bool { return pairs[tails[j]][1] >= p[1] })
+		b := p[1]
+		k := len(tails)
+		if k > 0 && pairs[tails[k-1]][1] >= b {
+			lo, hi := 0, k
+			for lo < hi {
+				mid := int(uint(lo+hi) >> 1)
+				if pairs[tails[mid]][1] >= b {
+					hi = mid
+				} else {
+					lo = mid + 1
+				}
+			}
+			k = lo
+		}
 		if k > 0 {
 			prev[i] = tails[k-1]
 		} else {
 			prev[i] = -1
 		}
 		if k == len(tails) {
-			tails = append(tails, i)
+			tails = append(tails, int32(i))
 		} else {
-			tails[k] = i
+			tails[k] = int32(i)
 		}
 	}
-	out := make([][2]int, len(tails))
+	d.tailsBuf = tails
+	out := make([][2]int32, len(tails))
 	for i, k := len(tails)-1, tails[len(tails)-1]; i >= 0; i, k = i-1, prev[k] {
 		out[i] = pairs[k]
 	}
 	return out
 }
 
-func (d *differ) init() {
-	if d.kvdf != nil {
-		return
+func (d *differ) ensureK(span int) {
+	if d.maxCost == 0 {
+		d.maxCost = max(256, isqrt(d.totalN))
 	}
-	n := len(d.a) + len(d.b) + 3
-	d.kvdf, d.kvdb = make([]int, n), make([]int, n)
-	d.off = len(d.b) + 1
-	d.maxCost = max(256, isqrt(d.totalN))
+	if cap(d.kvdf) < span {
+		c := max(span, cap(d.kvdf)*2, 64)
+		d.kvdf = make([]int, span, c)
+		d.kvdb = make([]int, span, c)
+	} else {
+		d.kvdf = d.kvdf[:span]
+		d.kvdb = d.kvdb[:span]
+	}
 }
 
 func isqrt(n int) int {
@@ -318,16 +401,17 @@ func isqrt(n int) int {
 }
 
 func (d *differ) split(off1, lim1, off2, lim2 int, needMin bool) (int, int, bool, bool) {
-	d.init()
-	a, b := d.a, d.b
-	kf := func(k int) *int { return &d.kvdf[k+d.off] }
-	kb := func(k int) *int { return &d.kvdb[k+d.off] }
 	dmin, dmax := off1-lim2, lim1-off2
+	span := (dmax - dmin) + 3
+	d.ensureK(span)
+	off := 1 - dmin
+	kvdf, kvdb := d.kvdf, d.kvdb
+	a, b := d.a, d.b
 	fmid, bmid := off1-off2, lim1-lim2
 	odd := (fmid-bmid)&1 != 0
 	fmin, fmax, bmin, bmax := fmid, fmid, bmid, bmid
-	*kf(fmid) = off1
-	*kb(bmid) = lim1
+	kvdf[fmid+off] = off1
+	kvdb[bmid+off] = lim1
 	const far = int(^uint(0) >> 1)
 	for ec := 1; ; ec++ {
 		if ec%stopEvery == 0 && d.mustStop() {
@@ -335,59 +419,59 @@ func (d *differ) split(off1, lim1, off2, lim2 int, needMin bool) (int, int, bool
 		}
 		if fmin > dmin {
 			fmin--
-			*kf(fmin - 1) = -1
+			kvdf[fmin-1+off] = -1
 		} else {
 			fmin++
 		}
 		if fmax < dmax {
 			fmax++
-			*kf(fmax + 1) = -1
+			kvdf[fmax+1+off] = -1
 		} else {
 			fmax--
 		}
 		for k := fmax; k >= fmin; k -= 2 {
 			var i1 int
-			if *kf(k - 1) >= *kf(k + 1) {
-				i1 = *kf(k - 1) + 1
+			if kvdf[k-1+off] >= kvdf[k+1+off] {
+				i1 = kvdf[k-1+off] + 1
 			} else {
-				i1 = *kf(k + 1)
+				i1 = kvdf[k+1+off]
 			}
 			i2 := i1 - k
 			for i1 < lim1 && i2 < lim2 && a[i1] == b[i2] {
 				i1++
 				i2++
 			}
-			*kf(k) = i1
-			if odd && bmin <= k && k <= bmax && *kb(k) <= i1 {
+			kvdf[k+off] = i1
+			if odd && bmin <= k && k <= bmax && kvdb[k+off] <= i1 {
 				return i1, i2, true, true
 			}
 		}
 		if bmin > dmin {
 			bmin--
-			*kb(bmin - 1) = far
+			kvdb[bmin-1+off] = far
 		} else {
 			bmin++
 		}
 		if bmax < dmax {
 			bmax++
-			*kb(bmax + 1) = far
+			kvdb[bmax+1+off] = far
 		} else {
 			bmax--
 		}
 		for k := bmax; k >= bmin; k -= 2 {
 			var i1 int
-			if *kb(k - 1) < *kb(k + 1) {
-				i1 = *kb(k - 1)
+			if kvdb[k-1+off] < kvdb[k+1+off] {
+				i1 = kvdb[k-1+off]
 			} else {
-				i1 = *kb(k + 1) - 1
+				i1 = kvdb[k+1+off] - 1
 			}
 			i2 := i1 - k
 			for i1 > off1 && i2 > off2 && a[i1-1] == b[i2-1] {
 				i1--
 				i2--
 			}
-			*kb(k) = i1
-			if !odd && fmin <= k && k <= fmax && i1 <= *kf(k) {
+			kvdb[k+off] = i1
+			if !odd && fmin <= k && k <= fmax && i1 <= kvdf[k+off] {
 				return i1, i2, true, true
 			}
 		}
@@ -396,7 +480,7 @@ func (d *differ) split(off1, lim1, off2, lim2 int, needMin bool) (int, int, bool
 		}
 		fbest, fbest1 := -1, -1
 		for k := fmax; k >= fmin; k -= 2 {
-			i1 := min(*kf(k), lim1)
+			i1 := min(kvdf[k+off], lim1)
 			i2 := i1 - k
 			if lim2 < i2 {
 				i1, i2 = lim2+k, lim2
@@ -407,7 +491,7 @@ func (d *differ) split(off1, lim1, off2, lim2 int, needMin bool) (int, int, bool
 		}
 		bbest, bbest1 := far, far
 		for k := bmax; k >= bmin; k -= 2 {
-			i1 := max(off1, *kb(k))
+			i1 := max(off1, kvdb[k+off])
 			i2 := i1 - k
 			if i2 < off2 {
 				i1, i2 = off2+k, off2
