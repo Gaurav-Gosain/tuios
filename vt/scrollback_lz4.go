@@ -52,7 +52,7 @@ func lz4Compress(src []byte) []byte {
 	dp := 0
 	for ip < mfLimit {
 		var match uint
-		searchMiss := uint(2 << lz4SkipShift)
+		searchMiss := uint(1 << lz4SkipShift)
 		for {
 			v := binary.LittleEndian.Uint32(src[ip:])
 			h := (v * lz4HashMult) >> lz4HashShift
@@ -83,21 +83,23 @@ func lz4Compress(src []byte) []byte {
 		ip += lz4MinMatch
 		match += lz4MinMatch
 		for ip+32 <= matchLimit {
-			a := src[ip : ip+32]
-			b := src[match : match+32]
-			if d := binary.LittleEndian.Uint64(a[0:8]) ^ binary.LittleEndian.Uint64(b[0:8]); d != 0 {
+			a := src[ip:]
+			b := src[match:]
+			_ = a[31]
+			_ = b[31]
+			if d := binary.LittleEndian.Uint64(a[0:]) ^ binary.LittleEndian.Uint64(b[0:]); d != 0 {
 				ip += uint(bits.TrailingZeros64(d) >> 3)
 				goto matched
 			}
-			if d := binary.LittleEndian.Uint64(a[8:16]) ^ binary.LittleEndian.Uint64(b[8:16]); d != 0 {
+			if d := binary.LittleEndian.Uint64(a[8:]) ^ binary.LittleEndian.Uint64(b[8:]); d != 0 {
 				ip += 8 + uint(bits.TrailingZeros64(d)>>3)
 				goto matched
 			}
-			if d := binary.LittleEndian.Uint64(a[16:24]) ^ binary.LittleEndian.Uint64(b[16:24]); d != 0 {
+			if d := binary.LittleEndian.Uint64(a[16:]) ^ binary.LittleEndian.Uint64(b[16:]); d != 0 {
 				ip += 16 + uint(bits.TrailingZeros64(d)>>3)
 				goto matched
 			}
-			if d := binary.LittleEndian.Uint64(a[24:32]) ^ binary.LittleEndian.Uint64(b[24:32]); d != 0 {
+			if d := binary.LittleEndian.Uint64(a[24:]) ^ binary.LittleEndian.Uint64(b[24:]); d != 0 {
 				ip += 24 + uint(bits.TrailingZeros64(d)>>3)
 				goto matched
 			}
@@ -147,15 +149,17 @@ func lz4Compress(src []byte) []byte {
 				}
 			}
 		}
-		if litLen <= 8 {
-			binary.LittleEndian.PutUint64(dst[dp:], binary.LittleEndian.Uint64(src[anchor:]))
-			dp += litLen
-		} else if litLen <= 16 {
-			binary.LittleEndian.PutUint64(dst[dp:], binary.LittleEndian.Uint64(src[anchor:]))
-			binary.LittleEndian.PutUint64(dst[dp+8:], binary.LittleEndian.Uint64(src[anchor+8:]))
-			dp += litLen
-		} else {
-			dp += copy(dst[dp:], src[anchor:anchor+uint(litLen)])
+		if litLen > 0 {
+			if litLen <= 8 {
+				binary.LittleEndian.PutUint64(dst[dp:], binary.LittleEndian.Uint64(src[anchor:]))
+				dp += litLen
+			} else if litLen <= 16 {
+				binary.LittleEndian.PutUint64(dst[dp:], binary.LittleEndian.Uint64(src[anchor:]))
+				binary.LittleEndian.PutUint64(dst[dp+8:], binary.LittleEndian.Uint64(src[anchor+8:]))
+				dp += litLen
+			} else {
+				dp += copy(dst[dp:], src[anchor:anchor+uint(litLen)])
+			}
 		}
 		binary.LittleEndian.PutUint16(dst[dp:], off)
 		dp += 2
@@ -175,6 +179,10 @@ func lz4Compress(src []byte) []byte {
 			return nil
 		}
 		anchor = ip
+		if ip < mfLimit {
+			h := (binary.LittleEndian.Uint32(src[ip-2:]) * lz4HashMult) >> lz4HashShift
+			table[h] = uint32(ip - 2)
+		}
 	}
 	lastLit := srcLen - int(anchor)
 	if dp+1+lastLit+lastLit/255+1 >= maxOut {

@@ -322,11 +322,7 @@ func (sb *Scrollback) pushCells(cells []cell, plain bool, tab *cellTables, width
 	}
 	c := sb.tailChunk()
 	if plain {
-		if width < 0x80 {
-			c.data = append(c.data, byte(width))
-		} else {
-			c.data = binary.AppendUvarint(c.data, uint64(width))
-		}
+		c.data = binary.AppendUvarint(c.data, uint64(width))
 		n := len(c.data)
 		c.data = slices.Grow(c.data, len(cells))[:n+len(cells)]
 		dst := c.data[n:]
@@ -376,15 +372,14 @@ func (sb *Scrollback) tailChunk() *sbChunk {
 			hint = int(prev.dataLen)
 		}
 		if hint > 0 && hint <= 1<<20 {
-			need := hint + sbChunkLines + 64
 			sp := sbDataPool.Get().(*[]byte)
-			if cap(*sp) >= need {
+			if cap(*sp) >= hint {
 				nc.data = (*sp)[:0]
 				*sp = nil
 				sbDataPool.Put(sp)
 			} else {
 				sbDataPool.Put(sp)
-				nc.data = make([]byte, 0, need)
+				nc.data = make([]byte, 0, hint)
 			}
 		}
 		if nc.ends == nil {

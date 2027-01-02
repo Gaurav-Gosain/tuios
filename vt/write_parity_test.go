@@ -344,9 +344,10 @@ func TestASCIIRunLenMatchesByteScan(t *testing.T) {
 				want++
 			}
 			got := asciiRunLen(buf[:])
+			gotLong := asciiRunLenLong(buf[:])
 			buf[pos] = orig
-			if got != want {
-				t.Fatalf("pos=%d byte=0x%02x: got %d want %d", pos, b, got, want)
+			if got != want || gotLong != want {
+				t.Fatalf("pos=%d byte=0x%02x: got (%d, %d) want %d", pos, b, got, gotLong, want)
 			}
 		}
 	}
@@ -400,5 +401,60 @@ func TestStreamLongASCIIAndLogsEdgeParity(t *testing.T) {
 				t.Fatalf("%s: trim count got %d want %d", tc.name, gotTrim, wantTrim)
 			}
 		})
+	}
+}
+
+func TestCustomOnTrimCallbackStepsPreserveBatching(t *testing.T) {
+	record := func(cols, rows, maxSB int, ref bool, writes ...[]byte) ([]string, []int) {
+		em := NewEmulator(cols, rows)
+		em.SetScrollbackMaxLines(maxSB)
+		defer func() { _ = em.Close() }()
+		em.refMode = ref
+		var events []string
+		var counts []int
+		sb := em.scrs[0].scrollback
+		sb.SetOnTrim(func(n int) {
+			var b strings.Builder
+			if sb.Len() > 0 {
+				for _, c := range sb.Line(0) {
+					if c.Content != "" {
+						b.WriteString(c.Content)
+					}
+				}
+			}
+			events = append(events, fmt.Sprintf("%d:%s", n, strings.TrimSpace(b.String())))
+			counts = append(counts, n)
+		})
+		for _, w := range writes {
+			_, _ = em.Write(w)
+		}
+		return events, counts
+	}
+
+	gotSU, _ := record(6, 4, 2, false, []byte("a\r\nb\r\nc\r\nd\r\ne\r\nf\r\n"), []byte("\x1b[3S"))
+	wantSU, _ := record(6, 4, 2, true, []byte("a\r\nb\r\nc\r\nd\r\ne\r\nf\r\n"), []byte("\x1b[3S"))
+	if strings.Join(gotSU, ",") != strings.Join(wantSU, ",") {
+		t.Fatalf("CSI 3 S trim steps: got %v, want %v", gotSU, wantSU)
+	}
+
+	var longLines strings.Builder
+	for i := range 320 {
+		fmt.Fprintf(&longLines, "line-%04d %s\r\n", i, strings.Repeat("x", 50))
+	}
+	_, gotLong := record(80, 24, 50, false, []byte(longLines.String()))
+	wantLong := []int{77, 104, 25, 40, 1}
+	if fmt.Sprint(gotLong) != fmt.Sprint(wantLong) {
+		t.Fatalf("long lines trim counts: got %v, want %v", gotLong, wantLong)
+	}
+
+	longASCII := []byte(strings.Repeat("abcdefgh ", 4000))
+	_, gotWrap := record(80, 24, 50, false, longASCII)
+	for i, c := range gotWrap {
+		if c > 104 {
+			t.Fatalf("long wrapped ASCII trim[%d] = %d exceeds 128-row ring batch (got %v)", i, c, gotWrap)
+		}
+	}
+	if len(gotWrap) < 4 {
+		t.Fatalf("long wrapped ASCII trim events = %v, expected 128-row ring batches", gotWrap)
 	}
 }

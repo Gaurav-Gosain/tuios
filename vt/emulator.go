@@ -1785,6 +1785,27 @@ func asciiRunLen(p []byte) int {
 		hi80 = 0x8080808080808080
 	)
 	n := 0
+	for len(p)-n >= 8 {
+		x := binary.LittleEndian.Uint64(p[n:])
+		if ((x-lo20)|(x+lo01)|x)&hi80 != 0 {
+			break
+		}
+		n += 8
+	}
+	for n < len(p) && p[n] >= ansi.SP && p[n] < ansi.DEL {
+		n++
+	}
+	return n
+}
+
+//go:noinline
+func asciiRunLenLong(p []byte) int {
+	const (
+		lo01 = 0x0101010101010101
+		lo20 = 0x2020202020202020
+		hi80 = 0x8080808080808080
+	)
+	n := 0
 	for len(p) >= 32 {
 		x0 := binary.LittleEndian.Uint64(p[0:8])
 		x1 := binary.LittleEndian.Uint64(p[8:16])
