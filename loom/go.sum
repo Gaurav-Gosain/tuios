@@ -46,8 +46,8 @@ tuios.dev/plot v0.2.3-0.20270102071719-98b201090c9a h1:/gxLheWRlAo7Jds/PF0DoPDMI
 tuios.dev/plot v0.2.3-0.20270102071719-98b201090c9a/go.mod h1:tGxlPXZE2xt1iNl2mcR8sZgX3ktWc3pzbIjksxxLqSE=
 tuios.dev/shot v0.2.2-0.20261231151855-2404a8fc3ab0 h1:A/0e3Aylr794sMXwRizlLedxmkTKdfqjq+aC46OL9l4=
 tuios.dev/shot v0.2.2-0.20261231151855-2404a8fc3ab0/go.mod h1:xp5YbWJlDkd3AWkBWPn04Nq1ajRXbk0HQvS33Ro3ISo=
-tuios.dev/sketch v0.4.1-0.20270102070957-f4d756284f26 h1:DnEDb7SYL8LbGoQJERbEBxEZdrdyOSZEMOpOe9mrnRs=
-tuios.dev/sketch v0.4.1-0.20270102070957-f4d756284f26/go.mod h1:EF+FwZM3vVaMnFUh/DRHt/sA22Oi6TWE2bNgESFI5NM=
+tuios.dev/sketch v0.4.1-0.20270102071855-d8de90844dfb h1:ynJFkvEdVBKJzd4ZDd90etCIIFnMzPbjEI3pzcaWTak=
+tuios.dev/sketch v0.4.1-0.20270102071855-d8de90844dfb/go.mod h1:9LBzstmkM8hhfn/8SuLUN3zpPX3dTTv6s0MfL/5hQVw=
 tuios.dev/tml v0.1.2-0.20261231053052-a73cb7edb7db h1:WtRR3xlll+PH2DjPdbLbHwapl7zufz95kHp+0gl8Cuo=
 tuios.dev/tml v0.1.2-0.20261231053052-a73cb7edb7db/go.mod h1:8F9rKdZTa4zslNLjGxEMDA+UUw3RODNSU/tbYDcSMdc=
 tuios.dev/ui v0.0.0-20270102071034-922c9759a1b1 h1:oYMDGFbZlQNgBiQzu+THTck5N5AaE9kieyvf4hXuwhg=
