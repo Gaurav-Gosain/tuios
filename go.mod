@@ -57,7 +57,7 @@ require (
 	tuios.dev/progresume v0.0.0-20261209141111-0b9fab40e3c8
 	tuios.dev/progstatus v0.1.2-0.20261209150411-4c6e83d4d0de
 	tuios.dev/shot v0.2.2-0.20261231151855-2404a8fc3ab0
-	tuios.dev/sketch v0.4.1-0.20261231181713-968b1a0172f9
+	tuios.dev/sketch v0.4.1-0.20270102070957-f4d756284f26
 	tuios.dev/swatch v0.1.2-0.20261231151855-2404a8fc3ab0
 	tuios.dev/tml v0.1.2-0.20261231053052-a73cb7edb7db
 	tuios.dev/trp v0.0.0-20261231215508-ef881da0b093

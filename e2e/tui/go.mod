@@ -77,7 +77,7 @@ require (
 	tuios.dev/plot v0.2.3-0.20270102070852-007dfef98adb // indirect
 	tuios.dev/progresume v0.0.0-20261209141111-0b9fab40e3c8 // indirect
 	tuios.dev/progstatus v0.1.2-0.20261209150411-4c6e83d4d0de // indirect
-	tuios.dev/sketch v0.4.1-0.20261231181713-968b1a0172f9 // indirect
+	tuios.dev/sketch v0.4.1-0.20270102070957-f4d756284f26 // indirect
 	tuios.dev/swatch v0.1.2-0.20261231151855-2404a8fc3ab0 // indirect
 	tuios.dev/tml v0.1.2-0.20261231053052-a73cb7edb7db // indirect
 	tuios.dev/ui v0.0.0-20270102021649-fc74b25cdcfb // indirect

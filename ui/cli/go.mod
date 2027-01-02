@@ -33,5 +33,5 @@ require (
 	rsc.io/qr v0.2.0 // indirect
 	tuios.dev/glint v0.0.0-20261231140216-a300dcce1e41 // indirect
 	tuios.dev/shot v0.2.2-0.20261231151855-2404a8fc3ab0 // indirect
-	tuios.dev/sketch v0.4.1-0.20261231181713-968b1a0172f9 // indirect
+	tuios.dev/sketch v0.4.1-0.20270102070957-f4d756284f26 // indirect
 )
