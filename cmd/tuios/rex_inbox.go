@@ -153,7 +153,7 @@ func (v *rexBlockView) list(split, h int) {
 	if h < 18 {
 		rows = 3
 	}
-	visible := max(1, (h-6)/rows)
+	visible := max(1, (h-7)/rows)
 	n := len(v.items)
 	first := max(0, min(n-visible, v.index-visible/2))
 	for i := first; i < min(n, first+visible); i++ {
@@ -285,7 +285,17 @@ func (v *rexBlockView) detail(x, width, h int) {
 	title, before, detail := q.context()
 	var lines []string
 	if detail != "" {
-		lines = cellstr.Wrap(strings.ReplaceAll(detail, "\t", "    "), width-4, cellstr.WrapOptions{})
+		for s := range strings.SplitSeq(strings.ReplaceAll(detail, "\t", "    "), "\n") {
+			indent := ""
+			if title == "Command" {
+				rest := strings.TrimLeft(s, " ")
+				indent = s[:min(len(s)-len(rest), width-6)]
+				s = s[len(indent):]
+			}
+			for _, part := range cellstr.Wrap(s, width-4-len(indent), cellstr.WrapOptions{}) {
+				lines = append(lines, indent+part)
+			}
+		}
 	}
 	gap := 0
 	if len(lines) > 0 {
@@ -297,8 +307,12 @@ func (v *rexBlockView) detail(x, width, h int) {
 		gap += 1 + len(previous)
 	}
 	room := bottom - y + 1
-	v.page = max(1, room-1)
 	total := len(questions) + gap + len(lines)
+	if total > room && h >= 18 {
+		bottom = h - 9
+		room = bottom - y + 1
+	}
+	v.page = max(1, room-1)
 	v.scroll = min(v.scroll, max(0, total-room))
 	y -= v.scroll
 	top := y + v.scroll
@@ -335,12 +349,20 @@ func (v *rexBlockView) detail(x, width, h int) {
 		}
 	}
 	if total > room {
-		v.hint(x, h-6, 7, "PgUp", "")
-		v.hint(x+6, h-6, 6, "PgDn", "")
-		v.text(x+13, h-6, width-13, strconv.Itoa(v.scroll+1)+" / "+strconv.Itoa(total), v.dim)
+		pager := h - 7
+		if h < 18 {
+			pager = h - 6
+		}
+		v.hint(x, pager, 7, "PgUp", "")
+		v.hint(x+6, pager, 6, "PgDn", "")
+		v.text(x+13, pager, width-13, strconv.Itoa(v.scroll+1)+" / "+strconv.Itoa(total), v.dim)
 	}
 	if q.state == "blocked" || len(q.answers) > 0 {
-		v.buttons(q, x, min(top+total+1, h-5), width)
+		at := min(top+total+1, h-5)
+		if total > room {
+			at = h - 5
+		}
+		v.buttons(q, x, at, width)
 	}
 }
 

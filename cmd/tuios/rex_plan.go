@@ -418,7 +418,7 @@ func (v *rexBlockView) drawDocument(w, h int) {
 	if d.lines == nil {
 		return
 	}
-	yend := h - 4
+	yend := h - 5
 	v.page = max(1, h-10)
 	gutter := len(strconv.Itoa(len(d.lines))) + 3
 	width := w - x - gutter - 2
@@ -461,8 +461,8 @@ func (v *rexBlockView) drawDocument(w, h int) {
 	if bottom > v.scroll+h-9 {
 		v.scroll = min(focus, bottom-h+9)
 	}
-	v.scroll = max(0, min(v.scroll, max(0, y-(h-8))))
-	clip := v.frame.Cut(cell.Rect{X: x, Y: 3, W: w - x - 2, H: h - 7})
+	v.scroll = max(0, min(v.scroll, max(0, y-(h-9))))
+	clip := v.frame.Cut(cell.Rect{X: x, Y: 3, W: w - x - 2, H: h - 8})
 	for i, pos := range layout {
 		y := pos.y + 4 - v.scroll
 		if y >= yend {
@@ -519,7 +519,7 @@ func (v *rexBlockView) drawDocument(w, h int) {
 	} else {
 		label = "Line " + strconv.Itoa(d.Line) + "  ·  " + label
 	}
-	v.text(x, yend, w-x-2, label, v.dim)
+	v.text(x, yend+1, w-x-2, label, v.dim)
 	pos := v.hint(2, h-2, 1, "↑", "")
 	pos = v.hint(pos, h-2, 0, "↓", "")
 	pos = v.hint(pos, h-2, 8, "c", " Comment")
