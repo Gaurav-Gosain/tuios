@@ -350,6 +350,42 @@ func TestCopilotLaunchWaitsForItsBox(t *testing.T) {
 	}
 }
 
+// TestOpenCodeLaunchWaitsForAStillBox: opencode reports idle before it draws
+// its box, and the first box belongs to a fallback model until the config is
+// read. A prompt typed at either moment was lost. The box is from a start of
+// opencode.
+func TestOpenCodeLaunchWaitsForAStillBox(t *testing.T) {
+	const box = clearScreen + "  a tip\r\n\r\n ┃\r\n ┃  Ask anything… \"Fix a TODO in the codebase\"\r\n ┃\r\n ┃  Build · Muse Spark 1.3 Free OpenCode Zen\r\n ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀\r\n        tab agents  ctrl+p commands"
+	d, _ := startTestDaemon(t)
+	sess, id := bareSessionWithSilentWindow(t)
+	pty := sess.GetPTY(ptyIDOfWindow(t, sess, id))
+	if _, applied, err := sess.ApplyAgentReport(id, AgentReport{State: AgentStateIdle, Source: AgentSourceProgram, Harness: "opencode"}); err != nil || !applied {
+		t.Fatalf("idle report: applied=%v, err=%v", applied, err)
+	}
+	done := make(chan agentStartOutcome, 1)
+	go func() {
+		_, outcome := d.waitAgentStart(sess, id, "opencode", 8*time.Second, true, false, nil)
+		done <- outcome
+	}()
+	tooEarly := func(when string) {
+		t.Helper()
+		select {
+		case got := <-done:
+			t.Fatalf("the start returned %s %s", got, when)
+		case <-time.After(2 * screenScanInterval):
+		}
+	}
+	tooEarly("before the box was drawn")
+	stillChanging := time.Now().Add(time.Hour).UnixNano()
+	pty.lastOutput.Store(stillChanging)
+	feedVT(t, pty, box)
+	tooEarly("while the box still changed")
+	pty.lastOutput.Store(time.Now().Add(-openCodeBoxQuiet).UnixNano())
+	if got := <-done; got != agentStartReady {
+		t.Errorf("the start returned %s, want %s", got, agentStartReady)
+	}
+}
+
 func TestCodexLaunchWithoutAReadableBoxStillTakesItsPrompt(t *testing.T) {
 	d, _ := startTestDaemon(t)
 	sess, id := bareSessionWithSilentWindow(t)

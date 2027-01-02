@@ -257,14 +257,20 @@ const startAgentEarlyExit = time.Second
 
 const codexBoxGrace = 2 * time.Second
 
-const copilotBoxGrace = 10 * time.Second
+const slowBoxGrace = 10 * time.Second
+
+const openCodeBoxQuiet = 600 * time.Millisecond
+
+func startBoxStill(harnessID string, pty *PTY) bool {
+	return harnessID != "opencode" || pty == nil || time.Now().UnixNano()-pty.LastOutput() >= int64(openCodeBoxQuiet)
+}
 
 func startBoxGrace(harnessID string) time.Duration {
 	switch harnessID {
 	case "codex":
 		return codexBoxGrace
-	case "copilot":
-		return copilotBoxGrace
+	case "copilot", "opencode":
+		return slowBoxGrace
 	}
 	return 0
 }
@@ -318,7 +324,7 @@ func (d *Daemon) waitAgentStart(sess *Session, windowID, harnessID string, timeo
 				boxSince = time.Now()
 			}
 			v, blocked := screenBlocked(pty, hid, reg)
-			ready = !blocked && (promptBoxEmpty(pty, hid, reg) || time.Since(boxSince) >= grace)
+			ready = !blocked && (promptBoxEmpty(pty, hid, reg) && startBoxStill(hid, pty) || time.Since(boxSince) >= grace)
 			if blocked && stopOnBlocked && d.trustAnswerDue(windowID) == nil {
 				w.AgentState, w.AgentKind = v.state, v.kind
 				return w, agentStartBlocked, true
