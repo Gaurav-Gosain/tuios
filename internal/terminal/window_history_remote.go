@@ -188,6 +188,57 @@ func (r *remoteHistory) read(n int64, buf *snapshot.RowBuffer) (line uv.Line, wr
 	return p.rows.Read(i, buf), wrapped, padded, true
 }
 
+type searchPage struct {
+	idx  int64
+	rows *snapshot.HistoryRows
+}
+
+func (r *remoteHistory) search(first int64, from, end int, query string, caseSensitive bool, fn func(line, startCol, endCol int) bool) bool {
+	if r == nil || from >= end {
+		return true
+	}
+	wantLo := first + int64(from)
+	wantHi := first + int64(end)
+	var stackPages [maxHistoryPages]searchPage
+	pages := stackPages[:0]
+	r.mu.Lock()
+	for idx, p := range r.pages {
+		if p == nil || p.rows == nil || p.rows.Len() == 0 {
+			continue
+		}
+		lo := max(wantLo, idx*historyPageLines, p.rows.First())
+		hi := min(wantHi, (idx+1)*historyPageLines, p.rows.First()+int64(p.rows.Len()))
+		if lo < hi {
+			pages = append(pages, searchPage{idx: idx, rows: p.rows})
+		}
+	}
+	r.mu.Unlock()
+	if len(pages) == 0 {
+		return true
+	}
+	for i := 1; i < len(pages); i++ {
+		cur := pages[i]
+		j := i - 1
+		for j >= 0 && pages[j].idx > cur.idx {
+			pages[j+1] = pages[j]
+			j--
+		}
+		pages[j+1] = cur
+	}
+	searcher := snapshot.NewHistorySearcher(query, caseSensitive)
+	for _, sp := range pages {
+		lo := max(wantLo, sp.idx*historyPageLines, sp.rows.First())
+		hi := min(wantHi, (sp.idx+1)*historyPageLines, sp.rows.First()+int64(sp.rows.Len()))
+		rowFrom := int(lo - sp.rows.First())
+		rowEnd := int(hi - sp.rows.First())
+		baseIndex := int(sp.rows.First() - first)
+		if !searcher.Search(sp.rows, rowFrom, rowEnd, baseIndex, fn) {
+			return false
+		}
+	}
+	return true
+}
+
 func (r *remoteHistory) findLocked(n int64) (*historyPage, int) {
 	idx := pageIndex(n)
 	p := r.pages[idx]

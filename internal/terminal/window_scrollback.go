@@ -144,15 +144,10 @@ func (w *Window) SearchScrollback(from, end int, query string, caseSensitive boo
 	span := w.remoteLines()
 	extra := span.n
 	if from < extra {
-		m := vt.NewLineMatcher(query, caseSensitive)
-		var line uv.Line
-		var row snapshot.RowBuffer
-		cell := func(x int) *uv.Cell { return &line[x] }
-		for i := max(from, 0); i < min(end, extra); i++ {
-			line, _, _, _ = w.remote.Load().read(span.first+int64(i), &row)
-			if !m.Match(i, len(line), len(line), cell, fn) {
-				return
-			}
+		remFrom := max(from, 0)
+		remEnd := min(end, extra)
+		if !w.remote.Load().search(span.first, remFrom, remEnd, query, caseSensitive, fn) {
+			return
 		}
 	}
 	if end <= extra {

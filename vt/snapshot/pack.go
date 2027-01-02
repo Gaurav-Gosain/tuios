@@ -592,6 +592,12 @@ type blobReader struct {
 }
 
 func (r *blobReader) uvarint() (uint64, error) {
+	if r.pos < len(r.s) {
+		if b := r.s[r.pos]; b < 0x80 {
+			r.pos++
+			return uint64(b), nil
+		}
+	}
 	var v uint64
 	var shift uint
 	for i := 0; ; i++ {

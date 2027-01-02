@@ -150,6 +150,29 @@ func BenchmarkSearchDaemonHistory(b *testing.B) {
 	}
 }
 
+func BenchmarkSearchDaemonHistoryQueries(b *testing.B) {
+	const rows = 9000
+	w, _ := windowWithDaemonHistory(b, rows)
+	readAllPages(b, w, rows-1)
+	for _, tc := range []struct {
+		name  string
+		query string
+	}{
+		{"rare", "row 5900"},
+		{"dense", "row"},
+		{"short", "59"},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				w.RLockIO()
+				w.SearchScrollback(0, rows, tc.query, false, func(int, int, int) bool { return true })
+				w.RUnlockIO()
+			}
+		})
+	}
+}
+
 // TestPaneTextRowsAskForDaemonHistory: a walk over the rows of a pane's text
 // asks the daemon for the rows that only it holds, as reading them one by one
 // does, and gives the daemon's rows when they came.
