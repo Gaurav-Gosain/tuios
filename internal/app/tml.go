@@ -895,7 +895,9 @@ func (h osTMLHost) warn(text string) {
 }
 
 func tmlEffects(h tmlHost, v *tmlView, res loom.Result, roomW, roomH int) (r tmlInputReq, cmds []tea.Cmd, asked bool) {
-	r.ops = tmlStateOps(v.surface.State(), res.Changed)
+	if len(res.Changed) > 0 {
+		r.ops = tmlStateOps(v.surface.State(), res.Changed)
+	}
 	for _, e := range res.Effects {
 		switch e.Action {
 		case "pane":
