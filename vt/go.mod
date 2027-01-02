@@ -6,7 +6,7 @@ require (
 	github.com/charmbracelet/ultraviolet v0.0.0-20261119151026-8ecbcf0e188c
 	github.com/charmbracelet/x/ansi v0.11.10
 	go.mitchellh.com/libghostty v0.0.0-20261210190507-cb560b30038f
-	tuios.dev/progstatus v0.1.0
+	tuios.dev/progstatus v0.1.2-0.20261209150411-4c6e83d4d0de
 )
 
 require tuios.dev/cellstr v0.0.0-20270102065927-707bd9d7b07c // indirect

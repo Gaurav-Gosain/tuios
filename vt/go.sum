@@ -36,5 +36,5 @@ tuios.dev/cell v0.0.0-20270102070852-007dfef98adb h1:Zerw4CbR6GROf2nKIoZmrt2S8h4
 tuios.dev/cell v0.0.0-20270102070852-007dfef98adb/go.mod h1:mEimPtkeEhr7X8NbuYE5WmiTKfd6NhdsfsRFgRDrNIU=
 tuios.dev/cellstr v0.0.0-20270102065927-707bd9d7b07c h1:Dg/C5OenzROsiFXrxy+FqKqVMRqExSiSJS6wrSS8klE=
 tuios.dev/cellstr v0.0.0-20270102065927-707bd9d7b07c/go.mod h1:t3iUejJOjwhmZck+ytoCJ6mo64nzSirLeVKd/+QBvc8=
-tuios.dev/progstatus v0.1.0 h1:6d/rQpXJvZzDK9uxNKhchb6lKVep/8eng0jyNVCaVTI=
-tuios.dev/progstatus v0.1.0/go.mod h1:T1xSzlBLLLwdTzerZcAq/SroDkLLCigxjxrxxy7U0Y0=
+tuios.dev/progstatus v0.1.2-0.20261209150411-4c6e83d4d0de h1:ZmotFjBOzKKq/1rF/wu4bDGbTjl9WUFLvynloK3Z9Rs=
+tuios.dev/progstatus v0.1.2-0.20261209150411-4c6e83d4d0de/go.mod h1:T1xSzlBLLLwdTzerZcAq/SroDkLLCigxjxrxxy7U0Y0=
