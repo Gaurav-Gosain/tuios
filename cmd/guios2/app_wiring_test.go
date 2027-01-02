@@ -262,6 +262,9 @@ func TestAppWiringReviewLocalRemoteAndSendNoteToAgent(t *testing.T) {
 		return tt.HasText("Rillmap") && a.st.Selected.Peek() != "" && a.ag.Remote("juniper-lab") != nil && tt.HasText("Review")
 	})
 
+	if err := tt.Click("Rillmap"); err != nil {
+		t.Fatal(err)
+	}
 	if err := tt.Click("Review"); err != nil {
 		t.Fatalf("click Review: %v", err)
 	}
@@ -269,6 +272,9 @@ func TestAppWiringReviewLocalRemoteAndSendNoteToAgent(t *testing.T) {
 		return tt.HasText("3 changed files") && tt.HasText("Context 3") && tt.HasText("cache.go")
 	})
 
+	if rs.Host.Peek() != "" || rs.Session.Peek() != "Rillmap" {
+		t.Fatalf("Review opened %q on %q. Expected local Rillmap.", rs.Session.Peek(), rs.Host.Peek())
+	}
 	d := a.reviewScreen.Diff.Peek()
 	if d == nil {
 		t.Fatal("Review diff is nil")
