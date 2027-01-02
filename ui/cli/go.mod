@@ -10,7 +10,7 @@ require (
 	tuios.dev/cell v0.0.0-20270102070852-007dfef98adb
 	tuios.dev/cellstr v0.0.0-20270102065927-707bd9d7b07c
 	tuios.dev/loom v0.2.3-0.20270102071231-d08952146506
-	tuios.dev/plot v0.2.3-0.20270102070852-007dfef98adb
+	tuios.dev/plot v0.2.3-0.20270102071719-98b201090c9a
 	tuios.dev/tml v0.1.2-0.20261231053052-a73cb7edb7db
 	tuios.dev/ui v0.0.0-20270102071034-922c9759a1b1
 	tuios.dev/ui/chart v0.0.0-20270102071156-53381ee841bf
